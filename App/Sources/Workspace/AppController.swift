@@ -957,7 +957,7 @@ final class AppController {
             return SessionState.PaneAgentSession(paneIndex: index, session: session, interrupted: interrupted,
                                                  switchResuming: pane.accountSwitch?.saved,
                                                  lineage: pane.sessionLineage.isEmpty ? nil : pane.sessionLineage,
-                                                 restartNotes: pane.restartNotes == 0 ? nil : pane.restartNotes)
+                                                 restartNotes: pane.restartNotes.inARow == 0 ? nil : pane.restartNotes.inARow)
         }
         let paneAccounts = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneAccount? in
             guard let pane = workspace.panes[id], pane.ssh == nil, let account = pane.claudeAccount else { return nil }

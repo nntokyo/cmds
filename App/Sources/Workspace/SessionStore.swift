@@ -111,7 +111,7 @@ struct SessionState: Codable {
         var switchResuming: AccountSwitch.Saved? = nil
         /// The pane's lineage (`Pane.sessionLineage`), oldest first. Added later.
         var lineage: [String]? = nil
-        /// `Pane.restartNotes`. Added later.
+        /// `RestartNotes.inARow` of the pane. Added later.
         var restartNotes: Int? = nil
     }
 

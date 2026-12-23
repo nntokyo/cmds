@@ -34,13 +34,14 @@ workflow's `concurrency` stops older runs).
 
 ### Loops
 
-`scripts/ci/repeats_check.py` (local job `repeats`) keeps loops without an end out (#1209). It fails when a file has more
-timers, delays, watches or automatic reloads than `scripts/ci/repeats.tsv` lists, and when the app no longer calls a loop
+`scripts/ci/repeats_check.py` (local job `repeats`) keeps loops without an end out (#1209). It fails when a file has more or
+fewer timers, delays, watches or reloads than `scripts/ci/repeats.tsv` lists, and when the app no longer calls a loop
 guard or a guard's test is gone; the tests themselves (`LoopGuardTests`) run with CmdsCore. When it fails for new code:
 answer the four questions of [Loops, repeats and limits](architecture.md#loops-repeats-and-limits), add a row to the
 table there when the code can repeat, a guard with a test and its line in `GUARDS`, then run it with `--update` and
-write the file's note. It does not see a layout that changes its own size or a call that comes back through an event:
-the pull request template asks for those, and one review of every pull request answers the same four questions.
+write the file's note. It matches text. It does not see a layout that changes its own size, a call that comes back through an
+event, a loop written as `while`, one kind swapped for another in the same file, or a guard whose answer is ignored: the
+pull request template asks for those, and one review of every pull request answers the same four questions.
 
 ## Website deploy (from a Mac)
 

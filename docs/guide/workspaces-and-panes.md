@@ -501,7 +501,7 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
   the Keychain keeps them only with **Save in Keychain** ticked ([Passwords](#passwords)). Cancel shows the server's
   own answer (401).
 - If a page's web content process ends (it crashed or was killed), the page reloads by itself; when that happens
-  again within a minute, a notice with **Reload** stays instead (in the other frames of a responsive view, their label
+  again within a minute, or a fourth time in a row (less than an hour apart), a notice with **Reload** stays instead (in the other frames of a responsive view, their label
   says so; Reload loads them again). The address stays in the address bar and
   `cmds browser url` meanwhile.
 
@@ -597,7 +597,8 @@ cmds browser responsive --off                               # show the page once
   new address in the others. A frame that cmds sent to an address ignores its own address changes until a second
   after that page loaded, so a site that redirects phones elsewhere (`m.` sites) does not bounce the frames around.
   When pages redirect each other by size later than that, the frames stop following each other after three turns
-  (their labels say so) until you click or type in the pane or open an address.
+  (their labels say so). They follow again from the first page change after you click, scroll or type in the pane, or when
+  you open an address.
 - **Scrolling** (Sync Scrolling, on by default) moves the other frames to the same *proportion* of their page: half
   way down the phone page is half way down the desktop page, as the same content is taller at narrower widths.
   The position is the share of the scrollable height (`scrollY / (scrollHeight − innerHeight)`), so sections line
@@ -631,8 +632,8 @@ cmds browser watch --off
 - **Reloads that cause themselves end**: when the server writes a file into the folder with each request (a log, a
   database), every reload would cause the next. The page is held (the button turns red, its tooltip and menu say so)
   after 5 reloads in a row, each less than 2 s after the one before; after 30 in 10 minutes; and after 100 while nobody
-  used the Mac's keyboard or pointer. It reloads once more when the files have been quiet for 10 s, so the end of a long
-  build is shown. It goes on with a later change, when the 10 minutes have room again, or with the first change after
+  used the Mac's keyboard or pointer and no agent the pane. It still reloads when the files have been quiet for 10 s, twice at most, so the end of
+  a long build is shown. It goes on with a later change, when the 10 minutes have room again, or with the first change after
   somebody is back at the Mac. Turning the watch on again ends the hold. Better: watch a folder the server does not
   write to.
 - **Local pages only**: `file://`, `localhost` (and `*.localhost`), `127.0.0.1` and `::1`. A page on the web does not

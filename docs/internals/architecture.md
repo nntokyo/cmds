@@ -90,10 +90,9 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   above, unscaled). Navigation: a frame's URL change (KVO, so link clicks, form posts, history and `pushState` alike)
   is loaded in the others unless that frame is still loading, or settling for a second after, a URL the view gave it
   (keeps per-UA redirects from bouncing). A page that redirects later than that would still send the frames back and
-  forth: `FrameBounce` counts URL changes that come from another frame than the one before within 30 s, and the
-  third is not loaded in the others; the frames then show their own pages until 30 s pass without a change or the pane
-  opens a page. Each frame is reloaded once in 60 s when its web process ends (`CrashReloads`), then its label says
-  so. Scrolling: `ResponsiveScroll.frameScript` in the `.defaultClient` world
+  forth: `FrameBounce` counts the turns between frames and ends them until a person acts in the pane or it opens a page.
+  A frame whose web process ends is reloaded within the limits of `CrashReloads`, then its label says so (both:
+  [Loops](#loops-repeats-and-limits)). Scrolling: `ResponsiveScroll.frameScript` in the `.defaultClient` world
   posts the scroll fraction of the scrollable height to the `cmdsResponsiveScroll` handler (a timer, not
   `requestAnimationFrame`, which WebKit pauses in covered windows); the others scroll to the same fraction via
   `__cmdsScrollTo`, whose own scroll event is ignored for 150 ms. A `FileWatcher` reloads every frame when a
@@ -176,7 +175,7 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   `browser.get_url`'s `error` (`BrowserLoadError`). `Browser/BrowserPane+LoadErrors.swift`: `BrowserPageDelegate`'s
   navigation-failure, crash (`webViewWebContentProcessDidTerminate`) and auth-challenge callbacks put a
   `BrowserLoadFailureView` over the viewport and keep `BrowserLoadFailure` (its URL is `currentURL` until another
-  page starts loading). After a crash the page is loaded once more, not twice within 60 s (`CrashReloads`, one record per
+  page starts loading). After a crash the page is loaded once more, not twice within 60 s nor more than 3 times in a row (`CrashReloads`, one record per
   web view: the pane's, the other frames of a responsive view, pop-ups); server-trust challenges get WebKit's default handling unless the host:port is in
   `BrowserPageDelegate.trustedHosts` (Continue Anyway, memory only); Basic / Digest challenges get a sign-in sheet
   (`URLCredential` `.forSession`). `Browser/BrowserPane+Find.swift`: ⌘F reuses `TerminalFindBar` (no regex toggle)
@@ -819,14 +818,14 @@ case (a log written by every reload, a context that never falls) and fails when 
 
 | What repeats | Trigger | Stop and limit | Again after |
 |---|---|---|---|
-| Reload on file changes (`ReloadGuard`) | a counted change in the watched folder; one reload pending (`WatchDebounce`) | 5 reloads in a row, each less than 2 s after the last; 30 in 10 minutes; 100 with nobody at the Mac. One more reload 10 s after the last change | a change more than 2 s after the last reload; room in the 10 minutes; keyboard or pointer used; or the watch turned off and on |
-| Responsive view: a frame's URL loaded in the others (`FrameBounce`) | a URL change in a frame that is not loading or settling | 3 changes that come from another frame than the one before | a click or key in the pane, or a page opened by the pane |
-| Reload after a web process ended (`CrashReloads`) | the crash callback, for each web view on its own | once in 60 s, 3 in a row, then a notice (a responsive frame: its label; a pop-up stays blank) | Reload on the notice, an address opened, or an hour without a crash |
-| Automatic compaction (`ContextWatch`) | the context figure at the threshold, agent idle 5 minutes | 3 tries, 30 minutes apart, 2 hours after one that ran | the pane's own agent reports a figure 10 points below the threshold |
-| Carry on after API and network errors (`Recovery`) | the error on screen for 3 minutes | 3 lines an hour, 6 in a row | 30 minutes with the input box on screen and no error, or a person typing in the pane |
+| Reload on file changes (`ReloadGuard`) | a counted change in the watched folder; one reload pending (`WatchDebounce`) | 5 reloads in a row, each less than 2 s after the last; 30 in 10 minutes; 100 with nobody at the Mac and no agent using the pane. A reload 10 s after the last change, twice at most | a change more than 2 s after the last reload; room in the 10 minutes; keyboard, pointer or (by an agent) the pane used; or the watch set again |
+| Responsive view: a frame's URL loaded in the others (`FrameBounce`) | a URL change in a frame that is not loading or settling | 3 changes that come from another frame than the one before, or 100 in all | the first change after a click, scroll or key in the pane, or a page opened by the pane |
+| Reload after a web process ended (`CrashReloads`) | the crash callback, for each web view on its own | once in 60 s, 3 in a row, then a notice (a responsive frame: its label; a pop-up stays blank) | Reload on the notice, an address opened, or an hour since the last reload |
+| Automatic compaction (`ContextWatch`) | the context figure at the threshold, agent idle 5 minutes | 3 tries, 30 minutes apart, 2 hours after one that ran | the pane's own agent reports a figure more than 10 points below the threshold |
+| Carry on after API and network errors (`Recovery`) | the error on screen for 3 minutes | 3 lines an hour, 6 in a row | 30 minutes idle with the input box on screen and no error, or a person typing in the pane |
 | Chat table drawn for its width (`ChatTableWidth`) | the text's width, which its own height changes through a scroll bar that takes room | no limit needed: it is drawn again for a wider place only from 24 points on, more than a scroll bar takes | — |
 | Queued lines (`PaneQueue`) | the agent free | typed once; `enteredAt` is saved before Return, so a line is never typed after a restart too; confirmation gives up after 20 s | — |
-| Told to go on after a restart (`RestartNotes`) | cmds starts and the agent was cut off | 3 restarts in a row (saved with the session), then a notification | the agent ends a turn |
+| Told to go on after a restart (`RestartNotes`) | cmds starts and the agent or its jobs were cut off | 3 restarts in a row (saved with the session), then a notification | the agent worked and is idle, an hour or more after it was told |
 | Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front | a new switch |
 | Schedules | the schedule's time (see [Schedules](#schedules)) | one run; typed once, Return once | the next time |
 | GPU frame of the own terminal engine (`VTScreenRenderer`) | a frame that could not be drawn | 5 more tries, 100 ms apart | the next change to draw |
@@ -835,8 +834,8 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay: for 60 s) |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
-cannot tell the server's writes from an editor's), and a page that crashes less than once an hour is loaded again each
-time. The last row has a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
+cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time,
+and so is an agent told whose jobs restart cmds more than an hour later. The last row has a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
 the other side is away. The counts live in memory, except those of the queue and the restarts.
 
 Found by reading, not yet looked at one by one (#1209): the shell started again after a cut-off agent (once in 60 s), an
@@ -856,9 +855,9 @@ Read on 2026-12-23 for #1209. "Not stated" means not found on the pages named.
 | [`NSView.layout()`](https://developer.apple.com/documentation/appkit/nsview/layout()) | a view may not invalidate the layout of its superview or of views outside its hierarchy during layout | a change made after the pass, as the chat table's, is allowed, and nothing ends it when it changes its own cause |
 | [`autohidesScrollers`](https://developer.apple.com/documentation/appkit/nsscrollview/autohidesscrollers) | a scroller not needed is removed "to leave more room for the content"; overlay scrollers ignore it | content whose height depends on that room |
 | [Claude Code: compaction](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window), [idle compaction](https://code.claude.com/docs/en/settings-reference#idlecompaction), [thrashing](https://code.claude.com/docs/en/troubleshooting#auto-compaction-stops-with-a-thrashing-error) | it compacts itself (current 1M models near 400K tokens; idle for about an hour from 200K on, with the one-hour cache) and stops with an error when the context refills several times in a row | another program typing `/compact`; its count is cmds' |
-| [Codex: configuration](https://developers.openai.com/codex/config-reference) | `model_auto_compact_token_limit` compacts by itself, `model_post_turn_compact_threshold_percent` after a turn | as above |
-| [Claude Code: retries](https://code.claude.com/docs/en/errors#automatic-retries) | up to 10 tries with a growing wait before an error is shown; `CLAUDE_CODE_RETRY_WATCHDOG` for unattended sessions; the `StopFailure` hook says that a turn ended by an API error | going on after that error: `Recovery` starts only once Claude Code has given up |
-| [Claude Code: Stop hooks](https://code.claude.com/docs/en/hooks#stop) | at most 8 continuations in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) | — (cmds' hooks do not block a stop) |
+| [Codex: configuration](https://developers.openai.com/codex/config-reference) | `model_auto_compact_token_limit` compacts by itself ("unset uses model defaults"); after a turn only with `model_post_turn_compact_threshold_percent` set | as above; the defaults themselves |
+| [Claude Code: retries](https://code.claude.com/docs/en/errors#automatic-retries) | transient failures: up to 10 tries with a growing wait before the error is shown (some, such as certificate errors, are not retried); `CLAUDE_CODE_RETRY_WATCHDOG` keeps retrying 429 and 529 in unattended sessions; the `StopFailure` hook says that a turn ended by an API error | going on after that error: `Recovery` starts only once Claude Code has given up |
+| [Claude Code: Stop hooks](https://code.claude.com/docs/en/hooks#stop) | a hook may keep a turn going at most 8 times in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, 0: no cap); the count starts again when Claude calls a tool, so it is no limit for a whole session | — (cmds' hooks do not block a stop) |
 
 A loop spread over many turns of the main run loop does not trip the hang watchdog ([Hangs](#hangs)). To look for one:
 count what repeats (`debug.perf` in DEBUG builds, the server's log for page loads) in an instance where nothing should

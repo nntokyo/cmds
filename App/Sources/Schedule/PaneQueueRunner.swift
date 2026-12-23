@@ -45,7 +45,9 @@ final class PaneQueueRunner {
         case .missing: break
         case .loaded(let loaded):
             queue = loaded
-            if !queue.endEntered(now: Date()).isEmpty { save() }
+            let now = Date(), entered = queue.endEntered(now: now)
+            for item in entered { controller.teamBoard.queueItemEnded(id: item.id, .unconfirmed, at: now, typedAt: item.enteredAt) }
+            if !entered.isEmpty { save() }
         case .unreadable(let error, let movedTo):
             if case .failure = movedTo { locked = true }
             scheduleLog.error("pane queue: the file could not be read: \(String(describing: error), privacy: .public)")

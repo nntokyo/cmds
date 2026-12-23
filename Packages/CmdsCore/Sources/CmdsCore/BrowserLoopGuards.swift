@@ -14,9 +14,11 @@ public struct ReloadGuard: Equatable, Sendable {
     /// The rate for a server that writes later than `echoTime`.
     public static let maxPerWindow = 30
     public static let window: TimeInterval = 10 * 60
-    /// The end of it: reloads while nobody touched the Mac.
+    /// The end of it: reloads while nobody touched the Mac and no agent used the page.
     public static let maxUnattended = 100
-    /// Held: this long without a change, then one reload.
+    /// Reloads of a hold: the first shows the end of a build, the second what came right after it.
+    public static let maxCatchUps = 2
+    /// Held: this long without a change, then a reload.
     public static let quietTime: TimeInterval = 10
 
     /// What to do with a change.
@@ -32,38 +34,38 @@ public struct ReloadGuard: Equatable, Sendable {
     private var lastAt: Date?
     private var inARow = 0
     private var unattended = 0
-    private var caughtUp = false
+    private var catchUps = 0
     /// The last change was refused.
     public private(set) var isHeld = false
 
     public init() {}
 
     /// Files changed and the page is due to reload `now`. A reload allowed here is counted. `personAt`: when somebody
-    /// last used the keyboard or pointer of this Mac.
+    /// last used the keyboard or pointer of this Mac, or an agent the pane.
     public mutating func changed(at now: Date, personAt: Date? = nil) -> Decision {
         if let personAt, let lastAt, personAt > lastAt { unattended = 0 }
         reloads.removeAll { now.timeIntervalSince($0) >= Self.window || $0 > now }
         isHeld = true
-        if unattended >= Self.maxUnattended { return caughtUp ? .drop : .later(Self.quietTime) }
+        if unattended >= Self.maxUnattended { return catchUps < Self.maxCatchUps ? .later(Self.quietTime) : .drop }
         if reloads.count >= Self.maxPerWindow, let oldest = reloads.first {
             // Caught up: the next one when the rate has room again.
-            return .later(caughtUp ? max(Self.quietTime, Self.window - now.timeIntervalSince(oldest)) : Self.quietTime)
+            return .later(catchUps > 0 ? max(Self.quietTime, Self.window - now.timeIntervalSince(oldest)) : Self.quietTime)
         }
         if let last = reloads.last, now.timeIntervalSince(last) < Self.echoTime {
-            guard inARow < Self.maxInARow else { return caughtUp ? .drop : .later(Self.quietTime) }
+            guard inARow < Self.maxInARow else { return catchUps < Self.maxCatchUps ? .later(Self.quietTime) : .drop }
             inARow += 1
         } else {
             inARow = 1
         }
         count(now)
         isHeld = false
-        caughtUp = false
+        catchUps = 0
         return .reload
     }
 
     /// The reload of a hold, `later` after the last change: a build that wrote for long is shown finished.
     public mutating func catchUp(at now: Date) {
-        caughtUp = true
+        catchUps += 1
         count(now)
     }
 
@@ -80,22 +82,31 @@ public struct FrameBounce: Equatable, Sendable {
     /// Changes of the URL that come from another frame than the one before, since a person last clicked or typed in
     /// the pane; the last one is not followed.
     public static let maxInARow = 3
+    /// Changes in all since then: a page that goes on by itself in one frame would load the others for ever.
+    public static let maxAlone = 100
 
     private struct Change: Equatable { var frame: Int; var at: Date }
     private var last: Change?
     private var turns = 0
+    private var changes = 0
 
     public init() {}
 
     /// The frames do not follow each other now.
-    public var isHeld: Bool { turns >= Self.maxInARow }
+    public var isHeld: Bool { turns >= Self.maxInARow || changes >= Self.maxAlone }
 
     /// The URL of `frame` changed by itself (a link, a redirect): whether the other frames load it. `personAt`: when a
     /// person last clicked or typed in the pane.
     public mutating func follows(_ frame: Int, at now: Date, personAt: Date? = nil) -> Bool {
         if let last {
-            if let personAt, personAt > last.at { turns = 0 } else if last.frame != frame, !isHeld { turns += 1 }
+            if let personAt, personAt > last.at {
+                turns = 0
+                changes = 0
+            } else if last.frame != frame, !isHeld {
+                turns += 1
+            }
         }
+        if !isHeld { changes += 1 }
         last = Change(frame: frame, at: now)
         return !isHeld
     }
@@ -141,9 +152,35 @@ public enum ChatTableWidth {
 }
 
 /// An agent that a restart of cmds cut off is told to go on. One whose work restarts cmds would be told again after each
-/// restart.
-public enum RestartNotes {
+/// restart. `inARow` is saved with the session.
+public struct RestartNotes: Equatable, Sendable {
     /// Restarts in a row after which an agent is told, without having ended a turn since.
     public static let maxInARow = 3
-    public static func tells(inARow: Int) -> Bool { inARow < maxInARow }
+    public private(set) var inARow: Int
+    /// The turn it was told in must be this old when the agent is idle: one that only started a job in the background,
+    /// which restarts cmds later, ends its turn at once.
+    public static let settled: TimeInterval = 3600
+    /// When it was told (nil: not since cmds started), and whether it was seen working since.
+    private var toldAt: Date?
+    private var worked = false
+
+    public init(inARow: Int = 0) { self.inARow = inARow }
+
+    /// cmds restarted and cut the agent or its jobs off: whether it is told (counted).
+    public mutating func tell(at now: Date) -> Bool {
+        guard inARow < Self.maxInARow else { return false }
+        inARow += 1
+        toldAt = now
+        worked = false
+        return true
+    }
+
+    /// What the agent does now. True when the count started again: it worked and is idle, and cmds still runs.
+    public mutating func saw(busy: Bool, idle: Bool, at now: Date) -> Bool {
+        guard inARow > 0, let toldAt else { return false }
+        if busy { worked = true }
+        guard idle, worked, now.timeIntervalSince(toldAt) >= Self.settled else { return false }
+        self = RestartNotes()
+        return true
+    }
 }

@@ -61,7 +61,8 @@ public enum Recovery {
 
     /// Moves the record on with what the board reads now (nil: no error, or one the rule does not answer) and the
     /// process in front of the pane. `typedAt`: when a person last typed into it.
-    /// `readable`: the agent's input box is on screen; without it, no error seen says nothing about the error being over.
+    /// `readable`: the agent's input box is on screen and it does not work (it may be trying again); else no error seen
+    /// says nothing about the error being over.
     public static func observe(_ track: inout Track, error: TurnError.Kind?, process: Int32? = nil, typedAt: Date? = nil,
                                readable: Bool = true, now: Date) {
         if let typedAt, let last = track.lastSentAt, typedAt > last { track.inARow = 0 }
@@ -70,7 +71,8 @@ public enum Recovery {
             track.errorSince = nil
             track.answered = false
             track.process = nil
-            guard readable else { return track.clearSince = nil }
+            // A limit or a sign-in error is not the end of the trouble either.
+            guard readable, error == nil else { return track.clearSince = nil }
             let since = track.clearSince ?? now
             track.clearSince = since
             if now.timeIntervalSince(since) >= recovered { track.inARow = 0 }

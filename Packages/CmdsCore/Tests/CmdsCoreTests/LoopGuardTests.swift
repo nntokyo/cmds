@@ -34,11 +34,11 @@ final class LoopGuardTests: XCTestCase {
     }
 
     func testReloadsThatSetThemselvesOffEnd() {
-        // One more than the limit: the catching up.
-        XCTAssertEqual(reloads(delays: [0.1]), ReloadGuard.maxInARow + 1)
-        XCTAssertEqual(reloads(delays: [1.5]), ReloadGuard.maxInARow + 1)
+        // A little more than the limit: the catching up.
+        XCTAssertEqual(reloads(delays: [0.1]), ReloadGuard.maxInARow + ReloadGuard.maxCatchUps)
+        XCTAssertEqual(reloads(delays: [1.5]), ReloadGuard.maxInARow + ReloadGuard.maxCatchUps)
         for delays in [[3.0], [9], [19], [25], [60], [600], [3, 15], [0.1, 5], [1, 30]] {
-            XCTAssertLessThanOrEqual(reloads(delays: delays), ReloadGuard.maxUnattended + 1, "\(delays)")
+            XCTAssertLessThanOrEqual(reloads(delays: delays), ReloadGuard.maxUnattended + ReloadGuard.maxCatchUps, "\(delays)")
         }
         // Somebody at the Mac: the rate holds.
         let windows = Int(24 * 3600 / ReloadGuard.window)
@@ -53,7 +53,10 @@ final class LoopGuardTests: XCTestCase {
         XCTAssertEqual(held.changed(at: at(2)), .later(ReloadGuard.quietTime))
         XCTAssertTrue(held.isHeld)
         held.catchUp(at: at(12))
-        XCTAssertEqual(held.changed(at: at(12.4)), .drop)
+        // The second half of a build, then the reload's own.
+        XCTAssertEqual(held.changed(at: at(13.5)), .later(ReloadGuard.quietTime))
+        held.catchUp(at: at(23.5))
+        XCTAssertEqual(held.changed(at: at(24)), .drop)
         XCTAssertTrue(held.isHeld)
         XCTAssertEqual(held.changed(at: at(60)), .reload)
         XCTAssertFalse(held.isHeld)
@@ -101,8 +104,8 @@ final class LoopGuardTests: XCTestCase {
         XCTAssertTrue(bounce.isHeld)
         XCTAssertTrue(bounce.follows(1, at: at(1020), personAt: at(1019)))
         XCTAssertFalse(bounce.isHeld)
-        // One frame alone, without a person (a page that goes on by itself).
-        XCTAssertEqual(follows([1], every: 1), 1000)
+        // One frame alone, without a person: a page that goes on by itself, not for ever.
+        XCTAssertEqual(follows([1], every: 1), FrameBounce.maxAlone - 1)
     }
 
     func testAPageThatCrashesIsNotReloadedForEver() {
@@ -160,9 +163,28 @@ final class LoopGuardTests: XCTestCase {
     }
 
     func testAnAgentWhoseWorkRestartsCmdsIsNotToldForEver() {
-        var told = 0
-        for _ in 0..<100 where RestartNotes.tells(inARow: told) { told += 1 }
-        XCTAssertEqual(told, RestartNotes.maxInARow)
+        // Each restart: the count comes from the saved session. Told, the agent works, ends its turn (or not) and is cut
+        // off `after` that time.
+        func told(restarts: Int, endsTurn: Bool, after: Double) -> Int {
+            var saved = 0, told = 0
+            for i in 0..<restarts {
+                let start = Double(i) * 100_000
+                var notes = RestartNotes(inARow: saved)
+                // Resumed: working and idle before it is told says nothing.
+                XCTAssertFalse(notes.saw(busy: true, idle: false, at: at(start)))
+                XCTAssertFalse(notes.saw(busy: false, idle: true, at: at(start)))
+                if notes.tell(at: at(start)) { told += 1 }
+                _ = notes.saw(busy: true, idle: false, at: at(start + 1))
+                if endsTurn { _ = notes.saw(busy: false, idle: true, at: at(start + after)) }
+                saved = notes.inARow
+            }
+            return told
+        }
+        XCTAssertEqual(told(restarts: 100, endsTurn: false, after: 9000), RestartNotes.maxInARow)
+        // A job in the background restarts cmds after the turn.
+        XCTAssertEqual(told(restarts: 100, endsTurn: true, after: 600), RestartNotes.maxInARow)
+        // Updates of cmds now and then while it works on something else: told each time.
+        XCTAssertEqual(told(restarts: 100, endsTurn: true, after: 9000), 100)
     }
 
     func testAnAccountSwitchDoesNotWaitForEver() {
@@ -227,6 +249,9 @@ final class LoopGuardTests: XCTestCase {
         // Half an hour without the input box (scrolled back) says nothing.
         track.inARow = 3
         for minute in 40_000...40_100 { Recovery.observe(&track, error: nil, readable: false, now: at(Double(minute) * 60)) }
+        XCTAssertEqual(track.inARow, 3)
+        // Nor does a limit shown instead.
+        for minute in 41_000...41_100 { Recovery.observe(&track, error: .limit, now: at(Double(minute) * 60)) }
         XCTAssertEqual(track.inARow, 3)
     }
 

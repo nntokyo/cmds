@@ -53,6 +53,7 @@ extension BrowserPane {
             })
             if directoryWatcher != nil {
                 watchEventID = nil
+                if catchUpOwed { catchUp(after: 0) }
                 watchProblem = Self.isFolder(watch.folder) ? nil : .folderMissing
             } else {
                 watchProblem = .cannotWatch
@@ -63,7 +64,10 @@ extension BrowserPane {
             watchEventID = window == nil ? FSEventsGetCurrentEventId() : nil
             watcher.stop()
             directoryWatcher = nil
+            // A held page's reload that waited is done when the pane is shown again: its change is not replayed.
+            let owed = catchUpOwed && window == nil
             cancelPendingReload()
+            catchUpOwed = owed
         }
     }
 
@@ -84,6 +88,7 @@ extension BrowserPane {
     private func cancelPendingReload() {
         watchReload?.cancel()
         watchReload = nil
+        catchUpOwed = false
         watchDebounce.reset()
     }
 
@@ -99,6 +104,7 @@ extension BrowserPane {
         #endif
         let fire = watchDebounce.change(at: Date())
         watchReload?.cancel()
+        catchUpOwed = false
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -106,7 +112,7 @@ extension BrowserPane {
                 self.watchReload = nil
                 guard self.window != nil, self.watch?.reloads(self.webView.url) == true else { return }
                 let wasHeld = self.reloadGuard.isHeld
-                let decision = self.reloadGuard.changed(at: Date(), personAt: Self.lastInputAt)
+                let decision = self.reloadGuard.changed(at: Date(), personAt: max(Self.lastInputAt ?? .distantPast, self.lastUsed))
                 if self.reloadGuard.isHeld != wasHeld { self.updateWatchButton() }
                 switch decision {
                 case .reload: self.reloadForWatch()
@@ -121,11 +127,13 @@ extension BrowserPane {
 
     /// The reload of a held page (`ReloadGuard`), unless a change comes before.
     private func catchUp(after wait: TimeInterval) {
+        catchUpOwed = true
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.watchReload = nil
                 guard self.window != nil, self.watch?.reloads(self.webView.url) == true else { return }
+                self.catchUpOwed = false
                 self.reloadGuard.catchUp(at: Date())
                 self.reloadForWatch()
             }

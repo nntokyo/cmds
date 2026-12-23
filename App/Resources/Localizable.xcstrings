@@ -78,13 +78,24 @@
         }
       }
     },
-    "cmds restarted %lld times while this agent was in the same turn. Tell it to continue if its work is not what restarts cmds.": {
+    "cmds restarted %lld times in a row and cut this agent’s work off. Tell it to continue if its work is not what restarts cmds.": {
       "comment": "notification (#1209)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このエージェントの同じ作業中に cmds が %lld 回再起動しました。作業が再起動の原因でなければ、続けるよう伝えてください。"
+            "value": "cmds が続けて %lld 回再起動し、このエージェントの作業が途切れました。作業が再起動の原因でなければ、続けるよう伝えてください。"
+          }
+        }
+      }
+    },
+    "Its scheduled or background jobs ended with the restart.": {
+      "comment": "notification (#1209)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予約した作業やバックグラウンドの作業は、再起動で終了しました。"
           }
         }
       }

@@ -54,7 +54,7 @@ final class RecoveryRunner {
             let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
             let group = pane.terminal?.foregroundProcessGroupID
             Recovery.observe(&track, error: Recovery.errorOnScreen(errors[pane.id], inputBox: box), process: group,
-                             typedAt: pane.terminal?.lastKeyDownAt, readable: box != .missing, now: now)
+                             typedAt: pane.terminal?.lastKeyDownAt, readable: box != .missing && pane.agentActivity != .busy, now: now)
             followQueued(pane, errorNow: track.errorSince != nil, now: now)
             defer { tracks[pane.id] = track }
             guard queued[pane.id] == nil else { continue }

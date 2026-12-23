@@ -54,7 +54,7 @@ final class ResponsiveView: NSView {
     private var syncedURL: URL?
     /// Ends frames sending each other back and forth (#1209).
     private var bounce = FrameBounce()
-    /// When a person last clicked or typed in the pane (its toolbar too): what the frames do next is theirs.
+    /// When a person last clicked, scrolled or typed in the pane (its toolbar too): what the frames do next is theirs.
     private var personAt: Date?
     private var inputMonitor: Any?
     private var watcher: FileWatcher?
@@ -137,7 +137,7 @@ final class ResponsiveView: NSView {
         super.viewDidMoveToWindow()
         stopMonitor()
         guard window != nil else { return }
-        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown, .scrollWheel, .swipe]) { [weak self] event in
             MainActor.assumeIsolated { self?.noteInput(event) }
             return event
         }
@@ -149,7 +149,7 @@ final class ResponsiveView: NSView {
     }
 
     private func noteInput(_ event: NSEvent) {
-        guard let window, event.window === window else { return }
+        guard let window, event.window === window, event.type != .scrollWheel || event.phase == .began || event.phase == [] else { return }
         var pane: NSView = self
         while !(pane is BrowserPane), let parent = pane.superview { pane = parent }
         let target = event.type == .keyDown ? window.firstResponder as? NSView

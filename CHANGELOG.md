@@ -21,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Loops without an end (#1209):
   - **Reload on File Changes** no longer reloads a page forever when the server writes a file into the watched folder
     with each request: it stops after 5 reloads in a row (or 30 in 10 minutes, or 100 while nobody uses the Mac), says so on
-    the button, reloads once more when the files have been quiet for 10 seconds, and goes on with later changes.
+    the button, still reloads (twice at most) when the files have been quiet for 10 seconds, and goes on with later changes.
   - The **responsive view** no longer sends its frames back and forth when a page redirects by size a while after
     loading, and a page whose web process ends again and again (twice within a minute, or 3 times in a row) is
     not reloaded again until you press Reload.

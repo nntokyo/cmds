@@ -148,6 +148,8 @@ final class BrowserPane: NSView {
     var watchReload: DispatchWorkItem?
     /// Ends reloads that set themselves off (#1209).
     var reloadGuard = ReloadGuard()
+    /// A reload of a held page waits (`catchUp(after:)`), or waits for the pane to be shown again.
+    var catchUpOwed = false
     let watchButton = BrowserPane.toolbarButton("eye", label: BrowserPane.watchTitle)
     /// The folder watching starts with: the workspace's folder (set by the pane's owner).
     var defaultWatchFolder: (() -> String?)?
