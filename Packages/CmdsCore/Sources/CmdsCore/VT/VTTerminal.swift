@@ -31,7 +31,7 @@ public struct VTTerminal: Sendable {
     public static let announced = (name: "ghostty", version: "1.4.1")
 
     public internal(set) var screen: VTScreen
-    private var parser = VTParser()
+    private(set) var parser = VTParser()
 
     // Modes the input encoder reads.
     public private(set) var applicationCursorKeys = false
@@ -218,7 +218,9 @@ public struct VTTerminal: Sendable {
     private mutating func feed(_ bytes: UnsafeBufferPointer<UInt8>) -> [VTEvent] {
         var events: [VTEvent] = []
         let shape = pointerShape
-        var parser = self.parser, i = 0
+        // Taken out, not copied: a string it is in the middle of (an image) would be copied with every piece that comes.
+        var parser = VTParser(), i = 0
+        swap(&parser, &self.parser)
         while i < bytes.count {
             // Runs of ASCII, most of all output, go to the screen as they are, and so do those of ideographs and kana.
             var end = i

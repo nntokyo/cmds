@@ -23,7 +23,7 @@ struct VTGraphicsCommand: Equatable, Sendable {
         case compose(Composition)
     }
 
-    /// `q`: which answers the program does not want.
+    /// `q`: which answers the program does not want: `ok`, not the OKs; `failures`, none at all.
     enum Quiet: Equatable, Sendable { case no, ok, failures }
 
     var action: Action
@@ -111,7 +111,7 @@ struct VTGraphicsCommand: Equatable, Sendable {
         var y: UInt32 = 0
         /// The frame (from 1) whose pixels a new one begins with; 0: it begins with `background`.
         var base: UInt32 = 0
-        /// The frame to change; 0, or one past the last: a new one.
+        /// The frame to change; 0, or any past the last: a new one.
         var edited: UInt32 = 0
         /// Milliseconds until the next frame. 0: the default, or as it is; below 0: the frame is never shown by itself.
         var gap: Int32 = 0
@@ -182,7 +182,8 @@ extension VTGraphicsCommand {
         /// The most characters a value has: a 32-bit number and its sign.
         private static let longest = 11
 
-        /// Nil when a number is none, or not a 32-bit one. Keys that are no letter, and values too long, are left out.
+        /// Nil when a number is none, or not a 32-bit one. Keys that are no letter, and values too long, are left out; the
+        /// keys after them still count (libghostty drops those after a long one too).
         static func read(_ string: ArraySlice<UInt8>) -> (Keys, payload: ArraySlice<UInt8>)? {
             var keys = Keys(), rest = string
             while true {
@@ -221,7 +222,7 @@ extension VTGraphicsCommand {
             guard text.count % 4 != 1 else { return nil }
             text += [UInt8](repeating: UInt8(ascii: "="), count: (4 - text.count % 4) % 4)
         }
-        guard text.count % 4 == 0 else { return nil }
+        guard text.count % 4 == 0, !text.suffix(3).allSatisfy({ $0 == UInt8(ascii: "=") }) else { return nil }
         return Data(base64Encoded: Data(text)).map { [UInt8]($0) }
     }
 }

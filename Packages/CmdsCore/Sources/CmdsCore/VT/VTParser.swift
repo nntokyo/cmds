@@ -16,7 +16,8 @@ public enum VTAction: Equatable, Sendable {
     case osc([UInt8], bell: Bool)
     /// `ESC P … ESC \`: the CSI-like header, then the data string.
     case dcs(parameters: [[Int]], marker: UInt8?, intermediates: [UInt8], final: UInt8, data: [UInt8])
-    /// `ESC _ G … ESC \`: a command of the Kitty graphics protocol, the bytes after the G.
+    /// `ESC _ G … ESC \`: a command of the Kitty graphics protocol, the bytes after the G. Bytes past 7F are none of its,
+    /// and here no C1 controls either: a command with some is no command.
     case graphics([UInt8])
 }
 
@@ -26,8 +27,8 @@ public enum VTAction: Equatable, Sendable {
 public struct VTParser: Sendable {
     /// Longest OSC or DCS string kept (bytes); the rest is dropped, the sequence still ends normally.
     public static let maxStringLength = 1 << 20
-    /// Longest graphics command (bytes), as in libghostty (`Protocol.defaultMaxBytes`): Kitty takes more than the 4096 its
-    /// protocol asks for. A longer one is dropped.
+    /// Longest graphics command (bytes), keys included; libghostty allows its payload as much (`Protocol.defaultMaxBytes`).
+    /// Kitty, too, takes more than the 4096 its protocol asks for. A longer one is dropped.
     public static let maxGraphicsLength = 65 << 20
     /// Most parameters kept in one sequence (more are ignored, as xterm does).
     public static let maxParameters = 32
@@ -154,6 +155,11 @@ public struct VTParser: Sendable {
             dropGraphics()
         }
         return end
+    }
+
+    /// Where the string being collected is and how much room it has (tests).
+    var stringBuffer: (address: UInt, capacity: Int) {
+        (string.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }, string.capacity)
     }
 
     private mutating func dropGraphics() {
