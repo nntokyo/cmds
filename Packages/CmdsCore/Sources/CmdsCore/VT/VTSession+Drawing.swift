@@ -24,12 +24,15 @@ extension VTSession {
             guard !terminal.synchronizedOutput else { return nil }
             let screen = terminal.screen, top = screen.viewportTop
             var rows = (0..<screen.rows).map { index -> VTRowBuilder.Row in
-                var cells = screen.screenRow(top + index).cells
+                let source = screen.screenRow(top + index)
+                var cells = source.cells
                 // A history row may be kept without the blanks at its end.
                 if cells.count < screen.columns {
                     cells.append(contentsOf: repeatElement(.blank, count: screen.columns - cells.count))
                 }
-                return .init(cells: cells)
+                var row = VTRowBuilder.Row(cells: cells)
+                row.isPrompt = source.prompt != .none
+                return row
             }
             for part in Self.selectionRows(of: screen) { rows[part.row].selection = part.columns }
             if let search, search.rowsAreValid(in: screen) {

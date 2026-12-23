@@ -5,7 +5,7 @@ import XCTest
 /// Bold and italic faces as `SharedGridSet.collection` finds them and `Collection.completeStyles` makes them.
 final class VTFontStyleTests: XCTestCase {
     private func resolver(_ family: String) throws -> VTFontResolver {
-        VTFontResolver(family: family, points: 13, scale: 2)
+        VTFontResolver(families: VTFontFamilies(family), points: 13, scale: 2)
     }
 
     private func name(_ r: VTFontResolver, _ codepoint: UInt32, _ style: VTFontStyle) throws -> String {
@@ -50,7 +50,7 @@ final class VTFontStyleTests: XCTestCase {
     }
 
     func testTheStrokeWidensWithTheSize() throws {
-        let r = VTFontResolver(family: "Monaco", points: 28, scale: 1)
+        let r = VTFontResolver(families: VTFontFamilies("Monaco"), points: 28, scale: 1)
         let found = try XCTUnwrap(r.resolve(0x41, style: .bold))
         XCTAssertEqual(try XCTUnwrap(r.faces[found.faceIndex].syntheticBold), 2, accuracy: 1e-9)
     }
@@ -82,10 +82,40 @@ final class VTFontStyleTests: XCTestCase {
         XCTAssertNil(r.resolve(only))
     }
 
+    /// Several families are asked in their order, each style has its own, and those not installed are passed over.
+    func testFamilies() throws {
+        var families = VTFontFamilies()
+        families.regular = ["No Such Family 1047", "Monaco", "Hiragino Sans"]
+        families.bold = ["No Such Family 1047", "Courier New"]
+        families.italic = ["No Such Family 1047"]
+        let r = VTFontResolver(families: families, points: 13, scale: 2)
+        XCTAssertEqual(try name(r, 0x41, .regular), "Monaco")
+        let kanji = try XCTUnwrap(r.resolve(0x6C34)), face = r.faces[kanji.faceIndex]
+        XCTAssertEqual(CTFontCopyFamilyName(face.font) as String, "Hiragino Sans")
+        XCTAssertFalse(face.isFallback)
+        XCTAssertEqual(CTFontGetSize(face.font), 26, "as large as asked")
+        XCTAssertEqual(try name(r, 0x41, .bold), "CourierNewPS-BoldMT")
+        // None for italic: made from the regular one; bold italic from the real bold.
+        let italic = try XCTUnwrap(r.resolve(0x41, style: .italic)), both = try XCTUnwrap(r.resolve(0x41, style: .boldItalic))
+        XCTAssertEqual(CTFontCopyFamilyName(r.faces[italic.faceIndex].font) as String, "Monaco")
+        XCTAssertEqual(CTFontCopyPostScriptName(r.faces[both.faceIndex].font) as String, "CourierNewPS-BoldMT")
+        XCTAssertEqual(CTFontGetMatrix(r.faces[both.faceIndex].font).c, 0.267949, accuracy: 1e-6)
+        // The first one installed makes the cells.
+        XCTAssertEqual(VTFontMetrics(families: families, points: 13, scale: 2),
+                       VTFontMetrics(families: VTFontFamilies("Monaco"), points: 13, scale: 2))
+        // An emoji font first is not what the other styles are made of.
+        families.regular = ["Apple Color Emoji", "Monaco"]
+        families.bold = []
+        let emoji = VTFontResolver(families: families, points: 13, scale: 2)
+        let bold = try XCTUnwrap(emoji.resolve(0x41, style: .bold))
+        XCTAssertEqual(CTFontCopyFamilyName(emoji.faces[bold.faceIndex].font) as String, "Monaco")
+        XCTAssertNotNil(emoji.faces[bold.faceIndex].syntheticBold)
+    }
+
     func testMetricsAreOfTheFaceDrawn() throws {
         for family in ["Menlo", "Monaco", "PT Mono", "Courier New"] {
             let r = try resolver(family)
-            XCTAssertEqual(VTFontMetrics(family: family, points: 13, scale: 2),
+            XCTAssertEqual(VTFontMetrics(families: VTFontFamilies(family), points: 13, scale: 2),
                            VTFontMetrics(VTFaceMetrics(font: r.faces[0].font)), family)
         }
     }
@@ -93,13 +123,13 @@ final class VTFontStyleTests: XCTestCase {
     func testUnknownFamily() {
         // Without the built-in fonts too: Menlo, for the cells as well.
         for family in ["No Such Family 1047", "", nil] {
-            let r = VTFontResolver(family: family, points: 13, scale: 2)
+            let r = VTFontResolver(families: VTFontFamilies(family), points: 13, scale: 2)
             XCTAssertEqual(CTFontCopyPostScriptName(r.faces[0].font) as String, "Menlo-Regular")
             XCTAssertEqual(r.resolve(0x41, style: .bold).map {
                 CTFontCopyPostScriptName(r.faces[$0.faceIndex].font) as String
             }, "Menlo-Bold")
-            XCTAssertEqual(VTFontMetrics(family: family, points: 13, scale: 2),
-                           VTFontMetrics(family: "Menlo", points: 13, scale: 2))
+            XCTAssertEqual(VTFontMetrics(families: VTFontFamilies(family), points: 13, scale: 2),
+                           VTFontMetrics(families: VTFontFamilies("Menlo"), points: 13, scale: 2))
         }
     }
 

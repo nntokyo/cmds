@@ -342,8 +342,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `VTSymbols` has libghostty's sizes for the icons of Nerd Fonts (`VTNerdFontTable`, generated from its table by
    `scripts/vt/generate-nerd-font-table.py`; run it again after a libghostty update) and which cells a symbol may use
    (`constraintWidth`). The icons themselves come from the built-in symbols font.
-   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too. The
-   lock cursor (password input) is not drawn yet.
+   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too.
    Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and by style
    but the background, at the selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with
    Core Text as `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: a
@@ -397,18 +396,21 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    bytes, which is applied here.
 
    The config is read by cmds itself: `VTConfigFile` reads the files libghostty reads, those they include and the theme
-   under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: fonts' family and
-   size, colours with `palette-generate`, the cursor, the selection, the search, `minimum-contrast`, `window-padding-x`,
-   `-y` and `-balance` (`VTGridLayout`), `osc-color-report-format`. It is read again when the terminal font or
+   under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: the font's size
+   and its families, several and for each style (`VTFontFamilies`; one that is not installed is passed over, and the first
+   regular one makes the cells), colours with `palette-generate`, the cursor with `cursor-opacity`, the selection, the
+   search, `minimum-contrast`, `window-padding-x`, `-y` and `-balance` (`VTGridLayout`), `window-padding-color`, `osc-color-report-format`. It is read again when the terminal font or
    size in cmds' Settings changes, not when a file does. A program that asks (CSI ? 996 n) or wants to be told (mode 2031) learns the appearance; from libghostty it
    learns the dark one only when the theme is a pair. With three configs, the
    images of both engines are the same to the pixel (`CONFIG=` of the comparison script).
 
-   Not yet in the view: more than one `font-family` and those for bold and italic.
+   At a password prompt (the program reads lines and does not show them) the cursor is a lock. That is asked for with
+   each image, and five times a second only while the lock shows: with a cursor that does not blink, it comes with the
+   next output. There it is asked for all the time, but not while the terminal has no focus.
 
-   Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
-   `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock
-   cursor of a password prompt (the normal cursor shows there).
+   Not yet in the renderer: `font-style`, `font-synthetic-style`, `font-variation`, `font-codepoint-map` and the `adjust-`
+   keys, `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `window-colorspace`,
+   linear blending, images (Kitty graphics) and custom shaders.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

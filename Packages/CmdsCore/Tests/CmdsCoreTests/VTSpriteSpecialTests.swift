@@ -69,14 +69,14 @@ final class VTSpriteSpecialTests: XCTestCase {
     // MARK: In the atlas
 
     private func cache(_ change: (inout VTFontMetrics) -> Void = { _ in }) throws -> VTGlyphCache {
-        var metrics = VTFontMetrics(family: "Menlo", points: 13, scale: 2)
+        var metrics = VTFontMetrics(families: VTFontFamilies("Menlo"), points: 13, scale: 2)
         metrics.cellWidth = 16
         metrics.cellHeight = 32
         metrics.cursorHeight = 32
         metrics.underlinePosition = 27
         metrics.cursorThickness = 2
         change(&metrics)
-        let resolver = VTFontResolver(family: "Menlo", points: 13, scale: 2)
+        let resolver = VTFontResolver(families: VTFontFamilies("Menlo"), points: 13, scale: 2)
         return VTGlyphCache(resolver: resolver, metrics: metrics)
     }
 

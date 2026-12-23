@@ -17,6 +17,8 @@ public final class VTMetalRenderer {
         /// Where the grid starts, from the target's top left.
         public var left = 0
         public var top = 0
+        /// Where the padding has the colours of the cells beside it.
+        public var extends: Sides = []
         /// `minimum-contrast`: text, lines and a cursor with less against the background turn black or white. 1: never.
         public var minimumContrast: Float = 1
 
@@ -25,6 +27,14 @@ public final class VTMetalRenderer {
             self.rows = rows
             self.background = background
         }
+    }
+
+    public struct Sides: OptionSet, Sendable {
+        public let rawValue: UInt32
+        public init(rawValue: UInt32) { self.rawValue = rawValue }
+        // As in VTMetalShaders.
+        public static let left = Sides(rawValue: 1), right = Sides(rawValue: 2)
+        public static let top = Sides(rawValue: 4), bottom = Sides(rawValue: 8)
     }
 
     /// The target's format; its colour space is Display P3 (`CGColorSpace.displayP3`).
@@ -38,6 +48,7 @@ public final class VTMetalRenderer {
         var minimumContrast: Float
         /// 0 without a block cursor.
         var cursorCells: UInt32
+        var extends: UInt32
     }
 
     struct Instance {
@@ -183,7 +194,8 @@ public final class VTMetalRenderer {
             cursorText: Self.pack(block?.color ?? frame.background, 255),
             background: Self.pack(frame.background, 255),
             minimumContrast: frame.minimumContrast,
-            cursorCells: block.map { UInt32(clamping: $0.columns.upperBound &- $0.columns.lowerBound &+ 1) } ?? 0)
+            cursorCells: block.map { UInt32(clamping: $0.columns.upperBound &- $0.columns.lowerBound &+ 1) } ?? 0,
+            extends: frame.extends.rawValue)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBuffer(cells, offset: 0, index: 2)
