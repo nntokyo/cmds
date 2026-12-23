@@ -229,8 +229,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      `Collection.completeStyles` makes it: italic slanted by about 15°, bold by stroking the outlines (points / 14
      pixels, at least 1), bold italic from the real bold face or else from the italic one. A character the style's
      face does not have is drawn in the regular style. libghostty's built-in fonts are tried after the family (step 4
-     below). Different from libghostty: `font-synthetic-style`, `font-style-*`, `font-variation*`, `adjust-*` (the sizes
-     of cells and lines) and the per-style families of the config are not read; a made bold space is empty rather than
+     below). With `font-synthetic-style` off the regular face is used. Different from libghostty: `font-style-*`,
+     `font-variation*` and the per-style families of the config are not read; a made bold space is empty rather than
      a blank bitmap; an emoji family without letters is used as it is for bold and italic. As in libghostty, sharp
      corners of a made bold can be cut by a fraction of a pixel at the bitmap's edge from about 15 pt up.
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
@@ -449,9 +449,11 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    each image, and five times a second only while the lock shows: with a cursor that does not blink, it comes with the
    next output. There it is asked for all the time, but not while the terminal has no focus.
 
-   Not yet in the renderer: `font-style`, `font-synthetic-style`, `font-variation`, `font-codepoint-map` and the `adjust-`
-   keys, `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `window-colorspace`,
-   linear blending and custom shaders.
+   The user's `font-feature`, `font-synthetic-style`, `font-thicken`, `font-thicken-strength`, `font-shaping-break` and
+   `adjust-` keys are in `VTFontLook`, a part of the font families, so terminals share glyphs only when these agree too.
+
+   Not yet in the renderer: `font-style`, `font-variation` and `font-codepoint-map`, background images and opacity,
+   `window-colorspace`, linear blending and custom shaders.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

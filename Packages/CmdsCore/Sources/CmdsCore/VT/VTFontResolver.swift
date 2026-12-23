@@ -23,6 +23,7 @@ public enum VTFontStyle: Hashable, Sendable, CaseIterable {
 /// Those that are not installed are passed over.
 public struct VTFontFamilies: Hashable, Sendable {
     public var regular: [String] = [], bold: [String] = [], italic: [String] = [], boldItalic: [String] = []
+    public var look = VTFontLook()
 
     public init() {}
 
@@ -99,6 +100,7 @@ public final class VTFontResolver {
     private var styled: [VTFontStyle: (faces: [Int], isReal: Bool)] = [:]
     /// The families to look for bold and italic faces in; without one they are made from `base`.
     private let families: VTFontFamilies
+    var look: VTFontLook { families.look }
     /// The regular face the others are made from, nil when none has letters.
     private var base: Int?
     private let primaryMetrics: VTFaceMetrics
@@ -129,7 +131,9 @@ public final class VTFontResolver {
         let found = Array(all.prefix(onlyFirst ? 1 : .max))
         if !found.isEmpty { return (found.map { CTFontCreateWithFontDescriptor($0, size, nil) }, families, false) }
         if let text = builtIn?.text(.regular) { return ([CTFontCreateWithFontDescriptor(text, size, nil)], families, true) }
-        return ([CTFontCreateWithName("Menlo-Regular" as CFString, size, nil)], VTFontFamilies("Menlo"), false)
+        var menlo = VTFontFamilies("Menlo")
+        menlo.look = families.look
+        return ([CTFontCreateWithName("Menlo-Regular" as CFString, size, nil)], menlo, false)
     }
 
     /// `primary` made at its pixel size; `points` is the size the user chose (discovery asks for fonts at it).
@@ -197,7 +201,7 @@ public final class VTFontResolver {
     }
 
     /// The families' faces for `style`, found as `SharedGridSet.collection` finds them, else one made as
-    /// `Collection.completeStyles` makes it (`font-synthetic-style` is on by default); none when there is nothing to make
+    /// `Collection.completeStyles` makes it, or the regular one when the user wants none made (`font-synthetic-style`); none when there is nothing to make
     /// it of.
     private func styledFaces(_ style: VTFontStyle) -> (faces: [Int], isReal: Bool) {
         if let known = styled[style] { return known }
@@ -208,6 +212,8 @@ public final class VTFontResolver {
                 let font = CTFontCreateWithFontDescriptor($0, CTFontGetSize(faces[0].font), nil)
                 return add(Face(font: font, isFallback: false, color: ColorState(font: font)))
             }, true)
+        } else if let base, !families.look.made.contains(style) {
+            made = ([base], false)
         } else if let base {
             switch style {
             case .regular: made = ([base], true)

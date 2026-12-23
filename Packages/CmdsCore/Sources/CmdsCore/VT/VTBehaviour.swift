@@ -47,17 +47,7 @@ public struct VTBehaviour: Equatable, Sendable {
 
     /// `keystroke` and `output` with a comma between, each also with `no-`; or one value for both.
     static func scrollsOnKey(_ value: String) -> Bool? {
-        if let both = VTUserConfig.bool(value) { return both }
-        var keystroke = true
-        for part in value.split(separator: ",", omittingEmptySubsequences: false) {
-            switch part.trimmingCharacters(in: VTUserConfig.blanks) {
-            case "keystroke": keystroke = true
-            case "no-keystroke": keystroke = false
-            case "output", "no-output": break
-            default: return nil
-            }
-        }
-        return keystroke
+        VTUserConfig.flags(value, ["keystroke", "output"])?["keystroke"]
     }
 
     /// One number for both, or `precision:` and `discrete:` with a comma between.
