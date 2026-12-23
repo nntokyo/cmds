@@ -48,8 +48,9 @@ extension VTScreen {
         // The alternate screen is made when it is first shown.
         (widest, inactive.widest) = onAlternateScreen ? (second.widest, first.widest)
             : (first.widest, inactive.widest == 0 ? 0 : second.widest)
-        if columns != newColumns { tabStops = Array(stride(from: 8, to: newColumns, by: 8)) }
+        let widthChanged = columns != newColumns
         (rows, columns) = (newRows, newColumns)
+        if widthChanged { resetTabStops() }
         // Margins go back to the whole screen.
         (scrollTop, scrollBottom, leftMargin, rightMargin) = (0, newRows - 1, 0, newColumns - 1)
         if !selected.isEmpty { restoreSelection(Array(shown.points.prefix(selected.count))) }
@@ -71,9 +72,9 @@ private struct Resizing {
     private var columns: Int
     /// The cursor, the saved one when there is one, then the points given.
     private var pins: [(row: Int, column: Int)?]
-    private let hasSaved: Bool
     private var wraps: Bool
     private var saved: VTScreen.SavedCursor?
+    private var hasSaved: Bool { saved != nil }
     /// The cursor's row on the screen before; what follows depends on it.
     private let oldCursorRow: Int
     /// The most columns its rows have had since they were made (the capacity of libghostty's pages).
@@ -82,7 +83,7 @@ private struct Resizing {
     init(history: [VTPackedRow], state: VTScreen.ScreenState, rows: Int, columns: Int, points: [VTScreen.Position]) {
         all = history + state.grid.map(VTPackedRow.init)
         (self.rows, self.columns) = (rows, columns)
-        (saved, hasSaved, wraps, oldCursorRow) = (state.saved, state.saved != nil, state.cursor.wraps, state.cursor.row)
+        (saved, wraps, oldCursorRow) = (state.saved, state.cursor.wraps, state.cursor.row)
         widest = max(columns, state.widest)
         let base = history.count
         pins = [(base + state.cursor.row, state.cursor.column)]
@@ -211,7 +212,9 @@ private struct Resizing {
             if points.contains(0), let cursor = pins[0] { length = max(length, cursor.column + 1) }
             // A blank row is only made once a row with something in it follows.
             guard length > 0 else {
-                if !source.continues { made.newRows += 1 }
+                // Unlike in libghostty one that goes on from the row before ends that line, or the next would be joined to it
+                // (the cursor's row after text as wide as the screen, then a line feed).
+                if source.continues { made.newRows = max(made.newRows, 1) } else { made.newRows += 1 }
                 continue
             }
             for move in made.add(source, length, points.compactMap { i in pins[i].map { (i, $0.column) } }) {
@@ -241,7 +244,7 @@ private struct Resizing {
     /// Blanks the prompt the cursor is in, for the shell draws it anew (`clearPromptForRedraw`).
     mutating func clearPrompt(_ redraw: VTScreen.PromptRedraw) {
         guard let cursor = pins[0] else { return }
-        let start: Int?
+        let start: Int
         switch redraw {
         case .none: return
         case .last: start = cursor.row
@@ -249,10 +252,12 @@ private struct Resizing {
             // The prompt at or above the cursor, from its first row.
             var row = cursor.row
             while row >= 0, all[row].prompt == .none { row -= 1 }
-            while row > 0, all[row].prompt == .continuation, all[row - 1].prompt != .none { row -= 1 }
-            start = row >= 0 ? row : nil
+            guard row >= 0 else { return }
+            var first = row
+            while first > 0, all[first].prompt == .continuation, all[first - 1].prompt != .none { first -= 1 }
+            // A prompt whose first row is no longer there is blanked from the cursor's row on only, as there.
+            start = first == 0 && all[first].prompt == .continuation ? row : first
         }
-        guard let start else { return }
         for i in start..<(redraw == .last ? start + 1 : all.count) {
             all[i] = VTPackedRow(VTRow(cells: Array(repeating: .blank, count: columns), used: 0, wrapped: all[i].wrapped, hasEdge: false,
                                         continues: all[i].continues, prompt: all[i].prompt))

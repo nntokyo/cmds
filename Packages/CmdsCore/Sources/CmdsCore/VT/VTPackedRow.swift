@@ -22,7 +22,7 @@ struct VTPackedRow: Sendable {
 
     /// Header, runs, cells: read and written by this process only.
     private let bytes: ContiguousArray<UInt8>
-    /// The row's width: may change to any that its cells fit in (`fits`).
+    /// The row's width: may change to any that its cells fit in (`fit`).
     var columns: Int
     private static let headerSize = MemoryLayout<Header>.stride, runSize = MemoryLayout<Run>.stride
 
@@ -74,7 +74,8 @@ struct VTPackedRow: Sendable {
             // Padding between the fields is written too.
             out.initializeMemory(as: UInt8.self, repeating: 0, count: start)
             out.storeBytes(of: Header(cells: UInt32(count), runs: UInt32(runs.count),
-                                      wrapped: row.wrapped, hasEdge: row.hasEdge, continues: row.continues, isWide: isWide, prompt: row.prompt), as: Header.self)
+                                      wrapped: row.wrapped, hasEdge: row.hasEdge, continues: row.continues,
+                                      isWide: isWide, prompt: row.prompt), as: Header.self)
             var first = 0
             for (r, end) in runs.enumerated() {
                 (out + headerSize + r * runSize).storeBytes(of: Run(end: end, cell: cells[first]), as: Run.self)

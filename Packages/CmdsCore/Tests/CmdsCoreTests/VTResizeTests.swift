@@ -165,6 +165,30 @@ final class VTResizeTests: XCTestCase {
         XCTAssertFalse(t.screen.grid[0].wrapped)
     }
 
+    /// Without a history SU above other rows deletes lines, so none of them goes on in the next.
+    func testScrollingUpAboveOtherRowsEndsLinesWithoutAHistory() {
+        var t = VTTerminal(rows: 6, columns: 8, scrollbackLimit: 0)
+        feed(&t, "\u{1B}[2;1HW1-------------\u{1B}[1;3r\u{1B}[3;3H\u{1B}[1S")
+        XCTAssertEqual(t.screen.grid[0].text, "W1------")
+        XCTAssertFalse(t.screen.grid[0].wrapped)
+        t.resize(rows: 6, columns: 20)
+        XCTAssertEqual(t.screen.grid.prefix(2).map(\.text), ["W1------", "-------"])
+    }
+
+    /// Text as wide as the screen with the cursor after it: a line feed there ends the line, also for later resizes. (In
+    /// libghostty the next line is joined to it.)
+    func testALineFeedAfterAFullRowEndsTheLine() {
+        for (output, expected) in [("\r\nout", ["$ make test-all", "out", ""]), ("\r\n\r\nx", ["$ make test-all", "", "x"])] {
+            var t = VTTerminal(rows: 5, columns: 20)
+            feed(&t, "$ make test-all")
+            t.resize(rows: 5, columns: 15)
+            feed(&t, output)
+            t.resize(rows: 5, columns: 20)
+            XCTAssertEqual(t.screen.grid.prefix(3).map(\.text), expected)
+            XCTAssertFalse(t.screen.grid[0].wrapped)
+        }
+    }
+
     func testAnErasedEdgeEndsTheLine() {
         var t = VTTerminal(rows: 5, columns: 5)
         feed(&t, "abcdあ\u{1B}[1;5H\u{1B}[41m\u{1B}[1X\u{1B}[0m\u{1B}[2;3H")

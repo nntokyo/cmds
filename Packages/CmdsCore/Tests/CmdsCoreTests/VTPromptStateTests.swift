@@ -98,6 +98,8 @@ final class VTPromptStateTests: XCTestCase {
         XCTAssertEqual(rows(prompt(";redraw=1")), ["ABCDE", "", "", "", ""])
         XCTAssertEqual(rows(prompt(";redraw=last")), ["ABCDE", "one", "", "", ""])
         XCTAssertEqual(rows(prompt(";redraw=0")), ["ABCDE", "one", "two> echo", "", ""])
+        // The prompt's first row is gone: from the cursor's row on.
+        XCTAssertEqual(rows("\(e)]133;A\u{07}\r\n\n\n\nx\r\ny\(e)[3J"), ["", "", "", "x", ""])
         // Not while a command runs, nor below its output.
         XCTAssertEqual(rows(prompt() + "\r\n" + mark("C") + "output"), ["ABCDE", "one", "two> echo", "output", ""])
         // A command line wrapped by the resize goes as a whole.

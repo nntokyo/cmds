@@ -268,9 +268,14 @@ recorded outside cmds and replayed into both engines, so the app does not change
   0 or too many. 14 of 60,000 inputs differ: the colour of the empty cell a wide character left at the edge, once that
   character is gone, and a wide character past the right margin of a two-column region. 400 inputs with libghostty's
   answers are unit tests (`VTPrintingTests`). With `--resizes`, up to four
-  a run, 49 of 5,000 differ; 400 of these are unit tests as well. Most of the 49 are ED 22 on the alternate screen:
-  libghostty keeps the erased rows in a history nobody sees and shows them again when the screen gets higher, which is
-  left out on purpose. The others are an emptied edge cell whose row is in the history already, and its colour.
+  a run, 66 of 5,000 differ, and 400 that do not are unit tests as well. Most of the 66 are two differences made on
+  purpose. libghostty keeps the rows ED 22 erases on the alternate screen in a history nobody sees and shows them again
+  when the screen gets higher. And when a line is as wide as the screen and the cursor is after it, libghostty joins the
+  next line to it at the next resize, though a line feed came between (`$ make` at a width of 6, a line feed, wider
+  again); here the line feed ends it. The others are an emptied edge cell whose row is in the history already, the
+  cell a wide character left at a right margin, and its colour.
+  As there, everything from the prompt on is blanked when the shell draws it anew, so output of a shell that sends
+  OSC 133;A and B but never C goes too.
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays

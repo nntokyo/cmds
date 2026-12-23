@@ -146,7 +146,7 @@ final class VTPrintingTests: XCTestCase {
                 case 21: text += "\u{1B}[" + pick(["", "0", "1", "2", "5", "1;2", "2;3;4", ";", "0;2", "2;", "1;2;", ";1", "2:1", "1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1"])
                     + pick("aedGEFABCDkjHfWgrsu`XPKJbILMSTZ@m".map(String.init))
                 case 22: text += pick(["\u{1B}#8", "\u{1B}[!p", "\u{1B}H", "\u{1B}[3g", "\u{1B}[g", "\u{1B}[?5W", "\u{1B}[?69l", "\u{1B}[20h", "\u{1B}[20l",
-                                       "\u{1B}]133;A\u{7}", "\u{1B}]133;B\u{7}", "\u{1B}]133;C\u{7}", "\u{1B}]133;C\u{7}",
+                                       "\u{1B}]133;A\u{7}", "\u{1B}]133;A;redraw=1\u{7}", "\u{1B}]133;B\u{7}", "\u{1B}]133;C\u{7}", "\u{1B}]133;C\u{7}",
                                        "\u{1B}]133;A;k=c\u{7}", "\u{1B}]133;A;redraw=last\u{7}", "\u{1B}]133;A;redraw=0\u{7}"])
                 default: text += pick(["\u{1B}[1J", "\u{1B}[2J", "\u{1B}[J", "\u{1B}[3J", "\u{1B}[22J", "\u{1B}[K", "\u{1B}[3K"])
                 }
