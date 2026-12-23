@@ -61,7 +61,7 @@ final class VTFontMetricsTests: XCTestCase {
             .appendingPathComponent("VTFixtures/cell-sizes.json")
         let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: url))
         for c in cases {
-            let m = VTFontMetrics(family: c.family, points: c.points, scale: c.scale, builtIn: .inRepository)
+            let m = VTFontMetrics(families: VTFontFamilies(c.family), points: c.points, scale: c.scale, builtIn: .inRepository)
             XCTAssertEqual([m.cellWidth, m.cellHeight], c.cell, "\(c.family) \(c.points) pt at \(c.scale)x")
         }
         XCTAssertGreaterThan(cases.count, 10)
@@ -118,7 +118,7 @@ final class VTFontMetricsTests: XCTestCase {
         XCTAssertNotNil(face.underlineThickness)
         let m = VTFontMetrics(face)
         XCTAssertEqual(m.cellWidth, Int(advance.rounded()))
-        XCTAssertEqual(m, VTFontMetrics(family: "Menlo", points: 13, scale: 2))
+        XCTAssertEqual(m, VTFontMetrics(families: VTFontFamilies("Menlo"), points: 13, scale: 2))
         XCTAssertTrue(m.underlinePosition > m.cellHeight - m.cellBaseline, "below the baseline")
         XCTAssertTrue(m.strikethroughPosition < m.cellHeight - m.cellBaseline, "above the baseline")
     }

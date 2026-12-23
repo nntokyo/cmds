@@ -15,8 +15,8 @@ public struct VTUserConfig: Equatable, Sendable {
         case none, balanced, equal
     }
 
-    /// `font-family`: the first is the terminal's font.
-    public var fontFamilies: [String] = []
+    /// `font-family`, `-bold`, `-italic` and `-bold-italic`, as written: see `VTFontFamilies.completed`.
+    public var fonts = VTFontFamilies()
     public var fontSize = 13.0
     /// The palette is as written; `drawnColors` has the generated one.
     public var colors = VTUserConfig.standardColors
@@ -27,6 +27,8 @@ public struct VTUserConfig: Equatable, Sendable {
     public var cursorStyle = VTCursorStyle.block
     /// `cursor-style-blink`, nil when it is not set.
     public var cursorBlinks: Bool?
+    /// `cursor-opacity`, 0 to 255.
+    public var cursorAlpha: UInt8 = 255
     public var minimumContrast = 1.0
     /// Only for terminals made afterwards, as there.
     public var scrollback = VTScrollbackLimits()
@@ -34,6 +36,8 @@ public struct VTUserConfig: Equatable, Sendable {
     public var colorReplies = VTTerminal.ColorReplies.wide
     public var padding = Padding()
     public var balance = Balance.none
+    /// `window-padding-color`.
+    public var paddingColor = VTPaddingColor.background
 
     static let standardColors = VTColorScheme(foreground: RGB(0xFF, 0xFF, 0xFF), background: RGB(0x28, 0x2C, 0x34))
 
@@ -66,12 +70,17 @@ public struct VTUserConfig: Equatable, Sendable {
             if isEmpty { self[keyPath: path] = standard[keyPath: path] }
             else if let on = Self.bool(value ?? "true") { self[keyPath: path] = on }
         }
+        func add(_ path: WritableKeyPath<VTFontFamilies, [String]>) {
+            if isEmpty { fonts[keyPath: path] = [] } else if let value { fonts[keyPath: path].append(value) }
+        }
         /// Keys of older versions, which only ever set something.
         var isOn: Bool { !isEmpty && Self.bool(value ?? "true") == true }
 
         switch key {
-        case "font-family":
-            if isEmpty { fontFamilies = [] } else if let value { fontFamilies.append(value) }
+        case "font-family": add(\.regular)
+        case "font-family-bold": add(\.bold)
+        case "font-family-italic": add(\.italic)
+        case "font-family-bold-italic": add(\.boldItalic)
         case "font-size": change(\.fontSize) { Self.number($0).flatMap { $0.isFinite ? min(max($0, 1), 255) : nil } }
         case "foreground": change(\.colors.foreground, Self.color)
         case "background": change(\.colors.background, Self.color)
@@ -86,6 +95,7 @@ public struct VTUserConfig: Equatable, Sendable {
             change(\.cursorStyle) {
                 ["block": .block, "bar": .bar, "underline": .underline, "block_hollow": .hollowBlock][$0]
             }
+        case "cursor-opacity": change(\.cursorAlpha, Self.alpha)
         case "cursor-style-blink":
             if isEmpty { cursorBlinks = nil } else if let blinks = Self.bool(value ?? "true") { cursorBlinks = blinks }
         case "selection-foreground": change(\.colors.selectionForeground, Self.choice)
@@ -99,9 +109,7 @@ public struct VTUserConfig: Equatable, Sendable {
         case "bold-color": change(\.colors.bold) { $0 == "bright" ? .bright : Self.color($0).map { .color($0) } }
         case "bold-is-bright": if isOn { colors.bold = .bright }
         case "faint-opacity":
-            change(\.colors.faintAlpha) {
-                Self.number($0).flatMap { $0.isNaN ? nil : UInt8((min(max($0, 0), 1) * 255).rounded(.up)) }
-            }
+            change(\.colors.faintAlpha, Self.alpha)
         case "minimum-contrast":
             change(\.minimumContrast) { Self.number($0).flatMap { $0.isNaN ? nil : min(max($0, 1), 21) } }
         case "scrollback-limit-bytes", "scrollback-limit": change(\.scrollback.bytes, Self.limit)
@@ -114,6 +122,8 @@ public struct VTUserConfig: Equatable, Sendable {
             change(\.padding.y, Self.pair)
         case "window-padding-balance":
             change(\.balance) { ["false": Balance.none, "true": .balanced, "equal": .equal][$0] }
+        case "window-padding-color":
+            change(\.paddingColor) { ["background": .background, "extend": .extend, "extend-always": .always][$0] }
         default: break
         }
     }
@@ -157,6 +167,11 @@ public struct VTUserConfig: Equatable, Sendable {
 
     private static func number(_ value: String) -> Double? { digits(value).flatMap(Double.init) }
 
+    /// An opacity, 0 to 1.
+    private static func alpha(_ value: String) -> UInt8? {
+        number(value).flatMap { $0.isNaN ? nil : UInt8((min(max($0, 0), 1) * 255).rounded(.up)) }
+    }
+
     private static func color(_ value: String) -> RGB? { VTColorSpec.parse(value.utf8) }
 
     private static func choice(_ value: String) -> VTColorScheme.Choice? {
@@ -185,6 +200,16 @@ extension VTUserConfig.Padding {
         get { [top, bottom] }
         set { (top, bottom) = (newValue[0], newValue[1]) }
     }
+}
+
+/// What the padding around the grid shows (`window-padding-color`).
+public enum VTPaddingColor: Sendable {
+    /// The terminal's background.
+    case background
+    /// The background of the cell beside it, except above and below rows where that looks wrong (`VTRowBuilder.extends`).
+    case extend
+    /// The background of the cell beside it.
+    case always
 }
 
 /// Where the grid is in a view, in pixels (`renderer/size.zig`).

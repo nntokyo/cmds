@@ -5,7 +5,7 @@ import XCTest
 /// Cases of libghostty's `font/shaper/coretext.zig`, on fonts macOS has.
 final class VTShaperTests: XCTestCase {
     private func shaper(_ family: String = "Menlo", points: Double = 12) throws -> (VTShaper, VTFontResolver) {
-        let resolver = VTFontResolver(family: family, points: points, scale: 1)
+        let resolver = VTFontResolver(families: VTFontFamilies(family), points: points, scale: 1)
         try XCTSkipUnless((CTFontCopyFamilyName(resolver.faces[0].font) as String) == family, "\(family) is not installed")
         return (VTShaper(resolver: resolver), resolver)
     }
@@ -239,7 +239,7 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(vowel.count, 1)
         let glyphs = shaper.shape(vowel[0])
         XCTAssertEqual(glyphs.map(\.cell), [0, 0])
-        let width = try XCTUnwrap(VTFontMetrics(family: "Noto Sans Tai Tham", points: 12, scale: 1)).cellWidth
+        let width = try XCTUnwrap(VTFontMetrics(families: VTFontFamilies("Noto Sans Tai Tham"), points: 12, scale: 1)).cellWidth
         XCTAssertEqual(glyphs[0].offsetX, width, "the letter goes after its vowel")
         XCTAssertEqual(glyphs[1].offsetX, 0)
         XCTAssertEqual(CTFontCopyFamilyName(resolver.faces[0].font) as String, "Noto Sans Tai Tham")
@@ -257,7 +257,7 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(runs.count, 1)
         let glyphs = shaper.shape(runs[0])
         XCTAssertEqual(glyphs.map(\.cell), [0, 0, 0])
-        let width = try XCTUnwrap(VTFontMetrics(family: "Noto Sans Javanese", points: 12, scale: 1)).cellWidth
+        let width = try XCTUnwrap(VTFontMetrics(families: VTFontFamilies("Noto Sans Javanese"), points: 12, scale: 1)).cellWidth
         XCTAssertGreaterThan(try XCTUnwrap(glyphs.last).offsetX, 3 * width)
     }
 

@@ -1,8 +1,8 @@
 @testable import CmdsCore
 import XCTest
 
-/// Text, what moves and changes it, and resizes, against libghostty (#1193, #1205): `VTPrinting/cases.txt` has random
-/// inputs with what libghostty-vt showed for them. `scripts/vt/compare-printing.py` makes many more and compares them.
+/// Text, what moves and changes it, and resizes, against libghostty (#1193, #1205): `VTPrinting/cases.txt` and, with
+/// resizes, `resizes.txt` have random inputs with what libghostty-vt showed for them. `scripts/vt/compare-printing.py` makes many more and compares them.
 final class VTPrintingTests: XCTestCase {
     private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("VTPrinting")
 
@@ -12,8 +12,12 @@ final class VTPrintingTests: XCTestCase {
         var size: (rows: Int, columns: Int)?
     }
 
-    func testAsLibghosttyShowsIt() throws {
-        let lines = try String(contentsOf: Self.folder.appendingPathComponent("cases.txt"), encoding: .utf8).split(separator: "\n")
+    func testAsLibghosttyShowsIt() throws { try check("cases.txt") }
+
+    func testResizesAsInLibghostty() throws { try check("resizes.txt") }
+
+    private func check(_ file: String) throws {
+        let lines = try String(contentsOf: Self.folder.appendingPathComponent(file), encoding: .utf8).split(separator: "\n")
         XCTAssertGreaterThan(lines.count, 300)
         for line in lines {
             let fields = line.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
@@ -58,6 +62,8 @@ final class VTPrintingTests: XCTestCase {
     /// As `scripts/vt/print-reference.c` writes it.
     private static func shown(_ parts: [Part], rows: Int, columns: Int) -> String {
         var terminal = VTTerminal(rows: rows, columns: columns)
+        // The library, unlike the app, leaves a prompt as it is unless the shell says it draws it anew.
+        terminal.screen.shellRedrawsPrompt = .none
         for part in parts {
             terminal.feed(part.bytes)
             if let size = part.size { terminal.resize(rows: size.rows, columns: size.columns) }
@@ -140,7 +146,8 @@ final class VTPrintingTests: XCTestCase {
                 case 21: text += "\u{1B}[" + pick(["", "0", "1", "2", "5", "1;2", "2;3;4", ";", "0;2", "2;", "1;2;", ";1", "2:1", "1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1"])
                     + pick("aedGEFABCDkjHfWgrsu`XPKJbILMSTZ@m".map(String.init))
                 case 22: text += pick(["\u{1B}#8", "\u{1B}[!p", "\u{1B}H", "\u{1B}[3g", "\u{1B}[g", "\u{1B}[?5W", "\u{1B}[?69l", "\u{1B}[20h", "\u{1B}[20l",
-                                       "\u{1B}]133;A\u{7}", "\u{1B}]133;B\u{7}", "\u{1B}]133;C\u{7}"])
+                                       "\u{1B}]133;A\u{7}", "\u{1B}]133;A;redraw=1\u{7}", "\u{1B}]133;B\u{7}", "\u{1B}]133;C\u{7}", "\u{1B}]133;C\u{7}",
+                                       "\u{1B}]133;A;k=c\u{7}", "\u{1B}]133;A;redraw=last\u{7}", "\u{1B}]133;A;redraw=0\u{7}"])
                 default: text += pick(["\u{1B}[1J", "\u{1B}[2J", "\u{1B}[J", "\u{1B}[3J", "\u{1B}[22J", "\u{1B}[K", "\u{1B}[3K"])
                 }
             }

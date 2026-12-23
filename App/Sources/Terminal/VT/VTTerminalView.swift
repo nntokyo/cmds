@@ -36,7 +36,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private static let builtInFonts = Bundle.main.resourceURL.map {
         VTBuiltInFonts(folder: $0.appendingPathComponent("Fonts"))
     }
-    private var fontFamily: String?
+    private var fonts = VTFontFamilies()
     private var metrics: VTFontMetrics?
     private var fontPoints = 13.0
     /// The settings they were made from.
@@ -118,16 +118,18 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     // MARK: Size
 
-    /// The font of cmds › Settings or else of the user's Ghostty config, and its
-    /// cell as `VTFontMetrics` computes it.
+    /// The fonts of the user's Ghostty config, and the cell as `VTFontMetrics` computes it. The font of cmds › Settings
+    /// takes the place of `font-family` only, as for libghostty: a `font-family-bold` stays.
     private func updateFont() {
         let settings = AppSettings.shared
         fontSettings = (settings.terminalFontFamily, settings.terminalFontSize)
         fontPoints = settings.terminalFontSize ?? configuration.fontSize
-        fontFamily = settings.terminalFontFamilyName ?? configuration.fontFamilies.first
+        fonts = configuration.fonts
+        if let family = settings.terminalFontFamilyName { fonts.regular = [family] }
+        fonts = fonts.completed
         // Out of a window the scale it had stays.
         scale = window?.backingScaleFactor ?? (scale > 0 ? scale : NSScreen.main?.backingScaleFactor ?? 2)
-        let metrics = VTFontMetrics(family: fontFamily, points: fontPoints, scale: scale, builtIn: Self.builtInFonts)
+        let metrics = VTFontMetrics(families: fonts, points: fontPoints, scale: scale, builtIn: Self.builtInFonts)
         self.metrics = metrics
         cell = CGSize(width: CGFloat(metrics.cellWidth) / scale, height: CGFloat(metrics.cellHeight) / scale)
         resizeGrid()
@@ -234,7 +236,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private func options() -> VTScreenRenderer.Options {
         drawnSize = bounds.size
         var options = VTScreenRenderer.Options(width: Int((bounds.width * scale).rounded()),
-                                               height: Int((bounds.height * scale).rounded()), fontFamily: fontFamily,
+                                               height: Int((bounds.height * scale).rounded()), fonts: fonts,
                                                fontPoints: fontPoints, scale: Double(scale),
                                                colors: colors)
         options.builtInFonts = Self.builtInFonts
@@ -242,6 +244,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         options.left = Int((origin.x * scale).rounded())
         options.top = Int((origin.y * scale).rounded())
         options.cursorStyle = configuration.cursorStyle
+        options.cursorAlpha = configuration.cursorAlpha
+        options.paddingColor = configuration.paddingColor
         options.minimumContrast = Float(configuration.minimumContrast)
         options.isFocused = isFocused
         options.isBlinkOn = isBlinkOn

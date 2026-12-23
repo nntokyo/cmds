@@ -493,8 +493,8 @@ public struct VTTerminal: Sendable {
                 keepPrimaryCursorShape()
                 screen.saveCursor()
                 let switches = !screen.onAlternateScreen, wraps = screen.pendingWrap, style = screen.style
-                if switches { screen.style = screen.inactive.style }
-                let cleared = screen.style
+                // With the style last set on the alternate screen.
+                let cleared = switches ? screen.inactive.style : screen.style
                 screen.switchScreen(alternate: true, copiesCursor: true)
                 screen.style = cleared
                 screen.clearShownScreen()

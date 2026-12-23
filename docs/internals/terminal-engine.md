@@ -219,10 +219,12 @@ random-input test that checks the grid keeps its size and nothing traps.
 5. **SGR and OSC** (`VTTerminal`): SGR colours with missing arguments ignored without running them as other codes;
    OSC 0/2/4/7 (local host only)/8/9/9;4/10–12/21/52 (target kept; reads asked, never answered silently)/133/777 with field-exact
    parsing and length caps; the link table reference-counted and capped.
-6. **Scrollback and resize**: the rows packed (`VTPackedRow`), the oldest dropped at the limit; same-size resize does nothing; shrinking trims blank
-   rows below the cursor first and never evicts the cursor's row; the alternate screen is resized without reflow and
-   the primary screen is resized with it; reflow bounded to the scrollback limit, wide characters kept whole, saved
-   cursor moved with its text.
+6. **Scrollback and resize**: the rows packed (`VTPackedRow`), the oldest dropped at the limit; same-size resize does nothing; resizes
+   are a port of libghostty's (`VTScreen+Resize.swift`): the screen is always the last rows, so a lower one pushes rows
+   into the history after blank ones at the end are dropped, and a higher one takes rows back when the cursor is on the
+   last row; wrapped lines are wrapped again, wide characters kept whole, both cursors, the selection and the viewport
+   moved with their text; the alternate screen, and with autowrap off the primary one, is cut or padded; a prompt the
+   shell draws anew (OSC 133;A `redraw=`, on unless it says otherwise) is blanked.
 7. **Corpus check**: recorded byte streams from real sessions replayed through the engine and compared cell by cell
    with libghostty's screens (read through `TerminalSurface.visibleStyledRows` in a DEBUG API). Differences are listed
    per case; stage 3 starts when the agreed cases match.
@@ -265,7 +267,15 @@ recorded outside cmds and replayed into both engines, so the app does not change
   REP, character sets, tab stops, DECALN, DECSTR, prompt marks, both screens (47, 1047, 1048, 1049), parameters left out,
   0 or too many. 14 of 60,000 inputs differ: the colour of the empty cell a wide character left at the edge, once that
   character is gone, and a wide character past the right margin of a two-column region. 400 inputs with libghostty's
-  answers are unit tests (`VTPrintingTests`). With `--resizes` two in five still differ (#1205).
+  answers are unit tests (`VTPrintingTests`). With `--resizes`, up to four
+  a run, 66 of 5,000 differ, and 400 that do not are unit tests as well. Most of the 66 are two differences made on
+  purpose. libghostty keeps the rows ED 22 erases on the alternate screen in a history nobody sees and shows them again
+  when the screen gets higher. And when a line is as wide as the screen and the cursor is after it, libghostty joins the
+  next line to it at the next resize, though a line feed came between (`$ make` at a width of 6, a line feed, wider
+  again); here the line feed ends it. The others are an emptied edge cell whose row is in the history already, the
+  cell a wide character left at a right margin, and its colour.
+  As there, everything from the prompt on is blanked when the shell draws it anew, so output of a shell that sends
+  OSC 133;A and B but never C goes too.
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
@@ -332,8 +342,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `VTSymbols` has libghostty's sizes for the icons of Nerd Fonts (`VTNerdFontTable`, generated from its table by
    `scripts/vt/generate-nerd-font-table.py`; run it again after a libghostty update) and which cells a symbol may use
    (`constraintWidth`). The icons themselves come from the built-in symbols font.
-   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too. The
-   lock cursor (password input) is not drawn yet.
+   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too.
    Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and by style
    but the background, at the selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with
    Core Text as `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: a
@@ -387,18 +396,21 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    bytes, which is applied here.
 
    The config is read by cmds itself: `VTConfigFile` reads the files libghostty reads, those they include and the theme
-   under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: fonts' family and
-   size, colours with `palette-generate`, the cursor, the selection, the search, `minimum-contrast`, `window-padding-x`,
-   `-y` and `-balance` (`VTGridLayout`), `osc-color-report-format`. It is read again when the terminal font or
+   under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: the font's size
+   and its families, several and for each style (`VTFontFamilies`; one that is not installed is passed over, and the first
+   regular one makes the cells), colours with `palette-generate`, the cursor with `cursor-opacity`, the selection, the
+   search, `minimum-contrast`, `window-padding-x`, `-y` and `-balance` (`VTGridLayout`), `window-padding-color`, `osc-color-report-format`. It is read again when the terminal font or
    size in cmds' Settings changes, not when a file does. A program that asks (CSI ? 996 n) or wants to be told (mode 2031) learns the appearance; from libghostty it
    learns the dark one only when the theme is a pair. With three configs, the
    images of both engines are the same to the pixel (`CONFIG=` of the comparison script).
 
-   Not yet in the view: more than one `font-family` and those for bold and italic.
+   At a password prompt (the program reads lines and does not show them) the cursor is a lock. That is asked for with
+   each image, and five times a second only while the lock shows: with a cursor that does not blink, it comes with the
+   next output. There it is asked for all the time, but not while the terminal has no focus.
 
-   Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
-   `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock
-   cursor of a password prompt (the normal cursor shows there).
+   Not yet in the renderer: `font-style`, `font-synthetic-style`, `font-variation`, `font-codepoint-map` and the `adjust-`
+   keys, `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `window-colorspace`,
+   linear blending, images (Kitty graphics) and custom shaders.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;
@@ -519,8 +531,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is
    raised to a page of some hundred), and rows where every cell has another style than the one before take more room
-   here, so fewer are kept. A resize wraps only the lines that need it: under a millisecond with 29,000 short lines, some
-   0.2 s with one line of 73,000 rows.
+   here, so fewer are kept. A resize wraps only the lines that need it: some 2 ms with 29,000 short lines, 25 ms when
+   half of them wrap, 0.08 s with one line of 73,000 rows.
 
    Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
    (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that
