@@ -9,17 +9,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
+  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
+  on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
+  threshold (80%) stay as they are.
+
+## [0.169.0] - 2026-12-23
+
+### Changed
+
 - Sidebar (#1185): the tooltip on a workspace's agent lines (every agent's figures and the account's limits) is made
   when it is about to show, instead of again with every status report. It says the same as before.
   Measured with Debug builds (optimised) on a test instance with 20 workspaces, each with an agent reporting once a
   second (medians of three 60-second runs, the builds alternated, range in brackets; this Mac was busy with other
   builds, which the ranges show): the app's CPU 3.5 % → 3.0 % (3.3–3.6 → 2.7–3.2), bringing the sidebar's rows up to
   date 502 ms → 167 ms a minute (202–927 → 118–822).
-
-- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
-  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
-  on; from this version on it stops after 3 tries that did not bring the context down (#1209). The mark and the
-  notice at the threshold (80%) stay as they are.
 
 ### Fixed
 
