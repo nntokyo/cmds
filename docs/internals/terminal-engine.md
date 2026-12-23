@@ -506,24 +506,29 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    on any of them.
 
    `scripts/vt/measure-engines.py` takes them, with an optimised DEBUG build. Latency ends at the image on the view's
-   layer, not at the screen, so no window has to come to the front. First numbers (Apple M1, busy with other work, two runs
-   an engine, the engines alternated, median and range; own engine as of the packed history, the idle rows as of the kept images):
+   layer, not at the screen, so no window has to come to the front. Apple M1, load 4 to 6, three runs an engine, the
+   engines alternated, median and range (the idle rows: two runs, on a busier Mac):
 
    | | libghostty | own engine |
    |---|---|---|
-   | `seq 1 2000000`, wall s | 3.12 (3.07–3.18) | 2.34 (2.32–2.37) |
-   | the same, CPU s | 7.27 (7.26–7.27) | 2.99 (2.95–3.04) |
-   | coloured `git log -p`, 5.5 MB, wall s | 0.04 (0.04–0.05) | **0.18** (0.18–0.18) |
-   | the same, CPU s | 0.25 (0.22–0.28) | 0.25 (0.24–0.25) |
+   | `seq 1 2000000`, wall s | 2.80 (2.78–2.83) | 2.31 (2.31–2.32) |
+   | the same, CPU s | 6.55 (6.50–6.57) | 3.40 (3.38–3.48) |
+   | coloured `git log -p`, 5.5 MB, wall s | 0.04 (0.04–0.04) | **0.13** (0.13–0.13) |
+   | the same, CPU s | 0.13 (0.12–0.19) | **0.18** (0.18–0.22) |
    | idle, focused, steady cursor, CPU ms a second | 6.32 (6.27–6.37) | 2.09 (2.04–2.14) |
    | idle, focused, blinking cursor, CPU ms a second | 6.31 (6.20–6.41) | 4.14 (4.09–4.19) |
-   | key to image, median ms | 24.1 (24.0–24.3) | 2.7 (2.7–2.8) |
-   | a pane's memory, empty, MB | 4.4 (3.8–5.0) | 0.9 (0.0–1.7) |
-   | the same after 20,000 lines of 100 characters, MB | 5.4 (4.8–6.0) | 4.4 (4.1–4.7) |
+   | key to image, median ms | 23.1 (22.8–23.3) | 2.7 (2.7–3.1) |
+   | a pane's memory, empty, MB | 3.8 (3.7–4.4) | under 1 |
+   | the same after 20,000 lines of 100 characters, MB | 4.7 (4.6–5.3) | **6.1** (5.8–6.1) |
 
-   The last row is not quite like for like: libghostty keeps all of these lines, the own engine 10,000. libghostty makes a
-   frame every 0.6 s also while a focused cursor is steady. Open: the one in bold, the history's
-   limit (libghostty's is 50 MB of cells), and a final run on a quiet Mac.
+   libghostty makes a frame every 0.6 s also while a focused cursor is steady. The own engine is behind in the numbers in
+   bold: a tenth of a second for 5.5 MB of coloured text, and 1.4 MB a pane.
+
+   The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
+   some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is
+   raised to a page of some hundred), and rows where every cell has another style than the one before take more room
+   here, so fewer are kept. A resize wraps only the lines that need it: under a millisecond with 29,000 short lines, some
+   0.2 s with one line of 73,000 rows.
 
    Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
    (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that
