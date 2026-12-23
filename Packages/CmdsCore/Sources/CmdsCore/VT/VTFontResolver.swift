@@ -121,11 +121,12 @@ public final class VTFontResolver {
                   primaryIsBuiltIn: primary.isBuiltIn)
     }
 
-    /// The regular fonts, of which the first one's metrics make the cells.
-    static func primary(families: VTFontFamilies, points: Double, scale: Double,
-                        builtIn: VTBuiltInFonts?) -> (fonts: [CTFont], families: VTFontFamilies, isBuiltIn: Bool) {
+    /// The regular fonts, of which the first one's metrics make the cells; with `onlyFirst` just that one.
+    static func primary(families: VTFontFamilies, points: Double, scale: Double, builtIn: VTBuiltInFonts?,
+                        onlyFirst: Bool = false) -> (fonts: [CTFont], families: VTFontFamilies, isBuiltIn: Bool) {
         let size = CGFloat(points * scale)
-        let found = families.regular.compactMap { matching(family: $0, style: .regular, size: points).first }
+        let all = families.regular.lazy.compactMap { matching(family: $0, style: .regular, size: points).first }
+        let found = Array(all.prefix(onlyFirst ? 1 : .max))
         if !found.isEmpty { return (found.map { CTFontCreateWithFontDescriptor($0, size, nil) }, families, false) }
         if let text = builtIn?.text(.regular) { return ([CTFontCreateWithFontDescriptor(text, size, nil)], families, true) }
         return ([CTFontCreateWithName("Menlo-Regular" as CFString, size, nil)], VTFontFamilies("Menlo"), false)

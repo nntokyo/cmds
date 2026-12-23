@@ -259,6 +259,6 @@ public struct VTFontMetrics: Hashable, Sendable {
     /// the font that draws without them.
     public init(families: VTFontFamilies, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
         self.init(VTFaceMetrics(font: VTFontResolver.primary(families: families, points: points, scale: scale,
-                                                             builtIn: builtIn).fonts[0]))
+                                                             builtIn: builtIn, onlyFirst: true).fonts[0]))
     }
 }
