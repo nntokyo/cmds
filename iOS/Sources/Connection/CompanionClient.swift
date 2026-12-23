@@ -244,7 +244,9 @@ final class CompanionClient {
             backoff.reset()
             openTransport()
         case .connected:
-            if Date().timeIntervalSince(lastInbound) > Self.resumeStaleAfter { openTransport() }
+            guard Date().timeIntervalSince(lastInbound) > Self.resumeStaleAfter else { return }
+            backoff.reset()
+            openTransport()
         default:
             break
         }

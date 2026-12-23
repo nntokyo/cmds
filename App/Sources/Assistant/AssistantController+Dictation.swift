@@ -48,7 +48,7 @@ extension AssistantController {
     }
 
     /// The dictation is over (typed, or dropped): its state and the microphone started for it.
-    private func endDictation() {
+    func endDictation() {
         guard let started = dictation?.startedMicrophone else { return }
         dictation = nil
         listener.discardHeld()

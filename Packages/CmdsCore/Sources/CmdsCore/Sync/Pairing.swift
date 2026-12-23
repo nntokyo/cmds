@@ -108,14 +108,21 @@ public struct SyncBackoff: Sendable {
         return raw * (1 - jitter + 2 * jitter * random)
     }
 
-    public mutating func reset() { attempt = 0 }
+    public mutating func reset() {
+        attempt = 0
+        shortInARow = 0
+    }
 
     /// A connection that lasted this long worked: the next delays start from the shortest again. A Mac that ends each
     /// connection right after `welcome` would else be asked twice a second without an end (#1229).
     public static let steadyTime: TimeInterval = 60
+    private var shortInARow = 0
 
     /// A connection ended after `lasted` seconds; nil: it never got as far as `welcome`.
+    /// The tries before a short connection do not count against it, only the short connections before it do.
     public mutating func ended(after lasted: TimeInterval?) {
-        if let lasted, lasted >= Self.steadyTime { reset() }
+        guard let lasted else { return }
+        shortInARow = lasted >= Self.steadyTime ? 0 : shortInARow + 1
+        attempt = max(0, shortInARow - 1)
     }
 }

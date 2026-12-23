@@ -848,10 +848,11 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Device live view | a capture that failed | 5 in a row, or the device stopped | Resume, or the file opened again |
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
+| Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a
-microphone that stops less than once a minute is started again, so is an agent told whose jobs restart cmds more than an hour later, and one resumed whose shell is cut off less than once an hour. The last row has a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
+microphone that stops less than once a minute is started again, so is an agent told whose jobs restart cmds more than an hour later, and one resumed whose shell is cut off less than once an hour. The last two rows have a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
 the other side is away. The counts live in memory, except those of the queue and the restarts.
 
 `scripts/ci/repeats_check.py` holds this section against the code on every pull request ([ci.md](ci.md#loops)).

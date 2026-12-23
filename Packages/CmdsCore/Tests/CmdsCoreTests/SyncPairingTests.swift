@@ -89,5 +89,11 @@ final class SyncPairingTests: XCTestCase {
         XCTAssertEqual(backoff.nextDelay(), backoff.cap)
         backoff.ended(after: SyncBackoff.steadyTime)
         XCTAssertEqual(backoff.nextDelay(), backoff.base)
+        // Away for long, back, then one drop within a minute.
+        for _ in 0..<10 { _ = backoff.nextDelay() }
+        backoff.ended(after: 5)
+        XCTAssertEqual(backoff.nextDelay(), backoff.base)
+        backoff.ended(after: 5)
+        XCTAssertEqual(backoff.nextDelay(), backoff.base * 2)
     }
 }

@@ -370,6 +370,7 @@ final class AssistantController {
         guard let error else { return }
         assistantLog.error("assistant microphone stopped: \(String(describing: error), privacy: .public)")
         listener.stop()  // a start that failed: else the next one would do nothing
+        endDictation()  // its key is no longer taken as held
         switch error {
         case AssistantListener.Failure.microphoneDenied:
             problem = String(localized: "cmds may not use the microphone. Allow it in System Settings › Privacy & Security › Microphone.", comment: "assistant problem")
