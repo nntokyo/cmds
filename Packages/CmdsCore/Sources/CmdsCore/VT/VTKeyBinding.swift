@@ -26,6 +26,14 @@ public enum VTKeyBinding: Equatable, Sendable {
     case adjust(VTSelection.Adjustment)
     /// `select_all`
     case selectAll
+    /// `ignore`: neither cmds nor the program gets the key.
+    case ignore
+    /// `end_key_sequence`: the keys of the sequence before this one go to the program.
+    case endSequence
+    /// Only in a config: the key is bound to nothing.
+    case unbind
+    /// An action cmds does not have here (tabs, windows, splits, writing the screen to a file).
+    case unsupported
     // The rest is the view's.
     /// `copy_to_clipboard`, in every format as plain text.
     case copy
@@ -41,12 +49,6 @@ public enum VTKeyBinding: Equatable, Sendable {
     case searchSelection
     /// `navigate_search`
     case navigateSearch(next: Bool)
-    /// `ignore`: neither cmds nor the program gets the key.
-    case ignore
-    /// Only in a config: the key is bound to nothing.
-    case unbind
-    /// An action cmds does not have here (tabs, windows, splits, writing the screen to a file).
-    case unsupported
 
     /// `name` or `name:parameter`; nil: there is no such action, or not with this parameter.
     init?(ghostty action: Substring) {
@@ -62,7 +64,7 @@ public enum VTKeyBinding: Equatable, Sendable {
         case "text":
             guard let parameter else { return nil }
             // As there a wrong text is found out when the key is pressed, which then does nothing.
-            self = .send(Self.unescaped(parameter) ?? [])
+            self = Self.unescaped(parameter).map { .send($0) } ?? .unsupported
         case "csi", "esc":
             guard let parameter else { return nil }
             self = .send(Array("\u{1B}\(name == "csi" ? "[" : "")\(parameter)".utf8))
@@ -71,7 +73,8 @@ public enum VTKeyBinding: Equatable, Sendable {
             self = .copy
         case "increase_font_size", "decrease_font_size":
             guard let points = number() else { return nil }
-            self = .changeTextSize(name == "increase_font_size" ? points : -points)
+            let change = min(max(points, 0), 255)
+            self = .changeTextSize(name == "increase_font_size" ? change : -change)
         case "set_font_size":
             guard let points = number() else { return nil }
             self = .setTextSize(points)
@@ -91,7 +94,7 @@ public enum VTKeyBinding: Equatable, Sendable {
             guard let parameter, let adjustment = Self.adjustments[parameter] else { return nil }
             self = .adjust(adjustment)
         default:
-            guard Self.others.contains(name) else { return nil }
+            guard Self.isOther(name, parameter) else { return nil }
             self = .unsupported
         }
     }
@@ -101,6 +104,7 @@ public enum VTKeyBinding: Equatable, Sendable {
         "scroll_to_selection": .selection, "clear_screen": .clear, "reset": .reset, "select_all": .selectAll,
         "paste_from_clipboard": .paste, "reset_font_size": .setTextSize(nil), "start_search": .search,
         "search_selection": .searchSelection, "ignore": .ignore, "unbind": .unbind,
+        "end_key_sequence": .endSequence,
     ]
 
     private static let adjustments: [Substring: VTSelection.Adjustment] = [
@@ -108,18 +112,43 @@ public enum VTKeyBinding: Equatable, Sendable {
         "end": .end, "beginning_of_line": .beginningOfLine, "end_of_line": .endOfLine,
     ]
 
-    /// Those a config may have: their keys do not go to the program either. A parameter is not looked at.
+    /// Those a config may have as well: their keys do not go to the program either.
+    private static func isOther(_ name: Substring, _ parameter: Substring?) -> Bool {
+        if others.contains(name) { return parameter == nil }
+        if titles.contains(name) { return parameter != nil }
+        if let (values, isOptional) = choices[name] { return parameter.map { values.contains($0) } ?? isOptional }
+        guard let parameter else { return false }
+        let parts = parameter.split(separator: ",", omittingEmptySubsequences: false)
+        switch name {
+        case "goto_tab": return UInt(parameter) != nil
+        case "move_tab": return Int(parameter) != nil
+        case "resize_split": return parts.count == 2 && ["up", "down", "left", "right"].contains(parts[0]) && UInt16(parts[1]) != nil
+        case "write_scrollback_file", "write_screen_file", "write_selection_file":
+            return ["copy", "paste", "open"].contains(parts[0]) && parts.count <= 2 && (parts.count == 1 || ["plain", "vt", "html"].contains(parts[1]))
+        default: return false
+        }
+    }
+
     private static let others: Set<Substring> = [
-        "paste_from_selection", "copy_url_to_clipboard", "copy_title_to_clipboard", "search", "end_search", "write_scrollback_file",
-        "write_screen_file", "write_selection_file", "new_window", "new_tab", "previous_tab", "next_tab", "last_tab", "goto_tab",
-        "move_tab", "move_tab_to_new_window", "toggle_tab_overview", "prompt_surface_title", "prompt_tab_title", "prompt_window_title",
-        "set_surface_title", "set_tab_title", "set_window_title", "new_split", "goto_split", "goto_window", "toggle_split_zoom",
-        "toggle_readonly", "resize_split", "equalize_splits", "reset_window_size", "inspector", "show_gtk_inspector",
-        "show_on_screen_keyboard", "open_config", "reload_config", "close_surface", "close_tab", "close_window", "close_all_windows",
+        "paste_from_selection", "copy_url_to_clipboard", "copy_title_to_clipboard", "end_search", "new_window", "new_tab",
+        "previous_tab", "next_tab", "last_tab", "move_tab_to_new_window", "toggle_tab_overview", "prompt_surface_title",
+        "prompt_tab_title", "prompt_window_title", "toggle_split_zoom", "toggle_readonly", "equalize_splits", "reset_window_size",
+        "show_gtk_inspector", "show_on_screen_keyboard", "reload_config", "close_surface", "close_window", "close_all_windows",
         "toggle_maximize", "toggle_fullscreen", "toggle_window_decorations", "toggle_window_float_on_top", "toggle_secure_input",
         "toggle_mouse_reporting", "toggle_command_palette", "toggle_quick_terminal", "toggle_visibility", "toggle_background_opacity",
-        "check_for_updates", "undo", "redo", "end_key_sequence", "activate_key_table", "activate_key_table_once",
-        "deactivate_key_table", "deactivate_all_key_tables", "quit",
+        "check_for_updates", "undo", "redo", "deactivate_key_table", "deactivate_all_key_tables", "quit",
+    ]
+
+    /// With any text.
+    private static let titles: Set<Substring> = [
+        "search", "set_surface_title", "set_tab_title", "set_window_title", "activate_key_table", "activate_key_table_once",
+    ]
+
+    private static let choices: [Substring: (values: Set<Substring>, isOptional: Bool)] = [
+        "new_split": (["right", "down", "left", "up", "auto"], true),
+        "goto_split": (["previous", "next", "up", "left", "down", "right", "top", "bottom"], false),
+        "goto_window": (["previous", "next"], false), "inspector": (["toggle", "show", "hide"], false),
+        "open_config": (["os_open", "new_window"], true), "close_tab": (["this", "other", "right"], true),
     ]
 
     /// The escapes of a string of Zig: `\n`, `\r`, `\t`, `\\`, `\'`, `\"`, `\xNN` (a byte) and `\u{N}` (a character).
@@ -199,7 +228,8 @@ extension VTSession {
                 terminal.screen.selection = all
                 return (true, true)
             case .ignore: return (true, false)
-            case .copy, .paste, .changeTextSize, .setTextSize, .search, .searchSelection, .navigateSearch, .unbind, .unsupported:
+            case .copy, .paste, .changeTextSize, .setTextSize, .search, .searchSelection, .navigateSearch, .endSequence, .unbind,
+                 .unsupported:
                 return (false, false)
             }
             let before = (terminal.screen.viewportTop, terminal.screen.viewportIsActive)

@@ -876,11 +876,6 @@ final class VTTerminalView: NSView, NSTextInputClient {
     override func keyDown(with event: NSEvent) {
         guard !closed else { return }
         let key = VTKey(macKeyCode: event.keyCode) ?? .unidentified, mods = VTKeyMods(macFlags: event.modifierFlags.rawValue)
-        // Not while the input method composes.
-        if !hasMarkedText(), performBinding(of: event) { return heldKeys.take(key) }
-        noteKeyInput(isReturn: (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText()
-            && mods.isDisjoint(with: [.command, .ctrl, .alt]))
-
         // With Option as Alt the key's text is that without Option. The event itself where nothing changes: some input methods need it.
         var typed = event
         if optionAsAlt(mods).isAlt(mods) {
@@ -890,6 +885,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
                                      charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "", isARepeat: event.isARepeat,
                                      keyCode: event.keyCode) ?? event
         }
+        // Not while the input method composes.
+        if !hasMarkedText(), performBinding(of: event, typed: typed) { return heldKeys.take(key) }
+        noteKeyInput(isReturn: (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText()
+            && mods.isDisjoint(with: [.command, .ctrl, .alt]))
+
         let wasComposing = hasMarkedText(), inputSource = wasComposing ? nil : GhosttyInput.keyboardLayoutID
         keyTexts = []
         interpretKeyEvents([typed])
@@ -915,22 +915,21 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     /// Does what the user's config or libghostty's defaults have this key for. False: the program is to get it.
-    private func performBinding(of event: NSEvent) -> Bool {
-        let key = keyEvent(event, typed: event, text: event.ghosttyCharacters)
+    private func performBinding(of event: NSEvent, typed: NSEvent) -> Bool {
+        let key = keyEvent(event, typed: typed, text: typed.ghosttyCharacters)
+        var isTaken = false, before: [VTKeyEvent] = []
         switch keySequence.press(key, configuration.keybinds) {
-        case .waits: return true
-        case .none: break
+        case .waits, .ignored: return true
+        // A sequence that came to nothing was typing.
+        case .none: before = keySequence.end()
         case .binding(let binding):
             // Each of them, also after one that had nothing to do.
-            let performed = binding.actions.map(perform).contains(true)
-            if binding.consumes, performed || !binding.isPerformable {
-                _ = keySequence.end()
-                return true
-            }
+            let performed = binding.actions.map { perform($0) }.contains(true)
+            (isTaken, before) = keySequence.end(binding, performed: performed)
         }
-        // A sequence that came to nothing was typing.
-        for held in keySequence.end() { send(held) }
-        return false
+        // Now, though such a key may be up again: then the program gets no release of it, as from libghostty.
+        for held in before { send(held) }
+        return isTaken
     }
 
     /// False: there was nothing to do.
@@ -939,9 +938,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
         case .copy:
             guard let text = session.selectionText(), !text.isEmpty else { return false }
             copy(nil)
-        case .paste: paste(nil)
-        case .changeTextSize(let points): setTextSize(min(max(fontPoints + points, 1), 255))
-        case .setTextSize(let points): setTextSize(points.map { min(max($0, 1), 255) })
+        case .paste:
+            guard owner?.pasteClipboard() == true else { return false }
+            noteKeyInput()
+        case .changeTextSize(let points): setTextSize(fontPoints + points)
+        case .setTextSize(let points): setTextSize(points)
         case .search: owner?.requestSearch(nil)
         case .searchSelection:
             guard let text = session.selectionText(), !text.isEmpty else { return false }
@@ -1044,11 +1045,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
     // MARK: Text size
 
     // View › Bigger, Smaller, Actual Size: of this pane only (Settings has that of all).
-    @objc func cmdsTextBigger(_ sender: Any?) { setTextSize(min(fontPoints + 1, 255)) }
-    @objc func cmdsTextSmaller(_ sender: Any?) { setTextSize(max(fontPoints - 1, 1)) }
+    @objc func cmdsTextBigger(_ sender: Any?) { setTextSize(fontPoints + 1) }
+    @objc func cmdsTextSmaller(_ sender: Any?) { setTextSize(fontPoints - 1) }
     @objc func cmdsTextActualSize(_ sender: Any?) { setTextSize(nil) }
 
     private func setTextSize(_ points: Double?) {
+        let points = points.map { min(max($0, 1), 255) }
         guard !closed, points != ownPoints else { return }
         ownPoints = points
         updateFont()

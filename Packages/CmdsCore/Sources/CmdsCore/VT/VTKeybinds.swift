@@ -114,7 +114,7 @@ public struct VTKeybinds: Equatable, Sendable {
         guard path.count == parts.count, path.count == 1 || flags.isDisjoint(with: ["all", "global"]) else { return }
         last = action == .unbind ? nil : path
         let binding = Binding(actions: [action], consumes: !flags.contains("unconsumed") || !flags.isDisjoint(with: ["all", "global"]),
-                              isPerformable: flags.contains("performable"))
+                              isPerformable: flags.contains("performable") && flags.isDisjoint(with: ["all", "global"]))
         Self.change(&entries, path[...]) { _ in action == .unbind ? nil : .binding(binding) }
     }
 
@@ -155,11 +155,10 @@ public struct VTKeybinds: Equatable, Sendable {
     ]
 
     private static func key(_ name: Substring) -> Key? {
-        if name != "unidentified", let key = VTKey(rawValue: String(name)) { return .physical(key) }
+        if let key = VTKey(rawValue: name.lowercased()), key != .unidentified { return .physical(key) }
         if name.unicodeScalars.count == 1 { return .folded(name.unicodeScalars.first!.value) }
         // The W3C's name: "KeyA", "ArrowUp".
         if name.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }) {
-            if let key = VTKey(rawValue: name.lowercased()), key != .unidentified { return .physical(key) }
             let snake = name.reduce(into: "") {
                 if !$0.isEmpty, $1.isUppercase || $1.isNumber { $0 += "_" }
                 $0 += $1.lowercased()
@@ -196,6 +195,8 @@ public struct VTKeySequence: Sendable {
         case binding(VTKeybinds.Binding)
         /// The first of a sequence, or the next of it.
         case waits
+        /// No next key of the sequence, and `catch_all=ignore` takes it all.
+        case ignored
     }
 
     private var entries: [VTKeybinds.Trigger: VTKeybinds.Entry]?
@@ -205,10 +206,14 @@ public struct VTKeySequence: Sendable {
     public init() {}
 
     public mutating func press(_ event: VTKeyEvent, _ keybinds: VTKeybinds) -> Step {
-        let entry = VTKeybinds.find(entries ?? keybinds.entries, event)
+        let entry = VTKeybinds.find(entries ?? keybinds.entries, event), wasWaiting = entries != nil
         entries = nil
         switch entry {
-        case nil: return .none
+        case nil:
+            guard wasWaiting, case .binding(let rest) = keybinds.entries[.init(key: .any, mods: [])], rest.actions.contains(.ignore)
+            else { return .none }
+            held = []
+            return .ignored
         case .binding(let binding): return .binding(binding)
         case .sequence(let next):
             entries = next
@@ -217,9 +222,18 @@ public struct VTKeySequence: Sendable {
         }
     }
 
-    /// The keys before the last one, which are forgotten.
+    /// Ends the sequence and returns the keys held back until now.
     public mutating func end() -> [VTKeyEvent] {
         defer { held = [] }
         return held
+    }
+
+    /// Ends the sequence with its binding, of which some action had something to do (`performed`) or none. `isTaken`: the program
+    /// does not get the last key; `typed`: those before it that it gets now.
+    public mutating func end(_ binding: VTKeybinds.Binding, performed: Bool) -> (isTaken: Bool, typed: [VTKeyEvent]) {
+        let held = end()
+        if binding.actions.contains(.endSequence) { return (binding.consumes, held) }
+        let isTaken = binding.actions.contains(.ignore) || binding.consumes && (performed || !binding.isPerformable)
+        return (isTaken, isTaken ? [] : held)
     }
 }

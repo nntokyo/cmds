@@ -114,13 +114,15 @@ final class VTTerminalSurface: TerminalSurface {
 
     /// ⌘V, as libghostty's `paste_from_clipboard`: a program that wants to be told of pastes (mode 5522) is, others get the text.
     /// When that could run a command, the person is asked first.
-    func pasteClipboard() {
-        guard !closed else { return }
-        if session.reportsPastes, session.reportPaste(TerminalPasteboard.types(.general), paste) { return }
-        guard let text = TerminalPasteboard.text(.general), !text.isEmpty else { return }
+    /// False: there is nothing to paste.
+    @discardableResult
+    func pasteClipboard() -> Bool {
+        guard !closed else { return false }
+        if session.reportsPastes, session.reportPaste(TerminalPasteboard.types(.general), paste) { return true }
+        guard let text = TerminalPasteboard.text(.general), !text.isEmpty else { return false }
         if session.paste(text, ifSafe: true) {
             terminalView.needsDisplay = true
-            return
+            return true
         }
         terminalView.presentConfirmation(
             message: String(localized: "The text you are pasting may run commands (it contains newlines or control characters). Paste anyway?"),
@@ -128,6 +130,7 @@ final class VTTerminalSurface: TerminalSurface {
         ) { [weak self] allowed in
             if allowed { self?.pasteText(text) }
         }
+        return true
     }
 
     private func deliver(_ text: String, typed: Bool) {
@@ -235,7 +238,7 @@ final class VTTerminalSurface: TerminalSurface {
         delegate?.terminalSurfaceDidReceiveKeyInput(self)
     }
 
-    /// The find bar, with this text.
+    /// Opens the find bar; `text`: what to search for, nil: whatever it had.
     func requestSearch(_ text: String?) { delegate?.terminalSurface(self, didRequestSearch: text) }
 
     /// ⌘-click on a link: true when the pane opened it (a file path in a preview pane, a server's localhost).

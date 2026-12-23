@@ -133,7 +133,6 @@ final class VTSearchRunner: @unchecked Sendable {
     private let lock = NSLock()
     // Under `lock`:
     private var needle = ""
-    var isSearching: Bool { lock.withLock { !needle.isEmpty } }
     private var updatePending = false
     private var _published: VTSearch? { didSet { publishedCount &+= 1 } }
     private var publishedCount: UInt64 = 0
@@ -144,6 +143,8 @@ final class VTSearchRunner: @unchecked Sendable {
     private var notified: (total: Int?, selected: Int?, match: VTSearchMatch?) = (nil, nil, nil)
     /// The next figures are reported even when they equal the last ones (a new needle).
     private var notifyAlways = false
+
+    var isSearching: Bool { lock.withLock { !needle.isEmpty } }
 
     var onUpdate: ((Int?, Int?) -> Void)? {
         get { lock.withLock { _onUpdate } }

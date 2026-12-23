@@ -45,6 +45,17 @@ final class VTKeybindsTests: XCTestCase {
             XCTAssertEqual(actions(key, mods.union(.ctrl), text), [], "\(key)")
         }
         XCTAssertEqual(actions(.home), [])
+        let always = keys.filter { key, mods, text, _ in
+            if case .binding(let binding) = press(key, mods, text) { !binding.isPerformable } else { true }
+        }.map(\.3)
+        XCTAssertEqual(Set(always.map { "\($0)" }), Set(keys.map(\.3).filter {
+            switch $0 {
+            case .top, .bottom, .pages, .prompt, .send, .selectAll, .changeTextSize, .setTextSize: true
+            default: false
+            }
+        }.map { "\($0)" }))
+        XCTAssertEqual(actions(.copy), [.copy])
+        XCTAssertEqual(actions(.paste), [.paste])
         // Letters go by what is typed: "Dvorak - QWERTY ⌘" gives "j" for another key. Capital with Caps Lock.
         XCTAssertEqual(actions(.keyC, .command, "j"), [.selection])
         XCTAssertEqual(actions(.keyJ, .command, "c"), [.copy])
@@ -95,7 +106,9 @@ final class VTKeybindsTests: XCTestCase {
             ("physical:apostrophe", .init(key: .physical(.quote), mods: [])), ("plus", .init(key: .character(0x2B), mods: [])),
             ("kp_add", .init(key: .physical(.numpadAdd), mods: [])), ("kp_page_up", .init(key: .physical(.numpadPageUp), mods: [])),
             ("left_super", .init(key: .physical(.metaLeft), mods: [])), ("right_control", .init(key: .physical(.controlRight), mods: [])),
-            ("shift+catch_all", .init(key: .any, mods: .shift)),
+            ("shift+catch_all", .init(key: .any, mods: .shift)), ("right_bracket", .init(key: .physical(.bracketRight), mods: [])),
+            ("physical:up", .init(key: .physical(.arrowUp), mods: [])), ("right_shift", .init(key: .physical(.shiftRight), mods: [])),
+            ("super+Page_Up", .init(key: .physical(.pageUp), mods: .command)), ("KEY_A", .init(key: .physical(.keyA), mods: [])),
         ]
         for (text, trigger) in triggers {
             bind("\(text)=ignore")
@@ -104,7 +117,9 @@ final class VTKeybindsTests: XCTestCase {
         for wrong in ["=ignore", "a", "a=", "a=nothing", "a+b=ignore", "shift+shift+a=ignore", "foo=ignore", "shift=ignore", "a>=ignore",
                       ">a=ignore", "unconsumed:unconsumed:a=ignore", "global:a>b=ignore", "unidentified=ignore", "physical:plus=ignore",
                       "table/a=ignore", "table/", "chain=ignore", "a=ignore:1", "a=text", "a=jump_to_prompt", "a=jump_to_prompt:x",
-                      "a=adjust_selection:x", "a=scroll_to_row:-1", "a=copy_to_clipboard:x", "a=increase_font_size:nan"] {
+                      "a=adjust_selection:x", "a=scroll_to_row:-1", "a=copy_to_clipboard:x", "a=increase_font_size:nan", "++=ignore", "Keya=ignore",
+                      "all:a>b=ignore", "a=jump_to_prompt:40000", "a=goto_tab", "a=goto_tab:x", "a=quit:1", "a=new_split:x",
+                      "a=resize_split:up", "a=resize_split:up,1,2", "a=write_screen_file", "a=write_screen_file:copy,x", "a=search"] {
             bind(wrong)
             XCTAssertEqual(keybinds, VTKeybinds(), wrong)
         }
@@ -113,14 +128,16 @@ final class VTKeybindsTests: XCTestCase {
     func testActions() {
         let all: [(String, VTKeyBinding)] = [
             ("text:a=b:c", .send(Array("a=b:c".utf8))), ("text:\\x1b\\n\\r\\t\\\\\\'\\\"\\u{3042}あ", .send(Array("\u{1B}\n\r\t\\'\"ああ".utf8))),
-            ("text:\\xff", .send([0xFF])), ("text:\\x1", .send([])), ("text:\\q", .send([])), ("text:a\\", .send([])),
-            ("text:\\u{110000}", .send([])), ("text:\\u{", .send([])), ("text:\\x+1", .send([])),
+            ("text:\\xff", .send([0xFF])), ("text:", .send([])), ("text:\\x1", .unsupported), ("text:\\q", .unsupported), ("text:a\\", .unsupported),
+            ("text:\\u{110000}", .unsupported), ("text:\\u{", .unsupported), ("text:\\x+1", .unsupported),
             ("csi:0m", .send(Array("\u{1B}[0m".utf8))), ("esc:d", .send(Array("\u{1B}d".utf8))),
             ("scroll_page_fractional:-0.5", .pages(-0.5)), ("scroll_page_lines:-3", .rows(-3)), ("scroll_to_row:7", .row(7)),
             ("jump_to_prompt:-2", .prompt(-2)), ("adjust_selection:end_of_line", .adjust(.endOfLine)),
             ("copy_to_clipboard", .copy), ("copy_to_clipboard:html", .copy), ("set_font_size:15.5", .setTextSize(15.5)),
-            ("decrease_font_size:2", .changeTextSize(-2)), ("navigate_search:previous", .navigateSearch(next: false)),
-            ("reset", .reset), ("new_split:right", .unsupported), ("quit", .unsupported),
+            ("decrease_font_size:2", .changeTextSize(-2)), ("increase_font_size:-2", .changeTextSize(0)), ("scroll_page_fractional:+0.5", .pages(0.5)), ("navigate_search:previous", .navigateSearch(next: false)),
+            ("reset", .reset), ("new_split:right", .unsupported), ("new_split", .unsupported), ("goto_tab:1", .unsupported), ("move_tab:-1", .unsupported),
+            ("resize_split:up,10", .unsupported), ("write_screen_file:copy,vt", .unsupported), ("search:x", .unsupported), ("goto_split:top", .unsupported),
+            ("end_key_sequence", .endSequence), ("quit", .unsupported),
         ]
         for (text, action) in all {
             bind("a=\(text)")
@@ -133,6 +150,16 @@ final class VTKeybindsTests: XCTestCase {
         XCTAssertEqual(press(.keyA, [], "a"), .binding(.init(actions: [.reset, .clear], consumes: false, isPerformable: true)))
         XCTAssertEqual(press(.keyB, [], "b"), .binding(.init(actions: [.reset], consumes: true)))
         XCTAssertEqual(press(.keyC, [], "c"), .none)
+        // `global:` always takes the key.
+        bind("global:unconsumed:performable:a=reset")
+        XCTAssertEqual(press(.keyA, [], "a"), .binding(.init(actions: [.reset])))
+        // The line before the last wrong one counts; one that is no binding of ours takes none.
+        bind("a=reset", "a=nope", "a>b=unbind", "chain=unbind", "unconsumed:chain=ignore")
+        XCTAssertEqual(actions(.keyA, [], "a"), [.reset])
+        bind("a=reset", "a=nope", "chain=ignore")
+        XCTAssertEqual(actions(.keyA, [], "a"), [.reset, .ignore])
+        bind("a=reset", "b=unbind", "chain=ignore", "t/b=ignore", "chain=ignore")
+        XCTAssertEqual(actions(.keyA, [], "a"), [.reset])
         // Not to one of the defaults.
         keybinds = .standard
         keybinds.add("chain=ignore")
@@ -149,6 +176,40 @@ final class VTKeybindsTests: XCTestCase {
         XCTAssertEqual(actions(.keyZ, .ctrl, "z"), [.send([0x34])])
         XCTAssertEqual(actions(.keyZ, .alt, "z"), [.send([0x35])])
         XCTAssertEqual(actions(.unidentified), [.send([0x35])])
+        // What was typed comes before the key without Shift.
+        bind("a=text:1", "b=text:2", "shift+@=reset")
+        func typed(_ key: VTKey, _ mods: VTKeyMods, _ text: String, _ plain: Unicode.Scalar) -> VTKeySequence.Step {
+            sequence.press(VTKeyEvent(key: key, mods: mods, text: Array(text.utf8), unshiftedCodepoint: plain.value), keybinds)
+        }
+        XCTAssertEqual(typed(.digit2, .shift, "@", "2"), .binding(.init(actions: [.reset])))
+        XCTAssertEqual(typed(.keyB, [], "a", "b"), .binding(.init(actions: [.send([0x31])])))
+        XCTAssertEqual(typed(.keyQ, [], "ab", "q"), .none)
+    }
+
+    /// Who gets the keys once a binding was performed.
+    func testWhoGetsTheKeys() {
+        typealias Binding = VTKeybinds.Binding
+        let cases: [(Binding, performed: Bool, isTaken: Bool, typed: Int)] = [
+            (Binding(actions: [.copy]), true, true, 0), (Binding(actions: [.copy]), false, true, 0),
+            (Binding(actions: [.copy], isPerformable: true), true, true, 0),
+            (Binding(actions: [.copy], isPerformable: true), false, false, 1),
+            (Binding(actions: [.copy], consumes: false), true, false, 1),
+            (Binding(actions: [.copy, .ignore], consumes: false), true, true, 0),
+            (Binding(actions: [.endSequence]), false, true, 1),
+        ]
+        bind("ctrl+a>n=reset")
+        for (binding, performed, isTaken, typed) in cases {
+            XCTAssertEqual(press(.keyA, .ctrl, "a"), .waits)
+            XCTAssertNotEqual(press(.keyN, [], "n"), .none)
+            let result = sequence.end(binding, performed: performed)
+            XCTAssertEqual(result.isTaken, isTaken, "\(binding)")
+            XCTAssertEqual(result.typed.count, typed, "\(binding)")
+        }
+        // `catch_all=ignore` takes a sequence that comes to nothing.
+        keybinds.add("catch_all=ignore")
+        XCTAssertEqual(press(.keyA, .ctrl, "a"), .waits)
+        XCTAssertEqual(press(.keyX, [], "x"), .ignored)
+        XCTAssertEqual(sequence.end().count, 0)
     }
 
     func testSequences() {
@@ -307,6 +368,7 @@ final class VTSessionKeyBindingTests: XCTestCase {
         XCTAssertEqual(session.visibleText().components(separatedBy: "\n").first, "line 2")
         XCTAssertTrue(session.perform(.row(4)) == (true, true, false))
         XCTAssertEqual(session.visibleText().components(separatedBy: "\n").first, "line 5")
+        XCTAssertTrue(session.perform(.pages(1e300)).taken)
         XCTAssertTrue(session.perform(.pages(-1e300)).taken)
         XCTAssertEqual(session.visibleText().components(separatedBy: "\n").first, "line 1")
         XCTAssertTrue(session.perform(.bottom) == (true, true, false))
