@@ -1028,7 +1028,8 @@ While you work in other apps, the cmds icon in the menu bar shows at a glance wh
 
 - **Orange badge** with a number: workspaces that need you (orange in the sidebar: an agent asks for input or
   permission, or a notification you have not seen).
-- **Blue badge** (your accent colour) with a number, circled by a turning arc: workspaces with an agent working.
+- **Blue badge** (your accent colour) with a number, circled by an arc: workspaces with an agent working. The arc
+  turns while the menu is open and stands still while it is closed; the badge goes away when no agent works any more.
 - **Red dot** on the icon: an account limit is at 95 % or more, or memory pressure is critical (the tooltip says
   which).
 - Only the icon: nothing waits or works.
@@ -1058,7 +1059,8 @@ stays where it is):
 
 Settings › **Menu Bar** (also **Menu Bar Settings…** in the menu) lets you keep only what you want to see. **Show in
 menu bar** turns the item off. For the icon: **Number of agents working** (the blue badge), **Red dot when a limit or
-memory runs short**, **Animate while agents work** (off keeps the arc still, as does System Settings › Accessibility ›
+memory runs short**, **Animate while agents work** (the arc turns while the menu is open, never while it
+is closed; off keeps it still in the menu too, as does System Settings › Accessibility ›
 Display › Reduce motion; it also stands still while the displays sleep, the screen is locked, the screen saver runs or another user is in front, so it costs
 nothing then). For the menu: **CPU and memory**, **AI limits (Claude Code, Codex)**, **Workspaces with
 agents**, **Reply from the menu bar** (off: choosing a workspace brings cmds forward on it, as ⌥ does). All are on by

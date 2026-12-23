@@ -435,6 +435,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [Self.label(String(localized: "Icon:", comment: "Settings › Menu Bar")), option(.workingBadge)],
             [NSGridCell.emptyContentView, option(.warningDot)],
             [NSGridCell.emptyContentView, option(.animation)],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "The arc around the number turns while the menu is open; with the menu closed it stands still.", comment: "Settings › Menu Bar › Icon, under Animate while agents work (#1236)"))],
             [Self.label(String(localized: "Menu:", comment: "Settings › Menu Bar")), option(.systemRings)],
             [NSGridCell.emptyContentView, option(.limitRings)],
             [NSGridCell.emptyContentView, option(.contextRings)],

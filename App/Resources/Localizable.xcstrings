@@ -17696,6 +17696,17 @@
         }
       }
     },
+    "The arc around the number turns while the menu is open; with the menu closed it stands still.": {
+      "comment": "Settings › Menu Bar › Icon, under Animate while agents work (#1236)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字の周りの輪は、メニューを開いている間だけ回ります。閉じている間は止まっています。"
+          }
+        }
+      }
+    },
     "The assistant is not available on this Mac.": {
       "comment": "Shortcuts error",
       "localizations": {

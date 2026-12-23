@@ -3,7 +3,8 @@ import Combine
 import CmdsCore
 
 /// The menu bar item (#95), drawn rather than written: the cmds glyph with an orange badge (workspaces that need the
-/// user, orange in the sidebar) and an accent badge circled by a turning arc while agents work. Its menu shows ring
+/// user, orange in the sidebar) and an accent badge circled by an arc while agents work, which turns while the menu is
+/// open (#1236). Its menu shows ring
 /// charts for CPU, memory, the agents' account limits and their context windows, then every workspace with an agent and a mark for what it
 /// is doing (and, when it needs the user, since when); choosing one (or ⌘1…⌘9) opens the reply panel on it
 /// (`MenuBarReplyPanel`, #213), or with ⌥ (or that setting off) brings cmds forward on it. A red dot on the icon warns
@@ -27,9 +28,10 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// The menu is about to open (`AppDelegate`: the metadata scan catches up, #1158).
     static let menuWillOpen = Notification.Name("cmds.menuBarMenuWillOpen")
     private var appliedCounts: Counts?
-    /// One timer (#1157) turns the spinners (status bar badge, working workspaces in the open menu) while agents work
-    /// and pulses the assistant's dot while it listens.
+    /// One timer (#1157) turns the spinners (status bar badge, working workspaces in the menu) while agents work and the
+    /// menu is open, and pulses the assistant's dot while it listens. Nothing moves otherwise, so there is no timer.
     private var animator: Timer?
+    /// Agents work and may be shown moving; the arc turns only while the menu is open too (`turning`).
     private var spinning = false
     private var pulsing = false
     /// The spinner's frame, 0..<`steps`.
@@ -60,9 +62,6 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// apps, every other frame is skipped (#1157: the same speed, about 3 instead of 7 redraws a second).
     private static let frame: TimeInterval = turn / Double(steps)
     private static let backgroundFrameSkip = 2
-    /// With the menu closed and nothing pulsing the arc moves on by one step a second (#1221): each new image makes
-    /// AppKit draw the whole button again for its copies (`_updateReplicant:`), which no cache of ours saves.
-    private static let closedFrame: TimeInterval = 1
 
     /// What the status bar picture shows (#1157): the frames are drawn again only when this changes.
     private struct Picture: Hashable {
@@ -304,9 +303,9 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         paused ? 0.8 : 0.65 + 0.35 * CGFloat(sin(Double(step) / Double(pulseSteps) * 2 * .pi) + 1) / 2
     }
 
-    /// Turns the spinner while agents work and pulses the assistant's dot while it listens, unless the user turned the
-    /// animation off (Settings › Menu Bar) or asked for reduced motion, or nobody can see the menu bar: then the
-    /// arc stands still.
+    /// Lets the spinner turn (while the menu is open) while agents work, and pulses the assistant's dot while it listens,
+    /// unless the user turned the animation off (Settings › Menu Bar) or asked for reduced motion, or nobody can see the
+    /// menu bar.
     private func updateAnimation(working: Bool, assistantPaused: Bool?) {
         let animate = item != nil && AppSettings.shared.menuBar(.animation)
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !unseen
@@ -317,26 +316,39 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         scheduleAnimator()
     }
 
-    /// The spinner's own speed with the menu open (its marks turn with it), one step a second with it closed (#1221);
-    /// the assistant's pulse keeps its speed, in fewer frames behind other apps (#1157).
-    private var wantedPace: Pace {
-        var front = NSApp.isActive, open = menuIsOpen
+    /// The menu is open, or a test says so.
+    private var showsMenu: Bool {
         #if DEBUG
-        if let debugPace { (front, open) = (debugPace != .back, debugPace == .menu) }
+        if let debugPace { return debugPace == .menu }
         #endif
-        guard open || pulsing else { return Pace(interval: Self.closedFrame, stride: 1) }
+        return menuIsOpen
+    }
+
+    /// The arc and the menu's marks turn. With the menu closed the arc stands still (#1236): each new image makes AppKit
+    /// draw the whole button again for its copies (`_updateReplicant:`), which no cache of ours saves; one step a second
+    /// (#1221) was still most of what the app did while agents worked.
+    private var turning: Bool { spinning && showsMenu }
+
+    /// The spinner's own speed with the menu open (its marks turn with it); the assistant's pulse keeps its speed, in
+    /// fewer frames behind other apps (#1157).
+    private var wantedPace: Pace {
+        var front = NSApp.isActive
+        #if DEBUG
+        if let debugPace { front = debugPace != .back }
+        #endif
+        let open = showsMenu
         let stride = open || front ? 1 : Self.backgroundFrameSkip
         return Pace(interval: Self.frame * Double(stride), stride: stride)
     }
     #if DEBUG
-    /// `debug.menubar_animation` `front` / `back` / `menu` (#1157, #1221): the pace as with cmds in front, behind, or
+    /// `debug.menubar_animation` `front` / `back` / `menu` (#1157, #1236): the pace as with cmds in front, behind, or
     /// the menu open, without activating the test instance; `auto` follows the app again.
     private enum DebugPace: String { case front, back, menu }
     private var debugPace: DebugPace?
     #endif
 
     private func scheduleAnimator() {
-        guard spinning || pulsing else {
+        guard turning || pulsing else {
             animator?.invalidate()
             animator = nil
             return
@@ -354,10 +366,10 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     }
 
     private func advanceAnimation() {
-        if spinning { spinnerStep = (spinnerStep + animatorPace.stride) % Self.steps }
+        if turning { spinnerStep = (spinnerStep + animatorPace.stride) % Self.steps }
         if pulsing { pulseStep = (pulseStep + animatorPace.stride) % Self.pulseSteps }
         drawStatusImage()
-        guard spinning else { return }
+        guard turning else { return }
         for item in workingMenuItems {
             item.image = MenuBarIcon.stateImage(.working, phase: phase, highlighted: item === highlightedItem)
         }
@@ -620,7 +632,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 extension MenuBarStatusItem {
     /// `debug.menubar_animation`: whether the spinner and the pulse run; `sleep` / `wake` post the displays'
     /// notifications as macOS would (#638; nothing on the screen changes); `front` / `back` / `menu` / `auto` set the
-    /// pace (#1157, #1221), `open` / `close` are the menu's own calls without showing it; `compare`
+    /// pace (#1157, #1236), `open` / `close` are the menu's own calls without showing it; `compare`
     /// with `dir` checks the cached frames (`debugCompare`).
     func debugAnimation(_ action: String?, dir: String? = nil) -> JSONValue {
         switch action {
@@ -645,10 +657,12 @@ extension MenuBarStatusItem {
             // Delivered to this app only (a distributed post would reach every app on the Mac).
             visibilityChanged(Notification(name: name))
         }
-        return .object(["spinner": .bool(spinning && animator != nil), "pulse": .bool(pulsing && animator != nil),
+        return .object(["spinner": .bool(turning && animator != nil), "step": .number(Double(spinnerStep)), "pulse": .bool(pulsing && animator != nil),
                         "interval": .number(animator?.timeInterval ?? 0), "frames": .number(Double(frames.count)),
                         "bitmaps": .number(Double(bitmaps.count)),
-                        "working": .number(Double(appliedCounts?.working ?? 0)), "unseen": .bool(unseen),
+                        "working": .number(Double(appliedCounts?.working ?? 0)),
+                        "needingUser": .number(Double(appliedCounts?.needingUser ?? 0)),
+                        "warning": .bool(appliedCounts?.warning != nil), "unseen": .bool(unseen),
                         "item": .bool(item != nil)])
     }
 
