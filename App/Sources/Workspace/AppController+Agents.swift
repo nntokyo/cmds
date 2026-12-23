@@ -254,6 +254,7 @@ extension AppController {
         }
         guard activity != pane.agentActivity else { return }
         pane.agentActivity = activity
+        if pane.restartNotes.saw(busy: activity == .busy, idle: activity == .idle, at: now) { scheduleSave() }
         if activity != .none { pane.agentEverSeen = true }
         followElementPoint(pane, activity: activity)
         if emitChange { emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id)) }

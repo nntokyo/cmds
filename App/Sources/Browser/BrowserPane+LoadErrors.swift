@@ -10,7 +10,7 @@ import CmdsCore
 //   page before it again (still loaded under the notice).
 // - An untrusted certificate is refused. Continue Anyway on the notice trusts that host and port for the rest of the
 //   session (`BrowserPageDelegate.trustedHosts`, never saved); there is no API for it.
-// - A WebContent process that ends reloads its page by itself once a minute at most; another crash within the minute
+// - A WebContent process that ends reloads its page by itself, once a minute and 3 times in a row at most; another crash within the minute
 //   leaves the notice with Reload. The URL stays in the address bar and `browser.get_url` meanwhile.
 
 /// Why the pane's page is not shown.
@@ -25,6 +25,11 @@ struct BrowserLoadFailure {
     let untrustedHost: String?
     /// The WebContent process ended (no page is loaded under the notice).
     let crashed: Bool
+}
+
+/// `CrashReloads` of one web view (`BrowserPane.crashReloads`).
+final class CrashReloadsBox {
+    var value = CrashReloads()
 }
 
 extension BrowserPane {
@@ -48,14 +53,15 @@ extension BrowserPane {
 
     /// The WebContent process of `webView` ended: reload once, else the notice with Reload.
     func webContentProcessDidTerminate(_ webView: WKWebView) {
-        guard webView === self.webView else {
-            webView.reload()  // a responsive view's other frame
+        let record = crashReloads.object(forKey: webView) ?? CrashReloadsBox()
+        crashReloads.setObject(record, forKey: webView)
+        let reloads = record.value.reloads(at: Date())
+        guard webView === self.webView else {  // a responsive view's other frame, a pop-up
+            if reloads { webView.reload() } else { responsiveView?.showEnded(webView) }
             return
         }
         let url = loadFailure?.url ?? webView.url ?? lastCommittedURL
-        let now = Date()
-        if let url, lastCrashReload.map({ now.timeIntervalSince($0) > 60 }) ?? true {
-            lastCrashReload = now
+        if let url, reloads {
             clearLoadFailure()
             load(url)
             return
@@ -75,7 +81,10 @@ extension BrowserPane {
         loadFailure = failure
         loadFailureView?.removeFromSuperview()
         let view = BrowserLoadFailureView(failure: failure)
-        view.onReload = { [weak self] in self?.retryFailedLoad() }
+        view.onReload = { [weak self] in
+            self?.crashReloads.removeAllObjects()  // a person asks: counted anew
+            self?.retryFailedLoad()
+        }
         view.onContinue = { [weak self] in self?.continueAnyway() }
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view, positioned: .above, relativeTo: viewportHost)
@@ -99,6 +108,7 @@ extension BrowserPane {
 
     /// Reload on the notice (and the toolbar's while it shows): loads the failed URL again.
     func retryFailedLoad() {
+        responsiveView?.reloadEnded()
         guard let url = loadFailure?.url else { return clearLoadFailure() }
         load(url)
     }
