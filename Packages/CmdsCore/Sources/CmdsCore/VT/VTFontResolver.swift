@@ -97,7 +97,7 @@ public final class VTFontResolver {
     private var cache: [Key: Int?] = [:]
     /// The faces of the font families for the styles looked for so far, each made when first asked for.
     private var styled: [VTFontStyle: (faces: [Int], isReal: Bool)] = [:]
-    /// The families to look for bold and italic faces in; without one they are made from the primary font.
+    /// The families to look for bold and italic faces in; without one they are made from `base`.
     private let families: VTFontFamilies
     /// The regular face the others are made from, nil when none has letters.
     private var base: Int?

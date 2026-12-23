@@ -118,8 +118,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     // MARK: Size
 
-    /// The font of cmds › Settings or else of the user's Ghostty config, and its
-    /// cell as `VTFontMetrics` computes it.
+    /// The fonts of the user's Ghostty config, and the cell as `VTFontMetrics` computes it. The font of cmds › Settings
+    /// takes the place of `font-family` only, as for libghostty: a `font-family-bold` stays.
     private func updateFont() {
         let settings = AppSettings.shared
         fontSettings = (settings.terminalFontFamily, settings.terminalFontSize)

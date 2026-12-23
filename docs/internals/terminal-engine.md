@@ -332,8 +332,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `VTSymbols` has libghostty's sizes for the icons of Nerd Fonts (`VTNerdFontTable`, generated from its table by
    `scripts/vt/generate-nerd-font-table.py`; run it again after a libghostty update) and which cells a symbol may use
    (`constraintWidth`). The icons themselves come from the built-in symbols font.
-   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too. The
-   lock cursor (password input) is not drawn yet.
+   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too.
    Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and by style
    but the background, at the selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with
    Core Text as `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: a
