@@ -485,17 +485,18 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    not). `scroll(toRow:)` moves the viewport, and the engine's search scrolls the selected hit to the top when none
    of its rows is shown (`TerminalSearch.select` with `if_needed`).
 
-   The keys are libghostty's macOS defaults (`VTKeyBinding`): ⌘Home and ⌘End (`scroll_to_top`,
-   `scroll_to_bottom`), ⌘Page Up and ⌘Page Down (a screen's rows), ⌘↑/⌘↓ and ⇧⌘↑/⇧⌘↓ (`jump_to_prompt`) and ⌘J
-   (`scroll_to_selection`, by its character). ⌘←, ⌘→ and ⌘⌫ send ⌃A, ⌃E and ⌃U, ⌥← and ⌥→ ESC b and ESC f; ⇧
-   with an arrow, Page Up, Page Down, Home or End moves the end of a selection and keeps it in sight, and
-   without one goes to the program as every "performable" binding with nothing to do; ⌘E searches the selected
-   text. ⌘K clears the screen and the history (`VTScreen.clearAll`): at a prompt all of it, and the shell draws
-   its prompt again on a form feed; in a running program what is above the cursor; on the alternate screen
-   nothing. libghostty clears the history first, so the screen of a prompt stays in it; here it goes too. None
-   of these work while the input method composes, and the user's own `keybind` lines are not read yet. Of
-   libghostty's defaults ⇧⌘V (`paste_from_selection`: macOS has no such clipboard) and those that write the
-   screen to a file (`write_screen_file`) are left out.
+   The keys are those of libghostty on macOS (`VTKeybinds.standard`, written as `keybind` lines) and the user's
+   own `keybind` lines, read as `Binding.zig` reads them: places and characters of keys, `unconsumed:`,
+   `performable:`, sequences (`ctrl+a>n`), `chain=`, `unbind` and `clear`. Not read are key tables, and
+   `global:` and `all:` work only in the pane the key is pressed in. The main menu gets its keys first.
+   `VTKeyBinding` has the actions a pane of cmds knows: scrolling, prompts, `text`, `csi` and `esc`, the
+   selection (⇧ with an arrow, Page Up, Page Down, Home or End moves its end and keeps it in sight), copy,
+   paste, the text size, searching, `reset` and `clear_screen`; the others (tabs, windows, splits,
+   `write_screen_file`, `end_search`) do nothing, and their keys are not sent. A "performable" binding with
+   nothing to do lets its key go to the program. ⌘K clears the screen and the history (`VTScreen.clearAll`): at
+   a prompt all of it, and the shell draws its prompt again on a form feed; in a running program what is above
+   the cursor; on the alternate screen nothing. libghostty clears the history first, so the screen of a prompt
+   stays in it; here it goes too. None of these work while the input method composes.
 
    A selection drag at or past the top or bottom edge (within a pixel, `autoscroll_buffer`) scrolls a row every
    15 ms (`selection_scroll_ms`) and drags the selection to the pointer's cell again

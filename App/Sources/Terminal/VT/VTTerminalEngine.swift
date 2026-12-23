@@ -195,6 +195,13 @@ final class VTTerminalSurface: TerminalSurface {
         session.navigateSearch(next: next)
     }
 
+    /// False: no search runs.
+    func navigateRunningSearch(next: Bool) -> Bool {
+        guard !closed, session.isSearching else { return false }
+        session.navigateSearch(next: next)
+        return true
+    }
+
     func endSearch() {
         guard !closed else { return }
         session.endSearch()
@@ -228,8 +235,8 @@ final class VTTerminalSurface: TerminalSurface {
         delegate?.terminalSurfaceDidReceiveKeyInput(self)
     }
 
-    /// ⌘E: the find bar with the selected text.
-    func requestSearch(_ text: String) { delegate?.terminalSurface(self, didRequestSearch: text) }
+    /// The find bar, with this text.
+    func requestSearch(_ text: String?) { delegate?.terminalSurface(self, didRequestSearch: text) }
 
     /// ⌘-click on a link: true when the pane opened it (a file path in a preview pane, a server's localhost).
     func openLink(_ link: String) -> Bool {

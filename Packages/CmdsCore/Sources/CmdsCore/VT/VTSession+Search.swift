@@ -50,6 +50,8 @@ extension VTSession {
         searchRunner.select(next ? .next : .previous, in: self)
     }
 
+    public var isSearching: Bool { searchRunner.isSearching }
+
     /// Ends the search (its hits are gone; `onSearchUpdate` reports nil, nil).
     public func endSearch() {
         searchRunner.search("", in: self)
@@ -131,6 +133,7 @@ final class VTSearchRunner: @unchecked Sendable {
     private let lock = NSLock()
     // Under `lock`:
     private var needle = ""
+    var isSearching: Bool { lock.withLock { !needle.isEmpty } }
     private var updatePending = false
     private var _published: VTSearch? { didSet { publishedCount &+= 1 } }
     private var publishedCount: UInt64 = 0
