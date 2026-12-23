@@ -279,12 +279,14 @@ final class VTLinkDetectorTests: XCTestCase {
     /// The empty cell a wide character leaves when it wraps adds no space to the line and is in no link.
     func testWrapSpacerAddsNothing() {
         var grid = rows(["https://example.com/", "あ.txt"], columns: 21, wrapped: [0])
+        grid[0].hasEdge = true
         XCTAssertTrue(grid[0].cells[20].text.isEmpty)
         let link = VTLinkDetector.link(in: grid, row: 1, column: 0)
         XCTAssertEqual(link?.text, "https://example.com/あ.txt")
         XCTAssertEqual(VTLinkDetector.link(in: grid, row: 0, column: 3)?.endRow, 1)
         XCTAssertNil(VTLinkDetector.link(in: grid, row: 0, column: 20))
         grid[1] = rows(["x"], columns: 21)[0]
+        grid[0].hasEdge = false
         XCTAssertEqual(VTLinkDetector.link(in: grid, row: 0, column: 3)?.text, "https://example.com/",
                        "without a wide character next, the empty cell is a space")
     }

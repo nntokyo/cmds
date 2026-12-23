@@ -137,7 +137,7 @@ public enum VTLinkDetector {
         while last < rows.count - 1, rows[last].wrapped { last += 1 }
         var cells: [(row: Int, column: Int)] = []
         for r in first...last {
-            let spacer = VTScreen.endsInSpacerHead(rows[r], next: r + 1 < rows.count ? rows[r + 1] : nil)
+            let spacer = VTScreen.endsInSpacerHead(rows[r])
             for c in rows[r].cells.indices where !(spacer && c == rows[r].cells.count - 1) { cells.append((r, c)) }
         }
         func cell(_ i: Int) -> VTCell { rows[cells[i].row].cells[cells[i].column] }
