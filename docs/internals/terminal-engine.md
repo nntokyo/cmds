@@ -231,8 +231,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      pixels, at least 1), bold italic from the real bold face or else from the italic one. A character the style's
      face does not have is drawn in the regular style. libghostty's built-in fonts are tried after the family (step 4
      below). With `font-synthetic-style` off the regular face is used. `font-style*` names the face or turns a
-     style off, and `font-variation*` sets the axes of a variable font (`VTFontChoice`); a value that is no finite
-     number is left out. Different from libghostty: a made bold space is empty rather than
+     style off, and `font-variation*` sets the axes of a variable font (`VTFontChoice`). Different from
+     libghostty: an axis set to `nan` or `inf` is left out; a made bold space is empty rather than
      a blank bitmap; an emoji family without letters is used as it is for bold and italic. As in libghostty, sharp
      corners of a made bold can be cut by a fraction of a pixel at the bitmap's edge from about 15 pt up.
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
@@ -452,7 +452,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    next output. There it is asked for all the time, but not while the terminal has no focus.
 
    The user's `font-feature`, `font-synthetic-style`, `font-thicken`, `font-thicken-strength`, `font-shaping-break` and
-   `adjust-` keys are in `VTFontLook`, a part of the font families, so terminals share glyphs only when these agree too.
+   `adjust-` keys are in `VTFontLook`, a part of the font families as the chosen styles, axes and replaced characters
+   are, so terminals share glyphs only when all of these agree.
 
    Not yet in the renderer: background images and opacity, `window-colorspace`, linear blending and custom shaders.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as

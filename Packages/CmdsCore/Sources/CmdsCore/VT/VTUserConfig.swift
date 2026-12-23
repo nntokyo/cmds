@@ -234,6 +234,12 @@ public struct VTUserConfig: Equatable, Sendable {
         return digits(radix == nil ? lower : String(lower.dropFirst(2))).flatMap { UInt64($0, radix: radix ?? 10) }
     }
 
+    /// `left = right`, without the blanks around either.
+    static func pair(_ value: String) -> (String, String)? {
+        guard let equals = value.firstIndex(of: "=") else { return nil }
+        return (value[..<equals].trimmingCharacters(in: blanks), value[value.index(after: equals)...].trimmingCharacters(in: blanks))
+    }
+
     /// Names with commas between, each also with `no-`, or one value for all. Those not named are on.
     static func flags(_ value: String, _ names: [String]) -> [String: Bool]? {
         if let all = bool(value) { return Dictionary(uniqueKeysWithValues: names.map { ($0, all) }) }

@@ -26,12 +26,9 @@ struct VTFontChoice: Hashable, Sendable {
         guard let value else { return }
         if value.isEmpty { return variations = [] }
         // `wght=650`
-        let parts = value.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map {
-            $0.trimmingCharacters(in: VTUserConfig.blanks)
-        }
-        guard parts.count == 2, parts[0].utf8.count == 4, let number = VTUserConfig.number(parts[1]), number.isFinite
-        else { return }
-        variations.append(.init(axis: parts[0].utf8.reduce(0) { $0 << 8 | UInt32($1) }, value: number))
+        guard let (axis, text) = VTUserConfig.pair(value), axis.utf8.count == 4,
+              let number = VTUserConfig.number(text), number.isFinite else { return }
+        variations.append(.init(axis: axis.utf8.reduce(0) { $0 << 8 | UInt32($1) }, value: number))
     }
 
     /// `font` with the variations (`coretext.zig` `setVariations`).
@@ -51,12 +48,9 @@ struct VTFontReplacement: Hashable, Sendable {
 
     /// `U+E0A0-U+E0A3,U+F101=Family`; what comes before a mistake counts, as in Ghostty.
     static func parse(_ value: String) -> [VTFontReplacement] {
-        let parts = value.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map {
-            $0.trimmingCharacters(in: VTUserConfig.blanks)
-        }
-        guard parts.count == 2 else { return [] }
+        guard let (characters, family) = VTUserConfig.pair(value) else { return [] }
         var found: [VTFontReplacement] = []
-        var rest = Substring(parts[0])
+        var rest = Substring(characters)
         func skipBlanks() { rest = rest.drop { $0 == " " || $0 == "\t" } }
         func codepoint() -> UInt32? {
             guard rest.hasPrefix("U+") else { return nil }
@@ -81,7 +75,7 @@ struct VTFontReplacement: Hashable, Sendable {
                 skipBlanks()
                 if rest.isEmpty, !isRange { break }
             }
-            found.append(.init(characters: first...last, family: parts[1]))
+            found.append(.init(characters: first...last, family: family))
         }
         return found
     }

@@ -21,7 +21,8 @@ public struct VTGlyph: Equatable, Sendable {
 
 /// Rasterized glyphs for one font at one size and scale (#1047 stage 4 step 4), as `font/SharedGrid.zig` keeps them:
 /// each is drawn once into the grayscale or the colour atlas, which doubles when full. The box drawing, block and
-/// powerline characters come from `VTSprite`, everything else from the font `VTFontResolver` picks.
+/// powerline characters come from `VTSprite` unless `font-codepoint-map` names a font, everything else from the font
+/// `VTFontResolver` picks.
 ///
 /// Not thread-safe: one renderer owns it and its resolver. Glyphs touch each other in the atlas, so the renderer reads
 /// whole texels (libghostty's shader samples the nearest), and it divides by the atlas's size only after it has asked
@@ -70,7 +71,7 @@ public final class VTGlyphCache {
         if let known = characters[key] { return known }
         let made: VTGlyph?
         // `CodepointResolver.getIndex`: a sprite whatever presentation is asked for, unless the user wants a font's.
-        if VTSprite.draws(codepoint), resolver.replacement(for: codepoint) == nil {
+        if resolver.drawsSprite(codepoint) {
             made = cached(.sprite(codepoint, cells: cells)) { drawSprite(codepoint, cells: cells) }
         } else if let found = resolver.resolve(codepoint, style: style, presentation: presentation) {
             made = glyph(found.glyph, face: found.faceIndex, constraint: constraint, room: key.room)

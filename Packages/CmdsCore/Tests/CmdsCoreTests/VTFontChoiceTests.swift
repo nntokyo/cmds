@@ -36,6 +36,7 @@ final class VTFontChoiceTests: XCTestCase {
                            [.init(axis: 2_003_265_652, value: 650), .init(axis: 0x736C_6E74, value: -7.5)])
             XCTAssertEqual(fonts("font-variation\(key) = wght=650", "font-variation\(key) =").choices[style]?.variations, [])
         }
+        // Ghostty takes "nan" and "inf"; they set nothing sensible.
         for wrong in ["wght", "wgh=1", "weight=1", "wght=", "wght=bold", "wght=nan", "wght=inf", "太い=1"] {
             XCTAssertEqual(fonts("font-variation = \(wrong)").choices[.regular]?.variations ?? [], [], wrong)
         }
@@ -51,10 +52,11 @@ final class VTFontChoiceTests: XCTestCase {
         check("U+0001-U+0005, U+0006-U+0009=Comic Sans", [1...5, 6...9])
         check("U+1,U+2-U+3,U+1f600=Comic Sans", [1...1, 2...3, 0x1F600...0x1F600])
         check("U+1-U+2,=Comic Sans", [1...2])
+        check("U+1\t-\tU+2\t,\tU+1FFFFF=Comic Sans", [1...2, 0x1F_FFFF...0x1F_FFFF])
         // What comes before the mistake counts.
         check("U+1,U+5-U+4=Comic Sans", [1...1])
         check("U+1,X=Comic Sans", [1...1])
-        for wrong in ["U+1,=Comic Sans", "U+=Comic Sans", "1=Comic Sans", "U+1-2=Comic Sans", "U+1 U+2=Comic Sans", "=Comic Sans",
+        for wrong in ["U+1,=Comic Sans", "U+=Comic Sans", "1=Comic Sans", "U+1-2=Comic Sans", "U+1 U+2=Comic Sans", "U+1-=Comic Sans", "=Comic Sans",
                       "U+200000=Comic Sans", "U+99999999999=Comic Sans", "U+1", ""] { check(wrong, []) }
         XCTAssertEqual(fonts("font-codepoint-map = U+1=A", "font-codepoint-map = U+2=B").replacements.map(\.family), ["A", "B"])
         XCTAssertEqual(fonts("font-codepoint-map = U+1=A", "font-codepoint-map =").replacements, [])
@@ -95,6 +97,13 @@ final class VTFontChoiceTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(weight(r, .regular)), 2, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(weight(r, .bold)), 3, accuracy: 0.01)
         XCTAssertEqual(CTFontGetSize(r.faces[0].font), 26)
+        // Skia has no italic face: with axes set it is the regular one with these, not one made slanted.
+        let italic = resolver(fonts("font-family = Skia", "font-variation-italic = wght=2", "font-variation-italic = wdth=1.2"))
+        let face = italic.faces[try XCTUnwrap(italic.resolve(0x41, style: .italic)).faceIndex].font
+        XCTAssertEqual(CTFontGetMatrix(face).c, 0)
+        let axes = try XCTUnwrap(CTFontCopyVariation(face) as? [NSNumber: NSNumber])
+        XCTAssertEqual(try XCTUnwrap(axes[0x7767_6874]).doubleValue, 2, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(axes[0x7764_7468]).doubleValue, 1.2, accuracy: 0.01)
         // The cells are the varied face's.
         let wide = fonts("font-family = Skia", "font-variation = wdth=1.3")
         XCTAssertGreaterThan(VTFontMetrics(families: wide, points: 13, scale: 2).faceWidth,
@@ -106,32 +115,70 @@ final class VTFontChoiceTests: XCTestCase {
     func testReplacements() throws {
         try requireFont("Menlo-Regular")
         try requireFont("Courier")
+        try requireFont("Monaco")
         let r = resolver(fonts("font-family = Menlo", "font-codepoint-map = U+41-U+43=Monaco", "font-codepoint-map = U+42=Courier",
-                               "font-codepoint-map = U+44=No Such Family", "font-codepoint-map = U+65E5=Courier"))
+                               "font-codepoint-map = U+44=Monaco", "font-codepoint-map = U+44=No Such Family",
+                               "font-codepoint-map = U+65E5=Courier"))
         XCTAssertEqual(name("A", in: r), "Monaco")
         XCTAssertEqual(name("A", .bold, in: r), "Monaco", "in every style")
         XCTAssertEqual(name("B", in: r), "Courier", "the last one counts")
-        XCTAssertEqual(name("D", in: r), "Menlo-Regular")
-        XCTAssertNotEqual(name("日", in: r), "Courier", "which does not have it")
+        XCTAssertEqual(name("D", in: r), "Menlo-Regular", "the last one counts though it is not installed")
+        XCTAssertNil(r.replacement(for: 0x65E5), "Courier does not have it")
+        XCTAssertNotNil(name("日", in: r))
+        XCTAssertEqual(r.resolve(0x41, presentation: .emoji)?.faceIndex, r.replacement(for: 0x41))
         let count = r.faces.count
         XCTAssertEqual(name("C", in: r), "Monaco")
         XCTAssertEqual(r.faces.count, count, "looked for once")
     }
 
+    /// The family is asked for other characters too, once it is there, as one of the user's; sized like a fallback.
+    func testAReplacementServesOtherCharacters() throws {
+        try requireFont("Monaco")
+        try requireFont("HiraginoSans-W3")
+        let families = fonts("font-family = Monaco", "font-codepoint-map = U+41=Hiragino Sans")
+        let before = resolver(families), after = resolver(families)
+        before.discover = { _, _, _ in [] }
+        after.discover = before.discover
+        XCTAssertNil(before.resolve(0x6C34))
+        let index = try XCTUnwrap(after.replacement(for: 0x41)), face = after.faces[index]
+        XCTAssertEqual(after.resolve(0x6C34)?.faceIndex, index)
+        XCTAssertFalse(face.isFallback)
+        let unscaled = CTFontCreateCopyWithAttributes(face.font, 26, nil, nil)
+        let scale = VTFontResolver.scaleFactor(primary: VTFaceMetrics(font: after.faces[0].font), face: VTFaceMetrics(font: unscaled))
+        XCTAssertNotEqual(scale, 1, accuracy: 0.001)
+        XCTAssertEqual(CTFontGetSize(face.font), 26 * scale, accuracy: 0.001)
+    }
+
+    /// Without the built-in fonts' files an unknown family is Menlo, with what does not depend on the family.
+    func testWithoutBuiltInFonts() throws {
+        try requireFont("Menlo-Bold")
+        try requireFont("Monaco")
+        let families = fonts("font-family = No Such Family", "font-style-bold = false", "font-style-italic = Bold", "font-codepoint-map = U+41=Monaco")
+        let r = VTFontResolver(families: families, points: 13, scale: 2)
+        XCTAssertEqual(name("B", .bold, in: r), "Menlo-Regular")
+        XCTAssertEqual(name("B", .italic, in: r), "Menlo-Italic", "the name was for the other family")
+        XCTAssertEqual(name("A", in: r), "Monaco")
+    }
+
     func testAReplacementOfASprite() throws {
         try requireFont("Menlo-Regular")
+        try requireFont("Monaco")
         let line: UInt32 = 0x2500
-        func isSprite(_ families: VTFontFamilies) -> Bool {
+        func face(_ r: VTFontResolver) throws -> VTTextRun.Face {
             let cells = [VTCell(text: "\u{2500}", style: VTStyle(), width: 1, link: 0)]
-            return VTShaper(resolver: resolver(families)).runs(in: cells).first?.face == .sprite
+            return try XCTUnwrap(VTShaper(resolver: r).runs(in: cells).first).face
         }
-        XCTAssertTrue(isSprite(fonts("font-family = Monaco")))
-        let mapped = fonts("font-family = Monaco", "font-codepoint-map = U+2500=Menlo")
-        XCTAssertFalse(isSprite(mapped))
-        XCTAssertTrue(isSprite(fonts("font-codepoint-map = U+2500=No Such Family")))
-        let metrics = VTFontMetrics(families: mapped, points: 13, scale: 2)
-        let drawn = VTGlyphCache(resolver: resolver(mapped), metrics: metrics).glyph(for: line)
-        let own = VTGlyphCache(resolver: resolver(fonts("font-family = Monaco")), metrics: metrics).glyph(for: line)
-        XCTAssertNotEqual(try XCTUnwrap(drawn).offsetY, try XCTUnwrap(own).offsetY)
+        XCTAssertEqual(try face(resolver(fonts("font-family = Monaco"))), .sprite)
+        XCTAssertEqual(try face(resolver(fonts("font-codepoint-map = U+2500=No Such Family"))), .sprite)
+        // Skia is there, but has no such line.
+        XCTAssertEqual(try face(resolver(fonts("font-codepoint-map = U+2500=Skia"))), .sprite)
+
+        let mapped = fonts("font-family = Monaco", "font-codepoint-map = U+2500=Menlo"), r = resolver(mapped)
+        let found = try XCTUnwrap(r.resolve(line))
+        XCTAssertEqual(CTFontCopyPostScriptName(r.faces[found.faceIndex].font) as String, "Menlo-Regular")
+        XCTAssertEqual(try face(r), .font(found.faceIndex))
+        // The cache draws the font's glyph too: once, for the character and for the shaped glyph.
+        let cache = VTGlyphCache(resolver: r, metrics: VTFontMetrics(families: mapped, points: 13, scale: 2))
+        XCTAssertEqual(try XCTUnwrap(cache.glyph(for: line)), cache.glyph(found.glyph, face: found.faceIndex))
     }
 }

@@ -56,7 +56,7 @@ public struct VTFontFamilies: Hashable, Sendable {
 }
 
 /// Which font draws a character (#1047 stage 4 step 1), chosen as libghostty's `font/CodepointResolver.zig` chooses
-/// for a style. A bold or italic character first tries the families' faces of that style. Then, and for the regular
+/// for a style. First comes the font the user names for the character (`font-codepoint-map`). Else a bold or italic character first tries the families' faces of that style. Then, and for the regular
 /// style, come the faces already in the collection in the order they were added (the user's families, of which the first
 /// is the primary font, the built-in ones,
 /// Apple Color Emoji), then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified
@@ -103,6 +103,7 @@ public final class VTFontResolver {
     private var styled: [VTFontStyle: (faces: [Int], isReal: Bool)] = [:]
     /// The faces of `families.replacements` looked for so far; nil inside: not installed.
     private var replacing: [String: Int?] = [:]
+    private var replaced: [UInt32: Int?] = [:]
     /// The families to look for bold and italic faces in; without one they are made from `base`.
     private let families: VTFontFamilies
     var look: VTFontLook { families.look }
@@ -119,7 +120,7 @@ public final class VTFontResolver {
         let style: VTFontStyle
     }
 
-    /// The best regular face of each of `families` (`discovery.zig` with the family alone) at `points` × `scale` pixels,
+    /// The best regular face of each of `families` (`discovery.zig` with the family and `font-style`) at `points` × `scale` pixels,
     /// and the other styles; the built-in font without a family or when none is installed, Menlo without that too (its
     /// file cannot be read).
     public convenience init(families: VTFontFamilies, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
@@ -198,9 +199,20 @@ public final class VTFontResolver {
         return index
     }
 
-    /// The face the user wants `codepoint` drawn with in every style (`getIndexCodepointOverride`), even one cmds draws
-    /// itself; nil when there is none, or it is not installed or does not have it.
+    /// Whether the engine draws `codepoint` itself: box drawing and the like, unless the user names a font for it.
+    func drawsSprite(_ codepoint: UInt32) -> Bool { VTSprite.draws(codepoint) && replacement(for: codepoint) == nil }
+
+    /// The face the user wants `codepoint` drawn with in every style (`getIndexCodepointOverride`); nil when there is
+    /// none, or it is not installed or does not have it. Looked up once a character.
     func replacement(for codepoint: UInt32) -> Int? {
+        if families.replacements.isEmpty { return nil }
+        if let known = replaced[codepoint] { return known }
+        let face = findReplacement(codepoint)
+        replaced.updateValue(face, forKey: codepoint)
+        return face
+    }
+
+    private func findReplacement(_ codepoint: UInt32) -> Int? {
         guard let family = families.replacements.last(where: { $0.characters.contains(codepoint) })?.family else { return nil }
         let index: Int?
         if let known = replacing[family] {
