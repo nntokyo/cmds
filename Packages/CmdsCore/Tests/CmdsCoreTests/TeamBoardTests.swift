@@ -70,7 +70,7 @@ final class TeamBoardTests: XCTestCase {
         var o = agent(screen: claude(["⏺ Done."]))
         check(o, misses: 1)
         check(o, misses: 1)
-        // Each thing the rules look at: worked out again.
+        // What the rules look at changed: worked out again.
         o.activity = .busy
         check(o, misses: 2)
         o.activity = .idle
@@ -83,19 +83,25 @@ final class TeamBoardTests: XCTestCase {
         o.switching = true
         check(o, misses: 6)
         check(o, pane: "p2", misses: 7)
+        o.title = "✳ Fix the tests"
+        check(o, misses: 8)
+        o = TeamBoard.Observation(kind: .terminal, agentNow: false, foreground: .shell)
+        check(o, misses: 9)
+        o.lastCommand = FinishedCommand(seq: 1, exitCode: 1, seconds: 2, finishedAt: Date())
+        check(o, misses: 10)
         // The time only by its threshold.
         o = agent(.agent, activity: .none)
         o.screenOnly = true
         o.screenUnchangedFor = 1
-        check(o, misses: 8)
+        check(o, misses: 11)
         o.screenUnchangedFor = 4
-        check(o, misses: 8)
+        check(o, misses: 11)
         o.screenUnchangedFor = PaneReadiness.codexIdleTime
-        check(o, misses: 9)
+        check(o, misses: 12)
         o.screenUnchangedFor = 60
-        check(o, misses: 9)
+        check(o, misses: 12)
         memo.keep(only: ["p2"])
-        check(o, misses: 10)
+        check(o, misses: 13)
     }
 
     func testMemoKeepsTheChoiceWithItsScreen() {
@@ -109,6 +115,9 @@ final class TeamBoardTests: XCTestCase {
         XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
         _ = memo.read(pane: "p1", agent(screen: asking, choice: true))
         XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
+        // The kept answer, not worked out again.
+        _ = memo.read(pane: "p1", agent(screen: asking, choice: false))
+        XCTAssertFalse(memo.showsChoice(pane: "p1", screen: asking))
         XCTAssertFalse(memo.showsChoice(pane: "p1", screen: claude(["⏺ Done."])))
         _ = memo.read(pane: "p1", agent(screen: claude(["⏺ Done."])))
         XCTAssertFalse(memo.showsChoice(pane: "p1", screen: claude(["⏺ Done."])))
