@@ -157,6 +157,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         if window != nil { isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
         let new = VTConfiguration.current(isDark: isDark), changed = new != configuration
         configuration = new
+        (wheel.precisionMultiplier, wheel.discreteMultiplier) = (new.behaviour.precisionMultiplier, new.behaviour.discreteMultiplier)
         if changed { colors = new.drawnColors }
         session.configure(new, isDark: isDark)
         return changed
@@ -396,11 +397,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
                                  column: min(max(column, 0), max(grid.cols - 1, 0)))
     }
 
-    /// Whether the event goes to the program: it reports the mouse and Shift is not held (`mouse-shift-capture`
-    /// is libghostty's default `false`: Shift always selects).
+    /// Whether the event goes to the program: it reports the mouse, and Shift, which selects, is not held.
     private func reportsMouse(_ event: NSEvent) -> Bool {
-        !closed && !event.modifierFlags.contains(.shift) && session.reportsMouse
+        !closed && session.reportsMouse(shift: event.modifierFlags.contains(.shift))
     }
+
+    var behaviour: VTBehaviour { configuration.behaviour }
 
     private func report(_ action: VTMouseEvent.Action, _ button: VTMouseButton?, _ event: NSEvent) {
         let pixel = pixelPoint(event), grid = session.gridSize
@@ -445,7 +447,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             report(.press, .left, event)
             return
         }
-        let time = event.timestamp, interval = NSEvent.doubleClickInterval
+        let time = event.timestamp, interval = behaviour.clickInterval ?? NSEvent.doubleClickInterval
         if event.modifierFlags.contains(.shift), session.selection != nil,
            gesture.extends(at: time, repeatInterval: interval) {
             // Shift-click goes on from the last press as a drag would.
@@ -537,12 +539,23 @@ final class VTTerminalView: NSView, NSTextInputClient {
         guard !closed else { return }
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         session.selectionRelease(&gesture, viewport: inside ? viewportPoint(event) : nil)
+        copySelected()
         // ⌘-click on a link (Surface.zig: on the release, when the click did not drag).
         // A single click only: the second release of a double click would open it again.
         if inside, linkModifiers(event), !gesture.dragged, gesture.clickCount == 1,
            let link = session.link(atViewport: viewportPoint(event)) {
             open(link)
+            return
         }
+        // A click in the shell's command line moves its cursor there.
+        if inside, !gesture.dragged, gesture.clickCount > 0, session.promptClick(viewport: viewportPoint(event)) {
+            noteKeyInput()
+        }
+    }
+
+    /// `copy-on-select`, once a selection is made.
+    private func copySelected() {
+        if behaviour.selectionCopies { copySelection() }
     }
 
     // MARK: Links
@@ -553,7 +566,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private func linkModifiers(_ flags: NSEvent.ModifierFlags) -> Bool {
         var mods = VTKeyMods(macFlags: flags.rawValue).intersection([.shift, .ctrl, .alt, .command])
-        if session.reportsMouse { mods.remove(.shift) }
+        if session.shiftOverridesMouse { mods.remove(.shift) }
         return mods == [.command]
     }
 
@@ -591,7 +604,16 @@ final class VTTerminalView: NSView, NSTextInputClient {
             report(.press, .right, event)
             return
         }
+        switch behaviour.rightClick {
+        case .menu: break
+        case .ignore: return
+        case .copyOrPaste where session.selection == nil, .paste: return paste(nil)
+        case .copy, .copyOrPaste:
+            copySelection()
+            return clearSelection()
+        }
         selectForContextMenu(event)
+        copySelected()
         // The menu takes the events from here on: no ⌘ release or move will reach this view to end the hover.
         setLinkHover(nil, setCursor: false)
         super.rightMouseDown(with: event)
@@ -617,7 +639,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     override func otherMouseDown(with event: NSEvent) {
-        guard let button = Self.button(event), reportsMouse(event) else { return super.otherMouseDown(with: event) }
+        guard let button = Self.button(event) else { return super.otherMouseDown(with: event) }
+        guard reportsMouse(event) else {
+            if button == .middle, !closed, behaviour.middleClickPastes { return paste(nil) }
+            return super.otherMouseDown(with: event)
+        }
         capturedButtons.insert(button)
         clearSelection()
         gesture.reset()
@@ -948,6 +974,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             guard let text = session.selectionText(), !text.isEmpty else { return false }
             owner?.requestSearch(text)
         case .navigateSearch(let next): return owner?.navigateRunningSearch(next: next) ?? false
+        case .selectAll: selectAll(nil)
         default:
             let result = session.perform(action)
             if result.changed { needsDisplay = true }
@@ -1024,11 +1051,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private func send(_ event: VTKeyEvent) {
         guard !closed, heldKeys.send(event) else { return }
         session.optionAsAlt = optionAsAlt(event.mods)
-        // What a program gets of a key clears the selection (`selection-clear-on-typing`, on by default) and brings the viewport back to
-        // the output (`scroll-to-bottom = keystroke`, the default); a modifier or a release does not.
+        // What a program gets of a key clears the selection and brings the viewport back to the output, unless the user's config says
+        // otherwise; a modifier or a release does not.
         guard session.key(event), event.action != .release, !event.key.isModifier else { return }
-        clearSelection()
-        if session.scrollViewport(.active) { needsDisplay = true }
+        if behaviour.hidesPointerWhileTyping { NSCursor.setHiddenUntilMouseMoves(true) }
+        if behaviour.typingClearsSelection { clearSelection() }
+        if behaviour.typingScrollsDown, session.scrollViewport(.active) { needsDisplay = true }
     }
 
     /// Prevents a beep: `keyDown` sends what the input method did not turn into text.
@@ -1067,8 +1095,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
         return true
     }
 
-    /// The selection's text to the clipboard (libghostty's `copy_to_clipboard`, plain text); the selection stays.
+    /// The selection's text to the clipboard (libghostty's `copy_to_clipboard`, plain text).
     @objc func copy(_ sender: Any?) {
+        copySelection()
+        if behaviour.copyClearsSelection { clearSelection() }
+    }
+
+    private func copySelection() {
         guard !closed, let text = session.selectionText(), !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -1077,6 +1110,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     @objc override func selectAll(_ sender: Any?) {
         guard !closed else { return }
         session.selectAll()
+        copySelected()
         needsDisplay = true
     }
 
@@ -1094,8 +1128,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         markedText = NSMutableAttributedString(attributedString: (string as? NSAttributedString)
             ?? NSAttributedString(string: string as? String ?? ""))
         markedSelection = selectedRange
-        // Composing clears the selection, as libghostty's `preeditCallback` does.
-        clearSelection()
+        // As libghostty's `preeditCallback` does.
+        if behaviour.typingClearsSelection { clearSelection() }
         needsDisplay = true
     }
 

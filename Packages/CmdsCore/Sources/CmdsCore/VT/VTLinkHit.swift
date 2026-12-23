@@ -51,7 +51,7 @@ extension VTTerminal {
                              selection: VTSelection(start: VTSelection.Point(row: cells[lower].row + top, column: cells[lower].column),
                                                     end: VTSelection.Point(row: cells[upper].row + top, column: cells[upper].column)))
         }
-        guard let match = VTLinkDetector.link(in: rows, row: point.row - top, column: point.column) else { return nil }
+        guard behaviour.findsLinks, let match = VTLinkDetector.link(in: rows, row: point.row - top, column: point.column) else { return nil }
         return VTLinkHit(text: match.text, osc8: false,
                          selection: VTSelection(start: VTSelection.Point(row: match.startRow + top, column: match.startColumn),
                                                 end: VTSelection.Point(row: match.endRow + top, column: match.endColumn)))

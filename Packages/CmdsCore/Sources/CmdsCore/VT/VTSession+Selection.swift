@@ -49,10 +49,10 @@ extension VTSession {
         }
     }
 
-    /// The selection's text as Copy takes it (soft wraps joined, spaces at line ends dropped); nil without a
+    /// The selection's text as Copy takes it (soft wraps joined, spaces at line ends dropped unless the user's config keeps them); nil without a
     /// selection.
-    public func selectionText(trim: Bool = true) -> String? {
-        withTerminal { $0.screen.selectionText(trim: trim) }
+    public func selectionText() -> String? {
+        withTerminal { $0.screen.selectionText(trim: $0.behaviour.copyTrims) }
     }
 
     /// The text of `selection` (not necessarily the current one).

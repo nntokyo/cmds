@@ -65,10 +65,10 @@ extension VTSession {
     /// Where the wheel goes now.
     public var wheelTarget: VTWheelTarget {
         withTerminal { terminal in
-            if terminal.screen.onAlternateScreen, terminal.mouseTracking == nil, terminal.alternateScroll {
+            if terminal.screen.onAlternateScreen, !terminal.reportsMouse, terminal.alternateScroll {
                 return .cursorKeys
             }
-            return terminal.mouseTracking != nil ? .program : .viewport
+            return terminal.reportsMouse ? .program : .viewport
         }
     }
 
@@ -80,7 +80,7 @@ extension VTSession {
         // Sent under the same lock as the modes are checked: the program may have left the alternate screen since
         // `wheelTarget` was read, and the shell must not get cursor keys.
         let bytes: [UInt8] = withTerminal { terminal in
-            guard terminal.screen.onAlternateScreen, terminal.mouseTracking == nil, terminal.alternateScroll else {
+            guard terminal.screen.onAlternateScreen, !terminal.reportsMouse, terminal.alternateScroll else {
                 return []
             }
             let key = (terminal.applicationCursorKeys ? "\u{1B}O" : "\u{1B}[") + (rows > 0 ? "A" : "B")

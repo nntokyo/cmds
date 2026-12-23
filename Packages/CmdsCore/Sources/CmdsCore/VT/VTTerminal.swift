@@ -85,6 +85,9 @@ public struct VTTerminal: Sendable {
     public private(set) var newLineMode = false
     /// 9 X10, 1000 press/release, 1002 with drags, 1003 any motion; nil: off. Only its own number switches it off.
     public private(set) var mouseTracking: Int?
+    /// XTSHIFTESCAPE: whether the program wants clicks with Shift, nil: it did not say.
+    private(set) var wantsShift: Bool?
+    public var behaviour = VTBehaviour()
     /// Mode 1007 (on at start, as libghostty): on the alternate screen without mouse reporting, the wheel sends
     /// cursor keys.
     public private(set) var alternateScroll = true
@@ -393,6 +396,8 @@ public struct VTTerminal: Sendable {
             // XTMODKEYS: only modifyOtherKeys' numeric form (4 ; 2) is kept, as libghostty; a bad one changes nothing.
             if params.count > 2 || (!params.isEmpty && ![0, 1, 2, 4].contains(selector)) { return }
             modifyOtherKeysState2 = selector == 4 && params.count == 2 && VTParameters.selector(params, 1) == 2
+        case (UInt8(ascii: ">"), [], UInt8(ascii: "s")):                          // XTSHIFTESCAPE
+            if params.count <= 1, selector <= 1 { wantsShift = selector == 1 }
         case (UInt8(ascii: ">"), [], UInt8(ascii: "n")):
             modifyOtherKeysState2 = false // XTMODKEYS off: back to "numeric except"
         case (UInt8(ascii: ">"), [], UInt8(ascii: "c")):
@@ -714,6 +719,7 @@ public struct VTTerminal: Sendable {
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
+        let behaviour = self.behaviour
         let view = (isFocused: isFocused, isVisible: isVisible, cellSize: cellSize, cursorStyle: cursorStyleDefault)
         var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
@@ -722,6 +728,7 @@ public struct VTTerminal: Sendable {
         (cellSize, cursorStyleDefault) = (view.cellSize, view.cursorStyle)
         // The host's settings, not the program's.
         localHostNames = hostNames
+        self.behaviour = behaviour
         cursorBlinkDefault = blink
         synchronizedOutputStarts = starts
         // What it added to the clusters all terminals share is still there.

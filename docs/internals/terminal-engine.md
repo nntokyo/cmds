@@ -520,7 +520,16 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    by a key or input method composition that sends something; a right click selects the word for the menu; ⌘C
    copies `selectionText`, Select All selects history and screen. While the program reports the mouse, presses,
    releases and moves go to it (`VTSession.mouse`) and Shift selects instead. Not yet: Force Touch word
-   selection, click-to-move the cursor at a prompt and copy-on-select (off on macOS).
+   selection. A click in the shell's command line that selects nothing moves the cursor there (`VTPromptClick`,
+   `Surface.maybePromptClick`), when the shell's integration takes that (OSC 133;A;click_events or cl): fish
+   gets the click, zsh and bash get left and right keys, one for each character typed in between; a wide
+   character is one step, where libghostty sends two. `VTBehaviour` has the keys of the user's config about the
+   mouse, the selection and the clipboard: `cursor-click-to-move`, `mouse-reporting`, `mouse-shift-capture`
+   (with XTSHIFTESCAPE), `mouse-scroll-multiplier`, `mouse-hide-while-typing`, `middle-click-action`,
+   `right-click-action`, `click-repeat-interval`, `selection-clear-on-typing`, `selection-clear-on-copy`,
+   `copy-on-select`, `selection-word-chars`, `scroll-to-bottom` (`keystroke` only, not `output`),
+   `clipboard-read`, `clipboard-write`, `clipboard-trim-trailing-spaces`, `clipboard-paste-protection`,
+   `clipboard-paste-bracketed-safe` and `link-url`.
 7. **Search and links** (CmdsCore model; app highlights, hover and clicks): the find bar's search over history and
    screen off the main thread (plain text, ASCII case-insensitive, hits counted and selected from the bottom and
    updated as output arrives, as libghostty reports them through `searchDidUpdate`), OSC 8 links and detected URLs

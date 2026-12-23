@@ -276,26 +276,52 @@ final class VTTerminalSurface: TerminalSurface {
                                               duration: finished.duration)
                 }
             case .clipboardWrite(let target, let text):
-                // libghostty's default (`clipboard-write = allow`); only the standard clipboard exists on macOS.
+                // Only the standard clipboard exists on macOS.
                 guard VTHostRequests.Clipboard(target: target) == .standard else { continue }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+                allowWrite(showing: text) {
+                    guard $0 else { return }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
             case .clipboardRead(let target):
                 confirmClipboardRead(VTHostRequests.Clipboard(target: target))
             case .clipboardDataRead(let request): answer(request)
             case .clipboardDataWrite(let request):
-                // Without a question, as OSC 52. Nothing at all empties the clipboard.
-                _ = session.send(request.reply(TerminalPasteboard.write(.general, request.contents) ? .done : .failed))
+                let text = request.contents.first { VTClipboardContent.isText($0.type) }.map { String(decoding: $0.data, as: UTF8.self) }
+                allowWrite(showing: text ?? request.contents.map(\.type).joined(separator: "\n")) { [session] in
+                    // Nothing at all empties the clipboard.
+                    _ = session.send(request.reply(!$0 ? .notAllowed : TerminalPasteboard.write(.general, request.contents) ? .done : .failed))
+                }
             case .pointerShape(let shape):
                 terminalView.showPointer(shape)
             }
         }
     }
 
-    /// OSC 52 read: answered only after a person allows it, as `GhosttyRuntime.confirmReadClipboard` asks
-    /// (`clipboard-read = ask`); denied, or without the standard clipboard, the program gets no answer.
+    /// Whether a program may write to the clipboard (`clipboard-write`), which is allowed unless the user's config says otherwise.
+    private func allowWrite(showing text: String, _ answer: @escaping @MainActor (Bool) -> Void) {
+        switch terminalView.behaviour.clipboardWrite {
+        case .allow: answer(true)
+        case .deny: answer(false)
+        case .ask:
+            terminalView.presentConfirmation(
+                message: String(localized: "A program in this terminal wants to write to the clipboard. Allow it?"),
+                detail: Self.preview(text)
+            ) { [weak self] allowed in
+                if let self, !self.closed, !self.exited { answer(allowed) }
+            }
+        }
+    }
+
+    /// OSC 52 read (`clipboard-read`): by default answered only after a person allows it, as `GhosttyRuntime.confirmReadClipboard`
+    /// asks; denied, or without the standard clipboard, the program gets no answer.
     private func confirmClipboardRead(_ clipboard: VTHostRequests.Clipboard) {
-        guard clipboard == .standard, !exited, let text = NSPasteboard.general.string(forType: .string) else { return }
+        let access = terminalView.behaviour.clipboardRead
+        guard clipboard == .standard, !exited, access != .deny, let text = NSPasteboard.general.string(forType: .string) else { return }
+        if access == .allow {
+            _ = session.send(VTHostRequests.clipboardReply(clipboard, text: text))
+            return
+        }
         askToRead(showing: Self.preview(text)) { $0 ? VTHostRequests.clipboardReply(clipboard, text: text) : [] }
     }
 
@@ -304,13 +330,14 @@ final class VTTerminalSurface: TerminalSurface {
     private func answer(_ request: VTClipboardRead) {
         guard !exited else { return }
         // Before anything is read: a program may ask over and over.
-        guard request.types.isEmpty || terminalView.canAsk else {
+        let access = terminalView.behaviour.clipboardRead
+        guard access != .deny, access == .allow || request.types.isEmpty || terminalView.canAsk else {
             _ = session.send(request.refusal(.notAllowed))
             return
         }
         let pasteboard = NSPasteboard.general, contents = TerminalPasteboard.contents(pasteboard, types: request.types)
         let available = request.lists ? TerminalPasteboard.types(pasteboard) : []
-        guard request.needsConsent(contents, now: paste) else {
+        guard access == .ask, request.needsConsent(contents, now: paste) else {
             _ = session.send(request.reply(contents, available: available))
             return
         }
