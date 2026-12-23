@@ -38,6 +38,9 @@ public struct ShellRestartCount: Equatable, Sendable {
 
     public init() {}
 
+    /// A person resumed the agent: the count starts again.
+    public mutating func resumedByPerson() { self = ShellRestartCount() }
+
     /// The shell is started again `now` (counted): whether its agent may be resumed by itself.
     public mutating func resumes(at now: Date) -> Bool {
         if let last, now.timeIntervalSince(last) >= Self.healthy { inARow = 0 }

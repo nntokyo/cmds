@@ -130,8 +130,8 @@ final class Pane {
     var browserProfileChosen = false
     /// The profile a browser opened from this pane starts with: a browser's own, a terminal's `browserProfile`.
     var profileForOpenedPages: String? { browser?.profile ?? (kind == .terminal ? browserProfile : nil) }
-    /// Limit lines already handled in this pane, per account, until the limit they recorded ends, at least 5 h, and
-    /// the line is gone from the screen: Claude Code keeps showing it, also after the reset (#1216).
+    /// Limit lines already handled in this pane, per account: Claude Code keeps showing them, also after the reset
+    /// (#1216).
     var seenLimitLines = SeenLimitLines()
     /// When this pane last hit an account limit (a new limit line, #858): team order checks tell a turn it stopped.
     var limitHitAt: Date?

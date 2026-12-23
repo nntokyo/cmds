@@ -24,35 +24,55 @@ public struct SeenLimitLines: Equatable, Sendable {
         }
     }
 
+    /// Screen lines kept at most; the ones over for longest go first.
+    public static let maxLines = 50
+    /// Claude Code shows a new message right after it worked. Signals of work may be this much older than the look before
+    /// the one that finds the message.
+    public static let workGrace: TimeInterval = 60
+
     private var until: [Key: Date] = [:]
+    /// How often each message was on the screen at the last look, and when that was.
+    private var shown: [String: Int] = [:]
+    private var lookedAt: Date?
+    /// The messages there are more of than at the look before, and when that one was.
+    private var added: Set<String> = []
+    private var addedSince = Date.distantPast
 
     public init() {}
 
     public func contains(_ key: Key) -> Bool { until[key] != nil }
 
-    /// `key` was handled; it can be new again only after `date` (`forget`).
-    public mutating func insert(_ key: Key, until date: Date) { until[key] = date }
+    /// `key` was handled; it is not new again before `date`.
+    public mutating func insert(_ key: Key, until date: Date) {
+        until[key] = date
+        let screen = until.filter { $0.key.source == .screen }
+        if screen.count > Self.maxLines, let oldest = screen.min(by: { $0.value < $1.value })?.key { until[oldest] = nil }
+        // Another reset is another key, so these would only pile up.
+        let status = until.filter { $0.key.source == .statusLine }
+        if status.count > Self.maxLines, let oldest = status.min(by: { $0.value < $1.value })?.key { until[oldest] = nil }
+    }
 
     /// The lines of `account` seen on the screen.
     public func screenLines(account: String?) -> Set<String> {
         Set(until.keys.filter { $0.source == .screen && $0.account == account }.map(\.line))
     }
 
-    /// Forgets what is over at `now`. A line of the screen only once it is gone from there (`onScreen`, asked only when
-    /// needed) and the agent worked after the line's time (`workedSince`): without work there is no new limit, only the
-    /// old line again (scrolled back to, or drawn anew).
-    public mutating func forget(at now: Date, onScreen: () -> Set<String>, workedSince: (Date) -> Bool) {
-        let over = until.filter { $0.value <= now }
-        guard !over.isEmpty else { return }
-        var shown: Set<String>?
-        for (key, date) in over {
-            if key.source == .screen {
-                guard workedSince(date) else { continue }
-                let lines = shown ?? onScreen()
-                shown = lines
-                if lines.contains(key.line) { continue }
-            }
-            until[key] = nil
-        }
+    /// Every look at the screen, before `isNew`: the limit messages on it and how often each is there
+    /// (`ClaudeLimitDetector.hitCounts`).
+    public mutating func look(at now: Date, counts: [String: Int]) {
+        added = Set(counts.filter { $0.value > shown[$0.key, default: 0] }.keys)
+        addedSince = lookedAt ?? now
+        shown = counts
+        lookedAt = now
+    }
+
+    /// Whether `key` is a limit not handled yet. One handled before is new again only when its time is over and, on the
+    /// screen, one more of it came just now while the agent worked (`workedSince`): the old line may stay there, or come
+    /// back when a person scrolls.
+    public func isNew(_ key: Key, at now: Date, workedSince: (Date) -> Bool) -> Bool {
+        guard let date = until[key] else { return true }
+        guard date <= now else { return false }
+        guard key.source == .screen else { return true }
+        return added.contains(key.line) && workedSince(addedSince.addingTimeInterval(-Self.workGrace))
     }
 }

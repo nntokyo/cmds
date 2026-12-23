@@ -25,8 +25,8 @@ extension AppController {
     static let agentAccountSwitched = Notification.Name("cmdsAgentAccountSwitched")
     /// A limit counts as just hit when the agent worked this recently.
     static let limitHitRecentWork: TimeInterval = 5 * 60
-    /// The same limit line of an account in a pane is handled once until its limit ends, at least this long, and as
-    /// long as it stays on screen (`SeenLimitLines`).
+    /// The same limit line of an account in a pane is handled once until its limit ends, at least this long; then
+    /// only once Claude Code shows another one (`SeenLimitLines`).
     static let limitLineMemory = ClaudeLimitDetector.sessionWindow
     /// JSON-RPC "internal error": sharing failed on the Mac, not because of the request.
     private static let internalErrorCode = -32603
@@ -312,8 +312,7 @@ extension AppController {
                 }
             }
             let found = PerfProbe.measure("claudeLimits.detect") { () -> ClaudeLimitHit? in
-                pane.seenLimitLines.forget(at: now, onScreen: { ClaudeLimitDetector.hitLines(screen: screen, memo: pane.limitLineMemo) },
-                                           workedSince: pane.agentSignals.workedSince)
+                pane.seenLimitLines.look(at: now, counts: ClaudeLimitDetector.hitCounts(screen: screen, memo: pane.limitLineMemo))
                 if carriesLimitLines(pane, screen: screen) { return nil }
                 return ClaudeLimitDetector.detect(screen: screen, now: now, ignoring: pane.carriedLimitLines,
                                                   memo: pane.limitLineMemo)
@@ -321,10 +320,10 @@ extension AppController {
             guard let hit = found else { continue }
             let account = currentAccount(of: pane)
             let key = SeenLimitLines.Key(.screen, account: account, line: hit.line)
-            // A session cmds resumed shows its old limit lines again before it works: over, unless cmds knows the
-            // account to be limited still (#1216).
+            // A session cmds resumed shows its old limit lines again before it works: over, unless this is the line of
+            // the limit the account still has (#1216).
             if let resumedAt = pane.resumedAt, !pane.agentSignals.workedSince(resumedAt), !pane.seenLimitLines.contains(key),
-               account.flatMap({ claudeAccounts.account(named: $0) })?.isLimited(at: now) != true {
+               !isLine(hit.line, ofActiveLimitOf: account, now: now) {
                 pane.seenLimitLines.insert(key, until: now)
                 continue
             }
@@ -402,10 +401,16 @@ extension AppController {
         return limit
     }
 
+    /// Whether `line` is the message that showed the limit `account` has now.
+    private func isLine(_ line: String, ofActiveLimitOf account: String?, now: Date) -> Bool {
+        guard let account, let limit = claudeAccounts.account(named: account)?.limit, limit.isActive(at: now),
+              let message = limit.message else { return false }
+        return message == String(line.prefix(ClaudeAccountLimit.maxMessageLength))
+    }
+
     private func handleLimitHit(_ pane: Pane, _ hit: ClaudeLimitHit, key: SeenLimitLines.Key, now: Date) {
-        // The status line's are over with their reset; the scan looks after the screen's.
-        pane.seenLimitLines.forget(at: now, onScreen: { [] }, workedSince: { _ in false })
-        guard !pane.seenLimitLines.contains(key) else { return }
+        let signals = pane.agentSignals
+        guard pane.seenLimitLines.isNew(key, at: now, workedSince: signals.workedSince) else { return }
         let limit = hit.limit(now: now)
         // At least the usage window: a line Claude Code keeps showing after the reset is not a new limit.
         pane.seenLimitLines.insert(key, until: max(limit.resetsAt, now.addingTimeInterval(Self.limitLineMemory)))

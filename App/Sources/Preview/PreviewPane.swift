@@ -967,6 +967,8 @@ final class FileWatcher {
     private var source: DispatchSourceFileSystemObject?
     private var retry: DispatchWorkItem?
     private var cancelled = false
+    /// The file is there but cannot be opened, and `onChange` was called for that.
+    private var toldUnreadable = false
     /// The file as last reported (or first watched), to drop attribute events that changed nothing.
     private var signature: FileSignature?
 
@@ -1033,9 +1035,11 @@ final class FileWatcher {
             MainActor.assumeIsolated {
                 guard let self, !self.cancelled, self.source == nil else { return }
                 self.start()
-                // The file (re)appeared while polling. One that is there but cannot be opened is no change (#1209): it
-                // would be loaded again every second.
-                if self.source != nil, delay >= 1 { self.onChange() }
+                // The file (re)appeared while polling. One that is there but cannot be opened is told once (#1209), not
+                // every second, and again when it can be.
+                let found = FileManager.default.fileExists(atPath: self.path)
+                if delay >= 1, self.source != nil || (found && !self.toldUnreadable) { self.onChange() }
+                self.toldUnreadable = found && self.source == nil
             }
         }
         retry = item

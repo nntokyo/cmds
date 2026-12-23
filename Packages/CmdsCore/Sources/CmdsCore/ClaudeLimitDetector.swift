@@ -84,6 +84,12 @@ public enum ClaudeLimitDetector {
         return Set(lastLines(screen, memo: memo).filter { $0.kind != nil }.map(\.text))
     }
 
+    /// How often each limit message line is on `screen` (`SeenLimitLines.look`).
+    public static func hitCounts(screen: String, memo: ClaudeLimitLineMemo? = nil) -> [String: Int] {
+        guard mayHaveLimit(screen) else { return [:] }
+        return lastLines(screen, memo: memo).filter { $0.kind != nil }.reduce(into: [:]) { $0[$1.text, default: 0] += 1 }
+    }
+
     /// The screen text `detect` and `hitLines` are to read (#1179): `quick` when that gives the same answers, else
     /// `exact()`.
     /// `quick` is the viewport of `rows` rows read in one go, cheaper than row by row; libghostty joins soft-wrapped rows

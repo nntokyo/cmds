@@ -296,6 +296,7 @@ extension AppController {
             return "an agent is running in this pane"
         }
         if pane.resumeRequestedAt == nil { pane.resumeRequestedAt = Date() }
+        pane.shellRestarts.resumedByPerson()
         // Asking to resume an SSH pane that is not connected connects it (the user asked; never on launch).
         if let ssh = pane.ssh, !ssh.connected { try? connectSSH(paneID: pane.id) }
         updateResumeBanner(pane)
