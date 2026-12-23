@@ -260,7 +260,7 @@ extension AppController {
     /// `agent.resume`: queues the offered session of `paneID` (default: focused pane), or of every pane with `all`.
     /// Panes without an offer are reported as skipped; nothing is ever typed into them.
     @discardableResult
-    func resumeAgentSessions(paneID: String?, all: Bool) throws -> AgentResumeResult {
+    func resumeAgentSessions(paneID: String?, all: Bool, byPerson: Bool = false) throws -> AgentResumeResult {
         var result = AgentResumeResult()
         let panes: [Pane]
         if all {
@@ -269,7 +269,7 @@ extension AppController {
             panes = [try resolvePane(paneID)]
         }
         for pane in panes {
-            if let reason = requestResume(pane) {
+            if let reason = requestResume(pane, byPerson: byPerson) {
                 result.skipped.append(.init(pane: pane.id, reason: reason))
             } else {
                 result.queued.append(pane.id)
@@ -285,7 +285,8 @@ extension AppController {
     }
 
     /// Queues one pane. Returns why it cannot be resumed, or nil when queued (or already waiting).
-    func requestResume(_ pane: Pane) -> String? {
+    /// `byPerson` false: the API, which a script may call again and again (`ShellRestartCount`).
+    func requestResume(_ pane: Pane, byPerson: Bool = true) -> String? {
         guard let offer = pane.resumeOffer else {
             if pane.agentUsage != nil { return "an agent is running in this pane" }
             return pane.agentSession == nil ? "no remembered agent session in this pane" : "already resumed"
@@ -296,7 +297,7 @@ extension AppController {
             return "an agent is running in this pane"
         }
         if pane.resumeRequestedAt == nil { pane.resumeRequestedAt = Date() }
-        pane.shellRestarts.resumedByPerson()
+        if byPerson { pane.shellRestarts.resumedByPerson() }
         // Asking to resume an SSH pane that is not connected connects it (the user asked; never on launch).
         if let ssh = pane.ssh, !ssh.connected { try? connectSSH(paneID: pane.id) }
         updateResumeBanner(pane)

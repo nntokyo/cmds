@@ -301,6 +301,8 @@ extension AppController {
             && pane.localModel == nil {
             guard pane.agentUsage?.agent == .claude || (pane.claudeAccount != nil && pane.agentActivity != .none),
                   let terminal = pane.terminal else { continue }
+            // Scrolled up, the view shows old lines, not what Claude Code says now: looked at once it is back (#1216).
+            if let bar = terminal.scrollbar(), bar.offset + bar.rows < bar.total { continue }
             // Read again only after Claude Code wrote to its terminal (#1158); what is done with it is the same.
             // In one read where it gives the same answers, else row by row (#1179).
             let screen = pane.limitScreenCache.value(terminal) {
@@ -320,12 +322,17 @@ extension AppController {
             guard let hit = found else { continue }
             let account = currentAccount(of: pane)
             let key = SeenLimitLines.Key(.screen, account: account, line: hit.line)
-            // A session cmds resumed shows its old limit lines again before it works: over, unless this is the line of
-            // the limit the account still has (#1216).
-            if let resumedAt = pane.resumedAt, !pane.agentSignals.workedSince(resumedAt), !pane.seenLimitLines.contains(key),
-               !isLine(hit.line, ofActiveLimitOf: account, now: now) {
-                pane.seenLimitLines.insert(key, until: now)
-                continue
+            // A session cmds resumed shows its old limit lines again before it works: over, but for the newest when it
+            // is about the limit the account still has (#1216).
+            if let resumedAt = pane.resumedAt, !pane.agentSignals.workedSince(resumedAt) {
+                let limit = account.flatMap { claudeAccounts.account(named: $0)?.limit }
+                let current = limit.map { $0.isActive(at: now) && hit.shows($0) } ?? false
+                let handled = pane.seenLimitLines.contains(key)
+                for line in ClaudeLimitDetector.hitLines(screen: screen, memo: pane.limitLineMemo) where line != hit.line || !current {
+                    let old = SeenLimitLines.Key(.screen, account: account, line: line)
+                    if !pane.seenLimitLines.contains(old) { pane.seenLimitLines.insert(old, until: now) }
+                }
+                if !handled, !current { continue }
             }
             handleLimitHit(pane, hit, key: key, now: now)
         }
@@ -399,13 +406,6 @@ extension AppController {
               let limit = account.limit, limit.coversWholeAccount,
               !pane.agentSignals.workedSince(limit.detectedAt) else { return nil }
         return limit
-    }
-
-    /// Whether `line` is the message that showed the limit `account` has now.
-    private func isLine(_ line: String, ofActiveLimitOf account: String?, now: Date) -> Bool {
-        guard let account, let limit = claudeAccounts.account(named: account)?.limit, limit.isActive(at: now),
-              let message = limit.message else { return false }
-        return message == String(line.prefix(ClaudeAccountLimit.maxMessageLength))
     }
 
     private func handleLimitHit(_ pane: Pane, _ hit: ClaudeLimitHit, key: SeenLimitLines.Key, now: Date) {

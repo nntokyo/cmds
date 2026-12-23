@@ -24,6 +24,15 @@ public struct ClaudeLimitHit: Equatable, Sendable {
     }
 }
 
+extension ClaudeLimitHit {
+    /// Whether this is the message of `limit`, or tells its reset (the status line may have recorded it instead).
+    public func shows(_ limit: ClaudeAccountLimit) -> Bool {
+        if let message = limit.message, message == String(line.prefix(ClaudeAccountLimit.maxMessageLength)) { return true }
+        guard let resetsAt, !limit.estimated else { return false }
+        return abs(resetsAt.timeIntervalSince(limit.resetsAt)) <= 60
+    }
+}
+
 /// Recognises Claude Code's limit messages on a pane's screen and in its status-line limits.
 ///
 /// Screen lines (the last `scannedLines` non-empty lines, newest first) must *start* with the message, after the

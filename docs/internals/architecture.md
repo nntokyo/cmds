@@ -438,7 +438,7 @@ Code: `CmdsCore/ClaudeAccount.swift` (accounts, rules, `claude-accounts.json`), 
   Without a reset time a limit lasts 5 h (usage,
   `ClaudeLimitDetector.sessionWindow`) or 15 min (rate, `rateLimitWait`). A hit is handled once per pane, account and
   line until the limit it recorded ends, at least 5 h, and then only when one more such line appears while the agent works
-  (`Pane.seenLimitLines`, #1216; in a session cmds resumed, before it works, only the line of the account's active limit), merged into the account's limit
+  (`Pane.seenLimitLines`, #1216; in a session cmds resumed, before it works, only the line of the account's active limit; not while the view is scrolled up), merged into the account's limit
   (`ClaudeAccounts.merge`) and saved; offers in other panes to continue with that account are worked out again. After
   a switch the previous account's lines are carried (`Pane.carriedLimitLines`): the resumed session can show them
   again from its transcript (also older limits of the conversation), so until Claude Code works on a prompt under the
@@ -829,7 +829,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Told to go on after a restart (`RestartNotes`) | cmds starts and the agent or its jobs were cut off | 3 restarts in a row (saved with the session), then a notification | the agent worked and is idle, an hour or more after it was told |
 | Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front | a new switch |
 | Shell started again under a cut-off agent (`ShellRestart`, `ShellRestartCount`) | the shell ended while its agent ran | once in 60 s (sooner: the pane closes); the agent is resumed by itself 3 times in a row, then only offered, with a notification | an hour without a restart, or a person resumes it |
-| Limit message on screen (`SeenLimitLines`) | the scan of the screen: records the limit, offers or makes the account switch | once for each line: it is new again only when its limit is over and one more of it appears while the agent works; in a resumed session that has not worked, only the line of the limit the account still has | the next limit |
+| Limit message on screen (`SeenLimitLines`) | the scan of the screen: records the limit, offers or makes the account switch | once for each line: it is new again only when its limit is over and one more of it appears while the agent works; in a resumed session that has not worked, only the line of the limit the account still has; not looked at while the view is scrolled up | the next limit |
 | Automatic account switch | a limit just hit | no count: a limited account is left out until its reset, so at most one switch for each other account until then; with none left, an offer | a limit's reset |
 | Schedule at a limit's reset (`ScheduleCalendar`) | the reset of a recorded limit | one run for each reset (a repeating one: the resets after the last one handled); its own work may use the limit up again, as with any schedule that repeats: it ends with the schedule's end date or by turning it off | the next reset |
 | Stall notice (`StallNotice`) | a pane found stalled, once a minute | no count: one waiting line for each stall and 10 in all, told again after an hour at the earliest (a full context only once; an idle agent too, unless asked for) | the stall is over |

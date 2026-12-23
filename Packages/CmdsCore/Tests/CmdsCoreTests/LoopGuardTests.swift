@@ -324,4 +324,17 @@ final class LoopGuardTests: XCTestCase {
         XCTAssertFalse(seen.screenLines(account: "work").contains("0"))
         XCTAssertEqual(seen.screenLines(account: nil), [])
     }
+
+    /// A resumed session's line is about the account's limit also when the status line recorded that limit.
+    func testALimitLineShowsTheLimitItIsAbout() {
+        let utc = TimeZone(identifier: "UTC")!
+        func hit(_ line: String) -> ClaudeLimitHit? { ClaudeLimitDetector.detect(screen: line, now: at(0), timeZone: utc) }
+        let now = hit("You've hit your limit · resets 3am (UTC)"), old = hit("You've hit your limit · resets 9pm (UTC)")
+        let status = ClaudeAccountLimit(kind: .usageLimit, resetsAt: at(3 * 3600 + 20), message: "status line: 5h at 100%")
+        XCTAssertEqual(now?.shows(status), true)
+        XCTAssertEqual(old?.shows(status), false)
+        XCTAssertEqual(old?.shows(old!.limit(now: at(0))), true)
+        let guess = ClaudeAccountLimit(kind: .usageLimit, resetsAt: at(3 * 3600), estimated: true, message: "Usage limit reached")
+        XCTAssertEqual(now?.shows(guess), false, "a guessed time is no proof")
+    }
 }
