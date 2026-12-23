@@ -26,8 +26,9 @@ extension VTScreen {
         let shownCursor: Cursor = (cursorRow, cursorColumn, pendingWrap)
         // The images' cells; those above all rows are on their way out and stay so far above.
         let primaryImages = onAlternateScreen ? inactive.images : images, alternateImages = onAlternateScreen ? images : inactive.images
-        let primaryCells = Self.cells(of: primaryImages, base: onAlternateScreen ? 0 : removedRows)
-        let alternateCells = Self.cells(of: alternateImages, base: onAlternateScreen ? removedRows : 0)
+        let primaryBase = onAlternateScreen ? 0 : removedRows, alternateBase = onAlternateScreen ? removedRows : 0
+        let primaryCells = Self.cells(of: primaryImages, base: primaryBase)
+        let alternateCells = Self.cells(of: alternateImages, base: alternateBase)
         let primary = onAlternateScreen ? inactive : ScreenState(grid: grid, saved: saved, cursor: shownCursor, widest: widest, semantic: semantic)
         let alternate = onAlternateScreen ? ScreenState(grid: grid, saved: saved, cursor: shownCursor, widest: widest) : inactive
 
@@ -60,10 +61,10 @@ extension VTScreen {
         if !selected.isEmpty { restoreSelection(Array(shown.points.prefix(selected.count))) }
         if viewport != nil { restoreViewport(kept.points[onAlternateScreen ? 0 : selected.count]) }
         let movedPrimary = Self.moved(primaryImages, primaryCells, Array(kept.points.suffix(primaryCells.count)),
-                                      base: onAlternateScreen ? 0 : removedRows)
+                                      base: primaryBase)
         let movedAlternate = Self.moved(alternateImages, alternateCells,
                                         Array((onAlternateScreen ? shown : other).points.suffix(alternateCells.count)),
-                                        base: onAlternateScreen ? removedRows : 0)
+                                        base: alternateBase)
         (images, inactive.images) = onAlternateScreen ? (movedAlternate, movedPrimary) : (movedPrimary, movedAlternate)
     }
 

@@ -168,6 +168,36 @@ final class VTImagePlacementTests: XCTestCase {
         // An image takes the room of the one with its id.
         image(3, 1, "i=7,q=2")
         XCTAssertEqual(ids, [2, 7])
+        terminal.screen.images.limit = 12
+        XCTAssertEqual(ids, [2])
+        // One that shows stays before one that does not, transient or not.
+        make()
+        terminal.screen.images.limit = 8
+        image(1, 1)
+        image(1, 1, "i=2,N=1,q=2")
+        send("a=p,i=2,p=1,q=2")
+        image(1, 1, "i=3,q=2")
+        XCTAssertEqual(ids, [2, 3])
+        // One that has left the history does not show.
+        make(history: 0)
+        terminal.screen.images.limit = 8
+        image(1, 1)
+        send("a=p,i=1,C=1,q=2")
+        feed("~[5;1H\n")
+        image(1, 1, "i=2,q=2")
+        image(1, 1, "i=3,q=2")
+        XCTAssertEqual(ids, [2, 3])
+    }
+
+    func testTooManyPlacements() {
+        image(1, 1)
+        send("a=p,i=1,p=1,C=1,q=2")
+        feed("~[2;1H")
+        let command = Array("\u{1B}_Ga=p,i=1,C=1,q=2\u{1B}\\".utf8)
+        terminal.feed(Array(repeatElement(command, count: VTImageStore.maxPlacements).joined()))
+        XCTAssertEqual(store.placements.count, VTImageStore.maxPlacements * 3 / 4 + 1)
+        XCTAssertNil(store.placements[.init(image: 1, placement: 1)])
+        XCTAssertEqual(store.images[1]?.uses, store.placements.count)
     }
 
     // MARK: Placing
@@ -183,6 +213,14 @@ final class VTImagePlacementTests: XCTestCase {
         send("a=p,i=1,p=2,C=1", "a=p,i=1,C=1", "a=p,i=1,C=1")
         XCTAssertEqual(places, "1.*@1,4 1.*@1,4 1.2@1,4")
         XCTAssertEqual(store.images[1]?.uses, 3)
+    }
+
+    func testTheKeysOfAPlacement() {
+        image(10, 20)
+        send("a=p,i=1,p=3,x=1,y=2,w=3,h=4,X=5,Y=6,c=7,r=8,z=-9,C=1")
+        XCTAssertEqual(store.placements[.init(image: 1, placement: 3)], .init(
+            place: .cell(row: 0, column: 0), offsetX: 5, offsetY: 6, sourceX: 1, sourceY: 2, sourceWidth: 3, sourceHeight: 4,
+            columns: 7, rows: 8, z: -9))
     }
 
     func testSizes() {
@@ -225,6 +263,15 @@ final class VTImagePlacementTests: XCTestCase {
         XCTAssertEqual(cursor, [4, 3])
         XCTAssertEqual(places, "1.1@2,0")
         XCTAssertEqual(terminal.screen.scrollback.count, 1)
+        // A tall one goes up past the top of the screen.
+        make()
+        image(1, 1)
+        send("a=p,i=1,p=1,c=10,r=8", "a=p,i=1,p=2,C=1")
+        XCTAssertEqual(places, "1.1@-4,0 1.2@4,0")
+        make()
+        image(25, 50)
+        feed("~[4;1H")
+        send("a=p,i=1,p=1")
         // Not with C=1, nor for placements without a cell; and not for ever.
         send("a=p,i=1,C=1", "a=p,i=1,U=1", "a=p,i=1,P=1,Q=1")
         XCTAssertEqual(cursor, [4, 3])
@@ -259,6 +306,23 @@ final class VTImagePlacementTests: XCTestCase {
         send("a=d,d=i,i=1,p=1")
         XCTAssertEqual(places, "")
         XCTAssertEqual(store.images[1]?.uses, 0)
+    }
+
+    func testParents() {
+        // Of several the lowest id is meant, and those without one only when there is no other.
+        image(10, 20)
+        image(10, 20, "i=2,q=2")
+        send("a=p,i=1,C=1", "a=p,i=1,p=7,C=1", "a=p,i=1,p=3,C=1", "a=p,i=2,p=1,P=1")
+        XCTAssertEqual(places, "1.*@0,0 1.3@0,0 1.7@0,0 2.1@r1.3+0,0")
+        // Another image with the id: what was placed relative to the old one goes, with its image.
+        image(10, 20)
+        XCTAssertEqual(ids, [1])
+        // One that has left the history is none.
+        make(history: 0)
+        image(10, 20)
+        send("a=p,i=1,p=1,C=1,q=2")
+        feed("~[5;1H\n")
+        XCTAssertEqual(send("a=p,i=1,p=2,P=1,Q=1"), "i=1,p=2;ENOPARENT: parent placement not found")
     }
 
     func testAChainMadeLongerLater() {
@@ -310,7 +374,26 @@ final class VTImagePlacementTests: XCTestCase {
         }
     }
 
+    func testDeleteWithAHistory() {
+        for command in ["d=p,x=2,y=2", "d=y,y=2", "d=c"] {
+            several()
+            feed("~[5;1H\n~[2;2H")
+            send("a=d,\(command)")
+            XCTAssertEqual(places, "1.1@-1,0 3.1@v", command)
+        }
+        // Without an id or a number there is nothing to delete.
+        for command in ["d=F", "d=N"] {
+            several()
+            send("a=d,\(command)")
+            XCTAssertEqual(ids, [1, 2, 3, 4], command)
+        }
+    }
+
     func testDeletingWhatOthersDependOn() {
+        image(10, 20)
+        image(10, 20, "i=2,q=2")
+        send("a=p,i=1,p=1,q=2", "a=p,i=2,p=1,P=1,q=2", "a=d,d=R,x=1,y=1")
+        XCTAssertEqual(ids, [])
         image(10, 20)
         image(10, 20, "i=2,q=2")
         send("a=p,i=1,p=1,q=2", "a=p,i=2,p=1,P=1,q=2", "a=d,d=I,i=1")
@@ -343,8 +426,13 @@ final class VTImagePlacementTests: XCTestCase {
         feed("~[5;1H\n\n~[3J")
         XCTAssertEqual(places, "3.1@v")
         several()
+        terminal.screen.images.limit = 5000
         feed("~c")
         XCTAssertEqual(ids, [])
+        XCTAssertEqual([store.limit, terminal.screen.inactive.images.limit], [5000, 5000])
+        image(20, 40)
+        send("a=p,i=1")
+        XCTAssertEqual(cursor, [1, 2])
     }
 
     // MARK: Moving with the text
@@ -429,6 +517,24 @@ final class VTImagePlacementTests: XCTestCase {
         start(region: "~[?69h~[2;4s~[2;5r")
         feed("~[S")
         XCTAssertEqual(places, "1.1@2,0 2.1@0,4")
+        start(region: "~[?69h~[1;2s~[2;5r")
+        feed("~[3;2H")
+        send("a=p,i=1,p=1,C=1,q=2")
+        feed("~[S")
+        XCTAssertEqual(places, "1.1@2,1 2.1@0,4")
+        // The alternate screen has no history for the rows.
+        make()
+        feed("~[?1049h~[1;4r~[3;1H")
+        image(20, 40)
+        send("a=p,i=1,p=1,C=1,q=2")
+        feed("~[S")
+        XCTAssertEqual(places, "1.1@1,0")
+        // What is in the history stays there.
+        make()
+        image(10, 20)
+        send("a=p,i=1,p=1,C=1,q=2")
+        feed("~[5;1H\n\n~[1;4r~[4;1H\n")
+        XCTAssertEqual(places, "1.1@-3,0")
     }
 
     func testCuttingAScaledImage() {
@@ -444,6 +550,10 @@ final class VTImagePlacementTests: XCTestCase {
         XCTAssertEqual(own.withoutBottom(1, of: 6, image, cell)?.sourceHeight, 95)
         XCTAssertEqual(own.withoutTop(1, of: 6, image, cell)?.sourceY, 20)
         XCTAssertNil(own.withoutTop(5, of: 6, image, cell))
+        // With only a number of columns it shows larger than it is: 20 by 200 here, two pixels for one.
+        let wide = VTImageStore.Placement(place: .virtual, columns: 2)
+        XCTAssertEqual(wide.withoutTop(1, of: 10, image, cell)?.sourceY, 10)
+        XCTAssertEqual(wide.withoutBottom(1, of: 10, image, cell)?.sourceHeight, 90)
     }
 
     func testTheOtherScreen() {
@@ -465,6 +575,12 @@ final class VTImagePlacementTests: XCTestCase {
         XCTAssertEqual(places, "1.1@-1,0")
         feed("~[?1049h")
         XCTAssertEqual(ids, [])
+        make(history: 0)
+        image(10, 20)
+        feed("~[5;1H\n\n")
+        send("a=p,i=1,p=1,C=1,q=2")
+        feed("~[?1049h~[?1049l")
+        XCTAssertEqual(places, "1.1@4,0")
     }
 
     func testResizing() {
@@ -502,9 +618,18 @@ final class VTImagePlacementTests: XCTestCase {
         XCTAssertEqual(terminal.screen.viewportTop, 0)
     }
 
+    func testResizingWithAHistoryThatIsFull() {
+        make(history: 2)
+        feed("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9")
+        image(10, 20)
+        send("a=p,i=1,p=1,C=1,q=2")
+        terminal.resize(rows: 5, columns: 8)
+        XCTAssertEqual(places, "1.1@4,1")
+    }
+
     /// Whatever happens to the screen, the numbers stay right and the images fit.
     func testRandomCommands() {
-        var generator = SystemRandomNumberGenerator()
+        var generator = SplitMix64(seed: 1047)
         func n(_ range: ClosedRange<Int>) -> Int { Int.random(in: range, using: &generator) }
         for round in 0..<30 {
             make(history: [0, 3, 100][round % 3])
@@ -514,11 +639,11 @@ final class VTImagePlacementTests: XCTestCase {
                 case 0, 1: image(n(1...60), n(1...90), "i=\(n(1...5)),q=2,N=\(n(0...1))")
                 case 2, 3, 4: send("a=p,i=\(n(1...5)),p=\(n(0...3)),c=\(n(0...4)),r=\(n(0...4)),X=\(n(0...12)),Y=\(n(0...25)),C=\(n(0...1)),q=2")
                 case 5: send("a=p,i=\(n(1...5)),p=\(n(0...3)),P=\(n(1...5)),Q=\(n(0...3)),H=\(n(-3...3)),q=2")
-                case 6: send("a=d,d=\("aAiIcCpPxXyYzZrRfFqQnN".randomElement()!),i=\(n(1...5)),x=\(n(0...5)),y=\(n(0...5))")
+                case 6: send("a=d,d=\("aAiIcCpPxXyYzZrRfFqQnN".randomElement(using: &generator)!),i=\(n(1...5)),x=\(n(0...5)),y=\(n(0...5))")
                 case 7: feed("~[\(n(1...5));\(n(1...10))H")
                 case 8: feed("~[\(n(1...3));\(n(3...5))r~[\(n(1...5))H" + String(repeating: "\n", count: n(1...6)))
-                case 9: feed("~[\(n(1...3))\(["S", "T", "L", "M"].randomElement()!)")
-                case 10: feed(["~[2J", "~[3J", "~[22J", "~[?1049h", "~[?1049l", "~[?47h", "~[?47l", "~M", "~[?69h~[2;8s", "~[?69l"].randomElement()!)
+                case 9: feed("~[\(n(1...3))\(["S", "T", "L", "M"].randomElement(using: &generator)!)")
+                case 10: feed(["~[2J", "~[3J", "~[22J", "~[?1049h", "~[?1049l", "~[?47h", "~[?47l", "~M", "~[?69h~[2;8s", "~[?69l"].randomElement(using: &generator)!)
                 case 11: terminal.resize(rows: n(1...7), columns: n(2...14))
                 case 12: terminal.screen.scrollbackLimit = n(0...20)
                 default: feed(String(repeating: "word ", count: n(1...12)) + "\r\n")

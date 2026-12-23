@@ -44,16 +44,14 @@ extension VTScreen {
                                    _ quiet: inout VTGraphicsCommand.Quiet) -> VTGraphicsResponse? {
         // Only data in the commands themselves goes on with what came before.
         if sent.medium != .direct { images.loading = nil }
-        var loading: VTImageStore.Loading
-        if let begun = images.loading {
-            loading = begun
-            // It is the only one to hold the data, which is not copied then.
-            images.loading = nil
-            if quiet == .no { quiet = loading.quiet } else { loading.quiet = quiet }
-            do { try loading.loader.add(command.payload) } catch {
-                // What still comes of it belongs to it; without this it would begin another image.
-                if sent.hasMore { images.loading = loading }
-                return loading.response.failed(error)
+        // Changed in place, so that the data is not copied for each part.
+        if images.loading != nil {
+            if quiet == .no { quiet = images.loading!.quiet } else { images.loading!.quiet = quiet }
+            do { try images.loading!.loader.add(command.payload) } catch {
+                let response = images.loading!.response.failed(error)
+                // What still comes of it belongs to it; else it would begin another image.
+                if !sent.hasMore { images.loading = nil }
+                return response
             }
         } else {
             // The old image with the id goes when the new one begins, not when it is there.
@@ -62,18 +60,18 @@ extension VTScreen {
                 let isImplicit = command.imageID == 0 && command.imageNumber == 0
                 let loader = try VTImageLoader(sent, payload: command.payload)
                 let id = command.imageID != 0 ? command.imageID : images.newID(isImplicit: isImplicit)
-                loading = .init(loader: loader, stored: (id, command.imageNumber, sent.isTransient, isImplicit), display: display,
-                                response: named, quiet: quiet)
+                images.loading = .init(loader: loader, stored: (id, command.imageNumber, sent.isTransient, isImplicit),
+                                       display: display, response: named, quiet: quiet)
             } catch { return named.failed(error) }
         }
-        if sent.hasMore {
-            images.loading = loading
-            return nil
-        }
+        guard !sent.hasMore, let loading = images.loading else { return nil }
+        images.loading = nil
         var response = loading.response
         let stored = loading.stored
         do {
             let image = try loading.loader.image()
+            // What has left the history must not keep its image in place of another.
+            if images.bytes + image.pixels.count > images.limit { dropGonePlacements(always: true) }
             guard images.add(.init(image: image, number: stored.number, isTransient: stored.isTransient, isImplicit: stored.isImplicit),
                              id: stored.id) else { return response.failed("ENOMEM: out of memory") }
         } catch { return response.failed(error) }
@@ -94,7 +92,7 @@ extension VTScreen {
         }
         var response = named
         response.imageID = id
-        dropGoneImages(always: display.parentID != 0)
+        dropGonePlacements(always: display.parentID != 0)
 
         var placement = VTImageStore.Placement(place: .virtual)
         if display.parentID != 0 {
@@ -140,7 +138,7 @@ extension VTScreen {
     }
 
     private mutating func delete(_ delete: VTGraphicsCommand.Delete, _ command: VTGraphicsCommand) {
-        dropGoneImages(always: true)
+        dropGonePlacements(always: true)
         let frees = delete.freesImages, top = removedRows + historyRowCount, area = areas
         /// Those with a cell of their own whose cells `isMeant` says; a place without a size is on none.
         func remove(z: Int32? = nil, _ isMeant: (_ rows: Range<Int>, _ columns: Range<Int>) -> Bool) {
@@ -171,7 +169,7 @@ extension VTScreen {
             images.removePlacements(freesImages: frees) { _, placement in placement.place != .virtual && placement.z == Int(z) }
         case .idRange(let first, let last):
             guard last > 0, first <= last else { return }
-            images.removePlacements { key, _ in (first...last).contains(key.image) }
+            images.removePlacements(freesImages: frees) { key, _ in (first...last).contains(key.image) }
             if frees { for id in images.images.keys where (first...last).contains(id) { images.removeUnused(id) } }
         case .animationFrames:
             // An image without frames is all there is of it.
@@ -203,28 +201,28 @@ extension VTScreen {
     /// The screen was cleared (ED 2 and 22): the images on it go, and all that show nowhere.
     mutating func clearImages() {
         guard !images.images.isEmpty else { return }
-        dropGoneImages(always: true)
+        dropGonePlacements(always: true)
         removeVisibleImages(freesImages: true)
         for id in images.images.keys { images.removeUnused(id) }
     }
 
-    /// The history was erased, and with it the images that begin there.
-    mutating func removeImagesInHistory() {
+    /// The history was erased, and with it the placements that begin there.
+    mutating func removePlacementsInHistory() {
         let first = removedRows
         guard !images.placements.isEmpty else { return }
         images.removePlacements { _, placement in if case .cell(let row, _) = placement.place { row < first } else { false } }
     }
 
-    /// Forgets the images whose last row has left the top of all rows. They do not show, so it is enough to look now and then:
+    /// Forgets the placements whose last row has left the top of all rows. They do not show, so it is enough to look now and then:
     /// when their number has doubled, or `always` before a command that must not find them.
-    private mutating func dropGoneImages(always: Bool) {
-        guard always || images.placements.count >= imagesToCheck else { return }
+    private mutating func dropGonePlacements(always: Bool) {
+        guard always || images.placements.count >= placementsToCheck else { return }
         let first = removedRows, area = areas
         images.removePlacements { key, placement in
             guard case .cell(let row, _) = placement.place, row < first else { return false }
             return area(key, placement).map { $0.rows.upperBound <= first } ?? true
         }
-        imagesToCheck = max(64, images.placements.count * 2)
+        placementsToCheck = max(64, images.placements.count * 2)
     }
 
     // MARK: Scrolling

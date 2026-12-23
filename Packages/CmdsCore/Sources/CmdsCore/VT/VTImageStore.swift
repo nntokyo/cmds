@@ -20,7 +20,7 @@ struct VTImageStore: Sendable {
 
     struct Key: Hashable, Sendable {
         var image: UInt32
-        /// The program's, or with `isInternal` one given here to a placement that has none; those are not found by it.
+        /// The program's id; with `isInternal` one made up here for a placement sent without, which commands cannot name.
         var placement: UInt32
         var isInternal = false
     }
@@ -48,7 +48,9 @@ struct VTImageStore: Sendable {
 
     /// The most bytes of images kept, for each screen (`image-storage-limit`). 0: programs are not answered, as if there were
     /// no images here. They count as RGBA, as they are kept; in libghostty RGB counts three bytes.
-    var limit = 320_000_000
+    var limit = 320_000_000 { didSet { makeRoom(for: 0) } }
+    /// The most placements: each is looked at when a scroll region scrolls, and for each frame.
+    static let maxPlacements = 16_384
     private(set) var images: [UInt32: Stored] = [:]
     private(set) var placements: [Key: Placement] = [:]
     private(set) var bytes = 0
@@ -70,7 +72,9 @@ struct VTImageStore: Sendable {
     // MARK: Images
 
     /// The newest image with this number.
-    func id(number: UInt32) -> UInt32? { images.filter { $0.value.number == number }.max { $0.value.age < $1.value.age }?.key }
+    func id(number: UInt32) -> UInt32? {
+        number == 0 ? nil : images.filter { $0.value.number == number }.max { $0.value.age < $1.value.age }?.key
+    }
 
     /// An id for an image sent without one: the lowest free one for an image with a number, else one far from those programs
     /// choose.
@@ -120,12 +124,21 @@ struct VTImageStore: Sendable {
     // MARK: Placements
 
     mutating func place(_ placement: Placement, image: UInt32, id: UInt32) {
+        if placements.count >= Self.maxPlacements { removeFurthestUp() }
+        guard images[image] != nil else { return }
         var key = Key(image: image, placement: id)
         if id == 0 {
             key = Key(image: image, placement: nextInternal, isInternal: true)
             nextInternal &+= 1
         }
         if placements.updateValue(placement, forKey: key) == nil { images[image]?.uses += 1 }
+    }
+
+    /// Makes room for more placements: a quarter of them goes, those in the highest rows first.
+    private mutating func removeFurthestUp() {
+        func row(_ placement: Placement) -> Int { if case .cell(let row, _) = placement.place { row } else { .max } }
+        let gone = Set(placements.sorted { row($0.value) < row($1.value) }.prefix(Self.maxPlacements / 4).map(\.key))
+        removePlacements { key, _ in gone.contains(key) }
     }
 
     /// Removes the placements `isGone` says, and those placed relative to them. With `freesImages` also the images that then show
@@ -151,10 +164,12 @@ struct VTImageStore: Sendable {
     /// Changes where the placements with a cell of their own are, and what of them shows; nil removes one.
     mutating func movePlacements(_ change: (Key, Placement, _ row: Int, _ column: Int) -> Placement?) {
         var gone: Set<Key> = []
-        for (key, placement) in placements {
+        // In place: a loop over the dictionary itself would copy it at the first change.
+        for index in placements.indices {
+            let (key, placement) = placements[index]
             guard case .cell(let row, let column) = placement.place else { continue }
             if let changed = change(key, placement, row, column) {
-                if changed != placement { placements[key] = changed }
+                if changed != placement { placements.values[index] = changed }
             } else { gone.insert(key) }
         }
         if !gone.isEmpty { removePlacements { key, _ in gone.contains(key) } }
@@ -182,7 +197,7 @@ struct VTImageStore: Sendable {
             parent = Key(image: image, placement: placement)
             guard placements[parent] != nil else { return .failure(.noPlacement) }
         } else {
-            guard let first = first(of: image, where: { _ in true }) else { return .failure(.noPlacement) }
+            guard let first = first(of: image) else { return .failure(.noPlacement) }
             parent = first
         }
         if parent == child { return .failure(.itself) }
@@ -204,12 +219,12 @@ struct VTImageStore: Sendable {
     }
 
     /// Of an image's placements the one meant when none is named: those the program named first, then the lowest id.
-    func first(of image: UInt32, where isMeant: (Placement) -> Bool) -> Key? {
-        placements.filter { $0.key.image == image && isMeant($0.value) }.keys
+    func first(of image: UInt32) -> Key? {
+        placements.keys.filter { $0.image == image }
             .min { ($0.isInternal ? 1 : 0, $0.placement) < ($1.isInternal ? 1 : 0, $1.placement) }
     }
 
-    /// The placement a relative one depends on in the end, and how far it is from it; nil: the chain has become too long.
+    /// The placement a relative one depends on in the end, and how far it is from it; nil: the chain has become too long. For drawing.
     func root(of placement: Placement) -> (key: Key, rows: Int, columns: Int)? {
         guard case .relative(var key, var rows, var columns) = placement.place else { return nil }
         for _ in 0..<Self.maxDepth {
@@ -260,8 +275,9 @@ extension VTImageStore.Placement {
     /// Without `count` of its `span` rows at the top; nil: nothing of it is left.
     func withoutTop(_ count: Int, of span: Int, _ image: VTImage, _ cell: CellSize) -> Self? {
         let source = source(image)
-        // An image shown in its own size has a cell's height of its pixels in each row.
-        let cut = rows > 0 ? source.height * count / span : cell.height * count
+        // Without a number of rows it shows from the cell's height on, in pixels of the image.
+        let cut = rows > 0 ? source.height * count / span
+            : cell.height * count * source.height / max(size(image, cell).height, 1)
         guard count < span, cut < source.height else { return nil }
         var rest = self
         (rest.sourceX, rest.sourceY, rest.sourceWidth, rest.sourceHeight) = (source.x, source.y + cut, source.width, source.height - cut)
@@ -272,7 +288,7 @@ extension VTImageStore.Placement {
     func withoutBottom(_ count: Int, of span: Int, _ image: VTImage, _ cell: CellSize) -> Self? {
         let source = source(image)
         let left = rows > 0 ? source.height - source.height * count / span
-            : min(source.height, cell.height * (span - count) - offset(cell).y)
+            : min(source.height, (cell.height * (span - count) - offset(cell).y) * source.height / max(size(image, cell).height, 1))
         guard count < span, left > 0 else { return nil }
         var rest = self
         (rest.sourceX, rest.sourceY, rest.sourceWidth, rest.sourceHeight) = (source.x, source.y, source.width, left)
