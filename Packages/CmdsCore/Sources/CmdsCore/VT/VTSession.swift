@@ -127,7 +127,13 @@ public final class VTSession: @unchecked Sendable {
             lock.withLock { source }?.cancel()
             return false
         }
-        if arrived.append(buffer[0..<count]) { readQueue.async { [weak self] in self?.parseArrived() } }
+        guard arrived.append(buffer[0..<count]) else { return true }
+        if count < Self.fullPiece {
+            // All there was: the program is not waiting for room. Parsed on this thread, without the cost of waking another.
+            readQueue.sync { parseArrived() }
+        } else {
+            readQueue.async { [weak self] in self?.parseArrived() }
+        }
         return true
     }
 
@@ -144,6 +150,8 @@ public final class VTSession: @unchecked Sendable {
         if parsing.count > Self.parsedAtOnce { parsing = [] }
     }
 
+    /// The most macOS hands out of a pty at a time; there is more after such a piece.
+    private static let fullPiece = 1024
     /// Under a millisecond of work under the lock.
     private static let parsedAtOnce = 65_536
 
