@@ -159,6 +159,8 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
         moreButton.setAccessibilityLabel(moreTitle)
         stack.addArrangedSubview(moreButton)
         stack.setHuggingPriority(.required, for: .horizontal)
+        // With no width yet, the row's fixed-size buttons conflict one by one, with a log message each (#1219).
+        stack.setFrameSize(stack.fittingSize)
         view = stack
         // After events (a selection in a files pane, a page load), coalesced to once per turn of the run loop.
         updateObserver = NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil,

@@ -23,7 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Resume Always (#1217): an agent whose shell is cut off again and again is resumed by itself 3 times in a row, then only
   offered, with a notification.
 - Previews (#1209): a file that is there but cannot be read was loaded again every second.
-- Subagent cards (#1219): a new card no longer logs conflicting layout constraints before it has its width.
+- Subagent cards and the title bar's buttons (#1219) no longer log conflicting layout constraints before they have a
+  width.
 
 ## [0.169.0] - 2026-12-23
 
