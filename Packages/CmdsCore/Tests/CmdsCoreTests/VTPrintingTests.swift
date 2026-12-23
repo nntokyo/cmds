@@ -1,50 +1,93 @@
 @testable import CmdsCore
 import XCTest
 
-/// Text and what moves and changes it, against libghostty (#1193): `VTPrinting/cases.txt` has random inputs with what
-/// libghostty-vt showed for them. `scripts/vt/compare-printing.py` makes many more and compares them at once.
+/// Text, what moves and changes it, and resizes, against libghostty (#1193, #1205): `VTPrinting/cases.txt` has random
+/// inputs with what libghostty-vt showed for them. `scripts/vt/compare-printing.py` makes many more and compares them.
 final class VTPrintingTests: XCTestCase {
     private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("VTPrinting")
+
+    /// Output, and the size the terminal gets after it (nil: it keeps its own).
+    private struct Part {
+        var bytes: [UInt8]
+        var size: (rows: Int, columns: Int)?
+    }
 
     func testAsLibghosttyShowsIt() throws {
         let lines = try String(contentsOf: Self.folder.appendingPathComponent("cases.txt"), encoding: .utf8).split(separator: "\n")
         XCTAssertGreaterThan(lines.count, 300)
         for line in lines {
-            let fields = line.split(separator: "|", maxSplits: 3).map(String.init)
-            let bytes = stride(from: 0, to: fields[2].utf8.count, by: 2).compactMap { UInt8(fields[2].dropFirst($0).prefix(2), radix: 16) }
-            XCTAssertEqual(Self.shown(bytes, rows: Int(fields[0])!, columns: Int(fields[1])!), fields[3], fields[2])
+            let fields = line.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            let parts = fields[2].split(separator: ",").map { part -> Part in
+                let values = part.split(separator: ";", omittingEmptySubsequences: false)
+                let hex = values[0], rows = Int(values[1]) ?? 0, columns = Int(values[2]) ?? 0
+                let bytes = stride(from: 0, to: hex.utf8.count, by: 2).compactMap { UInt8(hex.dropFirst($0).prefix(2), radix: 16) }
+                return Part(bytes: bytes, size: rows > 0 ? (rows, columns) : nil)
+            }
+            XCTAssertEqual(Self.shown(parts, rows: Int(fields[0])!, columns: Int(fields[1])!), fields[3], fields[2])
         }
     }
 
-    /// For the script: writes VT_PRINTING_COUNT inputs and what this engine shows to the folder VT_PRINTING.
+    /// For the script: writes VT_PRINTING_COUNT inputs and what this engine shows to the folder VT_PRINTING, with
+    /// VT_PRINTING_RESIZES also resizes.
     func testWriteInputs() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let folder = environment["VT_PRINTING"], let count = environment["VT_PRINTING_COUNT"].flatMap(Int.init) else {
             throw XCTSkip("only for scripts/vt/compare-printing.py")
         }
+        let resizes = environment["VT_PRINTING_RESIZES"] != nil
         var input = Data(), shown = ""
         for seed in 0..<count {
             var random = Random(seed: UInt64(seed))
-            let rows = 1 + random.next(6), columns = 2 + random.next(12), bytes = Array(random.text().utf8)
-            for n in [rows, columns, bytes.count] { withUnsafeBytes(of: UInt32(n)) { input.append(contentsOf: $0) } }
-            input.append(contentsOf: bytes)
-            shown += Self.shown(bytes, rows: rows, columns: columns) + "\n"
+            let rows = 1 + random.next(6), columns = 2 + random.next(12)
+            let parts = (0..<(resizes ? 1 + random.next(4) : 1)).map { _ in
+                Part(bytes: Array(random.text().utf8), size: resizes ? (1 + random.next(7), 2 + random.next(14)) : nil)
+            }
+            func write(_ numbers: Int...) { for n in numbers { withUnsafeBytes(of: UInt32(n)) { input.append(contentsOf: $0) } } }
+            write(rows, columns, parts.count)
+            for part in parts {
+                write(part.bytes.count)
+                input.append(contentsOf: part.bytes)
+                write(part.size?.rows ?? 0, part.size?.columns ?? 0)
+            }
+            shown += Self.shown(parts, rows: rows, columns: columns) + "\n"
         }
         try input.write(to: URL(fileURLWithPath: folder + "/inputs"))
         try shown.write(toFile: folder + "/shown", atomically: false, encoding: .utf8)
     }
 
     /// As `scripts/vt/print-reference.c` writes it.
-    private static func shown(_ bytes: [UInt8], rows: Int, columns: Int) -> String {
-        var terminal = VTTerminal(rows: rows, columns: columns, scrollbackLimit: 100)
-        terminal.feed(bytes)
+    private static func shown(_ parts: [Part], rows: Int, columns: Int) -> String {
+        var terminal = VTTerminal(rows: rows, columns: columns)
+        for part in parts {
+            terminal.feed(part.bytes)
+            if let size = part.size { terminal.resize(rows: size.rows, columns: size.columns) }
+        }
         let screen = terminal.screen
-        let cells = screen.grid.map { row in
-            row.cells.map { cell in
-                ["t", "", "W"][Int(cell.width)] + cell.text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: "+") + ","
-            }.joined() + "/"
-        }.joined()
-        return cells + " \(screen.cursorRow),\(screen.cursorColumn),\(screen.pendingWrap ? 1 : 0)"
+        let history = screen.onAlternateScreen ? "" : screen.scrollback.map(Self.shown).joined()
+        return history + "|" + screen.grid.map(Self.shown).joined()
+            + " \(screen.cursorRow),\(screen.cursorColumn),\(screen.pendingWrap ? 1 : 0)"
+    }
+
+    private static func shown(_ row: VTRow) -> String {
+        row.cells.map { cell in
+            let style = shown(cell.style) + (cell.link == 0 ? "" : "L")
+            return ["t", "", "W"][Int(cell.width)] + cell.text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: "+")
+                + (style.isEmpty ? "" : "~" + style) + ","
+        }.joined() + (row.wrapped ? "w" : "") + ["", "p", "c"][Int(row.prompt.rawValue)] + "/"
+    }
+
+    private static func shown(_ style: VTStyle) -> String {
+        func color(_ name: String, _ color: VTColor) -> String {
+            switch color {
+            case .default: ""
+            case .indexed(let index): name + "\(index)"
+            case .rgb(let r, let g, let b): name + String(format: "%02x%02x%02x", r, g, b)
+            }
+        }
+        let flags: [(Bool, String)] = [(style.bold, "B"), (style.faint, "F"), (style.italic, "I"), (style.blink, "K"),
+                                       (style.inverse, "V"), (style.invisible, "H"), (style.strikethrough, "S"), (style.overline, "O")]
+        return color("f", style.foreground) + color("b", style.background) + color("u", style.underlineColor)
+            + (style.underline == .none ? "" : "U\(style.underline.rawValue)") + flags.map { $0.0 ? $0.1 : "" }.joined()
     }
 
     private struct Random {
@@ -81,7 +124,8 @@ final class VTPrintingTests: XCTestCase {
                 switch next(24) {
                 case 0...7: text += character()
                 case 8: text += pick(["a", "xyz", " ", "日本"])
-                case 9: text += pick(["\u{1B}[1m", "\u{1B}[m", "\r\n", "\u{1B}[C", "\u{1B}[D", "\u{1B}[2D", "\r"])
+                case 9: text += pick(["\u{1B}[1m", "\u{1B}[m", "\u{1B}[41m", "\u{1B}[4:3;7;38;2;1;2;3m", "\u{1B}[49m",
+                                      "\u{1B}]8;;http://a/\u{7}", "\u{1B}]8;;\u{7}", "\r\n", "\r\n", "\r\n", "\u{1B}[C", "\u{1B}[D", "\u{1B}[2D", "\r"])
                 case 10: text += "\u{1B}[\(1 + next(6));\(1 + next(13))H"
                 case 11: text += pick(["\t", "\u{8}", "\u{1B}M", "\u{1B}D", "\u{1B}E", "\n"])
                 case 12: text += "\u{1B}[\(next(5))b"

@@ -169,7 +169,7 @@ final class VTViewportTests: XCTestCase {
 
         t.screen.scrollViewport(.row(0))
         write(&t, "\u{1B}[?1049h\u{1B}[3J\u{1B}[?1049l")
-        XCTAssertTrue(t.screen.viewportIsActive, "no history left: it follows the output")
+        XCTAssertEqual(t.screen.viewportText, "6\n7\n8", "ED 3 there leaves this history")
     }
 
     func testDeltaPrompt() {

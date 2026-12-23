@@ -492,9 +492,13 @@ public struct VTTerminal: Sendable {
             if on {
                 keepPrimaryCursorShape()
                 screen.saveCursor()
-                let switches = !screen.onAlternateScreen, wraps = screen.pendingWrap
+                let switches = !screen.onAlternateScreen, wraps = screen.pendingWrap, style = screen.style
+                if switches { screen.style = screen.inactive.style }
+                let cleared = screen.style
                 screen.switchScreen(alternate: true, copiesCursor: true)
+                screen.style = cleared
                 screen.clearShownScreen()
+                screen.style = style
                 // Clearing ends a pending wrap, but the cursor comes from the primary screen after it.
                 screen.pendingWrap = switches && wraps
             } else {

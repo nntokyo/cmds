@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Compares what the own terminal engine shows for random output with libghostty-vt (#1193), cell by cell.
 
-    python3 -I scripts/vt/compare-printing.py [--count 20000] [--update]
+    python3 -I scripts/vt/compare-printing.py [--count 20000] [--resizes] [--update]
 
 Needs libghostty-vt built from vendor/ghostty (`zig build -Demit-lib-vt` there: zig-out/lib and include); GHOSTTY names
 another checkout of it, as a worktree's is empty. The inputs
 come from `VTPrintingTests.testWriteInputs`: text with characters that join or are wide, cursor movement, margins, modes,
-editing, both screens. Prints the shortest inputs that differ; exits 1 when there are any. --update writes the first 400
+editing, both screens; with --resizes the terminal changes its size up to four times. Compared are the cells with
+their styles and links, the rows' wrap and prompt marks, the history and the cursor. Prints the shortest inputs that differ; exits 1 when there are any. --update writes the first 400
 with libghostty's answers to Tests/CmdsCoreTests/VTPrinting/cases.txt, which the unit tests check without libghostty.
 """
 import os
@@ -31,7 +32,8 @@ def main():
                         os.path.join(ROOT, "scripts", "vt", "print-reference.c"), os.path.join(library, "libghostty-vt.dylib"),
                         "-Wl,-rpath," + library, "-o", reference], check=True)
         made = subprocess.run(["swift", "test", "--filter", "VTPrintingTests/testWriteInputs"], cwd=CORE, text=True,
-                              env={**os.environ, "VT_PRINTING": folder, "VT_PRINTING_COUNT": str(count)},
+                              env={**os.environ, "VT_PRINTING": folder, "VT_PRINTING_COUNT": str(count),
+                                   **({"VT_PRINTING_RESIZES": "1"} if "--resizes" in args else {})},
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if made.returncode != 0:
             raise SystemExit(made.stdout[-4000:])
@@ -42,24 +44,32 @@ def main():
             shown = f.read().split("\n")
     inputs, at = [], 0
     while at < len(data):
-        rows, columns, length = struct.unpack_from("<III", data, at)
-        inputs.append((rows, columns, data[at + 12:at + 12 + length]))
-        at += 12 + length
+        rows, columns, count_of_parts = struct.unpack_from("<III", data, at)
+        at += 12
+        parts = []
+        for _ in range(count_of_parts):
+            length, = struct.unpack_from("<I", data, at)
+            text = data[at + 4:at + 4 + length]
+            at += 4 + length
+            parts.append((text, *struct.unpack_from("<II", data, at)))
+            at += 8
+        inputs.append((rows, columns, parts))
     if len(inputs) != count or len(answers) != count + 1 or len(shown) != count + 1:
         raise SystemExit("the engines did not answer every input")
     differ = [i for i in range(count) if answers[i] != shown[i]]
     print(f"{count} inputs, {len(differ)} differ")
-    for i in sorted(differ, key=lambda i: len(inputs[i][2]))[:5]:
-        rows, columns, text = inputs[i]
-        print(f"{rows}x{columns} {text.decode(errors='replace')!a}\n  libghostty {answers[i]}\n  own engine {shown[i]}")
+    for i in sorted(differ, key=lambda i: sum(len(p[0]) for p in inputs[i][2]))[:5]:
+        rows, columns, parts = inputs[i]
+        shown_parts = " ".join(f"{text.decode(errors='replace')!a}" + (f" -> {r}x{c}" if r else "") for text, r, c in parts)
+        print(f"{rows}x{columns} {shown_parts}\n  libghostty {answers[i]}\n  own engine {shown[i]}")
     if update and count < 400:
         raise SystemExit("--update needs 400 inputs")
     if update:
         path = os.path.join(CORE, "Tests", "CmdsCoreTests", "VTPrinting", "cases.txt")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
-            for (rows, columns, text), answer in list(zip(inputs, answers))[:400]:
-                f.write(f"{rows}|{columns}|{text.hex()}|{answer}\n")
+            for (rows, columns, parts), answer in list(zip(inputs, answers))[:400]:
+                f.write(f"{rows}|{columns}|{','.join(f'{text.hex()};{r};{c}' for text, r, c in parts)}|{answer}\n")
     return 1 if differ else 0
 
 

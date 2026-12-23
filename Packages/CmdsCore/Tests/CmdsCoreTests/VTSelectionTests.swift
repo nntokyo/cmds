@@ -548,13 +548,27 @@ final class VTSelectionTests: XCTestCase {
         // libghostty's "cursorScrollRegionUp moves selection": a line feed at the bottom of a region moves the
         // selected row up with its text; SU in a region leaves it (the `deleteLines` path).
         var t = terminal("1ABCD\n2EFGH\n3IJKL\n4MNOP\n5QRST", columns: 5, rows: 5)
-        t.screen.selection = sel(pt(0, 1), pt(4, 1))
-        write(&t, "\u{1B}[1;3r\u{1B}[3;1H\n")
-        XCTAssertEqual(t.screen.text, "2EFGH\n3IJKL\n\n4MNOP\n5QRST")
-        XCTAssertEqual(t.screen.selection, sel(pt(0, 0), pt(4, 0)))
-        XCTAssertEqual(t.screen.selectionText(), "2EFGH")
+        t.screen.selection = sel(pt(0, 2), pt(4, 2))
+        write(&t, "\u{1B}[2;4r\u{1B}[4;1H\n")
+        XCTAssertEqual(t.screen.text, "1ABCD\n3IJKL\n4MNOP\n\n5QRST")
+        XCTAssertEqual(t.screen.selection, sel(pt(0, 1), pt(4, 1)))
+        XCTAssertEqual(t.screen.selectionText(), "3IJKL")
         write(&t, "\u{1B}[S")
-        XCTAssertEqual(t.screen.selection, sel(pt(0, 0), pt(4, 0)), "SU leaves the points")
+        XCTAssertEqual(t.screen.selection, sel(pt(0, 1), pt(4, 1)), "SU leaves the points")
+    }
+
+    /// A region at the top scrolls into the history: a selection in it or below it stays on its text.
+    func testARegionAtTheTopKeepsSelections() {
+        for (row, text) in [(1, "2EFGH"), (4, "5QRST")] {
+            for command in ["\u{1B}[3;1H\n\n", "\u{1B}[2S"] {
+                var t = terminal("1ABCD\n2EFGH\n3IJKL\n4MNOP\n5QRST", columns: 5, rows: 5, scrollback: 10)
+                t.screen.selection = sel(pt(0, row), pt(4, row))
+                write(&t, "\u{1B}[1;3r" + command)
+                XCTAssertEqual(t.screen.scrollback.map(\.text), ["1ABCD", "2EFGH"])
+                XCTAssertEqual(t.screen.text, "3IJKL\n\n\n4MNOP\n5QRST")
+                XCTAssertEqual(t.screen.selectionText(), text)
+            }
+        }
     }
 
     func testEvictionClampsSelectionToTheTop() {

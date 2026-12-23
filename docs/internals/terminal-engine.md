@@ -208,7 +208,7 @@ random-input test that checks the grid keeps its size and nothing traps.
    escape and DCS states; C0 other than BEL, CAN, SUB and ESC ignored inside OSC.
 2. **Screen basics** (`VTScreen`): cells with styles, print with pending wrap (used as the autowrap mode says when
    the next character comes; ended by what moves the cursor, kept by tabs and scrolling), cursor moves with one-sided margins, erase/insert/delete that never
-   leave half a wide character, scroll regions (scrollback only from a full-screen region), tab stops, an explicit `0`
+   leave half a wide character, scroll regions (a region at the top scrolls into the history, as in libghostty), tab stops, an explicit `0`
    as libghostty reads it (`1` for the cursor's movement, ECH, ICH and REP, nothing for tabs, IL, DL, DCH, SU and SD).
 3. **Graphemes and widths** (`VTWidth`, `VTGraphemeBreak`): libghostty's own table of widths and grapheme classes
    (`generate-width-tables.py`) and its rules. A character joins the one in the cell before the cursor when they belong
@@ -259,12 +259,13 @@ recorded outside cmds and replayed into both engines, so the app does not change
   libghostty's rows are text without cell widths, so they are laid out with `VTWidth`; the own engine's rows keep
   their real widths. A width disagreement therefore shows as text in another column. What libghostty's text cannot
   show (two cells whose characters Swift joins into one grapheme) is out of reach of this comparison.
-- **Printing against libghostty-vt** (#1193): `scripts/vt/compare-printing.py` feeds random output to both and compares
-  every cell's scalars and width and the cursor: characters that join, are wide or have no width, SGR, cursor movement,
-  margins, wrap, insert and origin modes, editing, REP, character sets, tab stops, DECALN, DECSTR, prompt marks, both
-  screens (47, 1047, 1048, 1049), parameters left out, 0 or too many. 2 of 60,000 inputs differ, both with a wide
-  character past the right margin of a two-column region; 400 of them with libghostty's answers are unit tests (`VTPrintingTests`). Not compared so: styles, resizes, the
-  history, and marks on a screen one column wide.
+- **Random output against libghostty-vt** (#1193, #1205): `scripts/vt/compare-printing.py` feeds random output to both
+  and compares every cell's scalars, width, style and link, the rows' wrap and prompt marks, the history and the cursor:
+  characters that join, are wide or have no width, SGR, cursor movement, margins, wrap, insert and origin modes, editing,
+  REP, character sets, tab stops, DECALN, DECSTR, prompt marks, both screens (47, 1047, 1048, 1049), parameters left out,
+  0 or too many. 14 of 60,000 inputs differ: the colour of the empty cell a wide character left at the edge, once that
+  character is gone, and a wide character past the right margin of a two-column region. 400 inputs with libghostty's
+  answers are unit tests (`VTPrintingTests`). With `--resizes` two in five still differ (#1205).
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
