@@ -93,6 +93,45 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(renderer.textureCount, 0)
     }
 
+    /// Frames come by themselves as long as somebody can see them, and as long as the program said.
+    func testAnAnimationPlaysAndEnds() async throws {
+        session.updateTerminal { $0.resize(rows: 4, columns: 10, cellSize: (metrics.cellWidth, metrics.cellHeight)) }
+        func send(_ keys: String, _ pixel: [UInt8] = []) { feed("\u{1B}_G\(keys),q=2;\(Data(pixel).base64EncodedString())\u{1B}\\") }
+        send("a=T,i=1,s=1,v=1,c=3,r=2,C=1", [255, 0, 0, 255])
+        send("a=f,i=1,s=1,v=1,z=20", [0, 0, 255, 255])
+        // Two loops: four frames, then the last one stays; one more look finds that.
+        send("a=a,i=1,r=1,z=20,s=3,v=3")
+        let first = try await draw()
+        try await wait(atLeast: 5)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(images.count, 5)
+        XCTAssertEqual(bytes(images[4].surface), bytes(images[3].surface))
+        let last = bytes(images[3].surface)
+        XCTAssertNotEqual(first, last)
+        // For ever, but not once the images are released.
+        send("a=a,i=1,s=3,v=1")
+        try await draw()
+        try await wait(atLeast: images.count + 5)
+        renderer.releaseImages()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let count = images.count
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(images.count, count)
+        // Nor once it is off the screen.
+        try await draw()
+        try await wait(atLeast: images.count + 2)
+        send("a=d")
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let gone = images.count
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(images.count, gone)
+    }
+
+    private func wait(atLeast count: Int, line: UInt = #line) async throws {
+        for _ in 0..<1000 where images.count < count { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertGreaterThanOrEqual(images.count, count, line: line)
+    }
+
     /// A blinking cursor changes between two images that are made once; whatever changes the screen makes new ones.
     func testABlinkingCursorDrawsNothingNew() async throws {
         feed("text\u{1B}[1 q")

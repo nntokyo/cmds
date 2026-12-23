@@ -187,6 +187,10 @@ struct VTImageStore: Sendable {
         return true
     }
 
+    mutating func play(_ steps: [UInt32: VTImageAnimation.Playback]) {
+        for (id, playback) in steps { updateAnimation(id) { $0.playback = playback } }
+    }
+
     /// Whether any image plays: only then time matters.
     var plays: Bool { images.values.contains { $0.animation.playback.state != .stopped && !$0.animation.frames.isEmpty } }
 

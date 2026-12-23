@@ -208,18 +208,17 @@ extension VTScreen {
         return response
     }
 
-    /// Lets the animations in the viewport go on; in how many milliseconds the next one changes, nil: none does. Those nobody sees
-    /// wait.
-    mutating func playImages(at now: UInt64) -> UInt64? {
-        guard images.plays else { return nil }
-        var delay: UInt64?
+    /// How the animations in the viewport go on at `now` (`VTImageStore.play`), and in how many milliseconds the next one changes;
+    /// nil: none does. Those nobody sees wait.
+    func imageSteps(at now: UInt64) -> (steps: [UInt32: VTImageAnimation.Playback], delay: UInt64?) {
+        var steps: [UInt32: VTImageAnimation.Playback] = [:], delay: UInt64?
         for id in Set(imageDrawings().map(\.id)) {
             guard let animation = images.images[id]?.animation else { continue }
             let next = animation.played(at: now)
-            if next.playback != animation.playback { images.updateAnimation(id) { $0.playback = next.playback } }
+            if next.playback != animation.playback { steps[id] = next.playback }
             if let due = next.delay { delay = min(delay ?? due, due) }
         }
-        return delay
+        return (steps, delay)
     }
 
     // MARK: Placing

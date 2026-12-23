@@ -124,6 +124,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
     }
     /// The state is looked at again soon, as the last image shows the lock of a password prompt.
     private var watchesPrompt = false
+    /// The next frame of an animation, when one is due: the last one asked for.
+    private var nextFrame: DispatchWorkItem?
     /// What the last image was made with.
     private var shownOptions: Options?
     /// Frames in a row the GPU could not make.
@@ -161,6 +163,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// it. Nil when nothing can be shown.
     public func image(_ options: Options) -> Image? {
         Self.queue.sync {
+            _ = playImages()
             guard let (image, _, buffer) = try? encode(options) else { return nil }
             buffer.commit()
             buffer.waitUntilCompleted()
@@ -175,6 +178,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
             releases += 1
         }
         Self.queue.async {
+            self.nextFrame?.cancel()
+            self.nextFrame = nil
             (self.surfaces, self.last, self.drawn, self.kept, self.shownOptions) = ([], nil, nil, [], nil)
             self.textures.removeAll()
         }
@@ -187,17 +192,18 @@ public final class VTScreenRenderer: @unchecked Sendable {
             return (wanted, self.releases)
         }
         guard let options else { return }
+        let due = playImages()
         let current = session.drawingState
         if let same = kept.first(where: { $0.state == current && $0.options == options }) {
             last = same.image.surface
-            return show(same, releases)
+            return show(same, releases, nextFrame: due)
         }
         do {
             guard let (image, state, buffer) = try encode(options) else { return Self.queue.async { self.drawWanted() } }
             let made = Kept(options: options, state: state, image: image, number: imagesMade)
             buffer.addCompletedHandler { buffer in
                 guard buffer.status == .completed else { return Self.queue.async { self.drawAgain(options, releases) } }
-                self.show(made, releases)
+                self.show(made, releases, nextFrame: due)
             }
             buffer.commit()
         } catch {
@@ -206,7 +212,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
     }
 
     /// Delivers an image, new or kept, and keeps it; unless `releaseImages` came meanwhile.
-    private func show(_ shown: Kept, _ releases: Int) {
+    /// `nextFrame`: when an animation goes on.
+    private func show(_ shown: Kept, _ releases: Int, nextFrame: UInt64?) {
         DispatchQueue.main.async {
             // Shown before the next frame starts, so frames are not made faster than they are taken.
             if self.lock.withLock({ self.releases == releases }) { MainActor.assumeIsolated { self.deliver(shown.image) } }
@@ -220,10 +227,28 @@ public final class VTScreenRenderer: @unchecked Sendable {
                 if self.lock.withLock({ self.releases == releases }) {
                     self.shownOptions = shown.options
                     if shown.state.readsPassword { self.watchPrompt() }
+                    self.play(after: nextFrame)
                 }
                 self.drawWanted()
             }
         }
+    }
+
+    private func playImages() -> UInt64? { session.playImages(at: DispatchTime.now().uptimeNanoseconds / 1_000_000) }
+
+    /// Asks for an image when an animation goes on, in so many milliseconds but not more than 120 times a second. nil: no animation
+    /// on the screen plays. Only the last request counts, and none is left once the images are released.
+    private func play(after delay: UInt64?) {
+        nextFrame?.cancel()
+        nextFrame = nil
+        guard let delay else { return }
+        let next = DispatchWorkItem { [weak self] in
+            guard let self, let options = shownOptions else { return }
+            // An image being made asks for the next one itself, with its own options.
+            if !lock.withLock({ self.isBusy }) { draw(options) }
+        }
+        nextFrame = next
+        Self.queue.asyncAfter(deadline: .now() + .milliseconds(Int(clamping: max(delay, 8))), execute: next)
     }
 
     /// A program shows its keys again without a word, and may stay silent: the lock must not stay (`termio/Exec.zig`

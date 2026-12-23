@@ -168,7 +168,10 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      part of a virtual placement, always below the text. A terminal keeps the textures of its last frame, and 64 MB of others it still
      has the images of. Images paint a frame 64 times over at most; those below are left out. Unlike there, an image's colours are
      taken as sRGB, as all others are, and parts are not rounded to whole pixels, so they meet without a seam.
-     Not yet: animations (answered with an error), mode 5522.
+     **Animations** (`VTImageAnimation`, after `graphics_animation.zig`): each frame is kept whole and counts for the 320 MB. The
+     renderer lets those in the viewport go on before each image and asks for the next one when a frame is due; unlike there, an
+     animation nobody sees waits (there a placement anywhere is enough).
+     Not yet: mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.

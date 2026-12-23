@@ -283,6 +283,17 @@ public final class VTSession: @unchecked Sendable {
         }
     }
 
+    /// Lets the animations in the viewport go on to `now` (milliseconds); in how many the next frame is due, nil: none is. The
+    /// terminal counts as changed only when one went on.
+    func playImages(at now: UInt64) -> UInt64? {
+        lock.withLock {
+            guard !terminal.synchronizedOutput, terminal.screen.images.plays else { return nil }
+            let (steps, delay) = terminal.screen.imageSteps(at: now)
+            if !steps.isEmpty { terminal.screen.images.play(steps) }
+            return delay
+        }
+    }
+
     /// Changes the terminal under the session's lock (the selection; output and resizing change it themselves).
     func updateTerminal<T>(_ body: (inout VTTerminal) throws -> T) rethrows -> T {
         try lock.withLock { try body(&terminal) }

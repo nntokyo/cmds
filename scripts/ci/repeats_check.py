@@ -36,6 +36,7 @@ GUARDS = [
     ("App/Sources/Browser/BrowserPageDelegate.swift", "rule.opens()", "testAPageThatOpensItselfStops"),
     ("App/Sources/Assistant/AssistantListener.swift", "guard restarts.allow(at:", "testAMicrophoneThatKeepsStoppingIsNotRestartedForEver"),
     ("Packages/CmdsCore/Sources/CmdsCore/Files/S3/S3Client.swift", "pages.next(after:", "testAListThatNeverEndsStops"),
+    ("Packages/CmdsCore/Sources/CmdsCore/VT/VTScreenRenderer.swift", "nextFrame?.cancel()", "testAnAnimationPlaysAndEnds"),
     ("App/Sources/Stall/ContextWatchRunner.swift", "ContextWatch.shouldCompact(", "testCompactionsThatDoNotHelpEnd"),
     ("App/Sources/Stall/ContextWatchRunner.swift", "ContextWatch.attempted(", "testCompactionsThatDoNotHelpEnd"),
     ("App/Sources/Stall/RecoveryRunner.swift", "Recovery.shouldAnswer(", "testCarryOnLinesInALongOutageEnd"),
