@@ -44,6 +44,9 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(run, 40)
         XCTAssertEqual(size(letters + "\u{1B}[31mx"), 101 + 2 * run)
         XCTAssertEqual(size("\u{1B}[41m   \u{1B}[m"), 3 + run, "blanks with a background")
+        XCTAssertEqual(size("\u{1B}[31m日本\u{1B}[m語x"), 7 * 4 + 2 * run, "wide, in two runs")
+        // Rows that fill what malloc hands out to the last byte.
+        for count in [6, 22, 38, 102] { XCTAssertEqual(size(String(repeating: "x", count: count)), count) }
     }
 
     /// Rows whose cells all differ from blank ones by a link or a meaning only, and one with an edge.
@@ -148,6 +151,12 @@ final class VTPackedRowTests: XCTestCase {
         let line = rows("0123456789abc")
         XCTAssertEqual([line[0].fit(40), line[1].fit(40), line[2].fit(40)], [.no, .no, .blank], "wrapped, its rest, empty")
         XCTAssertEqual(rows("\u{1B}]133;A\u{7}")[0].fit(1), .whole, "empty with a prompt's mark")
+        XCTAssertEqual(rows("\u{1B}[31mabc\u{1B}[md")[0].fit(4), .whole, "in runs")
+        var red = VTCell.blank
+        red.style.foreground = .indexed(1)
+        let styled = VTRow(cells: [red], used: 1, wrapped: false, hasEdge: false, continues: false, prompt: .continuation)
+        XCTAssertEqual(VTPackedRow(styled).fit(4), .no, "a blank kept for its style")
+        XCTAssertEqual(VTPackedRow(styled).row, styled)
     }
 
     /// libghostty's limits: bytes of its pages, so rows by the width, or lines; and never more bytes than that here.

@@ -31,7 +31,7 @@ struct VTPackedRow: @unchecked Sendable {
     }
 
     /// The header, then runs and cells as bytes: written once, when it is made. An array would take 18 bytes more, and
-    /// Swift looks its type up each time one is made: a tenth of the time to parse a flood.
+    /// Swift looks its type up each time one is made: some 5 % of the time to parse a flood.
     private final class Storage: ManagedBuffer<Header, UInt8> {}
     private let storage: Storage
     /// The row's width: may change to any that its cells fit in (`fit`).
@@ -51,7 +51,7 @@ struct VTPackedRow: @unchecked Sendable {
 
     /// Its header, and its runs and cells.
     @inline(__always)
-    private func read<T>(_ body: (Header, UnsafeRawPointer) -> T) -> T {
+    private func withBytes<T>(_ body: (Header, UnsafeRawPointer) -> T) -> T {
         storage.withUnsafeMutablePointers { body($0.pointee, UnsafeRawPointer($1)) }
     }
 
@@ -96,6 +96,7 @@ struct VTPackedRow: @unchecked Sendable {
         let made = Storage.create(minimumCapacity: start + count * (isWide ? 4 : 1)) { _ in
             Header(cells: count, runs: runs.count, row: row, isWide: isWide)
         }
+        assert(made.capacity >= start + count * (isWide ? 4 : 1))
         made.withUnsafeMutablePointerToElements { bytes in
             let out = UnsafeMutableRawPointer(bytes)
             var first = 0
@@ -139,7 +140,7 @@ struct VTPackedRow: @unchecked Sendable {
     private static let blanks = [VTCell](repeating: .blank, count: 16)
 
     var row: VTRow {
-        read { header, raw in
+        withBytes { header, raw in
             let runs = Int(header.runs), count = Int(header.cells)
             let text = runs * Self.runSize
             let cells = [VTCell](unsafeUninitializedCapacity: columns) { out, used in
@@ -184,7 +185,7 @@ struct VTPackedRow: @unchecked Sendable {
     }
 
     func fit(_ columns: Int) -> Fit {
-        read { header, raw in
+        withBytes { header, raw in
             let count = Int(header.cells)
             if header.wrapped || header.continues || count > columns { return .no }
             if count == 0 { return header.prompt == .none ? .blank : .whole }
@@ -198,7 +199,7 @@ struct VTPackedRow: @unchecked Sendable {
 
     /// One cell of `row`, without making the others.
     func cell(at column: Int) -> VTCell {
-        read { header, raw in
+        withBytes { header, raw in
             let runs = Int(header.runs)
             guard column < Int(header.cells) else { return .blank }
             var cell = VTCell.blank
@@ -227,7 +228,7 @@ struct VTPackedRow: @unchecked Sendable {
 
     /// The OSC 8 links its cells have.
     func forEachLink(_ body: (Int32) -> Void) {
-        read { header, raw in
+        withBytes { header, raw in
             for r in 0..<Int(header.runs) {
                 let link = raw.loadUnaligned(fromByteOffset: r * Self.runSize, as: Run.self).cell.link
                 if link != 0 { body(link) }
