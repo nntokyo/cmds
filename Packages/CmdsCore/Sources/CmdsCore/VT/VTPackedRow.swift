@@ -103,16 +103,17 @@ struct VTPackedRow: Sendable {
         }
     }
 
-    /// A cell's bytes after its glyph: 32, with the width, which is 1 in most.
+    /// A cell's bytes after its glyph but for the width, which changes from cell to cell in wide text.
     private struct Attributes {
         private let words: (UInt64, UInt64, UInt64, UInt64)
 
         @inline(__always)
         init(_ cell: UnsafePointer<VTCell>) {
-            assert(MemoryLayout<VTCell>.offset(of: \.style) == 4 && MemoryLayout<VTCell>.stride == 36)
+            assert(MemoryLayout<VTCell>.offset(of: \.style) == 4 && MemoryLayout<VTCell>.offset(of: \.width) == 33
+                && MemoryLayout<VTCell>.stride == 36)
             let raw = UnsafeRawPointer(cell)
             words = (raw.loadUnaligned(fromByteOffset: 4, as: UInt64.self), raw.loadUnaligned(fromByteOffset: 12, as: UInt64.self),
-                     raw.loadUnaligned(fromByteOffset: 20, as: UInt64.self), raw.loadUnaligned(fromByteOffset: 28, as: UInt64.self))
+                     raw.loadUnaligned(fromByteOffset: 20, as: UInt64.self), raw.loadUnaligned(fromByteOffset: 28, as: UInt64.self) & ~(0xFF << 40))
         }
 
         /// One test for all of them, without a branch for each. (A `SIMD4` compiles to some twenty instructions here.)
