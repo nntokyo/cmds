@@ -169,7 +169,7 @@ public struct VTScreen: Sendable {
             scrollback.setLimit(newValue)
             // The oldest rows dropped by a smaller limit leave the top of the primary screen's rows.
             if !onAlternateScreen { removedRows += before - scrollback.count }
-            else { shiftInactiveViewport(removed: before - scrollback.count) }
+            else { shiftInactiveRows(removed: before - scrollback.count) }
             normalizeViewport()
         }
     }
@@ -188,6 +188,12 @@ public struct VTScreen: Sendable {
     public internal(set) var removedRows = 0
     /// The selection in absolute rows (see `removedRows`); read and set through `selection`.
     var selectionAnchor: VTSelection?
+    /// The images on the shown screen (`VTScreen+Images`).
+    var images = VTImageStore()
+    /// At this many placements those that have left the history are looked for and dropped.
+    var placementsToCheck = 64
+    /// A cell in pixels; 0: not known.
+    var cellSize = (width: 0, height: 0)
     /// The viewport's top row in absolute rows (see `removedRows`) while it is scrolled back; nil while it follows
     /// the output (`VTScreen+Viewport`).
     var viewportPin: Int?
@@ -242,6 +248,8 @@ public struct VTScreen: Sendable {
         /// The primary screen's viewport top as a screen row while the alternate screen is shown (nil: following
         /// the output).
         var viewportRow: Int?
+        /// Its images, in rows of this screen.
+        var images = VTImageStore()
     }
     /// OSC 8 link of the text being printed, 0: none.
     var link: Int32 = 0
@@ -632,11 +640,13 @@ public struct VTScreen: Sendable {
     mutating func scrollUp(_ count: Int, index: Bool = false) {
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
         guard fullWidth else {
+            scrollImages(by: -n)
             shiftColumns(from: scrollTop, through: scrollBottom, by: n)
             return
         }
         // With a limit of 0 the scrollback keeps nothing but counts the row as pruned.
         let keep = scrollTop == 0 && !onAlternateScreen
+        scrollImages(by: -n, growth: keep ? n : 0)
         // Rows below the region get farther from the top of the history, which grows above them.
         if keep, scrollBottom < rows - 1 { moveSelection(rows: scrollBottom + 1...rows - 1, by: n) }
         let pruned = scrollback.pruned
@@ -679,6 +689,7 @@ public struct VTScreen: Sendable {
     /// SD and scrolling at the top of the region.
     mutating func scrollDown(_ count: Int) {
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
+        scrollImages(by: n)
         guard fullWidth else {
             shiftColumns(from: scrollTop, through: scrollBottom, by: -n)
             return
@@ -868,14 +879,18 @@ public struct VTScreen: Sendable {
             if !onAlternateScreen, endsInPrompt { scrollAway() }
             pendingWrap = false
             eraseRows(0..<rows, aroundProtected: aroundProtected)
+            clearImages()
         case 3:
             // The alternate screen has no history, and the primary one's stays.
             if onAlternateScreen { return }
             // The history's rows leave the top of the primary screen's rows.
             removedRows += scrollback.count
             scrollback.removeAll()
+            removePlacementsInHistory()
             normalizeViewport()
-        case 22: scrollAway()
+        case 22:
+            scrollAway()
+            clearImages()
         default: break
         }
     }
@@ -1114,7 +1129,8 @@ public struct VTScreen: Sendable {
         let shown = ScreenState(grid: grid, saved: saved, cursor: (cursorRow, cursorColumn, pendingWrap),
                                 widest: max(widest, columns), style: style, semantic: semantic,
                                 semanticEndsAtEOL: semanticEndsAtEOL,
-                                erasesAroundProtected: erasesAroundProtected, viewportRow: alternate ? primaryViewport : nil)
+                                erasesAroundProtected: erasesAroundProtected, viewportRow: alternate ? primaryViewport : nil,
+                                images: images)
         grid = inactive.grid
         saved = inactive.saved
         widest = max(inactive.widest, columns)
@@ -1123,7 +1139,10 @@ public struct VTScreen: Sendable {
         if !copiesCursor { (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL) }
         erasesAroundProtected = inactive.erasesAroundProtected
         link = 0
+        images = inactive.images
+        images.moveRows(by: removedRows)
         inactive = shown
+        inactive.images.moveRows(by: -removedRows)
         onAlternateScreen = alternate
         viewportPin = alternate ? nil : primaryViewport.map { removedRows + $0 }
         normalizeViewport()
@@ -1131,8 +1150,9 @@ public struct VTScreen: Sendable {
 
     /// The primary screen's viewport kept while the alternate screen is shown, after `removed` of its oldest history
     /// rows went: it keeps its row, stays at the top when that row went, and follows the output when no history row
-    /// is left above the grid.
-    mutating func shiftInactiveViewport(removed: Int) {
+    /// is left above the grid. Its images move along.
+    mutating func shiftInactiveRows(removed: Int) {
+        inactive.images.moveRows(by: -removed)
         guard removed > 0, let row = inactive.viewportRow else { return }
         let shifted = max(row - removed, 0)
         inactive.viewportRow = shifted < scrollback.count ? shifted : nil
@@ -1140,7 +1160,10 @@ public struct VTScreen: Sendable {
 
     /// Blanks the shown screen (1047 leaving, 1049 entering), with the background of the style set now;
     /// what SPA protected there stays, as in libghostty.
-    mutating func clearShownScreen() { eraseRows(0..<rows, aroundProtected: false) }
+    mutating func clearShownScreen() {
+        eraseRows(0..<rows, aroundProtected: false)
+        clearImages()
+    }
 
     /// DECALN: the screen full of E in the current colours, the margins and origin mode off, the cursor home.
     mutating func alignmentTest() {
