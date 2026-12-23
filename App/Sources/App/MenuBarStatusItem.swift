@@ -4,8 +4,8 @@ import CmdsCore
 
 /// The menu bar item (#95), drawn rather than written: the cmds glyph with an orange badge (workspaces that need the
 /// user, orange in the sidebar) and an accent badge circled by an arc while agents work, which turns while the menu is
-/// open (#1236). Its menu shows ring
-/// charts for CPU, memory, the agents' account limits and their context windows, then every workspace with an agent and a mark for what it
+/// open (#1236). Its menu shows ring charts for CPU, memory, the agents' account limits and their context windows, then
+/// every workspace with an agent and a mark for what it
 /// is doing (and, when it needs the user, since when); choosing one (or ⌘1…⌘9) opens the reply panel on it
 /// (`MenuBarReplyPanel`, #213), or with ⌥ (or that setting off) brings cmds forward on it. A red dot on the icon warns
 /// of a limit at 95 % or critical memory pressure (#105). Settings › Menu Bar chooses what shows.

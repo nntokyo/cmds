@@ -273,7 +273,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 - `debug.menubar_animation {action?, dir?}` (DEBUG builds, #638): whether the menu bar item's spinner and the
   assistant's pulse run (`spinner`, `pulse`, `unseen`, `item`), the timer's frame time (`interval`:
   0.15 s with the menu open; while the assistant's dot pulses 0.15 s with cmds in front and 0.3 s behind other apps, #1157;
-  0 when stopped, as with the menu closed and no pulse, #1236), the arc's step (`step`), the counts (`working`, `needingUser`) and
+  0 when stopped, as with the menu closed and no pulse, #1236), the arc's step (`step`; `spinner` is true only
+  with an agent working and the menu open, by `open` or `menu`; `front` and `back` count as closed until `auto`), the counts (`working`, `needingUser`) and
   the red dot (`warning`), the button's frame images
   (`frames`, at most one per spinner and pulse step) and the bitmaps drawn for them (`bitmaps`, one per frame and
   destination look, scale and colour space). `action` `sleep` / `wake` / `resign` / `activate` / `lock` / `unlock` /

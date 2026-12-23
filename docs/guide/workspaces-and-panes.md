@@ -1059,10 +1059,10 @@ stays where it is):
 
 Settings › **Menu Bar** (also **Menu Bar Settings…** in the menu) lets you keep only what you want to see. **Show in
 menu bar** turns the item off. For the icon: **Number of agents working** (the blue badge), **Red dot when a limit or
-memory runs short**, **Animate while agents work** (the arc turns while the menu is open, never while it
-is closed; off keeps it still in the menu too, as does System Settings › Accessibility ›
-Display › Reduce motion; it also stands still while the displays sleep, the screen is locked, the screen saver runs or another user is in front, so it costs
-nothing then). For the menu: **CPU and memory**, **AI limits (Claude Code, Codex)**, **Workspaces with
+memory runs short**, **Animate while agents work** (the arc turns only while the menu is
+open; with this off, or System Settings › Accessibility › Display › Reduce motion on, it stands still there too, and the
+assistant's dot does not pulse; nothing moves while the displays sleep, the screen is locked, the screen saver runs or
+another user is in front). For the menu: **CPU and memory**, **AI limits (Claude Code, Codex)**, **Workspaces with
 agents**, **Reply from the menu bar** (off: choosing a workspace brings cmds forward on it, as ⌥ does). All are on by
 default; the orange badge always shows. Isolated test instances (`CMDS_SUPPORT_DIR`) leave the
 item off unless their own setting turns it on.
