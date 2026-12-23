@@ -136,7 +136,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
                                                                 object: nil)
         }
         screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0  // launched with the displays off
-        // Fewer frames while cmds is behind other apps (#1157); a new accent colour draws the frames again.
+        // Fewer frames of the assistant's pulse while cmds is behind other apps (#1157); a new accent colour draws the frames again.
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(activeChanged), name: name, object: nil)
         }
