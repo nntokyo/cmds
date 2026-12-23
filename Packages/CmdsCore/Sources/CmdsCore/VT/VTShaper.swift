@@ -37,7 +37,8 @@ public struct VTShapedGlyph: Equatable, Sendable {
 }
 
 /// Text to glyphs (#1047 stage 4 step 4): splits a row into runs as `font/shaper/run.zig` does and shapes each with
-/// Core Text as `font/shaper/coretext.zig` does, with ligatures (`liga`) on unless the user's config says otherwise, always left to right.
+/// Core Text as `font/shaper/coretext.zig` does, with ligatures (`liga`) on unless the user's config says otherwise,
+/// always left to right.
 ///
 /// Differences: a joiner (U+200D) the run's face lacks is left out, as Core Text would set the text around it in
 /// another font, and libghostty draws that font's glyph numbers with the run's face; a sprite followed by a joiner or
@@ -69,8 +70,8 @@ public final class VTShaper {
     // MARK: Runs (run.zig)
 
     /// The runs of a row, left to right. A run ends where the face or the style changes (colours and lines too, but
-    /// not the background), at the edges of `selection` (columns, inclusive), before and after the cell of `cursor`, so
-    /// no ligature hides the character there, and inside "fl", "fi" and "st", whose ligatures are hard to read in a
+    /// not the background), at the edges of `selection` (columns, inclusive), before and after the cell of `cursor` (not
+    /// with `font-shaping-break = no-cursor`), so no ligature hides the character there, and inside "fl", "fi" and "st", whose ligatures are hard to read in a
     /// grid. As in libghostty the run goes on after a cursor on a wide character, and through one on a cell with joined
     /// characters. Invisible cells are in no run.
     public func runs(in cells: [VTCell], selection: ClosedRange<Int>? = nil, cursor: Int? = nil) -> [VTTextRun] {

@@ -16,7 +16,7 @@ public struct VTFontLook: Hashable, Sendable {
 
         init?(_ value: String) {
             if value.last == "%" {
-                guard let percent = VTUserConfig.number(String(value.dropLast())), !percent.isNaN else { return nil }
+                guard let percent = VTUserConfig.number(String(value.dropLast())), percent.isFinite else { return nil }
                 self = .factor(max(1 + percent / 100, 0))
             } else {
                 guard let pixels = VTUserConfig.digits(value).flatMap({ Int32($0) }) else { return nil }
@@ -25,12 +25,15 @@ public struct VTFontLook: Hashable, Sendable {
         }
     }
 
-    /// What the `adjust-` keys change.
+    /// What the `adjust-` keys change, in the order they take effect: a percentage of the baseline or the overline's
+    /// place is of what it was before the cell's height changed, one of the other lines' places of what it is then.
+    /// (libghostty's order, given by its hash table.)
     enum Metric: String, CaseIterable, Sendable {
-        case cellWidth = "adjust-cell-width", cellHeight = "adjust-cell-height", baseline = "adjust-font-baseline"
+        case baseline = "adjust-font-baseline", overlinePosition = "adjust-overline-position"
+        case cellWidth = "adjust-cell-width", cellHeight = "adjust-cell-height"
         case underlinePosition = "adjust-underline-position", underlineThickness = "adjust-underline-thickness"
         case strikethroughPosition = "adjust-strikethrough-position", strikethroughThickness = "adjust-strikethrough-thickness"
-        case overlinePosition = "adjust-overline-position", overlineThickness = "adjust-overline-thickness"
+        case overlineThickness = "adjust-overline-thickness"
         case cursorThickness = "adjust-cursor-thickness", cursorHeight = "adjust-cursor-height"
         case boxThickness = "adjust-box-thickness", iconHeight = "adjust-icon-height"
     }
@@ -38,7 +41,7 @@ public struct VTFontLook: Hashable, Sendable {
     var features: [Feature] = []
     var changes: [Metric: Change] = [:]
     /// The styles made of the regular face when the families have none.
-    var made: Set<VTFontStyle> = [.bold, .italic, .boldItalic]
+    var synthesized: Set<VTFontStyle> = [.bold, .italic, .boldItalic]
     /// `font-thicken`
     var thickens = false
     /// `font-thicken-strength`: 0 thickens least.
@@ -50,7 +53,8 @@ public struct VTFontLook: Hashable, Sendable {
 
     // MARK: Parsing
 
-    /// `font-feature`: features with commas between, as HarfBuzz writes them ("-calt", "ss01 on", "'cv01' = 2"). Wrong ones are left out.
+    /// `font-feature`: features with commas between, as HarfBuzz writes them ("-calt", "ss01 on", "'cv01' = 2").
+    /// Wrong ones are left out.
     static func features(_ value: String) -> [Feature] {
         value.utf8.split(separator: UInt8(ascii: ","), omittingEmptySubsequences: false).compactMap { feature(Array($0)) }
     }
@@ -76,9 +80,9 @@ public struct VTFontLook: Hashable, Sendable {
         if value != nil { return word.isEmpty ? Feature(tag: name, value: value!) : nil }
         while let byte = word.first, isBlank(byte) || isQuote(byte) || byte == UInt8(ascii: "=") { word.removeFirst() }
         if word.isEmpty { return Feature(tag: name, value: 1) }
-        while let byte = word.last, isBlank(byte) { word.removeLast() }
+        // Blanks may follow a word, but not a number.
         let text = String(decoding: word, as: UTF8.self)
-        switch text.lowercased() {
+        switch text.trimmingCharacters(in: VTUserConfig.blanks).lowercased() {
         case "on": return Feature(tag: name, value: 1)
         case "off": return Feature(tag: name, value: 0)
         default: return word.allSatisfy { (0x30...0x39).contains($0) } ? UInt32(text).map { Feature(tag: name, value: $0) } : nil
@@ -86,14 +90,14 @@ public struct VTFontLook: Hashable, Sendable {
     }
 
     /// `font-synthetic-style`: `true`, `false`, or `no-bold`, `no-italic`, `no-bold-italic` with commas between.
-    static func made(_ value: String) -> Set<VTFontStyle>? {
+    static func synthesized(_ value: String) -> Set<VTFontStyle>? {
         let styles: [String: VTFontStyle] = ["bold": .bold, "italic": .italic, "bold-italic": .boldItalic]
         return VTUserConfig.flags(value, Array(styles.keys)).map { on in Set(styles.filter { on[$0.key] ?? true }.values) }
     }
 }
 
 extension VTFontMetrics {
-    /// With the changes of the user's config (`Metrics.apply`), those of the cell first.
+    /// With the changes of the user's config (`Metrics.apply`).
     func changed(_ changes: [VTFontLook.Metric: VTFontLook.Change]) -> VTFontMetrics {
         var new = self
         for metric in VTFontLook.Metric.allCases {

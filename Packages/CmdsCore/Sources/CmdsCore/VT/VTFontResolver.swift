@@ -231,8 +231,8 @@ public final class VTFontResolver {
     }
 
     /// The families' faces for `style`, found as `SharedGridSet.collection` finds them, else one made as
-    /// `Collection.completeStyles` makes it, or the regular one when the user wants none made (`font-synthetic-style`); none when there is nothing to make
-    /// it of.
+    /// `Collection.completeStyles` makes it, or the regular one when the user wants none made
+    /// (`font-synthetic-style`); none when there is nothing to make it of.
     private func styledFaces(_ style: VTFontStyle) -> (faces: [Int], isReal: Bool) {
         if let known = styled[style] { return known }
         let choice = families.choices[style] ?? .init()
@@ -247,7 +247,7 @@ public final class VTFontResolver {
                 let font = choice.applied(to: CTFontCreateWithFontDescriptor($0, CTFontGetSize(faces[0].font), nil))
                 return add(Face(font: font, isFallback: false, color: ColorState(font: font)))
             }, true)
-        } else if let base, !families.look.made.contains(style) {
+        } else if let base, !families.look.synthesized.contains(style) {
             made = ([base], false)
         } else if let base {
             switch style {

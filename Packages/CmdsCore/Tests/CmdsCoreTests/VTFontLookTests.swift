@@ -23,10 +23,10 @@ final class VTFontLookTests: XCTestCase {
                 XCTAssertEqual(VTFontLook.features(text), value.map { [.init(tag: tag, value: $0)] } ?? [], text, line: line)
             }
         }
-        check(["kern", "+kern", "kern on", "kern=on", "kern 1", "\"kern\" = 1", "'kern' ON", " \tkern=1 "], 1)
+        check(["kern", "+kern", "kern on", "kern=on", "kern 1", "\"kern\" = 1", "'kern' ON", " \tkern=1", "kern on "], 1)
         check(["-kern", "kern off", "kern=0", "\"kern\" = 0", "-'kern'"], 0)
         check(["aalt=2", "'aalt' 2"], 2, tag: "aalt")
-        check(["aalt=2x", "toolong", "sht", "-kern 1", "-kern on", "aalt=o", "aalt=ofn", "", "aalt=4294967296", "aalt=-1"], nil)
+        check(["aalt=2x", "toolong", "sht", "-kern 1", "-kern on", "aalt=o", "aalt=ofn", "", "aalt=4294967296", "aalt=-1", "aalt=2 "], nil)
         XCTAssertEqual(VTFontLook.features("kern, bad, -liga,,ss01 = 3"),
                        [.init(tag: "kern", value: 1), .init(tag: "liga", value: 0), .init(tag: "ss01", value: 3)])
     }
@@ -37,14 +37,16 @@ final class VTFontLookTests: XCTestCase {
                        [.init(tag: "calt", value: 0), .init(tag: "ss01", value: 1), .init(tag: "cv01", value: 2)])
         XCTAssertEqual(look("font-feature = -calt", "font-feature =").features, [])
 
-        XCTAssertEqual(look("font-synthetic-style = false").made, [])
-        XCTAssertEqual(look("font-synthetic-style = false", "font-synthetic-style = true").made, [.bold, .italic, .boldItalic])
-        XCTAssertEqual(look("font-synthetic-style = no-bold, no-bold-italic").made, [.italic])
-        XCTAssertEqual(look("font-synthetic-style = no-bold", "font-synthetic-style = heavy").made, [.italic, .boldItalic])
+        XCTAssertEqual(look("font-synthetic-style = false").synthesized, [])
+        XCTAssertEqual(look("font-synthetic-style = false", "font-synthetic-style = true").synthesized, [.bold, .italic, .boldItalic])
+        XCTAssertEqual(look("font-synthetic-style = no-bold, no-bold-italic").synthesized, [.italic])
+        XCTAssertEqual(look("font-synthetic-style = no-bold", "font-synthetic-style = heavy").synthesized, [.italic, .boldItalic])
 
         XCTAssertTrue(look("font-thicken = true").thickens)
         XCTAssertFalse(look("font-thicken = true", "font-thicken = false").thickens)
+        XCTAssertEqual(look().strength, 255)
         XCTAssertEqual(look("font-thicken-strength = 0").strength, 0)
+        XCTAssertEqual(look("font-thicken-strength = 0x80").strength, 128)
         XCTAssertEqual(look("font-thicken-strength = 7", "font-thicken-strength = 256").strength, 7)
 
         XCTAssertFalse(look("font-shaping-break = no-cursor").breaksAtCursor)
@@ -63,7 +65,7 @@ final class VTFontLookTests: XCTestCase {
         XCTAssertEqual(change("-20%"), .factor(0.8))
         XCTAssertEqual(change("0%"), .factor(1))
         XCTAssertEqual(change("-150%"), .factor(0))
-        for wrong in ["wide", "%", "1.5", "99999999999", "nan%"] { XCTAssertNil(change(wrong), wrong) }
+        for wrong in ["wide", "%", "1.5", "99999999999", "nan%", "inf%", "-inf%", "1e999%"] { XCTAssertNil(change(wrong), wrong) }
     }
 
     /// `Metrics.zig`'s tests of `apply`.
@@ -85,6 +87,17 @@ final class VTFontLookTests: XCTestCase {
         XCTAssertEqual(large.faceY, 37.33, accuracy: 1e-9)
         XCTAssertEqual([large.cellHeight, large.cellBaseline, large.underlinePosition, large.strikethroughPosition,
                         large.overlinePosition, large.cursorHeight], [175, 87, 93, 68, 38, 100])
+        // The odd pixel on the other side.
+        var low = m
+        low.faceY = 0
+        low = low.changed([.cellHeight: .factor(0.75)])
+        XCTAssertEqual(low.faceY, -12)
+        XCTAssertEqual([low.cellBaseline, low.underlinePosition, low.strikethroughPosition, low.overlinePosition], [38, 42, 17, -13])
+        let none = m.changed([.cellHeight: .factor(0)])
+        XCTAssertEqual([none.cellHeight, none.cellBaseline, none.underlinePosition, none.strikethroughPosition], [1, 0, 6, 0])
+        // Percentages: of the baseline before, of the underline's place after.
+        let both = m.changed([.cellHeight: .factor(0.75), .baseline: .factor(0.5), .underlinePosition: .pixels(2), .overlinePosition: .pixels(3)])
+        XCTAssertEqual([both.cellBaseline, both.underlinePosition, both.overlinePosition], [12, 45, -9])
     }
 
     func testEachChangeReachesItsMetric() {
@@ -101,10 +114,19 @@ final class VTFontLookTests: XCTestCase {
             expected[keyPath: path] += 2
             XCTAssertEqual(m.changed([metric: .pixels(2)]), expected, metric.rawValue)
         }
-        for metric in [VTFontLook.Metric.cellWidth, .cellHeight, .underlineThickness, .cursorThickness, .boxThickness] {
-            let new = m.changed([metric: .factor(0)])
-            XCTAssertGreaterThanOrEqual(min(new.cellWidth, new.cellHeight, new.underlineThickness, new.cursorThickness, new.boxThickness), 1)
+        let all = Dictionary(uniqueKeysWithValues: VTFontLook.Metric.allCases.map { ($0, VTFontLook.Change.factor(0)) })
+        let least = m.changed(all)
+        XCTAssertEqual([least.cellWidth, least.cellHeight, least.underlineThickness, least.strikethroughThickness, least.overlineThickness,
+                        least.cursorThickness, least.cursorHeight, least.boxThickness], Array(repeating: 1, count: 8))
+        XCTAssertEqual([least.iconHeight, least.iconHeightSingle], [1, 1])
+        for metric in [VTFontLook.Metric.baseline, .underlinePosition, .strikethroughPosition] {
+            let low = m.changed([metric: .pixels(-1000)])
+            XCTAssertEqual(min(low.cellBaseline, low.underlinePosition, low.strikethroughPosition), 0, metric.rawValue)
         }
+        XCTAssertEqual(m.changed([.overlinePosition: .pixels(-3)]).overlinePosition, m.overlinePosition - 3)
+        var ten = m
+        ten.cellWidth = 10
+        XCTAssertEqual(ten.changed([.cellWidth: .factor(0.25)]).cellWidth, 3, "rounded")
         var icons = m
         icons.iconHeight = 100
         icons.iconHeightSingle = 80
@@ -133,6 +155,20 @@ final class VTFontLookTests: XCTestCase {
             let off = look("font-synthetic-style = false")
             XCTAssertEqual(try face(off, style), try face(off, .regular), "\(style)")
         }
+        // Only bold is off.
+        let noBold = look("font-synthetic-style = no-bold")
+        XCTAssertEqual(try face(noBold, .bold), try face(noBold, .regular))
+        XCTAssertNotEqual(try face(noBold, .italic), try face(noBold, .regular))
+        var families = VTFontFamilies("Monaco")
+        families.look = noBold
+        let monaco = VTFontResolver(families: families, points: 13, scale: 2)
+        XCTAssertNotNil(monaco.faces[try XCTUnwrap(monaco.resolve(0x41, style: .boldItalic)).faceIndex].syntheticBold)
+        // A real one is used all the same, and an unknown family keeps the settings.
+        let real = VTFontResolver(families: try menlo(look("font-synthetic-style = false")), points: 13, scale: 2)
+        let bold = try XCTUnwrap(real.resolve(0x41, style: .bold)).faceIndex
+        XCTAssertEqual(CTFontCopyPostScriptName(real.faces[bold].font) as String, "Menlo-Bold")
+        families.regular = ["No Such Family 1047"]
+        XCTAssertEqual(VTFontResolver(families: families, points: 13, scale: 2).look, noBold)
     }
 
     func testShaping() throws {
@@ -162,21 +198,29 @@ final class VTFontLookTests: XCTestCase {
     }
 
     func testThickening() throws {
-        /// How much ink an "l" has.
-        func ink(_ look: VTFontLook) throws -> Int {
+        func drawn(_ look: VTFontLook, _ codepoint: UInt32) throws -> (glyph: VTGlyph, ink: Int) {
             let families = try menlo(look)
             let cache = VTGlyphCache(resolver: VTFontResolver(families: families, points: 13, scale: 2),
                                      metrics: VTFontMetrics(families: families, points: 13, scale: 2))
-            let glyph = try XCTUnwrap(cache.glyph(for: 0x6C)), region = glyph.region
-            return (0..<region.height).reduce(0) { sum, row in
+            let glyph = try XCTUnwrap(cache.glyph(for: codepoint, cells: 2)), region = glyph.region
+            if glyph.isColor { return (glyph, 0) }
+            return (glyph, (0..<region.height).reduce(0) { sum, row in
                 let start = (region.y + row) * cache.grayscale.size + region.x
                 return sum + cache.grayscale.data[start..<start + region.width].reduce(0) { $0 + Int($1) }
-            }
+            })
         }
-        let plain = try ink(.init()), weak = try ink(look("font-thicken = true", "font-thicken-strength = 0"))
-        let strong = try ink(look("font-thicken = true"))
-        XCTAssertGreaterThan(weak, plain)
-        XCTAssertGreaterThan(strong, weak)
-        XCTAssertEqual(try ink(look("font-thicken-strength = 0")), plain, "only with font-thicken")
+        let on = look("font-thicken = true"), faint = look("font-thicken = true", "font-thicken-strength = 0")
+        let plain = try drawn(.init(), 0x6C), strong = try drawn(on, 0x6C)
+        // A pixel more on each side.
+        XCTAssertEqual([strong.glyph.region.width, strong.glyph.region.height, strong.glyph.offsetX, strong.glyph.offsetY],
+                       [plain.glyph.region.width + 2, plain.glyph.region.height + 2, plain.glyph.offsetX - 1, plain.glyph.offsetY + 1])
+        let emoji = try drawn(.init(), 0x1F600).glyph, same = try drawn(on, 0x1F600).glyph
+        XCTAssertEqual([same.region.width, same.region.height, same.offsetX, same.offsetY],
+                       [emoji.region.width, emoji.region.height, emoji.offsetX, emoji.offsetY])
+        XCTAssertEqual(try drawn(look("font-thicken-strength = 0"), 0x6C).ink, plain.ink, "only with font-thicken")
+        try XCTSkipIf(strong.ink == plain.ink, "this Mac does not smooth fonts")
+        let weak = try drawn(faint, 0x6C).ink
+        XCTAssertGreaterThan(weak, plain.ink)
+        XCTAssertGreaterThan(strong.ink, weak)
     }
 }

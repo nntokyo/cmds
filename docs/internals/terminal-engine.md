@@ -222,15 +222,17 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      VS15/VS16 asks; colour glyphs are an `sbix` table or the glyphs in `SVG `. A fallback face is sized so its
      ideograph width (else x height, cap height, line height) matches the primary font's in ems; Apple Color Emoji
      is there from the start at the primary's size, before any other emoji font. Different from libghostty: an
-     explicit presentation is checked on the glyph also in a face not used yet, not on the font's colour trait. Not
-     yet: codepoint overrides from the config.
+     explicit presentation is checked on the glyph also in a face not used yet, not on the font's colour trait.
+     `font-codepoint-map` comes first, before the characters cmds draws itself too; the family it names serves other
+     characters afterwards, before a fallback is looked for, as in libghostty.
      Bold, italic and bold italic cells (`VTFontStyle`) use the family's own face of that style, the best of those
      Core Text lists for it by the same `Score`, looked for when first needed. A family without one gets it made as
      `Collection.completeStyles` makes it: italic slanted by about 15°, bold by stroking the outlines (points / 14
      pixels, at least 1), bold italic from the real bold face or else from the italic one. A character the style's
      face does not have is drawn in the regular style. libghostty's built-in fonts are tried after the family (step 4
-     below). With `font-synthetic-style` off the regular face is used. Different from libghostty: `font-style-*`,
-     `font-variation*` and the per-style families of the config are not read; a made bold space is empty rather than
+     below). With `font-synthetic-style` off the regular face is used. `font-style*` names the face or turns a
+     style off, and `font-variation*` sets the axes of a variable font (`VTFontChoice`); a value that is no finite
+     number is left out. Different from libghostty: a made bold space is empty rather than
      a blank bitmap; an emoji family without letters is used as it is for bold and italic. As in libghostty, sharp
      corners of a made bold can be cut by a fraction of a pixel at the bitmap's edge from about 15 pt up.
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
@@ -385,8 +387,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    (`constraintWidth`). The icons themselves come from the built-in symbols font.
    The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too.
    Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and by style
-   but the background, at the selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with
-   Core Text as `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: a
+   but the background, at the selection's edges, around the cursor by default, inside "fl", "fi" and "st") and shapes them with
+   Core Text as `font/shaper/coretext.zig` does, `liga` on by default and left to right; tested with its cases. Differences: a
    joiner the run's face lacks is left out (Core Text would change the font, and libghostty draws the other font's
    glyph numbers with its face); a sprite with a joiner or a presentation selector stays the sprite; a selection of
    the first column alone also ends a run; a run is looked up by its text, not by a hash alone, and the cache is
@@ -452,8 +454,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    The user's `font-feature`, `font-synthetic-style`, `font-thicken`, `font-thicken-strength`, `font-shaping-break` and
    `adjust-` keys are in `VTFontLook`, a part of the font families, so terminals share glyphs only when these agree too.
 
-   Not yet in the renderer: `font-style`, `font-variation` and `font-codepoint-map`, background images and opacity,
-   `window-colorspace`, linear blending and custom shaders.
+   Not yet in the renderer: background images and opacity, `window-colorspace`, linear blending and custom shaders.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;
