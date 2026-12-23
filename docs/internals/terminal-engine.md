@@ -539,7 +539,9 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    to image 2.8 ms against 24.0. A piece under 1 KB is parsed on the thread that read it: handed over like the others,
    `seq` took 5.71 s of CPU. Then rows were packed and moved faster, and ideographs and kana printed in runs
    (`VTScreen.printWide`): parsing alone 57 → 45 ms for the coloured file and 215 → 49 ms for the Japanese one, which took
-   0.28 s in the app before.
+   0.28 s in the app before. Last, the reader goes on while more output is waiting instead of returning after each piece.
+   Five runs with that, at a load of 53 to 101 (so not in the table): coloured 0.12 s (0.11–0.13) against 0.11
+   (0.10–0.13), Japanese 0.11 (0.09–0.13) against 0.10 (0.09–0.11), with 0.19 and 0.17 s of CPU against 0.29 and 0.23.
 
    ² Measured again, at a load of 14 to 20, after these changes. A history row (`VTPackedRow`) keeps no attributes when it
    has none and is an object of its own instead of an array: 62 bytes less for a row of plain text. And the script lets

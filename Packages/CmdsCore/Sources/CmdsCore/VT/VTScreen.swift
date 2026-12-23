@@ -726,7 +726,8 @@ public struct VTScreen: Sendable {
     ///
     /// With reverse wrap (mode 45) it goes on at the right margin of the row above when that row wrapped into this one,
     /// up to the top margin; with the extended one (1045) also when it did not, and from the top margin on to the bottom
-    /// one. Both only with autowrap, and a pending wrap is the first step. As `Terminal.cursorLeft`.
+    /// one. Both only with autowrap, and a pending wrap is the first step. With mode 45, at the start of a row above the top
+    /// margin the cursor goes down to that margin. As `Terminal.cursorLeft`.
     mutating func cursorBackward(_ count: Int) {
         let left = cursorColumn < leftMargin ? 0 : leftMargin
         var count = max(count, 1)

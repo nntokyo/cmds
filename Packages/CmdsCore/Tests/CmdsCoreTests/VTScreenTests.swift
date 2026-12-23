@@ -503,5 +503,11 @@ final class VTScreenTests: XCTestCase {
         _ = terminal.feed(Array("\u{1B}[1;5H日\u{1B}[2;2H\u{1B}[K\u{1B}[22J".utf8))
         XCTAssertEqual(terminal.screen.scrollback.count, 1)
         XCTAssertEqual(terminal.screen.cursorRow, 0)
+
+        // Not a row that only wrapped.
+        var wrapped = VTTerminal(rows: 3, columns: 5)
+        _ = wrapped.feed(Array("ABCDE1\u{1B}[2K\u{1B}[1;5H\u{1B}[1K\u{1B}[22J".utf8))
+        XCTAssertTrue(wrapped.screen.grid[0].wrapped)
+        XCTAssertEqual(wrapped.screen.scrollback.count, 0)
     }
 }

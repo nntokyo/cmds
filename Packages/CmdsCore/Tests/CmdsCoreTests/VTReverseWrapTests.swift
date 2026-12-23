@@ -68,7 +68,21 @@ final class VTReverseWrapTests: XCTestCase {
         cursor(5, "\(extended)\(e)[3r\(e)[2;1H\(e)[1000D", 0, 0)
     }
 
+    func testAtTheStartOfARowAboveTheTopMargin() {
+        cursor(5, "\(e)[3r\(e)[D", 0, 0)
+        cursor(5, "\(on)\(extended)\(e)[3r\(e)[2;1H\(e)[D", 0, 4)
+        // The start is the left margin, or the first column when the cursor is left of that.
+        let margins = "\(e)[?69h\(e)[2;4s\(e)[3r"
+        cursor(5, "\(on)\(margins)\(e)[1;2H\(e)[D", 2, 1)
+        cursor(5, "\(on)\(margins)\(e)[D", 2, 0)
+    }
+
+    func testMode45EndsAtTheTopMargin() {
+        cursor(3, "\(on)ABCDEFGH\(e)[2r\(e)[2;3H\(e)[9D", 1, 0)
+    }
+
     func testExtendedGoesOnAtTheBottom() {
+        cursor(5, "\(extended)\(e)[2;4r\(e)[2;1H\(e)[D", 3, 4)
         for modes in [extended, on + extended] {
             check(3, "\(modes)ABCDE\r\n1\(e)[7DX", "ABCDE\n1\n    X")
         }
@@ -81,6 +95,7 @@ final class VTReverseWrapTests: XCTestCase {
         cursor(3, "\(extended)\(margins)\(e)[2;2H\(e)[D", 0, 3)
         // Left of the left margin the first column is the end of the row.
         cursor(3, "\(extended)\(margins)\(e)[2;1H\(e)[2D", 0, 2)
+        cursor(3, "\(extended)\(margins)\(e)[2;1H\(e)[4D", 0, 0)
     }
 
     func testModesAreReportedAndReset() {
@@ -90,5 +105,7 @@ final class VTReverseWrapTests: XCTestCase {
             _ = terminal.feed(Array(input.utf8))
             for mode in [45, 1045] { XCTAssertEqual(reply(mode), [.reply(Array("\(e)[?\(mode);\(state)$y".utf8))], input) }
         }
+        _ = terminal.feed(Array(on.utf8))
+        XCTAssertEqual(reply(45) + reply(1045), [.reply(Array("\(e)[?45;1$y".utf8)), .reply(Array("\(e)[?1045;2$y".utf8))])
     }
 }
