@@ -20,7 +20,7 @@ enum VTMetalShaders {
       uint cursor_cells;
       uint extends;
     };
-    constant uint LEFT = 1, RIGHT = 2, TOP = 4, BOTTOM = 8;
+    constant uint LEFT = 1, RIGHT = 2, TOP = 4, BOTTOM = 8, ONLY_SCREEN = 16, ONLY_CELLS = 32;
 
     // Laid out as VTMetalRenderer.Instance.
     struct Instance {
@@ -76,7 +76,8 @@ enum VTMetalShaders {
 
     fragment float4 background_fragment(ScreenVertex in [[stage_in]], constant Uniforms& u [[buffer(1)]],
                                         const device uchar4* cells [[buffer(2)]]) {
-      float4 screen = encode(load(u.background));
+      float4 screen = u.extends & ONLY_CELLS ? float4(0) : encode(load(u.background));
+      if (u.extends & ONLY_SCREEN) return screen;
       int2 at = int2(floor((in.position.xy - u.padding) / u.cell_size));
       int2 last = int2(u.grid_size) - 1;
       if ((at.x < 0 && !(u.extends & LEFT)) || (at.x > last.x && !(u.extends & RIGHT)) || (at.y < 0 && !(u.extends & TOP))
@@ -132,6 +133,34 @@ enum VTMetalShaders {
       // The atlas has what `encode` gives: gamma encoded Display P3, premultiplied. (libghostty samples it as linear
       // and encodes it again, which darkens the edges.)
       return color.sample(pixels, in.texture);
+    }
+
+    // Laid out as VTMetalRenderer.ImageInstance: x, y, width and height in pixels, on the grid and in the image.
+    struct ImageInstance {
+      float4 place;
+      float4 source;
+    };
+
+    struct ImageVertex {
+      float4 position [[position]];
+      float2 texture;
+    };
+
+    vertex ImageVertex image_vertex(uint id [[vertex_id]], uint index [[instance_id]],
+                                    const device ImageInstance* images [[buffer(0)]], constant Uniforms& u [[buffer(1)]]) {
+      ImageInstance in = images[index];
+      float2 corner = float2(id & 1, id >> 1);
+      float2 at = u.padding + in.place.xy + in.place.zw * corner;
+      return { float4(at.x / u.screen_size.x * 2.0 - 1.0, 1.0 - at.y / u.screen_size.y * 2.0, 0.0, 1.0),
+               in.source.xy + in.source.zw * corner };
+    }
+
+    // Images are sRGB and premultiplied. (libghostty shows their values as Display P3, so with colours too strong.)
+    fragment float4 image_fragment(ImageVertex in [[stage_in]], texture2d<float> image [[texture(0)]]) {
+      constexpr sampler smooth(coord::pixel, address::clamp_to_edge, filter::linear);
+      float4 color = image.sample(smooth, in.texture);
+      if (color.a == 0.0) return float4(0);
+      return encode(float4(sRGB_DP3 * linearize(color.rgb / color.a), color.a));
     }
     """
 }
