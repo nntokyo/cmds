@@ -73,7 +73,7 @@ private struct VTTextFormatter {
         // A row with no text is blank, unless it has cells that only carry a background (VT keeps their colour);
         // a spacer head writes nothing, so its background does not count.
         let content = spacerHead ? cells.dropLast() : cells
-        if !content.contains(where: { !$0.text.isEmpty }), !content.contains(where: Self.backgroundOnly) {
+        if !content.contains(where: { !$0.glyph.isEmpty }), !content.contains(where: Self.backgroundOnly) {
             blankRows += 1
             return
         }

@@ -31,10 +31,10 @@ extension VTTerminal {
         let cell = row.cells[point.column]
         // The logical line around the cell, as far as `linkLineRows` each way.
         var top = point.row
-        while top > 0, point.row - top < Self.linkLineRows, screen.screenRow(top - 1).wrapped { top -= 1 }
+        while top > 0, point.row - top < Self.linkLineRows, screen.rowIsWrapped(top - 1) { top -= 1 }
         var bottom = point.row
         while bottom < screen.screenRowCount - 1, bottom - point.row < Self.linkLineRows,
-              screen.screenRow(bottom).wrapped { bottom += 1 }
+              screen.rowIsWrapped(bottom) { bottom += 1 }
         let rows = (top...bottom).map { screen.screenRow($0) }
         if cell.link != 0, let uri = links[cell.link] {
             // The cells of the line in reading order, and the run with this link around the clicked one.

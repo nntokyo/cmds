@@ -117,14 +117,7 @@ struct VTPackedRow: Sendable {
                     let run = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self)
                     var cell = run.cell
                     while i < Int(run.end) {
-                        if header.isWide {
-                            let value = raw.loadUnaligned(fromByteOffset: text + i * 4, as: UInt32.self)
-                            cell.glyph = VTCellText(packed: value & ~(7 << 28))
-                            cell.width = UInt8(value >> 28 & 7)
-                        } else {
-                            cell.glyph = VTCellText(ascii: raw[text + i])
-                            cell.width = 1
-                        }
+                        Self.read(&cell, at: i, in: raw, text: text, isWide: header.isWide)
                         out.initializeElement(at: i, to: cell)
                         i += 1
                     }
@@ -133,6 +126,35 @@ struct VTPackedRow: Sendable {
                 used = Int(header.columns)
             }
             return VTRow(cells: cells, wrapped: header.wrapped, prompt: header.prompt)
+        }
+    }
+
+    var wrapped: Bool { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).wrapped } }
+    var prompt: VTRowPrompt { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).prompt } }
+
+    /// One cell of `row`, without making the others.
+    func cell(at column: Int) -> VTCell {
+        bytes.withUnsafeBytes { raw in
+            let header = raw.loadUnaligned(as: Header.self), runs = Int(header.runs)
+            guard column < Int(header.cells) else { return .blank }
+            var r = 0
+            while raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: UInt32.self) <= column { r += 1 }
+            var cell = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self).cell
+            Self.read(&cell, at: column, in: raw, text: Self.headerSize + runs * Self.runSize, isWide: header.isWide)
+            return cell
+        }
+    }
+
+    /// Sets the glyph and the width of the cell at `column`; `text` is where the cells begin.
+    @inline(__always)
+    private static func read(_ cell: inout VTCell, at column: Int, in raw: UnsafeRawBufferPointer, text: Int, isWide: Bool) {
+        if isWide {
+            let value = raw.loadUnaligned(fromByteOffset: text + column * 4, as: UInt32.self)
+            cell.glyph = VTCellText(packed: value & ~(7 << 28))
+            cell.width = UInt8(value >> 28 & 7)
+        } else {
+            cell.glyph = VTCellText(ascii: raw[text + column])
+            cell.width = 1
         }
     }
 

@@ -24,7 +24,18 @@ extension VTScreen {
         return index < history ? scrollback[index] : grid[index - history]
     }
 
+    func rowIsWrapped(_ index: Int) -> Bool {
+        let history = historyRowCount
+        return index < history ? scrollback.packed(index).wrapped : grid[index - history].wrapped
+    }
+
+    func rowPrompt(_ index: Int) -> VTRowPrompt {
+        let history = historyRowCount
+        return index < history ? scrollback.packed(index).prompt : grid[index - history].prompt
+    }
+
     private func cell(_ point: VTSelection.Point) -> VTCell {
+        if point.row < historyRowCount { return scrollback.packed(point.row).cell(at: point.column) }
         let cells = screenRow(point.row).cells
         return point.column < cells.count ? cells[point.column] : .blank
     }
@@ -48,7 +59,7 @@ extension VTScreen {
 
     /// The point is the blank a wide character that did not fit left at the end of a wrapped row (a spacer head).
     private func isSpacerHead(_ p: VTSelection.Point) -> Bool {
-        guard p.column == columns - 1, p.row + 1 < screenRowCount else { return false }
+        guard p.column == columns - 1, p.row + 1 < screenRowCount, rowIsWrapped(p.row) else { return false }
         return Self.endsInSpacerHead(screenRow(p.row), next: screenRow(p.row + 1))
     }
 
@@ -137,14 +148,14 @@ extension VTScreen {
         var end = point
         while let next = after(end) {
             // A row is only left for the next when it wraps.
-            if end.column == columns - 1, !screenRow(end.row).wrapped { break }
+            if end.column == columns - 1, !rowIsWrapped(end.row) { break }
             guard let codepoint = wordCodepoint(next), boundaries.contains(codepoint) == expectBoundary else { break }
             end = next
         }
 
         var start = point
         while let previous = before(start) {
-            if previous.column == columns - 1, !screenRow(previous.row).wrapped { break }
+            if previous.column == columns - 1, !rowIsWrapped(previous.row) { break }
             guard let codepoint = wordCodepoint(previous), boundaries.contains(codepoint) == expectBoundary else {
                 break
             }
@@ -191,7 +202,7 @@ extension VTScreen {
             var previous = Point(row: point.row, column: 0)
             var row = point.row - 1
             while row >= 0 {
-                guard screenRow(row).wrapped else { return Point(row: previous.row, column: 0) }
+                guard rowIsWrapped(row) else { return Point(row: previous.row, column: 0) }
                 if let semantic {
                     let rowCells = cells(row)
                     for x in stride(from: rowCells.count - 1, through: 0, by: -1) {
@@ -221,7 +232,7 @@ extension VTScreen {
                     break rows
                 }
             }
-            if !screenRow(row).wrapped {
+            if !rowIsWrapped(row) {
                 endPin = Point(row: row, column: columns - 1)
                 break rows
             }
@@ -295,7 +306,7 @@ extension VTScreen {
                                     rectangle: selection.rectangle)
         var end = selection.end
         let last = columns - 1
-        func rowHasText(_ row: Int) -> Bool { screenRow(row).cells.contains { !$0.text.isEmpty } }
+        func rowHasText(_ row: Int) -> Bool { screenRow(row).cells.contains { !$0.glyph.isEmpty } }
         switch adjustment {
         case .up:
             if end.row > 0 { end.row -= 1 } else { end.column = 0 }
@@ -376,7 +387,7 @@ extension VTScreen {
         var blankCells = 0
         for r in tl.row...br.row {
             let row = screenRow(r)
-            let spacerHead = r + 1 < count && Self.endsInSpacerHead(row, next: screenRow(r + 1))
+            let spacerHead = row.wrapped && r + 1 < count && Self.endsInSpacerHead(row, next: screenRow(r + 1))
             let rowEnd = min(selection.rectangle || r == br.row ? endX + 1 : columns, row.cells.count)
             var rowStart = 0
             if startX > 0, selection.rectangle || r == tl.row, startX < row.cells.count {
@@ -394,7 +405,7 @@ extension VTScreen {
                 continue
             }
             let cells = row.cells[rowStart..<rowEnd]
-            guard cells.contains(where: { !$0.text.isEmpty }) else {
+            guard cells.contains(where: { !$0.glyph.isEmpty }) else {
                 blankRows += 1
                 continue
             }
@@ -404,7 +415,7 @@ extension VTScreen {
             }
             if !row.wrapped { blankRows += 1 }
             // Blanks carried over from the row this one continues are only kept across a soft wrap.
-            if r == 0 || !screenRow(r - 1).wrapped { blankCells = 0 }
+            if r == 0 || !rowIsWrapped(r - 1) { blankCells = 0 }
             for x in cells.indices {
                 let cell = cells[x]
                 if cell.isWideTail || (spacerHead && x == columns - 1) { continue }

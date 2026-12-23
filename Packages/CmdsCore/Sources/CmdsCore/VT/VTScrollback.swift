@@ -39,9 +39,12 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     public var startIndex: Int { 0 }
     public var endIndex: Int { storage.count }
 
-    public subscript(position: Int) -> VTRow {
+    public subscript(position: Int) -> VTRow { packed(position).row }
+
+    /// For a question about a row that does not need all its cells.
+    func packed(_ position: Int) -> VTPackedRow {
         precondition(position >= 0 && position < storage.count, "scrollback index out of range")
-        return storage[(head + position) % storage.count].row
+        return storage[(head + position) % storage.count]
     }
 
     mutating func append(_ row: VTRow) {

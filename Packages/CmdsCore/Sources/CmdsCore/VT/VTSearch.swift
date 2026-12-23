@@ -300,6 +300,8 @@ public struct VTSearch: Sendable {
         var found: [VTSearchMatch] = []
         let length = pattern.count
         guard text.count >= length else { return [] }
+        // The row of the hit before: many hits are on one.
+        var ending: (row: Int, cells: [VTCell])?
         text.withUnsafeBufferPointer { text in
             pattern.withUnsafeBufferPointer { pattern in
                 let head = pattern[0]
@@ -310,7 +312,8 @@ public struct VTSearch: Sendable {
                     let last = offset + length - 1
                     let endRow = rows.lowerBound + Int(cellRow[last])
                     var endColumn = Int(cellColumn[last])
-                    let endCells = row(endRow, in: screen).cells
+                    if ending?.row != endRow { ending = (endRow, row(endRow, in: screen).cells) }
+                    let endCells = ending?.cells ?? []
                     if endColumn < endCells.count, endCells[endColumn].width == 2 { endColumn += 1 }
                     found.append(VTSearchMatch(
                         start: VTSearchPoint(row: rows.lowerBound + Int(cellRow[offset]),
