@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.170.0] - 2026-12-24
+
+0.169.1 was prepared but not released; its changes are in this version.
+
 ### Changed
 
 - Menu bar item (#1221): while agents work and the menu is closed, the arc around the number moves on by one step a
@@ -15,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   does while the assistant listens. Measured with optimised Debug builds on a test instance
   with 6 working agents (medians of three 7-second runs, this Mac busy with other builds): the app's CPU 11.6 % in front
   and 6.3 % behind → 2.4 %; 0.7 % with the arc still.
+- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
+  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
+  on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
+  threshold (80%) stay as they are.
 - Socket API and MCP (#1223): a result becomes the reply's JSON value directly. It was written as JSON text and read back
   first, on the main thread. In a small optimised program, a list of 9 workspaces with 18 panes takes 0.11 ms instead of
   0.94 ms for this step; the replies are the same.
@@ -23,19 +31,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   there how long the screen has been still, the text can be typed up to 2 seconds later than before.
 - Team board (#1227): a pane's state, error and last reply are worked out again only when its screen or something else
   they depend on has changed, not every 3 seconds. The board shows the same.
-- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
-  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
-  on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
-  threshold (80%) stay as they are.
 
 ### Fixed
 
+- Claude accounts (#1216): a limit message left on the screen of an idle pane was taken for a new limit after 5 hours, and
+  its "resets 3pm" for tomorrow's 3 pm: cmds then showed the account as limited, offered another account (or switched to
+  it, with automatic switching) and held the pane's queue. A line already handled now counts again only when
+  its limit is over and Claude Code shows it once more. The same for the old messages a resumed session shows again.
+- Resume Always (#1217): an agent whose shell is cut off again and again is resumed by itself 3 times in a row, then only
+  offered, with a notification.
+- Previews (#1209): a file that is there but cannot be read was loaded again every second.
+- Subagent cards and the title bar's buttons (#1219) log fewer conflicting layout constraints while they have no width.
 - Assistant (#1232): a microphone that kept stopping every few seconds was started again without an end, and one that
   stopped more often was left off without a word. After 5 restarts in 10 seconds, or 10 in a row less than a minute apart,
   the assistant pauses and Settings › Assistant says why. Resume works after a microphone that could not be started, and
   the reason goes away with it.
 - S3 (#1232): listing a bucket ends with an error when the server repeats a page of its list; it went on without an end.
-- iPhone app (#1229): a Mac that ended each connection right after the welcome was asked again twice a second, and one that
+- iPhone app (#1229; comes with the next iPhone version, not with this Mac release): a Mac that ended each connection right after the welcome was asked again twice a second, and one that
   refuses to send earlier output every few seconds; both waits now grow (to 30 seconds and a minute).
 - Waits without an end (#1229, all places in the code that act later or again are now looked at one by one):
   - Converting a GIF in the video editor could wait forever after the writer failed (a full disk), and later exports with it.
@@ -45,14 +57,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Browser panes (#1230): a page that opened itself in a new window or tab when it loaded could go on without an end. After 10
   in a row without a click or key in the page, cmds opens no more and says so in the pane; a click allows them again. Links to other apps
   (`mailto:`) that a page follows by itself count too.
-- Claude accounts (#1216): a limit message left on the screen of an idle pane was taken for a new limit after 5 hours, and
-  its "resets 3pm" for tomorrow's 3 pm: cmds then showed the account as limited, offered another account (or switched to
-  it, with automatic switching) and held the pane's queue. A line already handled now counts again only when
-  its limit is over and Claude Code shows it once more. The same for the old messages a resumed session shows again.
-- Resume Always (#1217): an agent whose shell is cut off again and again is resumed by itself 3 times in a row, then only
-  offered, with a notification.
-- Previews (#1209): a file that is there but cannot be read was loaded again every second.
-- Subagent cards and the title bar's buttons (#1219) log fewer conflicting layout constraints while they have no width.
 
 ## [0.169.0] - 2026-12-23
 

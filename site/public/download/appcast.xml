@@ -7,56 +7,52 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.169.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.169.0</link>
-      <sparkle:version>193</sparkle:version>
-      <sparkle:shortVersionString>0.169.0</sparkle:shortVersionString>
+      <title>cmds 0.170.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.170.0</link>
+      <sparkle:version>196</sparkle:version>
+      <sparkle:shortVersionString>0.170.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 23 Dec 2026 11:08:41 GMT</pubDate>
+      <pubDate>Wed, 23 Dec 2026 17:19:32 GMT</pubDate>
       <description><![CDATA[
 <h3>修正</h3>
 <ul>
-<li>終わらない繰り返し（#1209）：条件がそろうと同じ動作を止まらずに繰り返すところを直しました。
-<ul>
-<li>「ファイルの変更で再読み込み」：サーバーが監視中のフォルダへ書き込むと、ページを読み込み続けることがありました。続けて 5 回で止まり、理由をボタンに表示します。ファイルの動きが 10 秒止まると、多くて 2 回読み直します。次の変更からはまた再読み込みします。</li>
-<li>レスポンシブ表示：画面の幅で転送するページで、画面どうしが行き来し続けなくなりました。何度も異常終了するページも、繰り返し読み直しません。</li>
-<li>「自動で圧縮する」：圧縮してもコンテキストが下がらないときは、3 回でやめます。すでにオンの方にも、この版から効きます。</li>
-<li>「API とネットワークのエラーのあと続けさせる」：続けて送るのは 6 回までです。</li>
-<li>チャット表示：スクロールバーを常に表示する設定で、表を描き直し続けることがなくなりました。</li>
-<li>予約した指示：Return を押した直後に cmds が終了しても、再起動後にもう一度入力しません。</li>
-<li>再起動後の「続けて」の指示：続けて 3 回までにし、その後は通知します。</li>
-<li>アカウントの切り替え：別のプログラムがペインの前面にあるときは、10 分で待つのをやめます。</li>
-</ul></li>
-<li>端末の配色（#1198）：Ghostty の設定でライト用とダーク用のテーマを分けている場合（<code>theme = light:…,dark:…</code>）、ダーク用を使うようになりました。これまではいつもライト用でした。</li>
+<li>Claude のアカウント（#1216）：止まっているペインの画面に残った古い上限の表示を、5 時間後に新しい上限と読み違えることがありました。すると、そのアカウントが上限に達した表示になり、別のアカウントへの切り替えを勧め（自動切り替えがオンなら切り替え）、ペインの指示の列も止まっていました。一度扱った表示は、その上限が終わり、Claude Code がもう一度表示したときだけ新しい上限と数えます。再開した会話に出る古い表示も同じです。</li>
+<li>再開「常に」（#1217）：エージェントのシェルが何度も切れるとき、自動で再開するのは続けて 3 回までです。その後は再開のボタンだけを出し、通知します。</li>
+<li>プレビュー（#1209）：ファイルがあっても読めないとき、1 秒ごとに読み直し続けていました。</li>
+<li>サブエージェントのカードとタイトルバーのボタン（#1219）：幅が決まる前に記録されるレイアウトの警告を減らしました。</li>
+<li>ブラウザペイン（#1230）：読み込むたびに自分を新しいウィンドウやタブで開くページが、際限なく開き続けることがありました。クリックやキー操作なしに続けて 10 個開くと、それ以上は開かず、ペインに知らせます。ページをクリックすると、また開けます。メールなど、ほかのアプリを開くリンクをページが自分でたどる場合も数えます。</li>
+<li>アシスタント（#1232）：何度も止まるマイクを際限なく再開したり、何も言わずに止まったままになったりすることがありました。10 秒に 5 回、または 1 分未満の間隔で続けて 10 回再開すると、一時停止し、設定 › アシスタントに理由を出します。始められなかったマイクの後も「再開」が効くようになりました。</li>
+<li>S3（#1232）：サーバーが一覧の同じページを繰り返し返すとき、読み続けずにエラーで終わります。</li>
+<li>終わらない待ち（#1229）：GIF への変換に失敗したときや、使っていないシミュレータを止められないときに、待ちややり直しが続くことがなくなりました。</li>
 </ul>
 <h3>変更</h3>
 <ul>
-<li>サイドバー（#1185）：エージェントの行の説明（ツールチップ）を、表示する直前に作るようにして、処理を軽くしました。内容は同じです。</li>
+<li>メニューバーのアイコン（#1221）：エージェントが動いている間の回転マークは、メニューを閉じているとき、1 秒に 1 目盛りずつ進むようになりました。描き直しが減り、CPU の使用が下がります。メニューを開くと、これまでどおり速く回ります。</li>
+<li>「自動で圧縮する」（#1211）：Claude Code と Codex は自分で圧縮するため、ふだんは要らないことを設定画面に書き、それぞれの説明へのリンクを付けました。既定はオフのままで、オンにしている方はオンのままです。</li>
+<li>CPU の使用を削減（#1223・#1225・#1227）：エージェントの一覧やチームボードの読み取り、指示の列の確認を軽くしました。列の指示は、エージェントの作業が終わってから入力されるまで、これまでより最大 2 秒遅くなることがあります。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Loops without an end (#1209): several things that could repeat for ever now stop.
-<ul>
-<li>Reload on File Changes: a server that writes into the watched folder could reload the page for ever. It stops after 5 reloads in a row and says why on the button, reloads (twice at most) once the files have been quiet for 10 seconds, and goes on with later changes.</li>
-<li>Responsive view: its frames no longer send each other back and forth when a page redirects by width, and a page that ends unexpectedly again and again is not reloaded each time.</li>
-<li>Compact automatically: gives up after 3 compactions that did not bring the context down. If you have it on, this applies from this version.</li>
-<li>Carry on after API and network errors: at most 6 lines in a row.</li>
-<li>Chat view: a table is no longer drawn again and again when scroll bars are always shown.</li>
-<li>Queued instructions: one whose Return was pressed just before cmds quit is not typed again after the restart.</li>
-<li>Told to continue after a restart: 3 restarts in a row at most, then a notification.</li>
-<li>Account switch: gives up after 10 minutes when another program is in front of the pane.</li>
-</ul></li>
-<li>Terminal colours (#1198): with a theme for each appearance in the Ghostty config (<code>theme = light:…,dark:…</code>), terminals use the dark one. They always used the light one before.</li>
+<li>Claude accounts (#1216): a limit message left on the screen of an idle pane could be taken for a new limit after 5 hours. cmds then showed the account as limited, offered another account (or switched to it, with automatic switching) and held the pane's queue. A message already handled counts again only when its limit is over and Claude Code shows it once more. The same for old messages a resumed session shows again.</li>
+<li>Resume Always (#1217): an agent whose shell is cut off again and again is resumed by itself 3 times in a row, then only offered, with a notification.</li>
+<li>Previews (#1209): a file that is there but cannot be read was loaded again every second.</li>
+<li>Subagent cards and the title bar's buttons (#1219) log fewer layout warnings while they have no width.</li>
+<li>Browser panes (#1230): a page that opened itself in a new window or tab when it loaded could go on without an end. After 10 in a row without a click or key in the page, cmds opens no more and says so in the pane; a click allows them again. Links to other apps, such as mail, that a page follows by itself count too.</li>
+<li>Assistant (#1232): a microphone that kept stopping was started again without an end, or was left off without a word. After 5 restarts in 10 seconds, or 10 in a row less than a minute apart, the assistant pauses and Settings › Assistant says why. Resume now works after a microphone that could not be started.</li>
+<li>S3 (#1232): listing a bucket ends with an error when the server repeats a page of its list.</li>
+<li>Waits without an end (#1229): a GIF conversion that failed, or an idle simulator that cannot be shut down, no longer keeps cmds waiting or trying.</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Sidebar (#1185): the tooltip on an agent's lines is made when it is about to show, which takes less work. It says the same as before.</li>
+<li>Menu bar item (#1221): while agents work and the menu is closed, the arc moves on by one step a second. It is drawn less often, which takes less CPU. With the menu open it turns as fast as before.</li>
+<li>Compact automatically (#1211): the setting says that you normally do not need it, as Claude Code and Codex compact by themselves, and links to their pages. It stays off by default; if you turned it on, it stays on.</li>
+<li>Less CPU (#1223, #1225, #1227): lists for agents, the team board and the check of queued instructions take less work. A queued instruction can be typed up to 2 seconds later than before once the agent has finished.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.169.0/cmds-0.169.0.dmg" length="28041198" type="application/octet-stream" sparkle:edSignature="54MuKylDL9pNX/ccuFr9e30ZhDV/2UkH7uyBpI2d+TfNkQWSCR8all9EMAREcDoabnmxFK9nU+7GT75JN65vAw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.170.0/cmds-0.170.0.dmg" length="28182682" type="application/octet-stream" sparkle:edSignature="cjFVkLwsgW8/tbaLQhYA4EPSeeTd7r++GyGOwRQ0ISHVtoPgtMh5DjbIztdwJLjgrXJhkNTn3gdsCyf5fKbrAA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 63nXJsgqB91sKhgDNyt2RxtoqFSGSX02pVc5GXjSjmI1kl6jmVclVK7BXYvhcHlwB/NiStIxoaQMyQu0qbodCg==
-length: 4967
+edSignature: uVpT0pnXVcxJvmDPXhypvNg1du8MG19nDfVh40G7ieLFBYfLFztiWEGxqVM5WeCo6wG0Gik7ykhnCTbSbLG9DQ==
+length: 7129
 -->
