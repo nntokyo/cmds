@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   does while the assistant listens. Measured with optimised Debug builds on a test instance
   with 6 working agents (medians of three 7-second runs, this Mac busy with other builds): the app's CPU 11.6 % in front
   and 6.3 % behind → 2.4 %; 0.7 % with the arc still.
+- Socket API and MCP (#1223): a result becomes the reply's JSON value directly. It was written as JSON text and read back
+  first, on the main thread. In a small optimised program, a list of 9 workspaces with 18 panes takes 0.11 ms instead of
+  0.94 ms for this step; the replies are the same.
 - Queue (#1225): while an instruction waits for a Claude Code or Codex that reports it is working, cmds looks at the pane
   every 2 seconds instead of about 3 times a second. When the work ends it looks at once, as before; as it counts from
   there how long the screen has been still, the text can be typed up to 2 seconds later than before.
