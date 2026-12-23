@@ -526,7 +526,7 @@ final class GhosttyRuntime {
         let work: @MainActor () -> Void = {
             guard let pb = pasteboard(location) else { return }
             let apply = {
-                TerminalPasteboard.write(pb, items.map { (type: $0.mime, data: $0.data) })
+                TerminalPasteboard.write(pb, items.map { VTClipboardContent(type: $0.mime, data: $0.data) })
             }
             if !confirm {
                 apply()

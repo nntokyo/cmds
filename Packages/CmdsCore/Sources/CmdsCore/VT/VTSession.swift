@@ -356,10 +356,17 @@ public final class VTSession: @unchecked Sendable {
 
     /// Pasted text, framed or with newlines as returns as the terminal's mode asks. The viewport goes back to the
     /// output, as libghostty's paste always scrolls to the bottom.
-    public func paste(_ text: String) {
-        lock.withLock {
+    public func paste(_ text: String) { _ = paste(text, ifSafe: false) }
+
+    /// The same; with `ifSafe` only text that needs no question (`VTPaste.isSafe`). False: it does.
+    public func paste(_ text: String, ifSafe: Bool) -> Bool {
+        let bytes = Array(text.utf8)
+        // Checked and sent under one lock: without bracketed paste line breaks run commands.
+        return lock.withLock {
+            guard !ifSafe || VTPaste.isSafe(bytes, bracketed: terminal.bracketedPaste) else { return false }
             terminal.screen.scrollViewport(.active)
-            _ = enqueueWrite(terminal.paste(Array(text.utf8)))
+            _ = enqueueWrite(terminal.paste(bytes))
+            return true
         }
     }
 
@@ -367,16 +374,11 @@ public final class VTSession: @unchecked Sendable {
     public var reportsPastes: Bool { lock.withLock { terminal.clipboard.reportsPastes } }
 
     /// A paste from the clipboard, which has these types, told to a program that wants that. False: it wants the text.
-    public func reportPaste(_ available: [String]) -> Bool {
+    public func reportPaste(_ available: [String], _ paste: VTClipboardPaste) -> Bool {
         lock.withLock {
             guard terminal.clipboard.reportsPastes else { return false }
-            return enqueueWrite(terminal.clipboard.pasteEvent(available))
+            return enqueueWrite(terminal.clipboard.pasteEvent(available, paste))
         }
-    }
-
-    /// Whether this text can be pasted without a question (`VTPaste.isSafe`).
-    public func canPaste(_ text: String) -> Bool {
-        VTPaste.isSafe(Array(text.utf8), bracketed: lock.withLock { terminal.bracketedPaste })
     }
 
     /// The view gained or lost focus.

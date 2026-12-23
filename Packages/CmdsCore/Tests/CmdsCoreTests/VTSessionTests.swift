@@ -67,6 +67,33 @@ final class VTSessionTests: XCTestCase {
         XCTAssertFalse(other.withTerminal(\.isVisible))
     }
 
+    /// Mode 5522: a program that wants it is told of a paste; others get the text, line breaks only with a question or in brackets.
+    func testPastes() throws {
+        let paste = VTClipboardPaste(changeCount: 1, program: nil)
+        let session = try session("stty raw -echo; printf '\\033[?5522h\\033[?2004hready'; exec cat -v")
+        defer { session.close() }
+        session.resize(rows: 6, columns: 200)
+        session.start()
+        waitForScreen(session, "ready")
+        XCTAssertTrue(session.paste("a\nb", ifSafe: true))
+        waitForScreen(session, "ready^[[200~a")
+        XCTAssertFalse(session.paste("a\u{1B}[201~", ifSafe: true))
+        XCTAssertTrue(session.reportsPastes)
+        XCTAssertTrue(session.reportPaste(["text/plain"], paste))
+        waitForScreen(session, "^[]5522;type=read:status=OK:pw=")
+
+        let other = try self.session("stty raw -echo; printf ready; exec cat -v")
+        defer { other.close() }
+        other.start()
+        waitForScreen(other, "ready")
+        XCTAssertFalse(other.reportPaste(["text/plain"], paste))
+        XCTAssertTrue(other.withTerminal { $0.clipboard.passwords.isEmpty })
+        XCTAssertFalse(other.paste("a\nb", ifSafe: true))
+        XCTAssertTrue(other.paste("safe", ifSafe: true))
+        other.paste("c\nd")
+        waitForScreen(other, "readysafec^Md")
+    }
+
     /// The focus the view had before the program asked, and no size without mode 2048.
     func testTheFocusIsKnownBeforeTheProgramAsks() throws {
         let session = try session("stty raw -echo; printf '\\033[?1004hready'; exec cat -v")

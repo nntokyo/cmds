@@ -173,9 +173,9 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      animation nobody sees waits (there a placement anywhere is enough), and after the frame that shows is deleted, the one that
      takes its place shows.
    - **Kitty's clipboard protocol** (`VTClipboardProtocol`, OSC 5522, after `kitty/clipboard*.zig`): programs read and write the
-     clipboard by MIME type, in parts (64 MB a write, 64 types, four types a read). A read is asked for as with OSC 52, except which
-     types there are; every request gets an answer. With mode 5522 a paste is told to the program with a password that lets it read
-     once without a question. The app maps the types (`TerminalPasteboard`, for both engines). Unlike there, a packet over 1 MB, of
+     clipboard by MIME type, in parts (64 MB a write, 64 types and 64 other names, four types a read). A read is asked for as with OSC 52, except which
+     types there are; a refusal is told too (EPERM). With mode 5522 a paste is told to the program with a password that lets it read
+     once without a question, as long as the clipboard and the foreground program stay the same (there it holds for good). The app maps the types (`TerminalPasteboard`, for both engines). Unlike there, a packet over 1 MB, of
      which the parser keeps only the beginning, ends the write (EFBIG), and passwords are only those of pastes, as cmds never offers
      to remember an answer.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light

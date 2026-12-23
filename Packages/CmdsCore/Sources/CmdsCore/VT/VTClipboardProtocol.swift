@@ -1,7 +1,7 @@
 import Foundation
 
 /// The status a program is told of its request for the clipboard (OSC 5522).
-public enum VTClipboardStatus: String, Sendable {
+public enum VTClipboardStatus: String, Error, Sendable {
     case done = "DONE"
     case notAllowed = "EPERM"
     case notSupported = "ENOSYS"
@@ -23,16 +23,29 @@ public struct VTClipboardContent: Equatable, Sendable {
     public static func isText(_ type: String) -> Bool { textTypes.contains(type) }
 }
 
+/// A paste a program was told of: the clipboard as it was then, and the program (the terminal's foreground process group).
+public struct VTClipboardPaste: Equatable, Sendable {
+    var changeCount: Int
+    var program: pid_t?
+
+    public init(changeCount: Int, program: pid_t?) { (self.changeCount, self.program) = (changeCount, program) }
+}
+
 /// A program asks for the clipboard, or for what types it has. It waits for an answer: `reply` or `refusal`.
 public struct VTClipboardRead: Equatable, Sendable {
     /// The types it wants. Without any, nothing of the clipboard is told but which types there are.
     public var types: [String]
     /// It wants to know which types there are.
     public var lists: Bool
-    /// The person has just pasted, and the program asks for that: no question is needed.
-    public var isGranted: Bool
+    /// The paste the program asks for: while the clipboard and the program are the same, no question is needed.
+    public var paste: VTClipboardPaste?
     var id = ""
     var bell = false
+
+    /// Whether the person is to be asked before the program gets `contents`; `now`: a paste at this moment.
+    public func needsConsent(_ contents: [VTClipboardContent], now: VTClipboardPaste) -> Bool {
+        !contents.isEmpty && paste != now
+    }
 
     /// The answer with those of `contents` it asked for, in its order, and the types there are.
     public func reply(_ contents: [VTClipboardContent], available: [String]) -> [UInt8] {
@@ -105,27 +118,30 @@ enum VTClipboardAnswer {
 /// `terminal/kitty/clipboard*.zig`: programs read and write the clipboard in any type, in parts; and with mode 5522 they are told of
 /// a paste, and then ask for the type they want. Only the standard clipboard exists on macOS.
 struct VTClipboardProtocol: Sendable {
-    /// The most bytes one write has.
-    static let maxWrite = 64 << 20
-    /// The most types and other names for them one write has.
+    /// The most bytes one write has, also with those of other names counted for each.
+    var maxWrite = 64 << 20
+    /// The most types one write has, and the most other names.
     static let maxWrittenTypes = 64
     /// The most types one read gets.
     static let maxReadTypes = 4
     static let maxID = 512, maxType = 256, maxPassword = 128, maxName = 256
     static let maxPasswords = 32
+    /// The most bytes of a packet before its payload, and the most words in one: far more than make sense.
+    static let maxFields = 8192, maxWords = 1024
 
-    /// Mode 5522.
-    var reportsPastes = false
+    /// Mode 5522. Off, nothing is left of the pastes.
+    var reportsPastes = false { didSet { if !reportsPastes { passwords = [] } } }
     private var write: Write?
     /// Those the program was told with a paste: each lets it read the clipboard once without a question.
-    private(set) var passwords: [String] = []
+    private(set) var passwords: [(text: String, paste: VTClipboardPaste)] = []
 
     // MARK: Packets
 
     /// `metadata;payload`. An event for the host, or an answer.
     mutating func packet(_ bytes: ArraySlice<UInt8>, isCut: Bool, bell: Bool) -> VTEvent? {
         let semicolon = bytes.firstIndex(of: UInt8(ascii: ";")) ?? bytes.endIndex
-        guard let fields = Self.fields(bytes[..<semicolon]), let operation = fields["type"].map({ String(decoding: $0, as: UTF8.self) }) else { return nil }
+        guard semicolon - bytes.startIndex <= Self.maxFields, let fields = Self.fields(bytes[..<semicolon]),
+              let operation = fields["type"].map({ String(decoding: $0, as: UTF8.self) }) else { return nil }
         let payload = bytes[min(semicolon + 1, bytes.endIndex)...]
         // What makes no sense in a part of a write ends that; else nobody is told.
         guard let command = Command(fields) else {
@@ -135,7 +151,7 @@ struct VTClipboardProtocol: Sendable {
         case "read": return read(command, payload, bell)
         case "write":
             // One that was not finished is forgotten.
-            write = Write(id: command.id, isPrimary: command.isPrimary, password: command.password)
+            write = Write(id: command.id, isPrimary: command.isPrimary, password: command.password, limit: maxWrite)
         case "wdata":
             guard write != nil else { return nil }
             if command.type.isEmpty { return commit(bell) }
@@ -143,7 +159,8 @@ struct VTClipboardProtocol: Sendable {
             do { try write!.add(payload, type: command.type) } catch { return end(error, bell) }
         case "walias":
             guard write != nil else { return nil }
-            guard !command.type.isEmpty, !isCut, let names = Self.words(payload) else { return end(.invalid, bell) }
+            if isCut { return end(.tooLarge, bell) }
+            guard !command.type.isEmpty, let names = Self.words(payload) else { return end(.invalid, bell) }
             write!.alias(names, of: command.type)
         default: break
         }
@@ -153,15 +170,16 @@ struct VTClipboardProtocol: Sendable {
     private mutating func read(_ command: Command, _ payload: ArraySlice<UInt8>, _ bell: Bool) -> VTEvent? {
         guard let words = Self.words(payload) else { return nil }
         var request = VTClipboardRead(types: Array(words.filter { $0 != "." }.prefix(Self.maxReadTypes)), lists: words.contains("."),
-                                      isGranted: false, id: command.id, bell: bell)
+                                      id: command.id, bell: bell)
         // To be told the types does not use the password up.
-        if !request.types.isEmpty { request.isGranted = use(command.password) }
+        if !request.types.isEmpty { request.paste = use(command.password) }
         return command.isPrimary ? .reply(request.refusal(.notSupported)) : .clipboardDataRead(request)
     }
 
     private mutating func commit(_ bell: Bool) -> VTEvent? {
-        guard var done = write else { return nil }
-        guard let contents = done.contents() else { return end(.invalid, bell) }
+        guard let done = write else { return nil }
+        let contents: [VTClipboardContent]
+        do { contents = try done.contents() } catch { return end(error, bell) }
         write = nil
         _ = use(done.password)
         let request = VTClipboardWrite(contents: contents, id: done.id, bell: bell)
@@ -178,18 +196,16 @@ struct VTClipboardProtocol: Sendable {
     // MARK: Pastes
 
     /// What a program with mode 5522 on is told of a paste: the types there are, and a password to read them with.
-    mutating func pasteEvent(_ available: [String]) -> [UInt8] {
+    mutating func pasteEvent(_ available: [String], _ paste: VTClipboardPaste) -> [UInt8] {
         // From the system's secure numbers. No characters that look alike, as Kitty's.
         let letters = Array("23456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ")
         let password = String((0..<22).map { _ in letters.randomElement()! })
-        passwords = passwords.suffix(Self.maxPasswords - 1) + [password]
+        passwords = passwords.suffix(Self.maxPasswords - 1) + [(password, paste)]
         return VTClipboardAnswer.contents([], available: Array(available.prefix(VTClipboardAnswer.maxListed)), password: password)
     }
 
-    private mutating func use(_ password: String) -> Bool {
-        guard let index = passwords.firstIndex(of: password) else { return false }
-        passwords.remove(at: index)
-        return true
+    private mutating func use(_ password: String) -> VTClipboardPaste? {
+        passwords.firstIndex { $0.text == password }.map { passwords.remove(at: $0).paste }
     }
 
     // MARK: Decoding
@@ -218,9 +234,9 @@ struct VTClipboardProtocol: Sendable {
             id = String(decoding: (fields["id"] ?? []).filter(isValid).prefix(VTClipboardProtocol.maxID), as: UTF8.self)
             guard let type = text("mime", VTClipboardProtocol.maxType), let name = text("name", VTClipboardProtocol.maxName) else { return nil }
             self.type = type
-            // One that is too long can be none of ours.
-            let long = (fields["pw"]?.count ?? 0) > (VTClipboardProtocol.maxPassword + 2) / 3 * 4
-            guard let password = long ? "" : text("pw", VTClipboardProtocol.maxPassword + 2) else { return nil }
+            // One that is too long can be none of ours: as if there was none. Whole groups of four have up to two bytes more.
+            let limit = VTClipboardProtocol.maxPassword + 2, isLong = (fields["pw"]?.count ?? 0) > limit / 3 * 4
+            guard let password = isLong ? "" : text("pw", limit) else { return nil }
             self.password = name.isEmpty ? "" : password
         }
     }
@@ -241,7 +257,8 @@ struct VTClipboardProtocol: Sendable {
     /// The words of a payload; nil: it is no text.
     private static func words(_ payload: ArraySlice<UInt8>) -> [String]? {
         guard let data = decoded(payload), let text = String(data: data, encoding: .utf8) else { return nil }
-        return text.unicodeScalars.split { $0 == " " || (0x09...0x0D).contains($0.value) }.map { String($0) }
+        return text.unicodeScalars.split(maxSplits: maxWords) { $0 == " " || (0x09...0x0D).contains($0.value) }.prefix(maxWords)
+            .map { String($0) }
     }
 
     // MARK: Writing
@@ -252,6 +269,8 @@ struct VTClipboardProtocol: Sendable {
         var password: String
         private var entries: [VTClipboardContent] = []
         private var aliases: [(name: String, type: String)] = []
+        private var aliasIndex: [String: Int] = [:]
+        private let limit: Int
         /// The entry that gets data.
         private var current: Int?
         /// Characters of a group of four that is not whole yet: the parts of one type are one text in base64.
@@ -259,7 +278,9 @@ struct VTClipboardProtocol: Sendable {
         /// All bytes that came, also those of a type begun again.
         private var bytes = 0
 
-        init(id: String, isPrimary: Bool, password: String) { (self.id, self.isPrimary, self.password) = (id, isPrimary, password) }
+        init(id: String, isPrimary: Bool, password: String, limit: Int) {
+            (self.id, self.isPrimary, self.password, self.limit) = (id, isPrimary, password, limit)
+        }
 
         mutating func add(_ payload: ArraySlice<UInt8>, type: String) throws(VTClipboardStatus) {
             if current.map({ entries[$0].type != type }) ?? true {
@@ -280,24 +301,25 @@ struct VTClipboardProtocol: Sendable {
             // Padding ends the text; another may follow, in another part.
             if whole > 0, pending[whole - 1] == UInt8(ascii: "="), whole < pending.count { throw .invalid }
             bytes += data.count
-            guard bytes <= VTClipboardProtocol.maxWrite else { throw .tooLarge }
+            guard bytes <= limit else { throw .tooLarge }
             entries[current!].data += data
             pending.removeFirst(whole)
         }
 
         mutating func alias(_ names: [String], of type: String) {
             for name in names where name.utf8.count <= VTClipboardProtocol.maxType {
-                if let index = aliases.firstIndex(where: { $0.name == name }) {
+                if let index = aliasIndex[name] {
                     aliases[index].type = type
                 } else if aliases.count < VTClipboardProtocol.maxWrittenTypes {
+                    aliasIndex[name] = aliases.count
                     aliases.append((name, type))
                 }
             }
         }
 
-        /// nil: the last text is not whole.
-        mutating func contents() -> [VTClipboardContent]? {
-            guard pending.isEmpty else { return nil }
+        func contents() throws(VTClipboardStatus) -> [VTClipboardContent] {
+            // The last text is not whole.
+            guard pending.isEmpty else { throw .invalid }
             var contents = entries
             // In turn, so a name can stand for another one before it. One for a type that is not there is left out.
             for alias in aliases {
@@ -308,9 +330,9 @@ struct VTClipboardProtocol: Sendable {
                     contents.append(.init(type: alias.name, data: data))
                 }
             }
+            // The host makes a copy for each name.
+            guard contents.reduce(0, { $0 + $1.data.count }) <= limit else { throw .tooLarge }
             return contents
         }
     }
 }
-
-extension VTClipboardStatus: Error {}
