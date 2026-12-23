@@ -30,7 +30,7 @@ extension VTScreen {
         for index in rows.indices {
             let row = rows[index]
             let following = index + 1 < rows.endIndex ? rows[index + 1] : next
-            let spacerHead = Self.endsInSpacerHead(row, next: following)
+            let spacerHead = Self.endsInSpacerHead(row)
             formatter.row(row.cells[...], wrapped: row.wrapped, continuation: previousWrapped, spacerHead: spacerHead)
             previousWrapped = row.wrapped
             // A selection ending on a spacer head goes on to the wide character on the next row (PageListFormatter's
@@ -45,10 +45,7 @@ extension VTScreen {
 
     /// The row wrapped because a wide character did not fit in its last column: that cell is left empty (libghostty's
     /// spacer head) and the next row starts with the character.
-    static func endsInSpacerHead(_ row: VTRow, next: VTRow?) -> Bool {
-        guard row.wrapped, let next, next.cells.first?.width == 2, let last = row.cells.last else { return false }
-        return last.glyph.isEmpty && !last.isWideTail
-    }
+    static func endsInSpacerHead(_ row: VTRow) -> Bool { row.wrapped && row.hasEdge }
 }
 
 /// The state of `formatter.zig`'s `PageFormatter.formatWithStateEmit` for `.vt` over one page, and the trailing rows

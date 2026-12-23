@@ -156,6 +156,7 @@ extension VTTerminal {
         case UInt8(ascii: "A"), UInt8(ascii: "N"):
             screen.freshLine()
             screen.setSemantic(.prompt, continuation: Self.continuationPrompt(options))
+            if byte == UInt8(ascii: "A"), let redraw = Self.promptRedraw(options) { screen.shellRedrawsPrompt = redraw }
         case UInt8(ascii: "P"): screen.setSemantic(.prompt, continuation: Self.continuationPrompt(options))
         case UInt8(ascii: "B"): screen.setSemantic(.input)
         case UInt8(ascii: "I"): screen.setSemantic(.input, endsAtEOL: true)
@@ -183,6 +184,14 @@ extension VTTerminal {
             return value.count == 1 && (value.first == UInt8(ascii: "c") || value.first == UInt8(ascii: "s"))
         }
         return false
+    }
+
+    /// The first `redraw=` option: 0, 1 or last (nil: none, or another value).
+    private static func promptRedraw(_ options: ArraySlice<UInt8>) -> VTScreen.PromptRedraw? {
+        for option in options.split(separator: UInt8(ascii: ";")) where option.starts(with: "redraw=".utf8) {
+            return ["0": VTScreen.PromptRedraw.none, "1": .all, "last": .last][String(decoding: option.dropFirst(7), as: UTF8.self)]
+        }
+        return nil
     }
 
     // MARK: OSC 8 links
