@@ -42,11 +42,8 @@ public enum JSONValue: Codable, Equatable, Sendable {
     public var boolValue: Bool? { if case .bool(let v) = self { return v } else { return nil } }
     public var arrayValue: [JSONValue]? { if case .array(let v) = self { return v } else { return nil } }
 
-    /// Converts any `Encodable` into a `JSONValue`.
-    public static func from<T: Encodable>(_ value: T) throws -> JSONValue {
-        let data = try JSONEncoder().encode(value)
-        return try JSONDecoder().decode(JSONValue.self, from: data)
-    }
+    /// Converts any `Encodable` into a `JSONValue`, without going through JSON text (`JSONValueEncoder`, #1223).
+    public static func from<T: Encodable>(_ value: T) throws -> JSONValue { try JSONValueEncoder.encode(value) }
 
     /// Decodes this value into a concrete `Decodable` type.
     public func decode<T: Decodable>(_ type: T.Type) throws -> T {
