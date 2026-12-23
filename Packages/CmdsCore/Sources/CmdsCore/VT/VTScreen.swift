@@ -191,6 +191,8 @@ public struct VTScreen: Sendable {
     struct ScreenState: Sendable {
         var grid: [VTRow]
         var saved: SavedCursor?
+        /// The cursor's when the screen was left: 1049 clears the alternate screen with it.
+        var style = VTStyle()
         var semantic = VTSemantic.output
         var semanticEndsAtEOL = false
         /// The primary screen's viewport top as a screen row while the alternate screen is shown (nil: following
@@ -482,8 +484,8 @@ public struct VTScreen: Sendable {
         if cursorRow != scrollTop, cursorRow > 0 { cursorRow -= 1 }
     }
 
-    /// SU and scrolling at the bottom of the region (`index`: a line feed, IND). Rows go to the scrollback only when
-    /// the region is the whole screen (a status line kept by a region must not fill it).
+    /// SU and scrolling at the bottom of the region (`index`: a line feed, IND). Rows of the primary
+    /// screen go to the scrollback when the region begins at the top, also above a status line, as in libghostty.
     ///
     /// The selection follows its rows as libghostty's tracked pins do: rows that enter the history keep their
     /// screen row; a row evicted from a full history, pruned with no history or scrolled off the whole alternate
@@ -496,7 +498,9 @@ public struct VTScreen: Sendable {
             return
         }
         // With a limit of 0 the scrollback keeps nothing but counts the row as pruned.
-        let keep = fullScreenRegion && !onAlternateScreen
+        let keep = scrollTop == 0 && !onAlternateScreen
+        // Rows below the region get farther from the top of the history, which grows above them.
+        if keep, scrollBottom < rows - 1 { moveSelection(rows: scrollBottom + 1...rows - 1, by: n) }
         let pruned = scrollback.pruned
         for _ in 0..<n {
             // The history packs a copy; the row's memory becomes the new row.
@@ -511,6 +515,8 @@ public struct VTScreen: Sendable {
             removedRows += n
         } else if index {
             moveSelection(rows: scrollTop...scrollBottom, by: -n)
+        } else {
+            endWraps(from: scrollTop)
         }
     }
 
@@ -526,6 +532,12 @@ public struct VTScreen: Sendable {
             clearRow(&row)
             grid.insert(row, at: scrollTop)
         }
+        endWraps(from: scrollTop)
+    }
+
+    /// Rows moved by lines inserted, deleted or scrolled no longer go on in the next (a line feed's keep that).
+    private mutating func endWraps(from top: Int) {
+        for row in top...scrollBottom { grid[row].wrapped = false }
     }
 
     /// Scrolling between the left and right margins: rows `top...bottom` move up by `n` (down when negative),
@@ -534,8 +546,11 @@ public struct VTScreen: Sendable {
         let span = leftMargin...rightMargin
         // Wide characters cut by a margin are blanked first, so no half moves.
         for row in top...bottom {
-            breakWide(row: row, at: leftMargin)
-            if rightMargin + 1 < columns { breakWide(row: row, at: rightMargin + 1) }
+            for column in [leftMargin, rightMargin + 1] where column > 0 && column < columns {
+                guard grid[row].cells[column].isWideTail else { continue }
+                // Only the character goes; the cells keep their style.
+                for half in [column - 1, column] { (grid[row].cells[half].glyph, grid[row].cells[half].width) = (.empty, 1) }
+            }
         }
         let rowsInOrder = n > 0 ? Array(top...bottom) : Array((top...bottom).reversed())
         for row in rowsInOrder {
@@ -645,6 +660,15 @@ public struct VTScreen: Sendable {
 
     // MARK: Erasing and editing
 
+    /// The cursor's row no longer goes on in the next; the cell a wide character had no room in is empty then.
+    private mutating func endWrap() {
+        guard grid[cursorRow].wrapped else { return }
+        if cursorRow + 1 < rows, Self.endsInSpacerHead(grid[cursorRow], next: grid[cursorRow + 1]) {
+            grid[cursorRow].cells[columns - 1] = blankCell()
+        }
+        grid[cursorRow].wrapped = false
+    }
+
     /// ED: 0 below, 1 above, 2 all, 3 the scrollback, 22 all into the scrollback.
     mutating func eraseDisplay(_ mode: Int) {
         switch mode {
@@ -660,11 +684,11 @@ public struct VTScreen: Sendable {
             pendingWrap = false
             for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
         case 3:
-            // The history's rows leave the top of the primary screen's rows (the alternate screen has none).
-            if !onAlternateScreen { removedRows += scrollback.count }
+            // The alternate screen has no history, and the primary one's stays.
+            if onAlternateScreen { return }
+            // The history's rows leave the top of the primary screen's rows.
+            removedRows += scrollback.count
             scrollback.removeAll()
-            // The primary screen, kept while the alternate one is shown, follows the output again: no history.
-            if onAlternateScreen { inactive.viewportRow = nil }
             normalizeViewport()
         case 22: scrollAway()
         default: break
@@ -702,8 +726,8 @@ public struct VTScreen: Sendable {
         default: return
         }
         pendingWrap = false
+        if mode != 1 { endWrap() }
         for column in range { grid[cursorRow].cells[column] = blankCell() }
-        if mode != 1 { grid[cursorRow].wrapped = false }
         repairWide(row: cursorRow)
     }
 
@@ -711,8 +735,8 @@ public struct VTScreen: Sendable {
     mutating func eraseCharacters(_ count: Int) {
         pendingWrap = false
         let end = cursorColumn + min(max(count, 1), columns - cursorColumn)
+        endWrap()
         for column in cursorColumn..<end { grid[cursorRow].cells[column] = blankCell() }
-        grid[cursorRow].wrapped = false
         repairWide(row: cursorRow)
     }
 
@@ -742,11 +766,11 @@ public struct VTScreen: Sendable {
         breakWide(at: cursorColumn)
         if cursorColumn + n < columns { breakWide(at: cursorColumn + n) }
         if end < columns { breakWide(at: end) }
+        endWrap()
         var cells = Array(grid[cursorRow].cells[cursorColumn..<end])
         cells.removeSubrange(0..<n)
         cells.append(contentsOf: Array(repeating: blankCell(), count: n))
         grid[cursorRow].cells.replaceSubrange(cursorColumn..<end, with: cells)
-        grid[cursorRow].wrapped = false
         repairWide(row: cursorRow)
     }
 
@@ -759,6 +783,7 @@ public struct VTScreen: Sendable {
                 grid.remove(at: scrollBottom)
                 grid.insert(VTRow(columns: columns, style: style), at: cursorRow)
             }
+            endWraps(from: cursorRow)
         } else {
             shiftColumns(from: cursorRow, through: scrollBottom, by: -n)
         }
@@ -775,6 +800,7 @@ public struct VTScreen: Sendable {
                 grid.remove(at: cursorRow)
                 grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
             }
+            endWraps(from: cursorRow)
         } else {
             shiftColumns(from: cursorRow, through: scrollBottom, by: n)
         }
@@ -825,7 +851,7 @@ public struct VTScreen: Sendable {
         // Each screen keeps its viewport, as each of libghostty's screens has its own: the primary screen's is kept
         // as a screen row while the alternate screen (which has no history to scroll) is shown.
         let primaryViewport = alternate ? viewportPin.map { max($0 - removedRows, 0) } : inactive.viewportRow
-        let shown = ScreenState(grid: grid, saved: saved, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL,
+        let shown = ScreenState(grid: grid, saved: saved, style: style, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL,
                                 viewportRow: alternate ? primaryViewport : nil)
         grid = inactive.grid
         saved = inactive.saved

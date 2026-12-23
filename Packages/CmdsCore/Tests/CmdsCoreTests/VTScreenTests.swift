@@ -223,7 +223,7 @@ final class VTScreenTests: XCTestCase {
 
     // MARK: Scrolling
 
-    func testScrollbackOnlyFromFullScreenRegion() {
+    func testScrollbackFromARegionAtTheTop() {
         var screen = VTScreen(rows: 4, columns: 4)
         write(&screen, "1")
         // A region below a top status line feeds no scrollback, and the status line stays.
@@ -232,18 +232,18 @@ final class VTScreenTests: XCTestCase {
         for _ in 0..<5 { screen.newLine() }
         XCTAssertTrue(screen.scrollback.isEmpty)
         XCTAssertEqual(screen.grid[0].text, "1")
-        // A region above a bottom status line (top is row 0, but not the full screen) feeds none either.
+        // A region above a bottom status line does, as in libghostty: what leaves the top is history.
         screen.setScrollRegion(top: 1, bottom: 3) // rows 0…2
         screen.moveTo(row: 2, column: 0)
         screen.newLine()
-        XCTAssertTrue(screen.scrollback.isEmpty)
+        XCTAssertEqual(screen.scrollback.map(\.text), ["1"])
         // The full screen does.
         screen.setScrollRegion(top: 0, bottom: 0)
         screen.moveTo(row: 0, column: 0)
         write(&screen, "2")
         screen.moveTo(row: 3, column: 0)
         screen.newLine()
-        XCTAssertEqual(screen.scrollback.map(\.text), ["2"])
+        XCTAssertEqual(screen.scrollback.map(\.text), ["1", "2"])
     }
 
     func testScrollbackIsBounded() {

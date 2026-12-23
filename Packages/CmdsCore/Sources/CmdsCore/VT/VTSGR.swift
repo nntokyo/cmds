@@ -42,6 +42,8 @@ enum VTSGR {
         while index < params.count {
             let code = params.value(index), at = index
             index += 1
+            // Only these have sub-parameters: with some, another code is no attribute.
+            if ![4, 38, 48, 58].contains(code), !params.subParameters(at).isEmpty { continue }
             switch code {
             case -1, 0: style = VTStyle()
             case 1: style.bold = true
