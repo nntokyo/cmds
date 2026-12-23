@@ -180,6 +180,8 @@ public struct VTTerminal: Sendable {
             if end > i {
                 screen.printASCII(UnsafeBufferPointer(rebasing: bytes[i..<end]))
                 i = end
+            } else if bytes[i] == 0x1B, parser.isAtText, let end = plainSGR(bytes, i) {
+                i = end
             } else {
                 parser.step(bytes[i]) { action in handle(action, &events) }
                 i += 1
@@ -187,6 +189,36 @@ public struct VTTerminal: Sendable {
         }
         self.parser = parser
         return events
+    }
+
+    /// Applies the SGR sequence at `start` when all of it is there with digits and `;` only: where it ends. Nil: the parser
+    /// reads it.
+    mutating func plainSGR(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int) -> Int? {
+        guard start + 2 < bytes.count, bytes[start + 1] == UInt8(ascii: "[") else { return nil }
+        return withUnsafeTemporaryAllocation(of: Int.self, capacity: 16) { values -> Int? in
+            var count = 0, number: Int?, i = start + 2
+            while i < bytes.count {
+                let byte = bytes[i]
+                i += 1
+                switch byte {
+                case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                    number = min((number ?? 0) * 10 + Int(byte - UInt8(ascii: "0")), 65_535) // as `VTParser`
+                case UInt8(ascii: ";"), UInt8(ascii: "m"):
+                    guard count < values.count else { return nil }
+                    if byte == UInt8(ascii: ";") || number != nil || count > 0 {
+                        values[count] = number ?? -1
+                        count += 1
+                        number = nil
+                    }
+                    guard byte == UInt8(ascii: "m") else { continue }
+                    screen.endCluster()
+                    VTSGR.apply(UnsafeBufferPointer(rebasing: values[..<count]), to: &screen.style)
+                    return i
+                default: return nil
+                }
+            }
+            return nil
+        }
     }
 
     // MARK: Dispatch
@@ -357,9 +389,7 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "h"), UInt8(ascii: "l"):
             for param in params { setANSIMode(param.first ?? -1, final == UInt8(ascii: "h")) }
         case UInt8(ascii: "m"):
-            var style = screen.style
-            VTSGR.apply(params, to: &style)
-            screen.setStyle(style)
+            VTSGR.apply(params, to: &screen.style)
         case UInt8(ascii: "n"):
             switch selector {
             case 5: events.append(.reply(Array("\u{1B}[0n".utf8)))
@@ -521,6 +551,7 @@ public struct VTTerminal: Sendable {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
         var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
+        self.screen.scrollbackLimits = screen.scrollbackLimits
         // The host's settings, not the program's.
         localHostNames = hostNames
         cursorBlinkDefault = blink

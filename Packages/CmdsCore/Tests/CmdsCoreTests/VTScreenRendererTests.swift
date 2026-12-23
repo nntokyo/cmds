@@ -135,6 +135,21 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(program, user)
     }
 
+    /// An image drawn over before it was delivered is not kept for what it was.
+    func testAnImageDrawnOverIsNotKept() async throws {
+        feed("text\u{1B}[1 q")
+        renderer.draw(options)
+        options.isBlinkOn = false
+        // The main thread is busy here: the first image waits to be delivered.
+        for _ in 0..<3 { XCTAssertNotNil(renderer.image(options)) }
+        try await wait(for: 1)
+        for isOn in [true, false, true] {
+            options.isBlinkOn = isOn
+            let shown = try await draw(), fresh = try await draw(try XCTUnwrap(newRenderer()))
+            XCTAssertEqual(shown, fresh)
+        }
+    }
+
     /// A terminal nobody sees any more keeps no image, not even of the frame that was on its way.
     func testNoImageComesAfterTheRelease() async throws {
         feed("text")

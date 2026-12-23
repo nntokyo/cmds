@@ -12,6 +12,7 @@ final class VTPackedRowTests: XCTestCase {
         for row in terminal.screen.grid {
             let packed = VTPackedRow(row)
             XCTAssertEqual(packed.row, row)
+            for made in [row, packed.row] { XCTAssertTrue(made.cells[made.used...].allSatisfy { $0 == .blank }) }
             XCTAssertEqual(row.cells.indices.map(packed.cell), row.cells)
             XCTAssertEqual([packed.wrapped ? 1 : 0, packed.prompt.rawValue], [row.wrapped ? 1 : 0, row.prompt.rawValue])
             var links: Set<Int32> = []
@@ -19,6 +20,113 @@ final class VTPackedRowTests: XCTestCase {
             XCTAssertEqual(links, Set(row.cells.map(\.link)).subtracting([0]))
         }
         XCTAssertEqual(VTPackedRow(VTRow(columns: columns)).row, VTRow(columns: columns))
+    }
+
+    /// libghostty's limits: bytes of its pages, so rows by the width, or lines; and never more bytes than that here.
+    func testTheHistorysLimits() {
+        var limits = VTScrollbackLimits()
+        // Measured with libghostty: 71,488 to 72,078 rows of 80 columns, 28,775 to 29,012 of 200.
+        XCTAssertEqual(limits.rows(columns: 80), 72_145)
+        XCTAssertEqual(limits.rows(columns: 200), 29_073)
+        limits.bytes = 10_000
+        XCTAssertEqual(limits.rows(columns: 80), 1154, "two pages at least")
+        limits.bytes = 0
+        XCTAssertEqual(limits.rows(columns: 80), 0)
+        limits.bytes = .max
+        XCTAssertEqual(limits.rows(columns: 80), .max)
+        limits = VTScrollbackLimits()
+        limits.lines = 20
+        var t = VTTerminal(rows: 4, columns: 20)
+        t.screen.scrollbackLimits = limits
+        func print(_ count: Int, _ line: (Int) -> String) { t.feed(Array((0..<count).map { line($0) + "\r\n" }.joined().utf8)) }
+        print(3_000) { "\($0)" }
+        XCTAssertEqual(t.screen.scrollback.count, 20)
+        XCTAssertEqual(t.screen.scrollback.last?.text, "2996")
+        t.feed(Array("\u{1B}c".utf8))
+        XCTAssertEqual(t.screen.scrollbackLimits, limits, "the user's, not the program's")
+
+        limits.lines = .max
+        limits.bytes = 800_000
+        t.screen.scrollbackLimits = limits
+        XCTAssertEqual(t.screen.scrollbackLimit, 4452)
+        print(5_000) { "\($0)" }
+        XCTAssertEqual(t.screen.scrollback.count, 4452)
+        t.resize(rows: 4, columns: 40)
+        XCTAssertEqual(t.screen.scrollback.count, 4452, "a resize drops nothing")
+        XCTAssertEqual(t.screen.scrollbackLimit, 2280, "half as many of twice the width")
+        XCTAssertEqual(t.screen.scrollback.last?.text, "4996")
+        print(100) { "\($0)" }
+        XCTAssertEqual(t.screen.scrollback.count, 4352)
+        print(3_000) { "\($0)" }
+        XCTAssertEqual(t.screen.scrollback.count, 2280)
+        // Every cell of another colour.
+        let removed = t.screen.scrollback.pruned
+        print(1_500) { n in (0..<30).map { "\u{1B}[38;5;\(($0 + n) % 256)mx" }.joined() }
+        XCTAssertLessThanOrEqual(t.screen.scrollback.bytes, 800_000)
+        XCTAssertLessThan(t.screen.scrollback.count, 700)
+        XCTAssertGreaterThan(t.screen.scrollback.pruned, removed)
+        t.resize(rows: 4, columns: 7)
+        XCTAssertLessThanOrEqual(t.screen.scrollback.bytes, 810_000)
+        XCTAssertEqual(t.screen.scrollback.bytes, t.screen.scrollback.indices.reduce(0) { $0 + t.screen.scrollback.packed($1).size })
+    }
+
+    /// How far a row is written, through text, scrolling and what writes elsewhere.
+    func testHowFarARowIsWritten() {
+        var t = VTTerminal(rows: 2, columns: 50)
+        t.feed(Array("0123456789012345\r\nabc".utf8))
+        XCTAssertEqual(t.screen.grid.map(\.used), [16, 3])
+        t.feed(Array("\r\n".utf8))
+        XCTAssertEqual(t.screen.grid.map(\.used), [3, 0], "the row that scrolled off is used anew")
+        XCTAssertEqual(t.screen.grid[1], VTRow(columns: 50))
+        t.feed(Array("\u{1B}[40Gz\u{1B}[1;1Hx".utf8))
+        XCTAssertEqual(t.screen.grid.map(\.used), [3, 40])
+        t.feed(Array("\u{1B}[41m\r\n\r\n".utf8))
+        XCTAssertEqual(t.screen.grid[1].used, 50, "blanks with a background are not blank")
+    }
+
+    /// A selection and a scrolled viewport stay on their text in history lines that wrap anew.
+    func testPointsInTheHistoryMoveWithTheirText() throws {
+        var t = VTTerminal(rows: 4, columns: 40, scrollbackLimit: 500)
+        t.feed(Array((0..<60).map { "line\($0) " + String(repeating: "word ", count: $0 % 5 * 4) + "end\($0)." }.joined(separator: "\r\n").utf8))
+        func find(_ word: String) throws -> VTSelection {
+            let row = try XCTUnwrap((0..<t.screen.screenRowCount).first { t.screen.screenRow($0).text.contains(word) })
+            let text = t.screen.screenRow(row).text
+            let column = text.distance(from: text.startIndex, to: try XCTUnwrap(text.range(of: word)).lowerBound)
+            return VTSelection(start: .init(row: row, column: column), end: .init(row: row, column: column + word.count - 1))
+        }
+        for word in ["end9.", "line14", "end14.", "line33"] {
+            t.screen.selection = try find(word)
+            t.screen.scrollViewport(.row(try find("line24").start.row))
+            for columns in [23, 61, 9, 40] {
+                t.resize(rows: 4, columns: columns)
+                XCTAssertEqual(t.screen.selectionText(), word, "\(columns)")
+                XCTAssertTrue(t.screen.screenRow(t.screen.viewportTop).text.hasPrefix("line24"), "\(columns)")
+            }
+        }
+    }
+
+    /// The history after a resize is what the same text gives at that width from the start: lines that fit, that wrap, that
+    /// wrapped before, empty ones, wide characters at the edge.
+    func testTheHistoryAtAnotherWidth() {
+        let lines = (0..<60).map { i in
+            String(repeating: ["ab", "日本", "x y ", "é"][i % 4], count: i * 7 % 23) + "\u{1B}[3\(i % 8)m\(i)\u{1B}[m"
+        }
+        let bytes = Array(lines.joined(separator: "\r\n").utf8)
+        func terminal(_ columns: Int) -> VTTerminal {
+            var t = VTTerminal(rows: 5, columns: columns, scrollbackLimit: 40)
+            t.feed(bytes)
+            return t
+        }
+        var resized = terminal(200)
+        for columns in [30, 11, 12, 60, 7, 200] {
+            // From a history that was never cut short at a narrower width.
+            var t = terminal(200)
+            t.resize(rows: 5, columns: columns)
+            let fresh = terminal(columns)
+            for (row, new) in zip(t.screen.scrollback.suffix(20), fresh.screen.scrollback.suffix(20)) { XCTAssertEqual(row, new, "\(columns)") }
+            resized.resize(rows: 5, columns: columns)
+            XCTAssertTrue(resized.screen.scrollback.allSatisfy { $0.cells.count == columns })
+        }
     }
 
     /// A cell's text is exactly its scalars, also where `String` counts two spellings as equal.

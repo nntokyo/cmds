@@ -7,15 +7,40 @@ import Foundation
 /// arguments are never read as other SGR codes: with `;` the rest of the sequence is dropped (it cannot be told
 /// apart from the arguments), with `:` only that parameter.
 enum VTSGR {
-    static func apply(_ params: [[Int]], to style: inout VTStyle) {
-        if params.isEmpty {
+    static func apply(_ params: [[Int]], to style: inout VTStyle) { apply(Nested(params: params), to: &style) }
+
+    /// `values`: parameters without sub-parameters, -1 for an omitted one. Output with colours has one of these for every
+    /// few words, so they are read without arrays.
+    static func apply(_ values: UnsafeBufferPointer<Int>, to style: inout VTStyle) { apply(Flat(values: values), to: &style) }
+
+    private struct Nested: Parameters {
+        let params: [[Int]]
+        var count: Int { params.count }
+        func value(_ index: Int) -> Int { params[index].first ?? -1 }
+        func subParameters(_ index: Int) -> ArraySlice<Int> { params[index].dropFirst() }
+    }
+
+    private struct Flat: Parameters {
+        let values: UnsafeBufferPointer<Int>
+        var count: Int { values.count }
+        func value(_ index: Int) -> Int { values[index] }
+        func subParameters(_ index: Int) -> ArraySlice<Int> { [] }
+    }
+
+    private protocol Parameters {
+        var count: Int { get }
+        func value(_ index: Int) -> Int
+        func subParameters(_ index: Int) -> ArraySlice<Int>
+    }
+
+    private static func apply<P: Parameters>(_ params: P, to style: inout VTStyle) {
+        if params.count == 0 {
             style = VTStyle()
             return
         }
         var index = 0
         while index < params.count {
-            let param = params[index]
-            let code = param.first ?? -1
+            let code = params.value(index), at = index
             index += 1
             switch code {
             case -1, 0: style = VTStyle()
@@ -24,8 +49,8 @@ enum VTSGR {
             case 3: style.italic = true
             case 4:
                 // 4:0 none, 4:1 single, 4:2 double, 4:3 curly, 4:4 dotted, 4:5 dashed.
-                if param.count > 1 {
-                    switch param[1] {
+                if let kind = params.subParameters(at).first {
+                    switch kind {
                     case 0: style.underline = .none
                     case -1, 1: style.underline = .single
                     case 2: style.underline = .double
@@ -60,8 +85,9 @@ enum VTSGR {
             case 100...107: style.background = .indexed(UInt8(code - 100 + 8))
             case 38, 48, 58:
                 let color: VTColor?
-                if param.count > 1 {
-                    color = colorFromSubParameters(Array(param.dropFirst()))
+                let arguments = params.subParameters(at)
+                if !arguments.isEmpty {
+                    color = colorFromSubParameters(Array(arguments))
                 } else {
                     let read = colorFromParameters(params, from: index)
                     guard let found = read else { return } // missing or malformed arguments: the rest is dropped
@@ -99,8 +125,8 @@ enum VTSGR {
     /// `38;5;n` or `38;2;r;g;b` from the parameters after the code. nil when arguments are missing or carry `:`
     /// sub-parameters (they cannot be told apart from other codes); a colour of nil when all arguments are there but
     /// one is out of range (it is skipped and the codes after it still run).
-    private static func colorFromParameters(_ params: [[Int]], from start: Int) -> (color: VTColor?, next: Int)? {
-        func value(_ i: Int) -> Int? { i < params.count && params[i].count == 1 ? params[i][0] : nil }
+    private static func colorFromParameters<P: Parameters>(_ params: P, from start: Int) -> (color: VTColor?, next: Int)? {
+        func value(_ i: Int) -> Int? { i < params.count && params.subParameters(i).isEmpty ? params.value(i) : nil }
         switch value(start) {
         case 5:
             guard let raw = value(start + 1) else { return nil }

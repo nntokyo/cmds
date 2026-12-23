@@ -41,7 +41,7 @@ public struct VTSearchMatch: Hashable, Sendable {
 ///   last update are. Hits on rows that fell off the scrollback are dropped. The selected hit is found again by its
 ///   cells; if it fell off, the selection is dropped (libghostty's pruned history hit); if its cells no longer hold
 ///   it, the newest hit is selected (libghostty's `select(.next)` after a changed active area).
-/// - A resize, a cleared scrollback, a new scrollback limit, a full reset or a switch between the primary and the
+/// - A resize, a cleared scrollback, a lower scrollback limit, a full reset or a switch between the primary and the
 ///   alternate screen search everything again with nothing selected (libghostty does that on a resize).
 ///
 /// Pure: it reads a `VTScreen` given to it and keeps no reference to it.

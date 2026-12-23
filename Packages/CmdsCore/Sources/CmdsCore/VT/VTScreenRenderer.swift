@@ -107,7 +107,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
     // On the queue only.
     private var fonts: (key: Fonts.Key, fonts: Fonts)?
-    private var surfaces: [(surface: IOSurface, texture: MTLTexture)] = []
+    /// `image`: which of `imagesMade` is on it.
+    private var surfaces: [(surface: IOSurface, texture: MTLTexture, image: Int)] = []
     private var last: IOSurface?
     /// The two images made last, while the terminal stays as it was: a cursor that blinks changes from one to the other.
     private var kept: [Kept] = []
@@ -115,6 +116,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
         var options: Options
         var state: VTSession.DrawingState
         var image: Image
+        /// Which of `imagesMade` it is.
+        var number: Int
     }
     /// Frames in a row the GPU could not make.
     private var failures = 0
@@ -179,13 +182,14 @@ public final class VTScreenRenderer: @unchecked Sendable {
         }
         do {
             guard let (image, state, buffer) = try encode(options) else { return Self.queue.async { self.drawWanted() } }
+            let made = Kept(options: options, state: state, image: image, number: imagesMade)
             buffer.addCompletedHandler { buffer in
-                guard buffer.status == .completed else { return Self.queue.async { self.drawAgain(options) } }
-                self.show(Kept(options: options, state: state, image: image), releases)
+                guard buffer.status == .completed else { return Self.queue.async { self.drawAgain(options, releases) } }
+                self.show(made, releases)
             }
             buffer.commit()
         } catch {
-            drawAgain(options)
+            drawAgain(options, releases)
         }
     }
 
@@ -196,7 +200,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
             if self.lock.withLock({ self.releases == releases }) { MainActor.assumeIsolated { self.deliver(shown.image) } }
             Self.queue.async {
                 self.failures = 0
-                if self.last === shown.image.surface {
+                // Another image may be on the surface by now.
+                if self.surfaces.contains(where: { $0.surface === shown.image.surface && $0.image == shown.number }) {
                     self.kept.removeAll { $0.state != shown.state || $0.image.surface === shown.image.surface }
                     self.kept = self.kept.suffix(1) + [shown]
                 }
@@ -206,14 +211,14 @@ public final class VTScreenRenderer: @unchecked Sendable {
     }
 
     /// A frame failed (`Failure`): a quiet terminal would keep the old image, so it is made again, a few times.
-    private func drawAgain(_ options: Options) {
+    private func drawAgain(_ options: Options, _ releases: Int) {
         failures += 1
         guard failures <= 5 else {
             failures = 0
             return drawWanted()
         }
         Self.queue.asyncAfter(deadline: .now() + .milliseconds(100)) {
-            self.lock.withLock { self.wanted = self.wanted ?? options }
+            self.lock.withLock { if self.releases == releases { self.wanted = self.wanted ?? options } }
             self.drawWanted()
         }
     }
@@ -249,6 +254,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         }
         last = target.surface
         imagesMade += 1
+        if let place = surfaces.firstIndex(where: { $0.surface === target.surface }) { surfaces[place].image = imagesMade }
         return (Image(surface: target.surface, scale: options.scale,
                       cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
                           && options.isFocused && options.composing.isEmpty,
@@ -292,7 +298,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         kept.removeAll { $0.image.surface.width != width || $0.image.surface.height != height }
         if let free = surfaces.first(where: { $0.surface !== last && !$0.surface.isInUse }) {
             kept.removeAll { $0.image.surface === free.surface }
-            return free
+            return (free.surface, free.texture)
         }
         // The screen keeps at most two; more in use means someone holds on to them.
         if surfaces.count >= 4 {
@@ -311,7 +317,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         if let space = CGColorSpace(name: CGColorSpace.displayP3)?.copyPropertyList() {
             IOSurfaceSetValue(surface, kIOSurfaceColorSpace, space)
         }
-        surfaces.append((surface, texture))
+        surfaces.append((surface, texture, 0))
         return (surface, texture)
     }
 }

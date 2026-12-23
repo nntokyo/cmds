@@ -28,6 +28,8 @@ public struct VTUserConfig: Equatable, Sendable {
     /// `cursor-style-blink`, nil when it is not set.
     public var cursorBlinks: Bool?
     public var minimumContrast = 1.0
+    /// Only for terminals made afterwards, as there.
+    public var scrollback = VTScrollbackLimits()
     /// `osc-color-report-format`.
     public var colorReplies = VTTerminal.ColorReplies.wide
     public var padding = Padding()
@@ -102,6 +104,8 @@ public struct VTUserConfig: Equatable, Sendable {
             }
         case "minimum-contrast":
             change(\.minimumContrast) { Self.number($0).flatMap { $0.isNaN ? nil : min(max($0, 1), 21) } }
+        case "scrollback-limit-bytes", "scrollback-limit": change(\.scrollback.bytes, Self.limit)
+        case "scrollback-limit-lines": change(\.scrollback.lines, Self.limit)
         case "osc-color-report-format":
             change(\.colorReplies) { ["none": VTTerminal.ColorReplies.none, "8-bit": .narrow, "16-bit": .wide][$0] }
         case "window-padding-x":
@@ -140,6 +144,15 @@ public struct VTUserConfig: Equatable, Sendable {
     /// Without the underscores Zig allows inside a number.
     private static func digits(_ value: String) -> String? {
         value.hasPrefix("_") || value.hasSuffix("_") ? nil : value.replacingOccurrences(of: "_", with: "")
+    }
+
+    /// A number, also as 0x, 0o or 0b, or `unlimited`.
+    private static func limit(_ value: String) -> Int? {
+        if value == "unlimited" { return .max }
+        let lower = value.lowercased(), radix = ["0x": 16, "0o": 8, "0b": 2][String(lower.prefix(2))]
+        guard let digits = digits(radix == nil ? lower : String(lower.dropFirst(2))),
+              let number = UInt64(digits, radix: radix ?? 10) else { return nil }
+        return Int(clamping: number)
     }
 
     private static func number(_ value: String) -> Double? { digits(value).flatMap(Double.init) }

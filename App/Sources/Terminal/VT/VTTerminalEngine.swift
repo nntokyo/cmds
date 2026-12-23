@@ -43,7 +43,8 @@ final class VTTerminalSurface: TerminalSurface {
         let pty = try VTPTY(executable: launch.arguments[0], arguments: launch.arguments,
                             environment: launch.environment, workingDirectory: launch.workingDirectory,
                             size: VTPTYSize(rows: 24, columns: 80))
-        session = VTSession(pty: pty, rows: 24, columns: 80)
+        session = VTSession(pty: pty, rows: 24, columns: 80,
+                            scrollbackLimits: VTConfiguration.current(isDark: true).scrollback)
         waitAfterCommand = config.waitAfterCommand
         workingDirectory = launch.workingDirectory
         title = launch.title

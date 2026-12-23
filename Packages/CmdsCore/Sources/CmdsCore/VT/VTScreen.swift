@@ -71,7 +71,10 @@ public struct VTCell: Equatable, Sendable {
 
 /// A row: its cells and whether it continues on the next row (a soft wrap).
 public struct VTRow: Equatable, Sendable {
-    public var cells: [VTCell]
+    public var cells: [VTCell] { didSet { used = cells.count } }
+    /// The cells from here on are `VTCell.blank`: most rows are short, and scrolling need not look at the rest. Whoever
+    /// writes cells and knows better sets it afterwards (`write`, `clear`).
+    private(set) var used: Int
     public var wrapped = false
     /// The row starts a prompt or continues one (OSC 133; libghostty's `semantic_prompt`).
     public var prompt: VTRowPrompt = .none
@@ -79,16 +82,35 @@ public struct VTRow: Equatable, Sendable {
         var blank = VTCell.blank
         blank.style.background = style.background
         cells = Array(repeating: blank, count: columns)
+        used = style.background == .default ? 0 : columns
     }
-    init(cells: [VTCell], wrapped: Bool, prompt: VTRowPrompt) {
-        (self.cells, self.wrapped, self.prompt) = (cells, wrapped, prompt)
+    init(cells: [VTCell], used: Int, wrapped: Bool, prompt: VTRowPrompt) {
+        (self.cells, self.used, self.wrapped, self.prompt) = (cells, used, wrapped, prompt)
     }
-    /// As a new row of the same length, in the same memory; `blanks` is such a row's cells.
-    mutating func clear(_ blanks: [VTCell]) {
+    /// All but `used`, which only says where to look.
+    public static func == (a: VTRow, b: VTRow) -> Bool {
+        a.wrapped == b.wrapped && a.prompt == b.prompt && a.cells == b.cells
+    }
+    /// As a new row of the same length, in the same memory; `blanks` is such a row's cells,
+    /// `areDefault` when they are `VTCell.blank`.
+    mutating func clear(_ blanks: [VTCell], areDefault: Bool) {
+        let count = areDefault ? used : cells.count
         cells.withUnsafeMutableBufferPointer { cells in
-            blanks.withUnsafeBufferPointer { _ = cells.update(fromContentsOf: $0) }
+            blanks.withUnsafeBufferPointer { _ = cells.update(fromContentsOf: UnsafeBufferPointer(rebasing: $0[..<count])) }
         }
-        (wrapped, prompt) = (false, .none)
+        (used, wrapped, prompt) = (areDefault ? 0 : cells.count, false, .none)
+    }
+    /// `text` from `start` on, each character in a copy of `cell`.
+    mutating func write(_ text: UnsafeBufferPointer<UInt8>, at start: Int, as cell: VTCell) {
+        let end = max(used, start + text.count)
+        cells.withUnsafeMutableBufferPointer { cells in
+            var cell = cell
+            for i in 0..<text.count {
+                cell.glyph = VTCellText(ascii: text[i])
+                cells[start + i] = cell
+            }
+        }
+        used = end
     }
     /// The row's text, wide tails skipped, trailing blanks trimmed.
     public var text: String {
@@ -106,18 +128,26 @@ public struct VTScreen: Sendable {
     public internal(set) var rows: Int
     public internal(set) var columns: Int
     public internal(set) var grid: [VTRow]
-    /// Rows scrolled off the top of the primary screen, oldest first (a ring buffer).
+    /// Rows scrolled off the top of the primary screen, oldest first.
     public internal(set) var scrollback: VTScrollback
     /// Most rows kept in the scrollback (a negative value counts as 0).
     public var scrollbackLimit: Int {
-        didSet {
-            if scrollbackLimit < 0 { scrollbackLimit = 0 }
+        get { scrollback.limit }
+        set {
             let before = scrollback.count
-            scrollback.setLimit(scrollbackLimit)
+            scrollback.setLimit(newValue)
             // The oldest rows dropped by a smaller limit leave the top of the primary screen's rows.
             if !onAlternateScreen { removedRows += before - scrollback.count }
             else { shiftInactiveViewport(removed: before - scrollback.count) }
             normalizeViewport()
+        }
+    }
+    /// With these the limit follows the width: `scrollbackLimit` set by itself lasts until the next resize.
+    public var scrollbackLimits: VTScrollbackLimits? {
+        didSet {
+            guard let limits = scrollbackLimits else { return }
+            scrollback.setByteLimit(limits.usedBytes)
+            scrollbackLimit = limits.rows(columns: columns)
         }
     }
     /// Rows gone from the top of the shown screen's rows (history then grid) so far: evicted from a full history,
@@ -205,7 +235,6 @@ public struct VTScreen: Sendable {
     public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
         self.rows = max(1, rows)
         self.columns = max(1, columns)
-        self.scrollbackLimit = max(0, scrollbackLimit)
         scrollback = VTScrollback(limit: scrollbackLimit)
         grid = Array(repeating: VTRow(columns: max(1, columns)), count: max(1, rows))
         scrollBottom = max(1, rows) - 1
@@ -269,18 +298,13 @@ public struct VTScreen: Sendable {
             return
         }
         guard let last = bytes.last else { return }
-        var cell = VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic)
+        let cell = VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic)
         var at = (row: cursorRow, column: cursorColumn), done = 0
         while done < bytes.count {
             if pendingWrap { softWrap() }
             let limit = cursorColumn > rightMargin ? columns : rightMargin + 1
             let count = min(bytes.count - done, limit - cursorColumn), start = cursorColumn
-            grid[cursorRow].cells.withUnsafeMutableBufferPointer { cells in
-                for i in 0..<count {
-                    cell.glyph = VTCellText(ascii: bytes[done + i])
-                    cells[start + i] = cell
-                }
-            }
+            grid[cursorRow].write(UnsafeBufferPointer(rebasing: bytes[done..<done + count]), at: start, as: cell)
             repairWide(row: cursorRow, around: start, width: count)
             at = (cursorRow, start + count - 1)
             advance(by: count, limit: limit)
@@ -603,7 +627,7 @@ public struct VTScreen: Sendable {
         if blanks.count != columns || blanks[0].style.background != style.background {
             blanks = Array(repeating: blankCell(), count: columns)
         }
-        row.clear(blanks)
+        row.clear(blanks, areDefault: style.background == .default)
     }
 
     // MARK: Cursor

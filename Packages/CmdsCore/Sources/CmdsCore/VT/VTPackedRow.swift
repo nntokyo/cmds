@@ -5,7 +5,6 @@ import Foundation
 /// `row` gives back exactly the row it was made of.
 struct VTPackedRow: Sendable {
     private struct Header {
-        var columns: UInt32
         var cells: UInt32
         var runs: UInt32
         var wrapped: Bool
@@ -21,11 +20,19 @@ struct VTPackedRow: Sendable {
 
     /// Header, runs, cells: read and written by this process only.
     private let bytes: ContiguousArray<UInt8>
+    /// The row's width: may change to any that its cells fit in (`fits`).
+    var columns: Int
     private static let headerSize = MemoryLayout<Header>.stride, runSize = MemoryLayout<Run>.stride
 
+    static let empty = VTPackedRow(VTRow(columns: 0))
+
+    /// The memory it takes, about: its bytes, the array's own 32 and its place in the history.
+    var size: Int { bytes.count + 32 + MemoryLayout<Self>.stride }
+
     init(_ row: VTRow) {
+        columns = row.cells.count
         bytes = row.cells.withUnsafeBufferPointer { cells in
-            var count = cells.count
+            var count = row.used
             // Most rows end in many blanks: some at a time first.
             Self.blanks.withUnsafeBytes { blanks in
                 while count >= Self.blanks.count,
@@ -64,7 +71,7 @@ struct VTPackedRow: Sendable {
             let out = UnsafeMutableRawPointer(buffer.baseAddress!)
             // Padding between the fields is written too.
             out.initializeMemory(as: UInt8.self, repeating: 0, count: start)
-            out.storeBytes(of: Header(columns: UInt32(cells.count), cells: UInt32(count), runs: UInt32(runs.count),
+            out.storeBytes(of: Header(cells: UInt32(count), runs: UInt32(runs.count),
                                       wrapped: row.wrapped, isWide: isWide, prompt: row.prompt), as: Header.self)
             var first = 0
             for (r, end) in runs.enumerated() {
@@ -111,7 +118,7 @@ struct VTPackedRow: Sendable {
         bytes.withUnsafeBytes { raw in
             let header = raw.loadUnaligned(as: Header.self), runs = Int(header.runs), count = Int(header.cells)
             let text = Self.headerSize + runs * Self.runSize
-            let cells = [VTCell](unsafeUninitializedCapacity: Int(header.columns)) { out, used in
+            let cells = [VTCell](unsafeUninitializedCapacity: columns) { out, used in
                 var i = 0
                 for r in 0..<runs {
                     let run = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self)
@@ -122,15 +129,22 @@ struct VTPackedRow: Sendable {
                         i += 1
                     }
                 }
-                for i in count..<Int(header.columns) { out.initializeElement(at: i, to: .blank) }
-                used = Int(header.columns)
+                for i in count..<columns { out.initializeElement(at: i, to: .blank) }
+                used = columns
             }
-            return VTRow(cells: cells, wrapped: header.wrapped, prompt: header.prompt)
+            return VTRow(cells: cells, used: count, wrapped: header.wrapped, prompt: header.prompt)
         }
     }
 
     var wrapped: Bool { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).wrapped } }
     var prompt: VTRowPrompt { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).prompt } }
+
+    /// A line of its own that `columns` hold: a reflow only gives it the new width.
+    func fits(_ columns: Int) -> Bool {
+        let header = bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self) }, count = Int(header.cells)
+        // Blanks at the end that are kept for their style alone are dropped by a reflow.
+        return !header.wrapped && count <= columns && (count == 0 || !VTScreen.isPlainBlank(cell(at: count - 1)))
+    }
 
     /// One cell of `row`, without making the others.
     func cell(at column: Int) -> VTCell {
