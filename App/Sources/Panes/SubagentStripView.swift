@@ -123,7 +123,11 @@ private final class SubagentCardView: NSView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        NSLayoutConstraint.activate([
+        // Not required: a card has no width until the strip is laid out (nor in a very narrow pane), and required ones
+        // then conflict, with a log message each (#1219).
+        let rightEdges = [titleLabel, detailLabel].map { $0.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -7) }
+        rightEdges.forEach { $0.priority = .init(999) }
+        NSLayoutConstraint.activate(rightEdges + [
             spinner.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
             spinner.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
             spinner.widthAnchor.constraint(equalToConstant: 12),
@@ -131,10 +135,8 @@ private final class SubagentCardView: NSView {
             doneIcon.centerXAnchor.constraint(equalTo: spinner.centerXAnchor),
             doneIcon.centerYAnchor.constraint(equalTo: spinner.centerYAnchor),
             titleLabel.leadingAnchor.constraint(equalTo: spinner.trailingAnchor, constant: 5),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -7),
             titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 3),
             detailLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
-            detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -7),
             detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
         ])
         setAccessibilityElement(true)

@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
   threshold (80%) stay as they are.
 
+### Fixed
+
+- Subagent cards (#1219): a new card no longer logs conflicting layout constraints before it has its width.
+
 ## [0.169.0] - 2026-12-23
 
 ### Changed
