@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   builds, which the ranges show): the app's CPU 3.5 % → 3.0 % (3.3–3.6 → 2.7–3.2), bringing the sidebar's rows up to
   date 502 ms → 167 ms a minute (202–927 → 118–822).
 
+- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
+  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
+  on; from this version on it stops after 3 compactions that did not bring the context down (#1209). The mark and the
+  notice at the threshold (80%) stay as they are.
+
 ### Fixed
 
 - Loops without an end (#1209):

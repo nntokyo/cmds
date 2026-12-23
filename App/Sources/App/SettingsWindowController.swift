@@ -404,6 +404,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [Self.label(String(localized: "Context warning at:", comment: "Settings › Agents › Orchestration (#865)")), contextPopup],
             [NSGridCell.emptyContentView, Self.note(String(localized: "An agent whose context reaches this is marked on the team board (`cmds team`) and, with the stall notice on, its pane is told once, so it can be compacted at its next break and its task restated.", comment: "Settings › Agents › Orchestration (#865)"))],
             [NSGridCell.emptyContentView, autoCompactCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "You normally do not need this: Claude Code compacts by itself, by default at about 367,000 tokens on models with a 1M context, and so does Codex at its model’s limit. On, cmds compacts earlier, while the agent is idle.", comment: "Settings › Agents › Orchestration, under Compact automatically (#1211)"))],
+            [NSGridCell.emptyContentView, docLinks],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Claude Code and Codex agents over the threshold get /compact typed in once they have been idle 5 minutes with an empty input box, nothing queued and no typing in their pane: never while they work or ask, never in the stall notice’s pane, at most once in 2 hours each, and no more after 3 that did not bring the context down. With the stall notice on, its pane is told to restate the agent’s task afterwards.", comment: "Settings › Agents › Orchestration (#865)"))],
             [NSGridCell.emptyContentView, recoveryCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "A Claude Code agent stopped on an API or network error for 3 minutes gets “Please carry on from where you stopped.” typed in, once per error, at most 3 times an hour and 6 times in a row (until 30 minutes without an error, or you type): only at an empty input box, never over a prompt or while you type. Sign-in errors and limits are left to you and to account switching.", comment: "Settings › Agents › Orchestration (#904)"))],
@@ -761,6 +763,31 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private static func label(_ text: String) -> NSTextField {
         NSTextField(labelWithString: text)
+    }
+
+    /// The agents' own pages about compaction, under Compact automatically.
+    private lazy var docLinks: NSStackView = {
+        let claude = Self.linkButton(String(localized: "Claude Code’s guide", comment: "Settings › Agents › Orchestration: opens Claude Code's page about automatic compaction"), target: self, action: #selector(openClaudeCompaction))
+        let codex = Self.linkButton(String(localized: "Codex’s settings", comment: "Settings › Agents › Orchestration: opens Codex's configuration reference"), target: self, action: #selector(openCodexConfiguration))
+        let stack = NSStackView(views: [claude, codex])
+        stack.spacing = 12
+        return stack
+    }()
+
+    private static func linkButton(_ title: String, target: AnyObject, action: Selector) -> NSButton {
+        let button = NSButton(title: title, target: target, action: action)
+        button.isBordered = false
+        button.contentTintColor = .linkColor
+        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        button.setAccessibilityRole(.link)
+        return button
+    }
+
+    @objc private func openClaudeCompaction() { Self.openPage("https://code.claude.com/docs/en/model-config#context-window-and-auto-compaction") }
+    @objc private func openCodexConfiguration() { Self.openPage("https://developers.openai.com/codex/config-reference") }
+
+    private static func openPage(_ address: String) {
+        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
     }
 
     private static func note(_ text: String) -> NSTextField {
