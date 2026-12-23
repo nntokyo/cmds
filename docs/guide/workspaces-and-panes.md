@@ -501,7 +501,8 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
   the Keychain keeps them only with **Save in Keychain** ticked ([Passwords](#passwords)). Cancel shows the server's
   own answer (401).
 - If a page's web content process ends (it crashed or was killed), the page reloads by itself; when that happens
-  again within a minute, a notice with **Reload** stays instead. The address stays in the address bar and
+  again within a minute, a notice with **Reload** stays instead (in the other frames of a responsive view, their label
+  says so; Reload loads them again). The address stays in the address bar and
   `cmds browser url` meanwhile.
 
 ### Passwords
@@ -594,7 +595,9 @@ cmds browser responsive --off                               # show the page once
 
 - **Navigation** follows you: following a link, submitting, going back or typing an address in any frame loads the
   new address in the others. A frame that cmds sent to an address ignores its own address changes until a second
-  after that page loaded, so a site that redirects phones elsewhere (`m.` sites) does not bounce the frames around.
+  after that page loaded, so a site that redirects phones elsewhere (`m.` sites) does not bounce the frames around. When a page redirects by size later than that, the frames stop
+  following each other after three turns (their labels say so) until 30 seconds pass without a change or you open an
+  address.
 - **Scrolling** (Sync Scrolling, on by default) moves the other frames to the same *proportion* of their page: half
   way down the phone page is half way down the desktop page, as the same content is taller at narrower widths.
   The position is the share of the scrollable height (`scrollY / (scrollHeight − innerHeight)`), so sections line
@@ -625,6 +628,10 @@ cmds browser watch --off
   folder (`file:///…/build/index.html`) still reloads for the files in its own folder.
 - **Debounced**: a save that writes several files reloads once, 0.3 s after the last change (at least every 2 s
   while a folder keeps changing).
+- **Reloads that cause themselves end**: when the server writes a file into the folder with each request (a log, a
+  database), every reload would cause the next. After 5 reloads in a row, each less than 2 s after the one before, or 30
+  in 10 minutes, the page stays; the button turns red and its tooltip and menu say so. The next change goes on reloading
+  it (after the second limit: the first one after 10 s without a change). Better: watch a folder the server does not write to.
 - **Local pages only**: `file://`, `localhost` (and `*.localhost`), `127.0.0.1` and `::1`. A page on the web does not
   reload, so a link away from your dev server stops the reloads, until you turn on **Also Reload Remote Pages**
   (`--remote`).

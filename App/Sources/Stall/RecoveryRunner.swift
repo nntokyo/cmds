@@ -40,10 +40,10 @@ final class RecoveryRunner {
     func check(now: Date = Date()) {
         guard Self.enabled else {
             // Turned off: nothing more is typed, and lines still waiting are taken back. The lines sent stay
-            // counted (`maxPerWindow`), so turning it off and on does not start the hour again.
+            // counted (`maxPerWindow`, `maxInARow`), so turning it off and on does not start the hour again.
             for entry in queued.values { try? controller.paneQueue.cancel(id: entry.item) }
             queued = [:]
-            tracks = tracks.mapValues { Recovery.Track(sent: $0.sent) }
+            tracks = tracks.mapValues { Recovery.Track(sent: $0.sent, inARow: $0.inARow) }
             return
         }
         let errors = controller.teamBoard.stallReading(now: now).errors
@@ -53,7 +53,8 @@ final class RecoveryRunner {
             var track = tracks[pane.id] ?? Recovery.Track()
             let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
             let group = pane.terminal?.foregroundProcessGroupID
-            Recovery.observe(&track, error: Recovery.errorOnScreen(errors[pane.id], inputBox: box), process: group, now: now)
+            Recovery.observe(&track, error: Recovery.errorOnScreen(errors[pane.id], inputBox: box), process: group,
+                             typedAt: pane.terminal?.lastKeyDownAt, now: now)
             followQueued(pane, errorNow: track.errorSince != nil, now: now)
             defer { tracks[pane.id] = track }
             guard queued[pane.id] == nil else { continue }

@@ -12,6 +12,16 @@
         }
       }
     },
+    "Held: each reload changed files in the folder. Choose a folder the server does not write to.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止中：再読み込みのたびにフォルダのファイルが変わります。サーバーが書き込まないフォルダを選んでください。"
+          }
+        }
+      }
+    },
     "less than a minute": {
       "comment": "dashboard (#1156): VoiceOver for how long an agent has been in its state, when under a minute",
       "localizations": {
@@ -52,6 +62,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "状態別のエージェント"
+          }
+        }
+      }
+    },
+    "Not following: the page redirects by size": {
+      "comment": "responsive view (#1209): label while the frames no longer load each other's address",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連動を停止：ページがサイズごとに転送されます"
           }
         }
       }
@@ -165,6 +186,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "会話全体をコピー"
+          }
+        }
+      }
+    },
+    "Page ended unexpectedly": {
+      "comment": "responsive view (#1209): label of a frame whose page crashed twice",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページが予期せず終了しました"
           }
         }
       }

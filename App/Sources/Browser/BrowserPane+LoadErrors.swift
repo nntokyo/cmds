@@ -27,6 +27,11 @@ struct BrowserLoadFailure {
     let crashed: Bool
 }
 
+/// `CrashReloads` of one web view (`BrowserPane.crashReloads`).
+final class CrashReloadsBox {
+    var value = CrashReloads()
+}
+
 extension BrowserPane {
     /// A navigation of `webView` failed (`BrowserPageDelegate`): the notice, unless it was only replaced or cancelled.
     func loadDidFail(in webView: WKWebView, error: Error, url pendingURL: URL?) {
@@ -48,14 +53,15 @@ extension BrowserPane {
 
     /// The WebContent process of `webView` ended: reload once, else the notice with Reload.
     func webContentProcessDidTerminate(_ webView: WKWebView) {
-        guard webView === self.webView else {
-            webView.reload()  // a responsive view's other frame
+        let record = crashReloads.object(forKey: webView) ?? CrashReloadsBox()
+        crashReloads.setObject(record, forKey: webView)
+        let reloads = record.value.reloads(at: Date())
+        guard webView === self.webView else {  // a responsive view's other frame, a pop-up
+            if reloads { webView.reload() } else { responsiveView?.showEnded(webView) }
             return
         }
         let url = loadFailure?.url ?? webView.url ?? lastCommittedURL
-        let now = Date()
-        if let url, lastCrashReload.map({ now.timeIntervalSince($0) > 60 }) ?? true {
-            lastCrashReload = now
+        if let url, reloads {
             clearLoadFailure()
             load(url)
             return

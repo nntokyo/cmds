@@ -23,13 +23,14 @@ extension BrowserPane {
 
     var watchJSON: JSONValue {
         BrowserWatch.json(watch, active: watch == nil ? nil : directoryWatcher != nil && watchProblem == nil,
-                          problem: watchProblem)
+                          problem: watchProblem, held: reloadGuard.isHeld)
     }
 
     func setWatch(_ watch: BrowserWatch?) {
         guard watch != self.watch else { return }
         if watch?.folder != self.watch?.folder { watchEventID = nil }  // no replay of another folder's history
         self.watch = watch
+        reloadGuard = ReloadGuard()
         updateWatcher()
         if watch == nil { watchEventID = nil }  // turned on again later: nothing to replay
         updateWatchButton()
@@ -102,6 +103,10 @@ extension BrowserPane {
                 self.watchDebounce.reset()
                 self.watchReload = nil
                 guard self.window != nil, self.watch?.reloads(self.webView.url) == true else { return }
+                let wasHeld = self.reloadGuard.isHeld
+                let reloads = self.reloadGuard.reloads(at: Date())
+                if self.reloadGuard.isHeld != wasHeld { self.updateWatchButton() }
+                guard reloads else { return }
                 self.reload()
                 #if DEBUG
                 self.watchReloadCount += 1
@@ -122,7 +127,7 @@ extension BrowserPane {
     // MARK: - Toolbar
 
     func updateWatchButton() {
-        let failed = watch != nil && watchProblem != nil
+        let failed = watch != nil && (watchProblem != nil || reloadGuard.isHeld)
         watchButton.contentTintColor = watch == nil ? nil : failed ? .systemRed : .controlAccentColor
         watchButton.image = NSImage(systemSymbolName: watch == nil ? "eye" : failed ? "eye.trianglebadge.exclamationmark" : "eye.fill",
                                     accessibilityDescription: Self.watchTitle)
@@ -133,9 +138,15 @@ extension BrowserPane {
                 tip += "\n" + problem
             } else if directoryWatcher == nil {
                 tip += "\n" + String(localized: "Paused: the page is not local or the pane is not on screen.")
+            } else if reloadGuard.isHeld {
+                tip += "\n" + Self.watchHeldText
             }
         }
         watchButton.toolTip = tip
+    }
+
+    private static var watchHeldText: String {
+        String(localized: "Held: each reload changed files in the folder. Choose a folder the server does not write to.")
     }
 
     /// Why the watch is not watching, for the toolbar (`browser.watch` reports `BrowserWatch.Problem.message`).
@@ -179,7 +190,9 @@ extension BrowserPane {
         let folderTitle = folder.map { String(localized: "Folder: \(($0 as NSString).abbreviatingWithTildeInPath)") }
             ?? String(localized: "Folder: none")
         menu.addItem(item(folderTitle, nil, enabled: false))
-        if let problem = watchProblemText { menu.addItem(item(problem, nil, enabled: false)) }
+        if let problem = watchProblemText ?? (watch != nil && reloadGuard.isHeld ? Self.watchHeldText : nil) {
+            menu.addItem(item(problem, nil, enabled: false))
+        }
         menu.addItem(item(String(localized: "Choose Folder…"), #selector(chooseWatchFolder)))
         menu.addItem(.separator())
         let remote = item(String(localized: "Also Reload Remote Pages"), #selector(toggleWatchRemote), on: watch?.remote == true,
