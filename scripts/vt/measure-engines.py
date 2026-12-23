@@ -14,10 +14,10 @@ and their folders removed.
   latency     milliseconds from a key's `keyDown` to other pixels on the view's layer, the program being `cat`
   memory      megabytes of footprint a pane, over 8 panes: empty, and after 20,000 lines of output
 """
+import ctypes
 import importlib.util
 import json
 import os
-import re
 import shutil
 import statistics
 import subprocess
@@ -31,22 +31,28 @@ images = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(images)
 screens = images.screens
 rpc = screens.rpc
-PANES = 8
+PANES, IDLE = 8, 15
+
+
+libc = ctypes.CDLL(None)
+timebase = (ctypes.c_uint32 * 2)()
+libc.mach_timebase_info(timebase)
+
+
+def usage(pid):
+    """The process's CPU seconds so far and its physical footprint in MB, as Activity Monitor shows it."""
+    info = (ctypes.c_uint64 * 64)()  # rusage_info_v0: 16 bytes of UUID, user and system time, ..., the footprint tenth
+    if libc.proc_pid_rusage(pid, 0, info) != 0:
+        raise RuntimeError(f"no process {pid}")
+    return (info[2] + info[3]) * timebase[0] / timebase[1] / 1e9, info[9] / 1048576
 
 
 def cpu(pid):
-    """The process's CPU seconds so far."""
-    minutes, seconds = subprocess.run(["ps", "-o", "time=", "-p", str(pid)], capture_output=True, text=True,
-                                      check=True).stdout.strip().rsplit(":", 1)
-    hours, _, minutes = minutes.rpartition(":")
-    return int(hours or 0) * 3600 + int(minutes) * 60 + float(seconds)
+    return usage(pid)[0]
 
 
 def footprint(pid):
-    """The process's physical footprint in MB, as Activity Monitor shows it."""
-    out = subprocess.run(["footprint", "-p", str(pid)], capture_output=True, text=True).stdout
-    value, unit = re.search(r"Footprint: ([\d.]+) (KB|MB|GB)", out).groups()
-    return float(value) * {"KB": 1 / 1024, "MB": 1, "GB": 1024}[unit]
+    return usage(pid)[1]
 
 
 def type_line(sock, pane, text):
@@ -97,8 +103,8 @@ def measure(app, engine, only, log, blinks):
         if "idle" in only:
             time.sleep(5)
             before = cpu(pid)
-            time.sleep(30)
-            result["idle_blinking_ms_per_s" if blinks else "idle_steady_ms_per_s"] = (cpu(pid) - before) / 30 * 1000
+            time.sleep(IDLE)
+            result["idle_blinking_ms_per_s" if blinks else "idle_steady_ms_per_s"] = (cpu(pid) - before) / IDLE * 1000
         if blinks:
             return result
         if "latency" in only:
