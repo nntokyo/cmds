@@ -261,7 +261,7 @@ public struct VTTerminal: Sendable {
         case .csi(let params, let marker, let intermediates, let final): csi(params, marker, intermediates, final, &events)
         case .esc(let intermediates, let final): esc(intermediates, final)
         case .osc(let bytes, let bell): osc(bytes, bell: bell, &events)
-        case .dcs: break // DECRQSS, sixel, tmux passthrough: later
+        case .dcs(_, let marker, let intermediates, let final, let data): dcs(marker, intermediates, final, data, &events)
         }
     }
 
