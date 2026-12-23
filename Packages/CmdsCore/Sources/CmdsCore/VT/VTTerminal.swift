@@ -261,7 +261,7 @@ public struct VTTerminal: Sendable {
                 let (row, column) = reportedCursor()
                 events.append(.reply(Array("\u{1B}[?\(row);\(column)R".utf8)))  // as xterm and libghostty
             }
-            if selector == 996 { events.append(.reply(colorSchemeReport)) }
+            if selector == 996, params.count == 1 { events.append(.reply(colorSchemeReport)) }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "u")):
             events.append(.reply(Array("\u{1B}[?\(keyboardFlags)u".utf8)))
         case (UInt8(ascii: ">"), [], UInt8(ascii: "m")):

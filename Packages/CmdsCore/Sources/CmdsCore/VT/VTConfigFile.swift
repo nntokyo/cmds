@@ -18,7 +18,7 @@ public struct VTConfigFile {
     private let home: String
     private let read: (String) -> [UInt8]?
 
-    /// The files are read once each. `themeFolders`: where a theme's name is looked up, the first one that has it wins.
+    /// An included file is read once, however often it is named. `themeFolders`: where a theme's name is looked up, the first one that has it wins.
     public static func load(files: [String], themeFolders: [String], home: String,
                             read: @escaping (String) -> [UInt8]? = VTConfigFile.contents) -> VTConfigFile.Loaded {
         var file = VTConfigFile(home: home, read: read)
@@ -30,12 +30,11 @@ public struct VTConfigFile {
         }
         let theme = file.theme
         func config(_ name: String?) -> VTUserConfig {
-            let path = name.flatMap { name in
-                name.hasPrefix("/") ? name : name.contains("/") ? nil
-                    : themeFolders.map { $0 + "/" + name }.first { read($0) != nil }
+            let paths = name.map { name in
+                name.hasPrefix("/") ? [name] : name.contains("/") ? [] : themeFolders.map { $0 + "/" + name }
             }
             // The user's own lines come after the theme's.
-            return VTUserConfig((path.flatMap(read).map(Self.entries) ?? []) + file.entries)
+            return VTUserConfig((paths?.lazy.compactMap(read).first.map(Self.entries) ?? []) + file.entries)
         }
         let light = config(theme?.light)
         return Loaded(light: light, dark: theme?.dark == theme?.light ? light : config(theme?.dark))
@@ -83,9 +82,23 @@ public struct VTConfigFile {
             let name = Self.unquoted(value.hasPrefix("?") ? String(value.dropFirst()) : value)
             guard !name.isEmpty else { continue }
             includes.append(name.hasPrefix("~/") ? home + name.dropFirst() : name.hasPrefix("/") ? name
-                : (folder as NSString).appendingPathComponent(name))
+                : Self.resolved((folder as NSString).appendingPathComponent(name)))
         }
         entries += new
+    }
+
+    /// The file a link leads to (what it includes is next to it, not to the link), and one name for each file.
+    private static func resolved(_ path: String) -> String {
+        if let real = realpath(path, nil) {
+            defer { free(real) }
+            return String(cString: real)
+        }
+        // Not there: by its text alone. (`standardizingPath` would also take a leading /private away.)
+        var parts: [Substring] = []
+        for part in path.split(separator: "/") where part != "." {
+            if part == ".." { _ = parts.popLast() } else { parts.append(part) }
+        }
+        return "/" + parts.joined(separator: "/")
     }
 
     /// `theme`: one for both appearances, or `light:NAME,dark:NAME`.
@@ -105,7 +118,8 @@ public struct VTConfigFile {
             return (name, name)
         }
         var names: [String: String] = [:]
-        for part in value.split(separator: ",") {
+        for part in (value.hasSuffix(",") ? value.dropLast() : value[...])
+            .split(separator: ",", omittingEmptySubsequences: false) {
             guard let colon = part.firstIndex(of: ":") else { return nil }
             let key = part[..<colon].trimmingCharacters(in: blanks)
             guard key == "light" || key == "dark" else { return nil }

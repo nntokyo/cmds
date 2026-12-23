@@ -190,7 +190,8 @@ public final class VTSession: @unchecked Sendable {
     }
 
     /// What programs see of the user's config and of the view's appearance: colours they ask for, and whether the cursor
-    /// blinks when they do not say. One that wants to be told (mode 2031) is, when something changed.
+    /// blinks when they do not say. One that wants to be told (mode 2031) is, when
+    /// the colours or the appearance changed.
     public func configure(_ config: VTUserConfig, isDark: Bool) {
         let colors = config.drawnColors
         lock.withLock {

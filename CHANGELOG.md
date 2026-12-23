@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   builds, which the ranges show): the app's CPU 3.5 % → 3.0 % (3.3–3.6 → 2.7–3.2), bringing the sidebar's rows up to
   date 502 ms → 167 ms a minute (202–927 → 118–822).
 
+### Fixed
+
+- Terminal (#1198): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), terminals
+  have the dark one, as cmds' window is always dark. They always had the light one. A program that asks for the
+  appearance is told "dark" from the start.
+
 ## [0.168.0] - 2026-12-22
 
 ### Changed

@@ -191,7 +191,8 @@ final class GhosttySurfaceView: NSView {
     }
 
     private func updateColorScheme() {
-        guard let surface else { return }
+        // Out of a window a view has the system's appearance, not the window's.
+        guard let surface, window != nil else { return }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         ghostty_surface_set_color_scheme(surface, dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }

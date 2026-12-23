@@ -70,7 +70,7 @@ public struct VTUserConfig: Equatable, Sendable {
         switch key {
         case "font-family":
             if isEmpty { fontFamilies = [] } else if let value { fontFamilies.append(value) }
-        case "font-size": change(\.fontSize) { Double($0).flatMap { $0.isFinite ? min(max($0, 1), 255) : nil } }
+        case "font-size": change(\.fontSize) { Self.number($0).flatMap { $0.isFinite ? min(max($0, 1), 255) : nil } }
         case "foreground": change(\.colors.foreground, Self.color)
         case "background": change(\.colors.background, Self.color)
         case "palette": setPalette(value)
@@ -98,10 +98,10 @@ public struct VTUserConfig: Equatable, Sendable {
         case "bold-is-bright": if isOn { colors.bold = .bright }
         case "faint-opacity":
             change(\.colors.faintAlpha) {
-                Double($0).flatMap { $0.isNaN ? nil : UInt8((min(max($0, 0), 1) * 255).rounded(.up)) }
+                Self.number($0).flatMap { $0.isNaN ? nil : UInt8((min(max($0, 0), 1) * 255).rounded(.up)) }
             }
         case "minimum-contrast":
-            change(\.minimumContrast) { Double($0).flatMap { $0.isNaN ? nil : min(max($0, 1), 21) } }
+            change(\.minimumContrast) { Self.number($0).flatMap { $0.isNaN ? nil : min(max($0, 1), 21) } }
         case "osc-color-report-format":
             change(\.colorReplies) { ["none": VTTerminal.ColorReplies.none, "8-bit": .narrow, "16-bit": .wide][$0] }
         case "window-padding-x":
@@ -124,7 +124,8 @@ public struct VTUserConfig: Equatable, Sendable {
         guard let equals = value.firstIndex(of: "=") else { return }
         let index = value[..<equals].trimmingCharacters(in: Self.blanks).lowercased()
         let radix = ["0x": 16, "0o": 8, "0b": 2][String(index.prefix(2))]
-        guard let number = UInt8(radix == nil ? index : String(index.dropFirst(2)), radix: radix ?? 10),
+        guard let number = Self.digits(radix == nil ? index : String(index.dropFirst(2)))
+            .flatMap({ UInt8($0, radix: radix ?? 10) }),
               let color = Self.color(String(value[value.index(after: equals)...])) else { return }
         colors.palette[Int(number)] = color
         paletteKeys.insert(number)
@@ -136,6 +137,13 @@ public struct VTUserConfig: Equatable, Sendable {
         ["1": true, "t": true, "T": true, "true": true, "0": false, "f": false, "F": false, "false": false][value]
     }
 
+    /// Without the underscores Zig allows inside a number.
+    private static func digits(_ value: String) -> String? {
+        value.hasPrefix("_") || value.hasSuffix("_") ? nil : value.replacingOccurrences(of: "_", with: "")
+    }
+
+    private static func number(_ value: String) -> Double? { digits(value).flatMap(Double.init) }
+
     private static func color(_ value: String) -> RGB? { VTColorSpec.parse(value.utf8) }
 
     private static func choice(_ value: String) -> VTColorScheme.Choice? {
@@ -146,10 +154,10 @@ public struct VTUserConfig: Equatable, Sendable {
         }
     }
 
-    /// One number for both sides, or two with a comma. (Larger ones than a screen leave no grid either way.)
+    /// One number for both sides, or two with a comma. (Larger ones than a screen leave one cell either way.)
     private static func pair(_ value: String) -> [Int]? {
         let parts = value.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
-            .map { UInt32($0.trimmingCharacters(in: blanks)).map { Int(min($0, 100_000)) } }
+            .map { digits($0.trimmingCharacters(in: blanks)).flatMap { UInt32($0) }.map { Int(min($0, 100_000)) } }
         guard let first = parts[0], let last = parts[parts.count - 1] else { return nil }
         return [first, last]
     }
@@ -171,14 +179,13 @@ public struct VTGridLayout: Equatable, Sendable {
     public var columns: Int, rows: Int
     public var left: Int, top: Int
 
-    /// Nil when not one cell fits.
+    /// Nil when the view is smaller than a cell. Padding that leaves no room for one still leaves one, as there.
     public init?(width: Int, height: Int, cellWidth: Int, cellHeight: Int, scale: Double, config: VTUserConfig) {
-        guard cellWidth > 0, cellHeight > 0 else { return nil }
+        guard cellWidth > 0, cellHeight > 0, width >= cellWidth, height >= cellHeight else { return nil }
         func pixels(_ points: Int) -> Int { Int((Double(points) * scale).rounded(.down)) }
         let padding = config.padding, (left, right) = (pixels(padding.left), pixels(padding.right))
-        columns = (width - left - right) / cellWidth
-        rows = (height - pixels(padding.top) - pixels(padding.bottom)) / cellHeight
-        guard columns > 0, rows > 0 else { return nil }
+        columns = max(1, (width - left - right) / cellWidth)
+        rows = max(1, (height - pixels(padding.top) - pixels(padding.bottom)) / cellHeight)
         (self.left, top) = (left, pixels(padding.top))
         guard config.balance != .none else { return }
         self.left = (width - columns * cellWidth) / 2

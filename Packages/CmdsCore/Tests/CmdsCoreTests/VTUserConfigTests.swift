@@ -119,15 +119,61 @@ final class VTUserConfigTests: XCTestCase {
         let files = ["/c/config": "config-file = sub/more\nfont-size = 10\nforeground = red",
                      "/c/sub/more": "font-size = 11\nconfig-file = \"?../sub/last\"\nconfig-file = ~/own\nconfig-file = /c/sub/more",
                      "/c/sub/last": "font-size = 12", "/c/second": "font-size = 9", "/home/own": "font-size = 14"]
-        // The path keeps its `..`, which the file system resolves.
         var read = files
-        read["/c/sub/../sub/last"] = files["/c/sub/last"]
         let loaded = load(read, start: ["/c/config", "/c/missing", "/c/second"])
         XCTAssertEqual(loaded.light.fontSize, 14)
         XCTAssertEqual(loaded.light.colors.foreground, RGB(255, 0, 0))
         // An empty value forgets the files before it.
         read["/c/second"] = "config-file =\nfont-size = 9"
         XCTAssertEqual(load(read, start: ["/c/config", "/c/second"]).light.fontSize, 9)
+    }
+
+    /// What a linked file includes is next to the file, not to the link; a file with two names is read once.
+    func testIncludesThroughLinks() throws {
+        let manager = FileManager.default
+        // By its real path: /var is a link itself.
+        let temporary = try XCTUnwrap(realpath(manager.temporaryDirectory.path, nil))
+        defer { free(temporary) }
+        let folder = URL(fileURLWithPath: String(cString: temporary)).appendingPathComponent("vt-config-\(UUID().uuidString)")
+        defer { try? manager.removeItem(at: folder) }
+        for name in ["c", "real"] {
+            try manager.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        func write(_ name: String, _ text: String) throws {
+            try text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        try write("c/config", "config-file = link\nconfig-file = one\nconfig-file = two\nconfig-file = ./one")
+        try write("c/more", "background = red")
+        try write("c/one", "font-size = 11")
+        try write("c/two", "font-size = 12")
+        try write("real/colors", "config-file = more")
+        try write("real/more", "background = blue")
+        try manager.createSymbolicLink(atPath: folder.path + "/c/link", withDestinationPath: "../real/colors")
+        let loaded = VTConfigFile.load(files: [folder.path + "/c/config"], themeFolders: [], home: "/home")
+        XCTAssertEqual(loaded.light.colors.background, RGB(0, 0, 255))
+        XCTAssertEqual(loaded.light.fontSize, 12)
+        // Round in circles, each time under other names.
+        var reads = 0
+        try write("c/config", "config-file = real/../a\nconfig-file = ../real/../c/a")
+        try write("c/a", "config-file = ./a\nconfig-file = ../c/a\nconfig-file = gone/../b")
+        try write("c/b", "config-file = gone/../a\nconfig-file = ../real/../c/b\nfont-size = 13")
+        let circle = VTConfigFile.load(files: [folder.path + "/c/config"], themeFolders: [], home: "/home") {
+            reads += 1
+            return reads < 100 ? VTConfigFile.contents(of: $0) : nil
+        }
+        XCTAssertEqual(circle.light.fontSize, 13)
+        XCTAssertEqual(reads, 3)
+    }
+
+    func testNumbersWithUnderscores() {
+        let c = config("palette = 1_0=red\npalette = 0x1_1=red\nwindow-padding-x = 1_0\nfont-size = 1_4.5\n"
+            + "minimum-contrast = _3\nwindow-padding-y = 3_")
+        XCTAssertEqual(c.colors.palette[10], RGB(255, 0, 0))
+        XCTAssertEqual(c.colors.palette[17], RGB(255, 0, 0))
+        XCTAssertEqual(c.padding.left, 10)
+        XCTAssertEqual(c.fontSize, 14.5)
+        XCTAssertEqual(c.minimumContrast, 1)
+        XCTAssertEqual(c.padding.top, VTUserConfig().padding.top)
     }
 
     func testThemes() {
@@ -147,7 +193,7 @@ final class VTUserConfigTests: XCTestCase {
         XCTAssertEqual(two.light.colors.background, RGB(255, 255, 255))
         XCTAssertEqual(two.dark.colors.background, RGB(0, 0, 0))
         XCTAssertEqual(load("theme = ~/own").light.colors.background, RGB(0x10, 0x10, 0x10))
-        for text in ["theme = Missing", "theme = ../themes/Day", "theme = light:Day", "theme = Day\ntheme ="] {
+        for text in ["theme = Missing", "theme = ../themes/Day", "theme = light:Day", "theme = light:Day,,dark:Night", "theme = Day\ntheme ="] {
             XCTAssertEqual(load(text).light, VTUserConfig(), text)
         }
         XCTAssertEqual(load("theme = Night\ntheme = light:Day").light.colors.background, RGB(0, 0, 0), "a wrong one")
@@ -195,8 +241,11 @@ final class VTUserConfigTests: XCTestCase {
         XCTAssertEqual([l.rows, l.top], [4, 19])
         l = try XCTUnwrap(layout("window-padding-balance = true\nwindow-padding-y = 5"))
         XCTAssertEqual([l.rows, l.top], [4, 9], "half of the padding on both sides and a cell")
-        XCTAssertNil(layout("", 17, 100))
-        XCTAssertNil(layout("window-padding-x = 4000000000"))
+        XCTAssertNil(layout("", 9, 100))
+        l = try XCTUnwrap(layout("window-padding-x = 4000000000"))
+        XCTAssertEqual([l.columns, l.rows, l.left], [1, 5, 200_000], "no room left: still a cell, outside")
+        l = try XCTUnwrap(layout("window-padding-x = 200\nwindow-padding-balance = equal"))
+        XCTAssertEqual([l.columns, l.left], [1, 97])
         XCTAssertNil(VTGridLayout(width: 10, height: 10, cellWidth: 0, cellHeight: 1, scale: 1, config: .init()))
     }
 }

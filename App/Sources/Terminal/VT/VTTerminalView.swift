@@ -118,7 +118,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     // MARK: Size
 
-    /// The font of cmds › Settings (a family, as libghostty's `font-family`; or libghostty's default size) and its
+    /// The font of cmds › Settings or else of the user's Ghostty config, and its
     /// cell as `VTFontMetrics` computes it.
     private func updateFont() {
         let settings = AppSettings.shared
@@ -656,7 +656,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         watchWindow(window != nil && !closed)
         guard !closed else { return }
         if let window {
-            if window.backingScaleFactor != scale { updateFont() }
+            // AppKit tells of the window's appearance before `window` is set.
+            if updateConfiguration() || window.backingScaleFactor != scale { updateFont() }
             needsDisplay = true
         } else {
             // Rebuilding a split tree takes every pane out and back in one turn (#1171).
