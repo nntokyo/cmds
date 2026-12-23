@@ -67,6 +67,8 @@ public final class VTSession: @unchecked Sendable {
         self.pty = pty
         self.delegateQueue = DispatchQueue(label: "cmds.vt.session.delegate", target: delegateQueue)
         terminal = VTTerminal(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
+        // Takes some milliseconds the first time: not while the first letter past ASCII waits.
+        DispatchQueue.global(qos: .utility).async { _ = VTWidth.basicPlane.count }
     }
 
     /// Begins reading the program's output and watching for its end (after the callbacks are set). Only the first

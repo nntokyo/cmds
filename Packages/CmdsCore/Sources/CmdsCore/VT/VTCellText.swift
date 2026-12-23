@@ -15,61 +15,79 @@ struct VTCellText: Equatable, Hashable, Sendable {
 
     init(ascii: UInt8) { value = UInt32(ascii) }
 
-    /// Of a cluster, or of its first character alone when the table is full.
-    init<S: Collection>(_ scalars: S) where S.Element == Unicode.Scalar {
-        guard let first = scalars.first else { self = .empty; return }
-        if scalars.count == 1 { self.init(first) }
-        else if let index = Self.clusters.index(of: Array(scalars)) { self.init(value: Self.clusterFlag | index) }
-        else { self.init(first) }
-    }
-
-    init(text: String) { self.init(text.unicodeScalars) }
-
     /// The value `packed` gave.
     init(packed: UInt32) { value = packed }
 
+    /// Of a cluster what fits when the table is full.
+    init(text: String) {
+        var cell = VTCellText.empty, quota = Int.max
+        for scalar in text.unicodeScalars { cell = cell.adding(scalar, quota: &quota) ?? cell }
+        self = cell
+    }
+
+    /// This text and one more scalar; nil when that is a cluster nobody showed before and `quota` or the table is used up.
+    func adding(_ scalar: Unicode.Scalar, quota: inout Int) -> VTCellText? {
+        if isEmpty { return VTCellText(scalar) }
+        return Self.clusters.index(of: .init(before: value, last: scalar.value), quota: &quota)
+            .map { VTCellText(value: Self.clusterFlag | $0) }
+    }
+
     var isEmpty: Bool { value == 0 }
 
-    /// Several characters, kept in the table.
-    var isCluster: Bool { value & Self.clusterFlag != 0 }
+    private var isCluster: Bool { value & Self.clusterFlag != 0 }
 
     var text: String {
         if value == 0 { return "" }
-        if isCluster { return Self.clusters.text(value & ~Self.clusterFlag) }
-        return Unicode.Scalar(value).map { String(Character($0)) } ?? ""
+        if !isCluster { return Unicode.Scalar(value).map { String(Character($0)) } ?? "" }
+        var text = ""
+        text.unicodeScalars.append(contentsOf: scalars)
+        return text
     }
 
-    var firstScalar: Unicode.Scalar? {
-        if value == 0 { return nil }
-        return isCluster ? text.unicodeScalars.first : Unicode.Scalar(value)
+    var firstScalar: Unicode.Scalar? { isCluster ? scalars.first : value == 0 ? nil : Unicode.Scalar(value) }
+
+    var scalars: [Unicode.Scalar] {
+        var out: [Unicode.Scalar] = [], next = self
+        while next.isCluster {
+            let link = Self.clusters.link(next.value & ~Self.clusterFlag)
+            if let scalar = Unicode.Scalar(link.last) { out.append(scalar) }
+            next = VTCellText(value: link.before)
+        }
+        if next.value != 0, let scalar = Unicode.Scalar(next.value) { out.append(scalar) }
+        return out.reversed()
     }
 
-    private static let clusters = Clusters(limit: 1 << 16)
+    private static let clusters = Clusters(limit: 1 << 21)
 
-    /// Every cluster shown so far, and what each was while it grew. Never emptied, as any cell may name one; real text has some thousands. A program that
-    /// makes up ever new ones fills it, and further new clusters then show their first character only.
+    /// Every cluster shown so far, each as the text before its last scalar and that scalar: some 30 bytes. Never emptied,
+    /// as any cell may name one. Real text has some thousands; each terminal may add only so many (`VTScreen`), so one
+    /// that makes up ever new ones does not take the room of the others.
     final class Clusters: @unchecked Sendable {
+        struct Link: Hashable {
+            /// A `VTCellText.value`.
+            var before: UInt32
+            var last: UInt32
+        }
+
         private let limit: Int
         private let lock = NSLock()
-        private var texts: [String] = []
-        /// By scalars, not by `String`, which counts different sequences as equal.
-        private var indexes: [[Unicode.Scalar]: UInt32] = [:]
+        private var links: [Link] = []
+        private var indexes: [Link: UInt32] = [:]
 
         init(limit: Int) { self.limit = limit }
 
-        /// Nil for a new one when the table is full.
-        func index(of scalars: [Unicode.Scalar]) -> UInt32? {
+        /// Nil for a new one without room for it.
+        func index(of link: Link, quota: inout Int) -> UInt32? {
             lock.withLock {
-                if let known = indexes[scalars] { return known }
-                guard texts.count < limit else { return nil }
-                var text = ""
-                text.unicodeScalars.append(contentsOf: scalars)
-                texts.append(text)
-                indexes[scalars] = UInt32(texts.count - 1)
-                return UInt32(texts.count - 1)
+                if let known = indexes[link] { return known }
+                guard quota > 0, links.count < limit else { return nil }
+                quota -= 1
+                links.append(link)
+                indexes[link] = UInt32(links.count - 1)
+                return UInt32(links.count - 1)
             }
         }
 
-        func text(_ index: UInt32) -> String { lock.withLock { texts[Int(index)] } }
+        func link(_ index: UInt32) -> Link { lock.withLock { links[Int(index)] } }
     }
 }
