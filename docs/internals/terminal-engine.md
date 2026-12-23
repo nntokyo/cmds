@@ -153,7 +153,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      command, several of them, a file, a temporary file (removed, if it is in a place for those and named as the protocol
      says) or shared memory (removed); RGB, RGBA and PNG, deflated or not; up to 10,000 pixels a side and 400 MiB, sent
      and decoded. Kept as RGBA with the alpha multiplied in, as the renderer draws them. PNG is read with ImageIO, which
-     follows a file's colour profile; libghostty takes its colours as sRGB.
+     follows a file's colour profile (libghostty takes its colours as sRGB), after a check that all its rows are there and
+     undamaged, for ImageIO shows a part as well.
      Not yet: the rest of Kitty graphics, mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per

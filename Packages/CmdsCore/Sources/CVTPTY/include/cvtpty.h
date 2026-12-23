@@ -11,7 +11,7 @@
 int cmds_vt_spawn(const char *path, char *const argv[], char *const envp[], const char *tty, const char *cwd,
                   pid_t *pid);
 
-/// shm_open for reading (Swift has no variadic C functions). -1 and errno when there is none.
+/// shm_open for reading (Swift cannot call variadic C functions). -1 and errno when it fails.
 int cmds_vt_shm_open(const char *name);
 
 #endif

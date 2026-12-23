@@ -9,7 +9,8 @@ import zlib
 struct VTImage: Equatable, Sendable {
     var width: Int
     var height: Int
-    /// RGBA, premultiplied, row by row from the top. libghostty keeps RGB as it is and multiplies when it draws.
+    /// RGBA, premultiplied, row by row from the top. libghostty keeps three-byte RGB, and multiplies only
+    /// when it draws.
     var pixels: [UInt8]
 }
 
@@ -34,10 +35,12 @@ struct VTImageLoader: Sendable {
     static let maxBytes = 400 << 20
 
     private let sent: VTGraphicsCommand.Transmission
+    private let limit: Int
     private var data: [UInt8] = []
 
-    init(_ sent: VTGraphicsCommand.Transmission, payload: [UInt8], temporaryDirectory: String = NSTemporaryDirectory()) throws {
-        self.sent = sent
+    init(_ sent: VTGraphicsCommand.Transmission, payload: [UInt8], temporaryDirectory: String = NSTemporaryDirectory(),
+         limit: Int = Self.maxBytes) throws {
+        (self.sent, self.limit) = (sent, limit)
         if sent.format == .unknown { throw VTImageError.unsupportedFormat }
         if sent.medium == .direct {
             try add(payload)
@@ -48,23 +51,26 @@ struct VTImageLoader: Sendable {
         let name = String(decoding: payload, as: UTF8.self)
         data = switch sent.medium {
         case .direct: []
-        case .file: try Self.file(name, sent, temporaryIn: nil)
-        case .temporaryFile: try Self.file(name, sent, temporaryIn: temporaryDirectory)
+        case .file: try file(name, temporaryIn: nil)
+        case .temporaryFile: try file(name, temporaryIn: temporaryDirectory)
         case .sharedMemory: try sharedMemory(name)
         }
     }
 
     /// The next part of the data.
     mutating func add(_ part: [UInt8]) throws {
-        guard data.count + part.count <= Self.maxBytes else { throw VTImageError.invalidData }
+        guard data.count + part.count <= limit else { throw VTImageError.invalidData }
         if data.isEmpty { data = part } else { data += part }
     }
 
     /// The image, all of its data being there. `isFrame`: of an animation, which may bring more than it needs.
     consuming func image(isFrame: Bool = false) throws -> VTImage {
-        if sent.isCompressed { data = try Self.inflated(data, expected: sent.format == .png ? nil : try? pixelBytes()) }
-        if sent.format == .png { return try Self.png(data) }
-        let expected = try pixelBytes()
+        let expected = sent.format == .png ? nil : try pixelBytes()
+        if sent.isCompressed { data = try Self.inflated(data, limit: expected ?? limit) }
+        guard let expected else {
+            guard data.count <= limit else { throw VTImageError.decompressionFailed }
+            return try Self.png(data)
+        }
         guard data.count >= expected else { throw isFrame ? VTImageError.dataTooShort : .invalidData }
         guard isFrame || data.count == expected else { throw VTImageError.invalidData }
         return VTImage(width: Int(sent.width), height: Int(sent.height), pixels: premultiplied())
@@ -99,34 +105,68 @@ struct VTImageLoader: Sendable {
 // MARK: - Decoding
 
 extension VTImageLoader {
-    /// `data` without its zlib compression. `expected`: how much that is, when known.
-    private static func inflated(_ data: [UInt8], expected: Int?) throws -> [UInt8] {
+    /// `data` without its zlib compression, at most one byte more than `limit`.
+    private static func inflated(_ data: [UInt8], limit: Int) throws -> [UInt8] {
+        // Grows with what comes: a few bytes can name any size.
+        var out: [UInt8] = []
+        try inflate(data) { piece in
+            out += piece.prefix(limit + 1 - out.count)
+            return out.count <= limit
+        }
+        return out
+    }
+
+    /// Gives `take` what is in the zlib stream `data`, piece by piece, until its end or `take` wants no more.
+    private static func inflate(_ data: [UInt8], _ take: (UnsafeBufferPointer<UInt8>) -> Bool) throws {
         var stream = z_stream()
         guard inflateInit_(&stream, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
             throw VTImageError.decompressionFailed
         }
         defer { inflateEnd(&stream) }
-        // One more than expected, so that the end is found without growing.
-        var out = [UInt8](repeating: 0, count: expected.map { $0 + 1 } ?? min(max(data.count * 4, 4096), maxBytes))
-        var used = 0
-        let status = data.withUnsafeBufferPointer { input in
-            stream.next_in = UnsafeMutablePointer(mutating: input.baseAddress)
-            stream.avail_in = UInt32(input.count)
-            while true {
-                let room = out.count - used
-                let status = out.withUnsafeMutableBufferPointer { buffer in
-                    stream.next_out = buffer.baseAddress! + used
-                    stream.avail_out = UInt32(room)
-                    return inflate(&stream, Z_NO_FLUSH)
+        let size = 1 << 16
+        let isWhole = data.withUnsafeBufferPointer { input in
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: size) { piece in
+                stream.next_in = UnsafeMutablePointer(mutating: input.baseAddress)
+                stream.avail_in = UInt32(input.count)
+                while true {
+                    (stream.next_out, stream.avail_out) = (piece.baseAddress, UInt32(size))
+                    let status = zlib.inflate(&stream, Z_NO_FLUSH)
+                    guard status == Z_OK || status == Z_STREAM_END else { return false }
+                    let isWanted = take(UnsafeBufferPointer(rebasing: piece[..<(size - Int(stream.avail_out))]))
+                    if status == Z_STREAM_END || !isWanted { return true }
                 }
-                used += room - Int(stream.avail_out)
-                guard status == Z_OK, stream.avail_out == 0, out.count <= maxBytes else { return status }
-                out += [UInt8](repeating: 0, count: min(out.count, maxBytes + 1 - out.count))
             }
         }
-        guard status == Z_STREAM_END, used <= maxBytes else { throw VTImageError.decompressionFailed }
-        out.removeSubrange(used...)
-        return out
+        guard isWhole else { throw VTImageError.decompressionFailed }
+    }
+
+    /// Whether all rows of a PNG are there, undamaged: ImageIO also shows what it has of one that is cut off.
+    private static func isWholePNG(_ data: [UInt8]) -> Bool {
+        func number(_ at: Int) -> Int { data[at..<(at + 4)].reduce(0) { $0 << 8 | Int($1) } }
+        var at = 8, header: ArraySlice<UInt8> = [], packed: [UInt8] = []
+        // Chunks: the length, the name, as much data, and the checksum of name and data.
+        while at + 12 <= data.count {
+            let length = number(at), name = String(decoding: data[(at + 4)..<(at + 8)], as: UTF8.self)
+            guard at + 12 + length <= data.count else { return false }
+            let sum = data[(at + 4)..<(at + 8 + length)].withUnsafeBufferPointer { crc32(0, $0.baseAddress, UInt32($0.count)) }
+            guard Int(sum) == number(at + 8 + length) else { return false }
+            let body = data[(at + 8)..<(at + 8 + length)]
+            if name == "IHDR" { header = body } else if name == "IDAT" { packed += body } else if !packed.isEmpty { break }
+            at += 12 + length
+        }
+        guard header.count == 13 else { return false }
+        let start = header.startIndex, width = number(start), height = number(start + 4), isInterlaced = header[start + 12] == 1
+        let bits = Int(header[start + 8]) * ([2: 3, 4: 2, 6: 4][header[start + 9]] ?? 1)
+        // Each row has a byte for its filter; an interlaced image is seven small ones: from which row and column, every how many.
+        let passes = isInterlaced ? [(0, 0, 8, 8), (0, 4, 8, 8), (4, 0, 8, 4), (0, 2, 4, 4), (2, 0, 4, 2), (0, 1, 2, 2), (1, 0, 2, 1)]
+            : [(0, 0, 1, 1)]
+        let expected = passes.reduce(0) { sum, pass in
+            let rows = (height - pass.0 + pass.2 - 1) / pass.2, columns = (width - pass.1 + pass.3 - 1) / pass.3
+            return columns > 0 ? sum + max(rows, 0) * (1 + (columns * bits + 7) / 8) : sum
+        }
+        var count = 0
+        try? inflate(packed) { count += $0.count; return count < expected }
+        return count >= expected
     }
 
     private static func png(_ data: [UInt8]) throws -> VTImage {
@@ -136,8 +176,8 @@ extension VTImageLoader {
               width > 0, height > 0 else { throw VTImageError.invalidData }
         // Before anything of this size is made.
         guard width <= maxSide, height <= maxSide else { throw VTImageError.dimensionsTooLarge }
-        guard let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
-              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+        guard isWholePNG(data),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
               image.width == width, image.height == height,
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { throw VTImageError.invalidData }
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -160,7 +200,7 @@ extension VTImageLoader {
 extension VTImageLoader {
     /// What the command asks for of a file: `S` bytes (0: all there are) from `O` on. With `temporaryIn` it is a temporary
     /// file, in a place for those and with the protocol's name in its path; it is removed then.
-    private static func file(_ name: String, _ sent: VTGraphicsCommand.Transmission, temporaryIn directory: String?) throws -> [UInt8] {
+    private func file(_ name: String, temporaryIn directory: String?) throws -> [UInt8] {
         // Not waiting for a pipe that nobody writes to, and never the app's own terminal.
         let file = open(name, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC)
         guard file >= 0 else { throw VTImageError.invalidData }
@@ -171,7 +211,7 @@ extension VTImageLoader {
         let path = String(cString: buffer)
         guard !path.hasPrefix("/dev/") else { throw VTImageError.invalidData }
         if let directory {
-            guard isTemporary(path, in: directory) else { throw VTImageError.notInTemporaryDirectory }
+            guard Self.isTemporary(path, in: directory) else { throw VTImageError.notInTemporaryDirectory }
             guard path.contains("tty-graphics-protocol") else { throw VTImageError.wrongTemporaryName }
         }
         defer { if directory != nil { unlink(path) } }
@@ -179,7 +219,7 @@ extension VTImageLoader {
         var status = stat()
         guard fstat(file, &status) == 0, status.st_mode & S_IFMT == S_IFREG else { throw VTImageError.invalidData }
         let there = max(0, Int(status.st_size) - Int(sent.offset)), size = sent.size > 0 ? Int(sent.size) : there
-        guard size <= there, size <= maxBytes else { throw VTImageError.invalidData }
+        guard size <= there, size <= limit else { throw VTImageError.invalidData }
         var bytes = [UInt8](repeating: 0, count: size), used = 0
         while used < size {
             let count = bytes.withUnsafeMutableBytes { pread(file, $0.baseAddress! + used, size - used, off_t(sent.offset) + off_t(used)) }
@@ -191,15 +231,14 @@ extension VTImageLoader {
     }
 
     static func isTemporary(_ path: String, in directory: String) -> Bool {
+        // `path` has no links in it, so neither may the directory.
         let real = realpath(directory, nil)
         defer { free(real) }
-        return ["/private/tmp", directory, real.map { String(cString: $0) } ?? ""].contains { place in
-            let place = place.hasSuffix("/") ? String(place.dropLast()) : place
-            return !place.isEmpty && path.hasPrefix(place + "/")
-        }
+        return path.hasPrefix("/private/tmp/") || real.map { path.hasPrefix(String(cString: $0) + "/") } == true
     }
 
-    /// Shared memory, which is removed then. It is as large as whole pages: how much counts the size of the image says.
+    /// What shared memory holds; it is removed then. It is as large as whole pages, so without `S` the size of the image says how
+    /// much to read (compressed or PNG: all of it).
     private func sharedMemory(_ name: String) throws -> [UInt8] {
         guard name != "/" else { throw VTImageError.invalidData }
         let memory = cmds_vt_shm_open(name)
@@ -219,7 +258,7 @@ extension VTImageLoader {
         } else {
             size = try pixelBytes()
         }
-        guard there >= 0, size <= there, size <= Self.maxBytes else { throw VTImageError.invalidData }
+        guard there >= 0, size <= there, size <= limit else { throw VTImageError.invalidData }
         guard let map = mmap(nil, all, PROT_READ, MAP_SHARED, memory, 0), map != MAP_FAILED else { throw VTImageError.invalidData }
         defer { munmap(map, all) }
         return [UInt8](UnsafeRawBufferPointer(start: map + Int(sent.offset), count: size))
