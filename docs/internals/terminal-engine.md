@@ -170,7 +170,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      taken as sRGB, as all others are, and parts are not rounded to whole pixels, so they meet without a seam.
      **Animations** (`VTImageAnimation`, after `graphics_animation.zig`): each frame is kept whole and counts for the 320 MB. The
      renderer lets those in the viewport go on before each image and asks for the next one when a frame is due; unlike there, an
-     animation nobody sees waits (there a placement anywhere is enough).
+     animation nobody sees waits (there a placement anywhere is enough), and after the frame that shows is deleted, the one that
+     takes its place shows.
      Not yet: mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per

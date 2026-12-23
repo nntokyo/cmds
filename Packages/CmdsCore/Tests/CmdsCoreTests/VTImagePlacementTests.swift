@@ -187,6 +187,16 @@ final class VTImagePlacementTests: XCTestCase {
         image(1, 1, "i=2,q=2")
         image(1, 1, "i=3,q=2")
         XCTAssertEqual(ids, [2, 3])
+        // Nor for a frame.
+        make(history: 0)
+        terminal.screen.images.limit = 12
+        image(1, 1)
+        send("a=p,i=1,C=1,q=2")
+        feed("~[5;1H\n")
+        image(1, 1, "i=2,q=2")
+        image(1, 1, "i=3,q=2")
+        send("a=f,i=3,s=1,v=1,q=2;AAAAAA==")
+        XCTAssertEqual(ids, [2, 3])
     }
 
     func testTooManyPlacements() {

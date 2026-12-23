@@ -99,32 +99,51 @@ final class VTScreenRendererTests: XCTestCase {
         func send(_ keys: String, _ pixel: [UInt8] = []) { feed("\u{1B}_G\(keys),q=2;\(Data(pixel).base64EncodedString())\u{1B}\\") }
         send("a=T,i=1,s=1,v=1,c=3,r=2,C=1", [255, 0, 0, 255])
         send("a=f,i=1,s=1,v=1,z=20", [0, 0, 255, 255])
+        let first = try await draw()
         // Two loops: four frames, then the last one stays; one more look finds that.
         send("a=a,i=1,r=1,z=20,s=3,v=3")
-        let first = try await draw()
-        try await wait(atLeast: 5)
+        renderer.draw(options)
+        try await wait(atLeast: 6)
         try await Task.sleep(nanoseconds: 200_000_000)
-        XCTAssertEqual(images.count, 5)
-        XCTAssertEqual(bytes(images[4].surface), bytes(images[3].surface))
-        let last = bytes(images[3].surface)
-        XCTAssertNotEqual(first, last)
+        XCTAssertEqual(images.count, 6)
+        XCTAssertEqual(bytes(images[5].surface), bytes(images[4].surface))
+        XCTAssertNotEqual(first, bytes(images[4].surface))
         // For ever, but not once the images are released.
         send("a=a,i=1,s=3,v=1")
-        try await draw()
+        renderer.draw(options)
         try await wait(atLeast: images.count + 5)
-        renderer.releaseImages()
-        try await Task.sleep(nanoseconds: 50_000_000)
         let count = images.count
+        renderer.releaseImages()
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(images.count, count)
         // Nor once it is off the screen.
-        try await draw()
+        renderer.draw(options)
         try await wait(atLeast: images.count + 2)
+        let before = images.count
         send("a=d")
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let gone = images.count
-        try await Task.sleep(nanoseconds: 200_000_000)
-        XCTAssertEqual(images.count, gone)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        // One being made, and the look that finds nothing.
+        XCTAssertLessThanOrEqual(images.count, before + 2)
+    }
+
+    /// Asking for the same image again, which was kept, does not stop an animation; time alone changes no image.
+    func testAnAnimationPlaysOnAfterAKeptImage() async throws {
+        session.updateTerminal { $0.resize(rows: 4, columns: 10, cellSize: (metrics.cellWidth, metrics.cellHeight)) }
+        func send(_ keys: String, _ pixel: [UInt8] = []) { feed("\u{1B}_G\(keys),q=2;\(Data(pixel).base64EncodedString())\u{1B}\\") }
+        send("a=T,i=1,s=1,v=1,c=3,r=2,C=1", [255, 0, 0, 255])
+        send("a=f,i=1,s=1,v=1,z=300", [0, 0, 255, 255])
+        send("a=a,i=1,r=1,z=300,s=3")
+        XCTAssertEqual(session.playImages(at: 0), 300)
+        let state = session.drawingState
+        XCTAssertEqual(session.playImages(at: 1), 299)
+        XCTAssertEqual(session.drawingState, state)
+        feed("\u{1B}[?2026h")
+        XCTAssertNil(session.playImages(at: 2))
+        feed("\u{1B}[?2026l")
+        renderer.draw(options)
+        try await wait(atLeast: 1)
+        renderer.draw(options)
+        try await wait(atLeast: 4)
     }
 
     private func wait(atLeast count: Int, line: UInt = #line) async throws {

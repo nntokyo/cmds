@@ -86,17 +86,17 @@ extension VTImage {
 
     typealias Rectangle = (x: Int, y: Int, width: Int, height: Int)
 
-    /// This image with a part of another one (or of itself) at `x` and `y`, laid over it or, with `overwrites`, in its place. What
-    /// does not fit is left out.
-    func with(_ other: VTImage, _ part: Rectangle, atX x: Int, y: Int, overwrites: Bool) -> VTImage {
-        let width = min(part.width, self.width - x), height = min(part.height, self.height - y)
-        guard width > 0, height > 0 else { return self }
-        var pixels = pixels
-        pixels.withUnsafeMutableBufferPointer { to in
-            other.pixels.withUnsafeBufferPointer { from in
+    /// Puts a part of another image, or of `image` itself (nil; where it does not overlap), at `x` and `y`: laid over what is there
+    /// or, with `overwrites`, in its place. What does not fit is left out.
+    static func put(_ other: VTImage?, _ part: Rectangle, on image: inout VTImage, atX x: Int, y: Int, overwrites: Bool) {
+        let lineWidth = image.width, otherWidth = other?.width ?? lineWidth
+        let width = min(part.width, lineWidth - x), height = min(part.height, image.height - y)
+        guard width > 0, height > 0 else { return }
+        change(&image) { to in
+            func put(_ from: UnsafePointer<UInt8>) {
                 for row in 0..<height {
-                    let target = to.baseAddress! + ((y + row) * self.width + x) * 4
-                    let source = from.baseAddress! + ((part.y + row) * other.width + part.x) * 4
+                    let target = to.baseAddress! + ((y + row) * lineWidth + x) * 4
+                    let source = from + ((part.y + row) * otherWidth + part.x) * 4
                     if overwrites {
                         target.update(from: source, count: width * 4)
                         continue
@@ -110,7 +110,7 @@ extension VTImage {
                     }
                 }
             }
+            if let other { other.pixels.withUnsafeBufferPointer { put($0.baseAddress!) } } else { put(to.baseAddress!) }
         }
-        return VTImage(width: self.width, height: self.height, pixels: pixels)
     }
 }

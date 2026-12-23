@@ -27,8 +27,8 @@ struct VTImageStore: Sendable {
             index == 0 ? image : animation.frames.indices.contains(index - 1) ? animation.frames[index - 1].image : nil
         }
 
-        fileprivate mutating func setFrame(_ index: Int, _ frame: VTImage) {
-            if index == 0 { image = frame } else { animation.frames[index - 1].image = frame }
+        fileprivate mutating func changeFrame(_ index: Int, _ change: (inout VTImage) -> Void) {
+            if index == 0 { change(&image) } else { change(&animation.frames[index - 1].image) }
         }
     }
 
@@ -87,8 +87,7 @@ struct VTImageStore: Sendable {
 
         enum Purpose: Sendable {
             case image(VTGraphicsCommand.Display?)
-            /// For the image of this age only.
-            case frame(VTGraphicsCommand.FrameLoading, age: Int)
+            case frame(VTGraphicsCommand.FrameLoading)
         }
     }
 
@@ -152,11 +151,10 @@ struct VTImageStore: Sendable {
         change(&images[id]!.animation)
     }
 
-    /// Changes a frame's pixels. When it is the one that shows, its time begins anew.
-    mutating func setFrame(_ index: Int, of id: UInt32, _ frame: VTImage) {
+    /// Changes a frame's pixels: in place, when the caller does not have the frame too.
+    mutating func changeFrame(_ index: Int, of id: UInt32, _ change: (inout VTImage) -> Void) {
         guard images[id]?.frame(index) != nil else { return }
-        images[id]!.setFrame(index, frame)
-        if images[id]!.animation.playback.current == index { images[id]!.animation.playback.shownAt = nil }
+        images[id]!.changeFrame(index, change)
     }
 
     /// Adds a frame; other images go for it when there is no room. False: there is none.
@@ -171,7 +169,8 @@ struct VTImageStore: Sendable {
         return true
     }
 
-    /// Removes a frame, from 1; 0 is the first and one past the end the last. False: it is the only one.
+    /// Removes a frame, from 1; 0 is the first and one past the end the last. When it is the one that shows, the one that takes
+    /// its place does. False: it is the only one.
     mutating func removeFrame(_ number: UInt32, of id: UInt32) -> Bool {
         guard var stored = images[id], !stored.animation.frames.isEmpty else { return false }
         let index = min(max(Int(number), 1), stored.animation.count) - 1, before = stored.bytes

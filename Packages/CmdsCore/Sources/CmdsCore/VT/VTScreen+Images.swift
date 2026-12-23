@@ -22,8 +22,7 @@ extension VTScreen {
                 self.delete(delete, command)
                 response = nil
             case .loadFrame(let frame):
-                // The image is looked up when it begins, so this age is never used.
-                response = transmit(frame.transmission, .frame(frame, age: 0), command, named, &quiet)
+                response = transmit(frame.transmission, .frame(frame), command, named, &quiet)
             case .animate(let animation): response = animate(animation, named)
             case .compose(let composition): response = compose(composition, named)
             }
@@ -57,7 +56,7 @@ extension VTScreen {
                 if !sent.hasMore { images.loading = nil }
                 return response
             }
-        } else if case .frame(let frame, _) = purpose {
+        } else if case .frame(let frame) = purpose {
             var named = named
             named.frame = frame.edited
             switch target(named) {
@@ -67,7 +66,7 @@ extension VTScreen {
                 do {
                     images.loading = .init(loader: try VTImageLoader(sent, payload: command.payload),
                                            stored: (id, command.imageNumber, false, false),
-                                           purpose: .frame(frame, age: images.images[id]!.age), response: named, quiet: quiet)
+                                           purpose: .frame(frame), response: named, quiet: quiet)
                 } catch { return named.failed(error) }
             }
         } else {
@@ -83,7 +82,7 @@ extension VTScreen {
         }
         guard !sent.hasMore, let loading = images.loading else { return nil }
         images.loading = nil
-        if case .frame(let frame, let age) = loading.purpose { return addFrame(frame, age, loading) }
+        if case .frame(let frame) = loading.purpose { return addFrame(frame, loading) }
         var response = loading.response
         let stored = loading.stored
         do {
@@ -115,34 +114,42 @@ extension VTScreen {
     }
 
     /// All of a frame's data is there: a new frame, or a change of one.
-    private mutating func addFrame(_ frame: VTGraphicsCommand.FrameLoading, _ age: Int, _ loading: VTImageStore.Loading) -> VTGraphicsResponse {
+    private mutating func addFrame(_ frame: VTGraphicsCommand.FrameLoading, _ loading: VTImageStore.Loading) -> VTGraphicsResponse {
         var response = loading.response
         let id = loading.stored.id
-        // Meanwhile it may have gone, or another have come in its place.
-        guard let stored = images.images[id], stored.age == age else { return response.failed(TargetError.noImage.rawValue) }
+        // It may have gone meanwhile.
+        guard let size = images.images[id].map({ (width: $0.image.width, height: $0.image.height) }) else {
+            return response.failed(TargetError.noImage.rawValue)
+        }
         let sent: VTImage
         do { sent = try loading.loader.image(isFrame: true) } catch { return response.failed(error) }
-        let width = stored.image.width, height = stored.image.height
-        guard sent.width <= width, sent.height <= height else { return response.failed("EINVAL: frame dimensions exceed image") }
-        func composed(on canvas: VTImage) -> VTImage {
-            canvas.with(sent, (0, 0, sent.width, sent.height), atX: Int(frame.x), y: Int(frame.y), overwrites: frame.overwrites)
+        guard sent.width <= size.width, sent.height <= size.height else { return response.failed("EINVAL: frame dimensions exceed image") }
+        func put(on canvas: inout VTImage) {
+            VTImage.put(sent, (0, 0, sent.width, sent.height), on: &canvas, atX: Int(frame.x), y: Int(frame.y),
+                        overwrites: frame.overwrites)
         }
-        if frame.edited > 0, let old = stored.frame(Int(frame.edited) - 1) {
-            let index = Int(frame.edited) - 1
-            if frame.gap != 0 { images.updateAnimation(id) { $0.setGap(UInt32(max(frame.gap, 0)), of: index) } }
-            images.setFrame(index, of: id, composed(on: old))
+        let index = Int(frame.edited) - 1
+        if index >= 0, images.images[id]!.frame(index) != nil {
+            images.changeFrame(index, of: id, put)
+            images.updateAnimation(id) {
+                if frame.gap != 0 { $0.setGap(UInt32(max(frame.gap, 0)), of: index) }
+                // A new picture shows: its time begins.
+                if $0.playback.current == index { $0.playback.shownAt = nil }
+            }
             return response
         }
+        let stored = images.images[id]!
         response.frame = UInt32(stored.animation.count + 1)
         guard frame.base == 0 || stored.frame(Int(frame.base) - 1) != nil else { return response.failed("EINVAL: base frame not found") }
         // Before the pixels are made: there may be no room for them.
         guard stored.bytes + stored.image.pixels.count <= images.limit else {
             return response.failed("ENOSPC: animation frame storage full")
         }
-        let canvas = stored.frame(Int(frame.base) - 1) ?? .filled(width: width, height: height, frame.background)
+        var canvas = stored.frame(Int(frame.base) - 1) ?? .filled(width: size.width, height: size.height, frame.background)
         let gap = frame.gap == 0 ? VTImageAnimation.standardGap : UInt32(max(frame.gap, 0))
         if images.bytes + canvas.pixels.count > images.limit { dropGonePlacements(always: true) }
-        guard images.addFrame(.init(image: composed(on: canvas), gap: gap), to: id) else {
+        put(on: &canvas)
+        guard images.addFrame(.init(image: canvas, gap: gap), to: id) else {
             return response.failed("ENOSPC: animation frame storage full")
         }
         return response
@@ -185,11 +192,11 @@ extension VTScreen {
         }
         var response = named
         response.imageID = id
-        let stored = images.images[id]!, image = stored.image
-        guard command.source > 0, let source = stored.frame(Int(command.source) - 1) else {
+        let image = images.images[id].map { (width: $0.image.width, height: $0.image.height) }!
+        guard command.source > 0, images.images[id]!.frame(Int(command.source) - 1) != nil else {
             return response.failed("ENOENT: source frame not found")
         }
-        guard command.destination > 0, let destination = stored.frame(Int(command.destination) - 1) else {
+        guard command.destination > 0, images.images[id]!.frame(Int(command.destination) - 1) != nil else {
             return response.failed("ENOENT: destination frame not found")
         }
         let width = command.width > 0 ? Int(command.width) : image.width, height = command.height > 0 ? Int(command.height) : image.height
@@ -203,8 +210,10 @@ extension VTScreen {
         if command.source == command.destination, abs(from.x - to.x) < width, abs(from.y - to.y) < height {
             return response.failed("EINVAL: source and destination rectangles overlap")
         }
-        images.setFrame(Int(command.destination) - 1, of: id, destination.with(source, (from.x, from.y, width, height), atX: to.x, y: to.y,
-                                                                               overwrites: command.overwrites))
+        let source = command.source == command.destination ? nil : images.images[id]!.frame(Int(command.source) - 1)
+        images.changeFrame(Int(command.destination) - 1, of: id) {
+            VTImage.put(source, (from.x, from.y, width, height), on: &$0, atX: to.x, y: to.y, overwrites: command.overwrites)
+        }
         return response
     }
 

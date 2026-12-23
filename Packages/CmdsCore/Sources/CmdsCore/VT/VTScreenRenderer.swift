@@ -107,6 +107,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// Counts `releaseImages`: a frame begun before is not shown any more.
     private var releases = 0
     private var isBusy = false
+    /// What the image on the view was made with; nil once `releaseImages` was called.
+    private var shownOptions: Options?
 
     // On the queue only.
     private var fonts: (key: Fonts.Key, fonts: Fonts)?
@@ -126,8 +128,6 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private var watchesPrompt = false
     /// The next frame of an animation, when one is due: the last one asked for.
     private var nextFrame: DispatchWorkItem?
-    /// What the last image was made with.
-    private var shownOptions: Options?
     /// Frames in a row the GPU could not make.
     private var failures = 0
     private let textures = VTImageTextures()
@@ -174,13 +174,13 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// Lets go of the images and the kept rows of a terminal nobody sees.
     public func releaseImages() {
         lock.withLock {
-            wanted = nil
+            (wanted, shownOptions) = (nil, nil)
             releases += 1
         }
         Self.queue.async {
             self.nextFrame?.cancel()
             self.nextFrame = nil
-            (self.surfaces, self.last, self.drawn, self.kept, self.shownOptions) = ([], nil, nil, [], nil)
+            (self.surfaces, self.last, self.drawn, self.kept) = ([], nil, nil, [])
             self.textures.removeAll()
         }
     }
@@ -213,7 +213,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
     /// Delivers an image, new or kept, and keeps it; unless `releaseImages` came meanwhile.
     /// `nextFrame`: when an animation goes on.
-    private func show(_ shown: Kept, _ releases: Int, nextFrame: UInt64?) {
+    private func show(_ shown: Kept, _ releases: Int, nextFrame: DispatchTime?) {
         DispatchQueue.main.async {
             // Shown before the next frame starts, so frames are not made faster than they are taken.
             if self.lock.withLock({ self.releases == releases }) { MainActor.assumeIsolated { self.deliver(shown.image) } }
@@ -224,31 +224,48 @@ public final class VTScreenRenderer: @unchecked Sendable {
                     self.kept.removeAll { $0.state != shown.state || $0.image.surface === shown.image.surface }
                     self.kept = self.kept.suffix(1) + [shown]
                 }
-                if self.lock.withLock({ self.releases == releases }) {
+                let isShown = self.lock.withLock {
+                    guard self.releases == releases else { return false }
                     self.shownOptions = shown.options
+                    return true
+                }
+                if isShown {
                     if shown.state.readsPassword { self.watchPrompt() }
-                    self.play(after: nextFrame)
+                    self.play(at: nextFrame)
                 }
                 self.drawWanted()
             }
         }
     }
 
-    private func playImages() -> UInt64? { session.playImages(at: DispatchTime.now().uptimeNanoseconds / 1_000_000) }
+    /// Lets the animations on the screen go on; when the next one does, but not more than 120 times a second. nil: none plays.
+    private func playImages() -> DispatchTime? {
+        let now = DispatchTime.now()
+        return session.playImages(at: now.uptimeNanoseconds / 1_000_000).map { now + .milliseconds(Int(clamping: max($0, 8))) }
+    }
 
-    /// Asks for an image when an animation goes on, in so many milliseconds but not more than 120 times a second. nil: no animation
-    /// on the screen plays. Only the last request counts, and none is left once the images are released.
-    private func play(after delay: UInt64?) {
+    /// Asks for the image on the view again, unless another is being made (which then has its own options) or the view has let go of
+    /// it. False: one is being made.
+    private func drawShown() -> Bool {
+        let (isBusy, starts) = lock.withLock {
+            guard !self.isBusy, let shownOptions else { return (self.isBusy, false) }
+            (wanted, self.isBusy) = (shownOptions, true)
+            return (false, true)
+        }
+        if starts { drawWanted() }
+        return !isBusy
+    }
+
+    /// Asks for an image when an animation goes on; at once when that has passed, as making this one took longer. Only the last
+    /// request counts, and none is left once the images are released.
+    private func play(at time: DispatchTime?) {
         nextFrame?.cancel()
         nextFrame = nil
-        guard let delay else { return }
-        let next = DispatchWorkItem { [weak self] in
-            guard let self, let options = shownOptions else { return }
-            // An image being made asks for the next one itself, with its own options.
-            if !lock.withLock({ self.isBusy }) { draw(options) }
-        }
+        guard let time else { return }
+        // An image being made asks for the next one itself.
+        let next = DispatchWorkItem { [weak self] in _ = self?.drawShown() }
         nextFrame = next
-        Self.queue.asyncAfter(deadline: .now() + .milliseconds(Int(clamping: max(delay, 8))), execute: next)
+        Self.queue.asyncAfter(deadline: time, execute: next)
     }
 
     /// A program shows its keys again without a word, and may stay silent: the lock must not stay (`termio/Exec.zig`
@@ -259,9 +276,9 @@ public final class VTScreenRenderer: @unchecked Sendable {
         Self.queue.asyncAfter(deadline: .now() + .milliseconds(200)) { [weak self] in
             guard let self else { return }
             watchesPrompt = false
-            guard let options = shownOptions else { return }
-            // An image being made may have other options, and may have read the state before it changed.
-            if session.drawingState.readsPassword || lock.withLock({ self.isBusy }) { watchPrompt() } else { draw(options) }
+            guard lock.withLock({ self.shownOptions != nil }) else { return }
+            // An image being made may have read the state before it changed.
+            if session.drawingState.readsPassword || !drawShown() { watchPrompt() }
         }
     }
 

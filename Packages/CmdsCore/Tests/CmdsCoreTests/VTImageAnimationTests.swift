@@ -75,6 +75,15 @@ final class VTImageAnimationTests: XCTestCase {
         // Nothing of it with alpha 0.
         send("a=f,i=1,s=1,v=1,c=1,q=2", [9, 9, 9, 0])
         XCTAssertEqual(frames[6], frames[0])
+        // On the frame itself.
+        send("a=f,i=1,s=1,v=1,r=2,q=2", green)
+        XCTAssertEqual(frames[1], green + half + half + blue)
+        // A part of another one, laid over or in place.
+        for (keys, pixel) in [("Y=1", blue), ("Y=0", [128, 0, 127, 255]), ("Y=0,C=1", half)] {
+            send("a=c,i=1,r=2,c=1,w=1,h=1,X=1,q=2,\(keys)")
+            XCTAssertEqual(frames[0], pixel + red + red + red, keys)
+        }
+        XCTAssertEqual(send("a=c,i=1,r=1,c=1,h=1,y=1"), "i=1;OK")
     }
 
     func testChangingAFrame() {
@@ -99,7 +108,7 @@ final class VTImageAnimationTests: XCTestCase {
         ]
         start()
         for (keys, answer) in cases { XCTAssertEqual(send(keys, red, red), answer, keys) }
-        XCTAssertNotEqual(send("a=f,i=1,s=1,v=1"), "i=1,r=2;OK")
+        XCTAssertEqual(send("a=f,i=1,s=1,v=1"), "i=1;ENODATA: insufficient data")
         XCTAssertEqual(frames, [red])
         XCTAssertNil(terminal.screen.images.loading)
     }
@@ -118,13 +127,22 @@ final class VTImageAnimationTests: XCTestCase {
         send("i=2,s=1,v=1,m=1,q=2", [0, 0])
         send("a=f,i=1,m=0", [255, 255])
         XCTAssertEqual(terminal.screen.images.images[2]?.image.pixels, blue)
-        // The image is gone, or another one, when the last part comes.
-        for between in ["~[2J", "~c"] {
-            start()
-            send("a=f,i=1,s=1,v=1,m=1", [0, 0])
-            _ = feed(between)
-            if between == "~[2J" { XCTAssertEqual(send("m=0", [255, 255]), "i=1;ENOENT: image not found") }
-        }
+        // The image is gone when the last part comes.
+        start()
+        send("a=f,i=1,s=1,v=1,m=1", [0, 0])
+        _ = feed("~[2J")
+        XCTAssertEqual(send("m=0", [255, 255]), "i=1;ENOENT: image not found")
+        // A reset ends the transfer too.
+        start()
+        send("a=f,i=1,s=1,v=1,m=1", [0, 0])
+        _ = feed("~c")
+        XCTAssertNil(terminal.screen.images.loading)
+        // So does something that is not sent in the commands themselves.
+        start()
+        send("a=f,i=1,s=1,v=1,m=1", [0, 0])
+        send("a=f,i=1,s=1,v=1,t=f", Array("/nowhere".utf8))
+        XCTAssertNil(terminal.screen.images.loading)
+        XCTAssertEqual(frames, [red])
     }
 
     func testRoomForFrames() {
@@ -144,6 +162,14 @@ final class VTImageAnimationTests: XCTestCase {
         send("i=1,s=1,v=1,q=2", green)
         XCTAssertEqual(frames, [green])
         XCTAssertEqual(terminal.screen.images.bytes, 4)
+        // Nor when it is the oldest.
+        make()
+        terminal.screen.images.limit = 12
+        start()
+        send("i=2,s=1,v=1,q=2", red)
+        send("i=3,s=1,v=1,q=2", red)
+        XCTAssertEqual(send("a=f,i=1,s=1,v=1", blue), "i=1,r=2;OK")
+        XCTAssertEqual(terminal.screen.images.images.keys.sorted(), [1, 3])
     }
 
     func testPuttingOneFrameOnAnother() {
@@ -190,6 +216,17 @@ final class VTImageAnimationTests: XCTestCase {
         send("a=d,d=F,i=1")
         XCTAssertEqual(terminal.screen.images.images.count, 0)
         XCTAssertEqual(terminal.screen.images.bytes, 0)
+        // The one that shows, with one after it. The image stays as long as it has two.
+        start(10, 20)
+        send("a=a,i=1,c=2")
+        send("a=d,d=f,i=1,r=2")
+        XCTAssertEqual(stored.shown.pixels, green)
+        send("a=d,d=F,i=1,r=2")
+        XCTAssertEqual(frames, [red])
+        send("a=p,i=1,C=1,q=2")
+        send("a=d,d=F,i=1")
+        XCTAssertTrue(terminal.screen.images.images.isEmpty)
+        XCTAssertTrue(terminal.screen.images.placements.isEmpty)
     }
 
     // MARK: Playing
@@ -211,6 +248,12 @@ final class VTImageAnimationTests: XCTestCase {
         send("a=a,i=1,s=1")
         XCTAssertEqual(animation.playback.state, .stopped)
         XCTAssertEqual(send("a=a,i=9,s=3"), "i=9;ENOENT: image not found")
+        // The loops are counted anew, unless the state makes no sense.
+        terminal.screen.images.updateAnimation(1) { $0.playback.loops = 2 }
+        send("a=a,i=1,s=7")
+        XCTAssertEqual(animation.playback.loops, 2)
+        send("a=a,i=1,s=3")
+        XCTAssertEqual(animation.playback.loops, 0)
     }
 
     /// Looks at the animation at these times: the frame that shows (from 0), and when it is due again.
@@ -284,18 +327,53 @@ final class VTImageAnimationTests: XCTestCase {
         XCTAssertEqual(steps(401), [0, 3])
     }
 
+    func testPlaceholdersPlay() {
+        start(20)
+        send("a=p,i=1,U=1,c=1,r=1,q=2")
+        send("a=a,i=1,c=2,s=3")
+        _ = feed("~[38;5;1m\u{10EEEE}\u{305}\u{305}")
+        XCTAssertEqual(terminal.screen.imageSteps(at: 0).delay, 20)
+        XCTAssertEqual(terminal.screen.imageDrawings().map(\.image.pixels), [blue])
+    }
+
     func testAChangeOfTheFrameThatShowsBeginsItsTime() {
         start(20)
         send("a=a,i=1,s=3,r=1,z=10")
         send("a=p,i=1,C=1,q=2")
-        for keys in ["a=f,i=1,s=1,v=1,r=1", "a=c,i=1,r=2,c=1"] {
-            terminal.screen.images.play(terminal.screen.imageSteps(at: 5).steps)
-            XCTAssertNotNil(animation.playback.shownAt)
-            keys.hasPrefix("a=f") ? send(keys, green) : send(keys)
-            XCTAssertNil(animation.playback.shownAt, keys)
-        }
+        terminal.screen.images.play(terminal.screen.imageSteps(at: 5).steps)
+        XCTAssertNotNil(animation.playback.shownAt)
+        send("a=f,i=1,s=1,v=1,r=1", green)
+        XCTAssertNil(animation.playback.shownAt)
+        // Not one of another frame, nor one put together from others: a program that does so all the time would hold it.
         terminal.screen.images.play(terminal.screen.imageSteps(at: 5).steps)
         send("a=f,i=1,s=1,v=1,r=2", green)
+        send("a=c,i=1,r=2,c=1")
+        send("a=a,i=1,s=3,c=1")
         XCTAssertNotNil(animation.playback.shownAt)
+        send("a=a,i=1,s=1")
+        send("a=a,i=1,s=3")
+        XCTAssertNil(animation.playback.shownAt)
+    }
+
+    /// Where the pixels of a frame are.
+    private func place(_ index: Int) -> UnsafeRawPointer? {
+        terminal.screen.images.images[1]!.frame(index)!.pixels.withUnsafeBytes { $0.baseAddress }
+    }
+
+    func testSmallChangesCopyNoFrame() {
+        send("i=1,s=2,v=1,q=2", red, red)
+        send("a=f,i=1,s=2,v=1,q=2", blue, green)
+        let places = [place(0), place(1)]
+        send("a=c,i=1,r=2,c=1,w=1,h=1")
+        send("a=c,i=1,r=1,c=1,w=1,h=1,X=0,x=1")
+        send("a=f,i=1,s=1,v=1,r=2,q=2", red)
+        XCTAssertEqual(frames, [blue + blue, red + green])
+        XCTAssertEqual([place(0), place(1)], places)
+        // One somebody has, as a frame being drawn, stays as it is.
+        let seen = stored.image, texture = ObjectIdentifier(seen)
+        send("a=c,i=1,r=2,c=1,w=1,h=1")
+        XCTAssertEqual(seen.pixels, blue + blue)
+        XCTAssertEqual(frames[0], red + blue)
+        XCTAssertNotEqual(ObjectIdentifier(stored.image), texture)
     }
 }
