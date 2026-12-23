@@ -1014,8 +1014,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// A sheet asking a person to allow something a program asked for, Cancel the default button (Return denies:
     /// a key meant for the terminal must not allow it). One at a time: a second request while one is up is denied,
     /// as is one without a window. Closing the pane denies it.
+    /// Whether a question could be shown now.
+    var canAsk: Bool { confirmation == nil && !closed && window != nil }
+
     func presentConfirmation(message: String, detail: String, completion: @escaping @MainActor (Bool) -> Void) {
-        guard confirmation == nil, !closed, let window else {
+        guard canAsk, let window else {
             completion(false)
             return
         }

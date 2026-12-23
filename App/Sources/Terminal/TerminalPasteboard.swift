@@ -27,14 +27,28 @@ enum TerminalPasteboard {
         }.filter { seen.insert($0).inserted }
     }
 
-    static func write(_ pasteboard: NSPasteboard, _ contents: [(type: String, data: Data)]) {
-        pasteboard.clearContents()
-        for content in contents {
-            if content.type.hasPrefix("text/plain") {
-                pasteboard.setString(String(decoding: content.data, as: UTF8.self), forType: .string)
-            } else if let type = UTType(mimeType: content.type) {
-                pasteboard.setData(content.data, forType: NSPasteboard.PasteboardType(type.identifier))
-            }
+    /// Its contents of these types; text once, whatever names it is asked for by.
+    static func contents(_ pasteboard: NSPasteboard, types: [String]) -> [VTClipboardContent] {
+        var seen = Set<String>()
+        return types.map { VTClipboardContent.isText($0) ? "text/plain" : $0 }.filter { seen.insert($0).inserted }.compactMap { type in
+            data(pasteboard, type: type).map { VTClipboardContent(type: type, data: $0) }
         }
+    }
+
+    /// In place of what it has. False: none of the contents could be put there.
+    @discardableResult
+    static func write(_ pasteboard: NSPasteboard, _ contents: [VTClipboardContent]) -> Bool {
+        pasteboard.clearContents()
+        func isText(_ content: VTClipboardContent) -> Bool { VTClipboardContent.isText(content.type) || content.type.hasPrefix("text/plain") }
+        var isWritten = contents.isEmpty
+        // Text once, whatever names it has.
+        if let text = contents.first(where: { $0.type == "text/plain" }) ?? contents.first(where: isText) {
+            isWritten = pasteboard.setString(String(decoding: text.data, as: UTF8.self), forType: .string)
+        }
+        for content in contents where !isText(content) {
+            guard let type = UTType(mimeType: content.type) else { continue }
+            if pasteboard.setData(content.data, forType: NSPasteboard.PasteboardType(type.identifier)) { isWritten = true }
+        }
+        return isWritten
     }
 }

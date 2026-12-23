@@ -116,9 +116,12 @@ final class VTTerminalSurface: TerminalSurface {
     /// When that could run a command, the person is asked first.
     func pasteClipboard() {
         guard !closed else { return }
-        if session.reportsPastes, session.reportPaste(TerminalPasteboard.types(.general)) { return }
+        if session.reportsPastes, session.reportPaste(TerminalPasteboard.types(.general), paste) { return }
         guard let text = TerminalPasteboard.text(.general), !text.isEmpty else { return }
-        if session.canPaste(text) { return pasteText(text) }
+        if session.paste(text, ifSafe: true) {
+            terminalView.needsDisplay = true
+            return
+        }
         terminalView.presentConfirmation(
             message: String(localized: "The text you are pasting may run commands (it contains newlines or control characters). Paste anyway?"),
             detail: Self.preview(text)
@@ -268,8 +271,7 @@ final class VTTerminalSurface: TerminalSurface {
             case .clipboardDataRead(let request): answer(request)
             case .clipboardDataWrite(let request):
                 // Without a question, as OSC 52. Nothing at all empties the clipboard.
-                TerminalPasteboard.write(.general, request.contents.map { ($0.type, $0.data) })
-                _ = session.send(request.reply(.done))
+                _ = session.send(request.reply(TerminalPasteboard.write(.general, request.contents) ? .done : .failed))
             case .pointerShape(let shape):
                 terminalView.showPointer(shape)
             }
@@ -280,25 +282,36 @@ final class VTTerminalSurface: TerminalSurface {
     /// (`clipboard-read = ask`); denied, or without the standard clipboard, the program gets no answer.
     private func confirmClipboardRead(_ clipboard: VTHostRequests.Clipboard) {
         guard clipboard == .standard, !exited, let text = NSPasteboard.general.string(forType: .string) else { return }
-        askToRead(showing: text) { $0 ? VTHostRequests.clipboardReply(clipboard, text: text) : [] }
+        askToRead(showing: Self.preview(text)) { $0 ? VTHostRequests.clipboardReply(clipboard, text: text) : [] }
     }
 
-    /// OSC 5522 read: the same question, unless the program was just told of a paste or only asks for the types there are.
-    /// It always gets an answer.
+    /// OSC 5522 read: the same question, unless the program was just told of the paste or only asks for the types there are. A
+    /// refusal is told too.
     private func answer(_ request: VTClipboardRead) {
         guard !exited else { return }
-        let pasteboard = NSPasteboard.general
-        let contents = request.types.compactMap { type in
-            TerminalPasteboard.data(pasteboard, type: type).map { VTClipboardContent(type: type, data: $0) }
-        }
-        let reply = request.reply(contents, available: request.lists ? TerminalPasteboard.types(pasteboard) : [])
-        if contents.isEmpty || request.isGranted {
-            _ = session.send(reply)
+        // Before anything is read: a program may ask over and over.
+        guard request.types.isEmpty || terminalView.canAsk else {
+            _ = session.send(request.refusal(.notAllowed))
             return
         }
-        let shown = contents.first { VTClipboardContent.isText($0.type) }.map { String(decoding: $0.data, as: UTF8.self) }
-            ?? contents.map { String(localized: "\($0.type) (\($0.data.count) bytes)") }.joined(separator: "\n")
-        askToRead(showing: shown) { $0 ? reply : request.refusal(.notAllowed) }
+        let pasteboard = NSPasteboard.general, contents = TerminalPasteboard.contents(pasteboard, types: request.types)
+        let available = request.lists ? TerminalPasteboard.types(pasteboard) : []
+        guard request.needsConsent(contents, now: paste) else {
+            _ = session.send(request.reply(contents, available: available))
+            return
+        }
+        // All that the program would get.
+        let text = contents.first { VTClipboardContent.isText($0.type) }.map { [Self.preview(String(decoding: $0.data, as: UTF8.self))] } ?? []
+        let others = contents.filter { !VTClipboardContent.isText($0.type) }
+            .map { String(localized: "\($0.type) (\($0.data.count) bytes)") }.joined(separator: "\n")
+        askToRead(showing: (text + (others.isEmpty ? [] : [others])).joined(separator: "\n\n")) {
+            $0 ? request.reply(contents, available: available) : request.refusal(.notAllowed)
+        }
+    }
+
+    /// A paste at this moment.
+    private var paste: VTClipboardPaste {
+        VTClipboardPaste(changeCount: NSPasteboard.general.changeCount, program: session.foregroundProcessGroupID)
     }
 
     /// Asks whether a program may read the clipboard. The answer goes only to the program that asked: not once the foreground
@@ -307,7 +320,7 @@ final class VTTerminalSurface: TerminalSurface {
         let asker = session.foregroundProcessGroupID
         terminalView.presentConfirmation(
             message: String(localized: "A program in this terminal wants to read the clipboard. Allow it?"),
-            detail: Self.preview(text)
+            detail: text
         ) { [weak self] allowed in
             guard let self, !self.closed, !self.exited, self.session.foregroundProcessGroupID == asker else { return }
             _ = self.session.send(answer(allowed))
