@@ -523,17 +523,23 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    | idle, focused, steady cursor, CPU ms a second | 6.32 (6.27–6.37) | 2.09 (2.04–2.14) |
    | idle, focused, blinking cursor, CPU ms a second | 6.31 (6.20–6.41) | 4.14 (4.09–4.19) |
    | key to image, median ms | 23.1 (22.8–23.3) | 2.7 (2.7–3.1) |
-   | a pane's memory, empty, MB | 3.8 (3.7–4.4) | under 1 |
-   | the same after 20,000 lines of 100 characters, MB | 4.7 (4.6–5.3) | **6.1** (5.8–6.1) |
+   | a pane's memory, empty, MB ² | 5.0 (5.0–5.3) | under 1 |
+   | the same after 20,000 lines of 100 characters, MB ² | 6.1 (6.1–6.3) | 5.7 (5.4–5.7) |
 
-   libghostty makes a frame every 0.6 s also while a focused cursor is steady. The own engine is behind in the numbers in
-   bold: some 0.02 s for 5.5 MB of coloured text, and 1.4 MB a pane.
+   libghostty makes a frame every 0.6 s also while a focused cursor is steady. The own engine is behind in the number in
+   bold: some 0.02 s for 5.5 MB of coloured text.
 
    ¹ Measured again, at a load of 36 to 46, after reading was split from parsing (`VTSession`: macOS hands a pty's output out
    1 KB at a time, and the program waited while each piece was parsed); before it 0.13 s and 0.18 s of CPU. In the same
    run the other rows were as far ahead as above: `seq` 2.48 s and 3.98 s of CPU against 3.52 and 7.91, key to image 2.8 ms
    against 24.0. A piece under 1 KB is parsed on the thread that read it: handed over like the others, `seq` took 5.71 s
    of CPU.
+
+   ² Measured again, at a load of 24 to 43, after two changes. A history row of plain text takes 44 bytes less
+   (`VTPackedRow`), 0.8 MB for these 20,000. And the script lets the shown pane draw before its first figure: the images
+   of the one pane that is shown (some 26 MB in the own engine) were counted only at the end, and so as if they belonged
+   to the 8 panes. Before both: 4.7 MB (4.6–5.3) against 6.1 (5.8–6.1); with the smaller rows alone 5.5 (5.0–6.0) against
+   5.8 (5.8–6.0). The own engine drops the images of a hidden pane, so its empty panes come out below 0.
 
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is

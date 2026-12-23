@@ -16,7 +16,8 @@ and their folders removed.
               second (libghostty makes them for a focused steady cursor too; without any in the blinking turns nothing blinked, and
               that figure is left out)
   latency     milliseconds from a key's `keyDown` to other pixels on the view's layer, the program being `cat`
-  memory      megabytes of footprint a pane, over 8 panes: empty, and after 20,000 lines of output
+  memory      megabytes of footprint a pane, over 8 panes: empty, and after 20,000 lines of output (the images of the
+              one pane that is shown are there before and after, so they do not count)
 """
 import ctypes
 import importlib.util
@@ -146,7 +147,10 @@ def measure(app, engine, only, log):
                 wait_for(done, 300)
                 os.remove(done)
         if "memory" in only:
-            time.sleep(2)
+            # The pane that is shown gets its images for drawing before the first figure, as the one shown at the end has
+            # them: they are the window's, not each pane's. No line of this goes into the history.
+            type_line(sock, pane, "i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033[H%s' $i; done; clear")
+            time.sleep(4)
             sizes = [footprint(pid)]
             panes = [rpc(sock, "workspace.create", {"cwd": "/tmp", "name": f"m{i}"})["panes"][0]["id"] for i in range(PANES)]
             time.sleep(5)
