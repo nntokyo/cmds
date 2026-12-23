@@ -34,66 +34,78 @@ struct VTPackedRow: Sendable {
                 }
             }
             while count > 0, cells[count - 1].glyph.isEmpty, cells[count - 1] == .blank { count -= 1 }
-            var runs = 0, isWide = false
-            for i in 0..<count {
-                if i == 0 || !Self.shareRun(cells, i) { runs += 1 }
-                if cells[i].glyph.value > 0xFF || cells[i].width != 1 { isWide = true }
-            }
-            let size = Self.headerSize + runs * Self.runSize + count * (isWide ? 4 : 1)
-            return ContiguousArray(unsafeUninitializedCapacity: size) { buffer, used in
-                let out = UnsafeMutableRawPointer(buffer.baseAddress!)
-                // Padding between the fields is written too.
-                out.initializeMemory(as: UInt8.self, repeating: 0, count: Self.headerSize + runs * Self.runSize)
-                out.storeBytes(of: Header(columns: UInt32(cells.count), cells: UInt32(count), runs: UInt32(runs),
-                                          wrapped: row.wrapped, isWide: isWide, prompt: row.prompt), as: Header.self)
-                let text = out + Self.headerSize + runs * Self.runSize
-                var run = -1
-                for i in 0..<count {
-                    let cell = cells[i]
-                    if i == 0 || !Self.shareRun(cells, i) {
-                        run += 1
-                        (out + Self.headerSize + run * Self.runSize).storeBytes(of: Run(end: 0, cell: cell), as: Run.self)
+            return withUnsafeTemporaryAllocation(of: UInt32.self, capacity: max(count, 1)) { ends in
+                // Where each run ends, and whether a byte is enough for every cell.
+                var runs = 0, wide: UInt32 = 0
+                if count > 0 {
+                    var attributes = Attributes(cells.baseAddress!)
+                    for i in 0..<count {
+                        let next = Attributes(cells.baseAddress! + i)
+                        // Equal cells may differ in unused bytes; the fields decide then.
+                        if next != attributes, !cells[i].sharesAttributes(with: cells[i - 1]) {
+                            ends[runs] = UInt32(i)
+                            runs += 1
+                        }
+                        attributes = next
+                        wide |= cells[i].glyph.value & ~0xFF | UInt32(cells[i].width ^ 1)
                     }
-                    (out + Self.headerSize + run * Self.runSize).storeBytes(of: UInt32(i + 1), as: UInt32.self)
-                    if isWide {
-                        // A cluster's flag is bit 31 and its number small; a scalar has 21 bits.
-                        text.storeBytes(of: cell.glyph.value | UInt32(cell.width) << 28, toByteOffset: i * 4, as: UInt32.self)
-                    } else {
-                        text.storeBytes(of: UInt8(truncatingIfNeeded: cell.glyph.value), toByteOffset: i, as: UInt8.self)
-                    }
+                    ends[runs] = UInt32(count)
+                    runs += 1
                 }
-                used = size
+                return Self.packed(row, cells, count, runs: UnsafeBufferPointer(rebasing: ends[0..<runs]), isWide: wide != 0)
             }
         }
     }
 
-    /// Whether two cells are the same byte for byte: then they are equal. (Equal cells may differ in unused bytes.)
-    @inline(__always)
-    private static func sameBytes(_ a: UnsafeRawPointer, _ b: UnsafeRawPointer, _ range: Range<Int>) -> Bool {
-        var offset = range.lowerBound
-        while offset + 8 <= range.upperBound {
-            if a.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
-                != b.loadUnaligned(fromByteOffset: offset, as: UInt64.self) { return false }
-            offset += 8
+    private static func packed(_ row: VTRow, _ cells: UnsafeBufferPointer<VTCell>, _ count: Int,
+                               runs: UnsafeBufferPointer<UInt32>, isWide: Bool) -> ContiguousArray<UInt8> {
+        let start = headerSize + runs.count * runSize, size = start + count * (isWide ? 4 : 1)
+        return ContiguousArray(unsafeUninitializedCapacity: size) { buffer, used in
+            let out = UnsafeMutableRawPointer(buffer.baseAddress!)
+            // Padding between the fields is written too.
+            out.initializeMemory(as: UInt8.self, repeating: 0, count: start)
+            out.storeBytes(of: Header(columns: UInt32(cells.count), cells: UInt32(count), runs: UInt32(runs.count),
+                                      wrapped: row.wrapped, isWide: isWide, prompt: row.prompt), as: Header.self)
+            var first = 0
+            for (r, end) in runs.enumerated() {
+                (out + headerSize + r * runSize).storeBytes(of: Run(end: end, cell: cells[first]), as: Run.self)
+                first = Int(end)
+            }
+            if isWide {
+                for i in 0..<count {
+                    // A cluster's flag is bit 31 and its number small; a scalar has 21 bits.
+                    out.storeBytes(of: cells[i].glyph.value | UInt32(cells[i].width) << 28, toByteOffset: start + i * 4,
+                                   as: UInt32.self)
+                }
+            } else {
+                let text = buffer.baseAddress! + start
+                for i in 0..<count { text[i] = UInt8(truncatingIfNeeded: cells[i].glyph.value) }
+            }
+            used = size
         }
-        while offset < range.upperBound {
-            if a.load(fromByteOffset: offset, as: UInt8.self) != b.load(fromByteOffset: offset, as: UInt8.self) { return false }
-            offset += 1
-        }
-        return true
     }
 
-    private static let cellSize = MemoryLayout<VTCell>.stride
+    /// The bytes of a cell between its glyph and its width.
+    private struct Attributes: Equatable {
+        private let words: (UInt32, UInt64, UInt64, UInt64, UInt8)
+
+        @inline(__always)
+        init(_ cell: UnsafePointer<VTCell>) {
+            let raw = UnsafeRawPointer(cell)
+            assert(MemoryLayout<VTCell>.offset(of: \.style) == 4 && MemoryLayout<VTCell>.offset(of: \.width) == 33)
+            words = (raw.load(fromByteOffset: 4, as: UInt32.self), raw.loadUnaligned(fromByteOffset: 8, as: UInt64.self),
+                     raw.loadUnaligned(fromByteOffset: 16, as: UInt64.self),
+                     raw.loadUnaligned(fromByteOffset: 24, as: UInt64.self), raw.load(fromByteOffset: 32, as: UInt8.self))
+        }
+
+        @inline(__always)
+        static func == (a: Attributes, b: Attributes) -> Bool {
+            a.words.0 == b.words.0 && a.words.1 == b.words.1 && a.words.2 == b.words.2 && a.words.3 == b.words.3
+                && a.words.4 == b.words.4
+        }
+    }
+
     private static let blanks = [VTCell](repeating: .blank, count: 16)
-    /// The bytes between the glyph and the width.
-    private static let attributes = MemoryLayout<VTCell>.offset(of: \.style)!..<MemoryLayout<VTCell>.offset(of: \.width)!
-
-    /// Whether the cell at `i` belongs to the run of the one before it.
-    @inline(__always)
-    private static func shareRun(_ cells: UnsafeBufferPointer<VTCell>, _ i: Int) -> Bool {
-        let cell = UnsafeRawPointer(cells.baseAddress! + i)
-        return sameBytes(cell, cell - cellSize, attributes) || cells[i].sharesAttributes(with: cells[i - 1])
-    }
 
     var row: VTRow {
         bytes.withUnsafeBytes { raw in
