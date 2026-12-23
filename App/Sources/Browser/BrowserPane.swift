@@ -91,8 +91,8 @@ final class BrowserPane: NSView {
     private(set) var isTornDown = false
     let networkEventName = "cmds-network-" + UUID().uuidString
     // Pop-ups, `_blank` links, dialogs, uploads and downloads (BrowserPageDelegate.swift, #235).
-    /// Opens a `target="_blank"` link in a new browser pane beside this one; false: none could be opened.
-    var onOpenInNewPane: ((URL) -> Bool)?
+    /// Opens a `target="_blank"` link in a new browser pane beside this one; nil: none could be opened.
+    var onOpenInNewPane: ((URL) -> BrowserPane?)?
     /// Opens a page in a new tab beside this pane, in the background (a ⌘-click on a Chrome bookmark).
     var onOpenInNewTab: ((URL) -> Void)?
     // Developer tools (BrowserPane+WebDev.swift).
@@ -596,6 +596,14 @@ final class BrowserPane: NSView {
         }
     }
 
+    /// No notice is shown that waits for the person or can stop something.
+    var noticeMayGo: Bool {
+        switch noticeBanner?.notice {
+        case nil, .finished, .failed, .pointSent, .pointCopied, .pointDone, .windowsHeld: true
+        default: false
+        }
+    }
+
     /// Removes `banner` when it is still the notice shown (a newer download's notice stays).
     private func removeNotice(_ banner: BrowserNoticeView?) {
         guard let banner, noticeBanner === banner else { return }
@@ -822,6 +830,7 @@ final class BrowserPane: NSView {
 
     @objc private func addressSubmitted() {
         guard (try? navigate(to: addressField.stringValue)) != nil else { return NSSound.beep() }
+        pageDelegate.windowChain.acted()
         onUserNavigated?()
         window?.makeFirstResponder(webView)
     }

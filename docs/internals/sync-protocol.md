@@ -305,7 +305,8 @@ without asking again.
 - **Older Macs** send no `scrollbackStream` and never these fields; **older phones** do not list it, so they never get
   them (0.3.0 phones ask again as the screen scrolls).
 - **The phone** (`CompanionClient`; the rows are kept by `HistoryMirror` in CmdsCore) asks once per pane and
-  connection, again after `historyReset`, and repeats a request that got no answer every 3 s (10 s over Bluetooth).
+  connection, again after `historyReset`, and repeats a request that got no answer after 3 s (10 s over
+  Bluetooth), then less often: the wait doubles up to 60 s until an answer.
   It appends `scrolledOff` in the same update as the screen, so both are drawn in one frame. It keeps 2000 rows, and
   up to 10 000 while the pane's earlier output is being read, when nothing above the rows being read is dropped or
   replaced. After a reset it keeps its rows until the answer (on a new connection only those of a pane being read):
@@ -601,8 +602,8 @@ pairing. The user re-pairs (scan the new QR code) or cancels.
    `streamer.fullScreen(paneID:)`. On `requestScrollback`: `streamer.full(paneID:snapshot:)`, then
    `scrollback` with its `seq`. Phones with `scrollbackStream` then get their updates of that pane with
    `withHistory(scrolledOff:reset:)` (a `streamer.full` screen when only rows above it changed; see "Scrollback").
-5. Phone reconnects with exponential backoff (`SyncBackoff`, 0.5 s → 30 s, ±20 % jitter), immediately
-   on returning to the foreground. Auth failures and identity mismatches do not auto-retry.
+5. Phone reconnects with exponential backoff (`SyncBackoff`, 0.5 s → 30 s, ±20 % jitter; from 0.5 s again
+   only after a connection of 60 s), immediately on returning to the foreground. Auth failures and identity mismatches do not auto-retry.
 
 Mac-side limits: hello within 10 s; at most 16 connections and 4 unauthenticated ones per host; 1 MiB
 per incoming frame, read one frame at a time; 16 KiB per `input` and 64 KiB of input per second;

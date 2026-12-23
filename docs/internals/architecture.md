@@ -822,6 +822,9 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Reload on file changes (`ReloadGuard`) | a counted change in the watched folder; one reload pending (`WatchDebounce`) | 5 reloads in a row, each less than 2 s after the last; 30 in 10 minutes; 100 with nobody at the Mac and no agent using the pane. A reload 10 s after the last change, twice at most | a change more than 2 s after the last reload; room in the 10 minutes; keyboard, pointer or (by an agent) the pane used; or the watch set again |
 | Responsive view: a frame's URL loaded in the others (`FrameBounce`) | a URL change in a frame that is not loading or settling | 3 changes that come from another frame than the one before, or 100 in all | the first change after a click, scroll or key in the pane, or a page opened by the pane |
 | Reload after a web process ended (`CrashReloads`) | the crash callback, for each web view on its own | once in 60 s, 3 in a row, then a notice (a responsive frame: its label; a pop-up stays blank) | Reload on the notice, an address opened, or an hour since the last reload |
+| Windows, panes and tabs a page opens, and links it follows to other apps (`PageWindowGuard`) | the page asks for one; the one opened may ask again when it loads | 10 in a row, counted for a page and everything opened from it, then a notice and a console line | a click or key in one of these pages, an address typed, or an agent's `browser.click`, `browser.upload` or `browser.navigate` |
+| Assistant's microphone (`AssistantListening.Restarts`) | the audio engine stopped as its device changed, or another microphone chosen; the start may change it again | 5 in 10 s, 10 in a row less than a minute apart; the assistant then pauses, Settings › Assistant says why | a new start (Resume), or a minute without a stop |
+| Pages of an S3 listing (`S3Pages`) | the server says there is more | the same continuation token twice, or 1000 empty pages in a row, is an error | the next listing |
 | Automatic compaction (`ContextWatch`) | the context figure at the threshold, agent idle 5 minutes | 3 tries, 30 minutes apart, 2 hours after one that ran | the pane's own agent reports a figure more than 10 points below the threshold |
 | Carry on after API and network errors (`Recovery`) | the error on screen for 3 minutes | 3 lines an hour, 6 in a row | 30 minutes idle with the input box on screen and no error, or a person typing in the pane |
 | Chat table drawn for its width (`ChatTableWidth`) | the text's width, which its own height changes through a scroll bar that takes room | no limit needed: it is drawn again for a wider place only from 24 points on, more than a scroll bar takes | — |
@@ -844,11 +847,12 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Energy saver shutting down an idle device (`FailedShutdowns`) | 20 minutes without use | 3 shutdowns that failed in a row, 20 minutes apart; the device then stays on, as the device list shows (each failure is in the log) | a device command that uses it |
 | Device live view | a capture that failed | 5 in a row, or the device stopped | Resume, or the file opened again |
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
-| Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay: for 60 s) |
+| Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
+| Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
-cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time,
-so is an agent told whose jobs restart cmds more than an hour later, and one resumed whose shell is cut off less than once an hour. The last row has a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
+cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a
+microphone that stops less than once a minute is started again, so is an agent told whose jobs restart cmds more than an hour later, and one resumed whose shell is cut off less than once an hour. The last two rows have a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
 the other side is away. The counts live in memory, except those of the queue and the restarts.
 
 `scripts/ci/repeats_check.py` holds this section against the code on every pull request ([ci.md](ci.md#loops)).

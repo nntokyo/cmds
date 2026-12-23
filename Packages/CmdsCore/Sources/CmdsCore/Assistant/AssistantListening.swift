@@ -36,17 +36,22 @@ public enum AssistantListening: String, CaseIterable, Sendable {
     /// changing (or voice processing changing it back) must not restart it in a loop.
     public static let restartLimit = 5
     public static let restartWindow: TimeInterval = 10
+    /// The end of it: restarts in a row, each less than `steadyTime` after the one before (#1232).
+    public static let maxRestartsInARow = 10
+    public static let steadyTime: TimeInterval = 60
 
-    /// The restarts of the microphone's engine (`restartLimit` within `restartWindow`).
+    /// The restarts of the microphone's engine (`restartLimit` within `restartWindow`, `maxRestartsInARow`).
     public struct Restarts: Sendable {
         private var times: [Date] = []
+        private var inARow = 0
 
         public init() {}
 
         /// A restart at `now`: whether it may happen. Counted either way.
         public mutating func allow(at now: Date) -> Bool {
+            inARow = times.last.map { now.timeIntervalSince($0) < AssistantListening.steadyTime } == true ? inARow + 1 : 1
             times = times.filter { now.timeIntervalSince($0) < AssistantListening.restartWindow } + [now]
-            return times.count <= AssistantListening.restartLimit
+            return times.count <= AssistantListening.restartLimit && inARow <= AssistantListening.maxRestartsInARow
         }
     }
 }

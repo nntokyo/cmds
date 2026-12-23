@@ -574,6 +574,8 @@ match. Esc closes the bar. `cmds browser find [--backwards] [--case-sensitive] T
   is not shown open no pop-ups.
 - **Links that open a new window** (`target="_blank"`) open in a new tab of the pane ([Tabs](#tabs)), or a new
   browser split beside it when Settings › Browser › Open new pages in tabs is off.
+- A page that opens windows by itself gets 10 in a row, counted with those they open; then cmds opens no more and says so
+  in the pane. Click or type in the page to allow them again.
 - **`alert`, `confirm` and `prompt`** appear as sheets on the window, headed with the page's host.
 - **File fields** (`<input type="file">`) open the usual file panel.
 - **Downloads** (a `download` link, or a file the browser cannot show) go to the Downloads folder, numbered when the

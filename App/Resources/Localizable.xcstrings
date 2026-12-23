@@ -3161,6 +3161,17 @@
         }
       }
     },
+    "This page keeps opening new windows by itself, so cmds opens no more. Click in the page to allow them again.": {
+      "comment": "browser pane notice (#1230)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページが自動で新しいウィンドウを開き続けるため、cmds はこれ以上開きません。ページをクリックすると、また開けるようになります。"
+          }
+        }
+      }
+    },
     "%@ asks for a passkey. Browser panes cannot use passkeys yet.": {
       "comment": "browser pane notice; host is the site, e.g. github.com",
       "localizations": {
@@ -18028,6 +18039,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "場所は絶対パスで指定してください：%@"
+          }
+        }
+      }
+    },
+    "The microphone keeps stopping or changing, so cmds no longer starts it by itself. Check the microphone, then resume.": {
+      "comment": "assistant problem (#1232)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マイクが何度も止まる、または切り替わるため、cmds は自動で再開するのをやめました。マイクを確認してから再開してください。"
           }
         }
       }

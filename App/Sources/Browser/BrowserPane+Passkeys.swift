@@ -137,6 +137,9 @@ enum PasskeyUserInput {
         while let current = target, !(current is WKWebView) { target = current.superview }
         view = target as? WKWebView
         time = view == nil ? nil : Date()
+        // ⌘W on a pop-up is no wish for more of them.
+        guard event.type != .keyDown || !event.modifierFlags.contains(.command) else { return }
+        (view?.uiDelegate as? BrowserPageDelegate)?.windowChain.acted()
     }
 
     /// When the user last clicked or typed in `webView`, if that was the last input anywhere in cmds.

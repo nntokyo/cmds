@@ -350,4 +350,55 @@ final class LoopGuardTests: XCTestCase {
         failures.used("a")
         XCTAssertTrue(failures.triesAgain("a"))
     }
+
+    func testAPageThatOpensItselfStops() {
+        var windows = PageWindowGuard()
+        // Each window that opens loads the page, which asks for the next.
+        var opened = 0, told = 0
+        for _ in 0..<1000 {
+            switch windows.opens() {
+            case .open: opened += 1
+            case .refuse(let first): told += first ? 1 : 0
+            }
+        }
+        XCTAssertEqual(opened, PageWindowGuard.maxInARow)
+        XCTAssertEqual(told, 1)
+        // A click in it: the count starts again, and so does the notice.
+        windows.acted()
+        for _ in 0..<PageWindowGuard.maxInARow { XCTAssertEqual(windows.opens(), .open) }
+        XCTAssertEqual(windows.opens(), .refuse(first: true))
+        XCTAssertEqual(windows.opens(), .refuse(first: false))
+    }
+
+    func testAMicrophoneThatKeepsStoppingIsNotRestartedForEver() {
+        func restarts(every seconds: Double) -> Int {
+            var guardian = AssistantListening.Restarts()
+            return (0..<1000).prefix { guardian.allow(at: at(Double($0) * seconds)) }.count
+        }
+        XCTAssertEqual(restarts(every: 1), AssistantListening.restartLimit)
+        XCTAssertEqual(restarts(every: 3), AssistantListening.maxRestartsInARow)
+        XCTAssertEqual(restarts(every: 59), AssistantListening.maxRestartsInARow)
+        XCTAssertEqual(restarts(every: 60), 1000, "it ran for a minute each time")
+    }
+
+    func testAListThatNeverEndsStops() throws {
+        func pages(_ page: (Int) -> S3ListPage) -> Int {
+            var pages = S3Pages(), asked = 0
+            while asked < 5000, (try? pages.next(after: page(asked))) != nil { asked += 1 }
+            return asked
+        }
+        func page(_ token: String?, empty: Bool = false) -> S3ListPage {
+            var page = S3ListPage()
+            page.isTruncated = token != nil
+            page.nextContinuationToken = token
+            if !empty { page.prefixes = ["a/"] }
+            return page
+        }
+        XCTAssertEqual(pages { _ in page("same") }, 1)
+        XCTAssertEqual(pages { page("\($0 % 2)") }, 2, "two tokens in turn")
+        XCTAssertEqual(pages { page("\($0)", empty: true) }, S3Pages.maxEmptyInARow - 1)
+        XCTAssertEqual(pages { $0 < 2000 ? page("\($0)") : page(nil) }, 2000, "a long list is read to its end")
+        var last = S3Pages()
+        XCTAssertNil(try last.next(after: page(nil)))
+    }
 }

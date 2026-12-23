@@ -20,7 +20,8 @@ SOURCES = ["App/Sources", "iOS/Sources", "Widget", "Shared", "App/WakeHelper", "
            "Packages/CmdsCore/Sources", "Packages/CmdsSSH/Sources"]
 REPEATS = re.compile(r"\bTimer(?:\.init)?\(|\bscheduledTimer\b|\bTimer\.publish\b|\.asyncAfter\(|\bTask(?:<Never, ?Never>)?\.sleep\b|\bThread\.sleep\b|\bu?sleep\(|\bclock\.sleep\b|\bafterDelay:|\bTimelineView\(|\bmakeTimerSource\b"
                      r"|\bCVDisplayLink|\bCADisplayLink|\bdisplayLink\(|\bFSEventStreamCreate\(|\bmakeFileSystemObjectSource\b"
-                     r"|\bDirectoryWatcher\(|\bFileWatcher\(")
+                     r"|\bDirectoryWatcher\(|\bFileWatcher\("
+                     r"|\brepeatCount = \.infinity\b|\brepeatForever\b|\bAVAudioEngineConfigurationChange\b|\.debounce\(|\.throttle\(")
 # A web page loaded again (elsewhere `reload()` is mostly a list drawn again).
 PAGES = re.compile(r"(?<!func )\breload(?:All|Ended|ForWatch|FromOrigin)?\(\)|\b[wW]ebView\.load\(")
 PAGE_FILES = re.compile(r"/Browser/|WebPageView")
@@ -32,6 +33,9 @@ GUARDS = [
     ("App/Sources/Browser/BrowserPane+LoadErrors.swift", "record.value.reloads(at:", "testAPageThatCrashesIsNotReloadedForEver"),
     ("App/Sources/Devices/DeviceService.swift", "failedShutdowns.triesAgain(", "testADeviceThatCannotBeShutDownIsLeftAlone"),
     ("App/Sources/Devices/DeviceService.swift", "self.shutdown(id, used: false)", "testADeviceThatCannotBeShutDownIsLeftAlone"),
+    ("App/Sources/Browser/BrowserPageDelegate.swift", "rule.opens()", "testAPageThatOpensItselfStops"),
+    ("App/Sources/Assistant/AssistantListener.swift", "guard restarts.allow(at:", "testAMicrophoneThatKeepsStoppingIsNotRestartedForEver"),
+    ("Packages/CmdsCore/Sources/CmdsCore/Files/S3/S3Client.swift", "pages.next(after:", "testAListThatNeverEndsStops"),
     ("App/Sources/Stall/ContextWatchRunner.swift", "ContextWatch.shouldCompact(", "testCompactionsThatDoNotHelpEnd"),
     ("App/Sources/Stall/ContextWatchRunner.swift", "ContextWatch.attempted(", "testCompactionsThatDoNotHelpEnd"),
     ("App/Sources/Stall/RecoveryRunner.swift", "Recovery.shouldAnswer(", "testCarryOnLinesInALongOutageEnd"),

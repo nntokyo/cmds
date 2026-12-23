@@ -335,6 +335,7 @@ final class AssistantController {
     func listenAgain() {
         guard machine.phase == .paused else { return }
         machine.resume()
+        problem = nil
         startMicrophone()
         refresh()
     }
@@ -368,6 +369,8 @@ final class AssistantController {
     private func microphoneStopped(_ error: Error?) {
         guard let error else { return }
         assistantLog.error("assistant microphone stopped: \(String(describing: error), privacy: .public)")
+        listener.stop()  // a start that failed: else the next one would do nothing
+        endDictation()  // its key is no longer taken as held
         switch error {
         case AssistantListener.Failure.microphoneDenied:
             problem = String(localized: "cmds may not use the microphone. Allow it in System Settings › Privacy & Security › Microphone.", comment: "assistant problem")
@@ -375,6 +378,8 @@ final class AssistantController {
             problem = String(localized: "cmds may not use speech recognition. Allow it in System Settings › Privacy & Security › Speech Recognition.", comment: "assistant problem")
         case AssistantListener.Failure.languageUnsupported:
             problem = String(localized: "Speech recognition on this Mac does not support the app's language.", comment: "assistant problem")
+        case AssistantListener.Failure.microphoneUnsteady:
+            problem = String(localized: "The microphone keeps stopping or changing, so cmds no longer starts it by itself. Check the microphone, then resume.", comment: "assistant problem (#1232)")
         default:
             problem = String(localized: "The microphone stopped: \(error.localizedDescription)", comment: "assistant problem")
         }

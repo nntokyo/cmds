@@ -4,6 +4,33 @@ import ObjectiveC
 import WebKit
 import CmdsCore
 
+/// One `PageWindowGuard` for a page and the panes and pop-ups opened from it.
+@MainActor
+final class PageWindowChain {
+    private var rule = PageWindowGuard()
+    /// The pane that shows that no more windows are opened.
+    private weak var told: BrowserPane?
+
+    /// A page asks for a window, or for another app with a link: whether it may.
+    func opens(_ url: URL?, for pane: BrowserPane?) -> Bool {
+        guard case .refuse(let first) = rule.opens() else { return true }
+        pane?.noteConsole(.dialog, level: .warn, "not opened: this page and those it opened asked for \(PageWindowGuard.maxInARow) "
+                          + "windows in a row by themselves. A click or key in the page, browser.click or browser.navigate allows them again", url: url)
+        if first, let pane, pane.noticeMayGo {
+            pane.showNotice(.windowsHeld)
+            told = pane
+        }
+        return false
+    }
+
+    /// A person, or an agent for them, clicked, typed or loaded an address.
+    func acted() {
+        rule.acted()
+        if case .windowsHeld? = told?.noticeBanner?.notice { told?.showNotice(nil) }
+        told = nil
+    }
+}
+
 /// What a browser pane's pages may ask of the app (#235; docs/guide/workspaces-and-panes.md "Pop-ups, dialogs and
 /// downloads"): new windows, JavaScript dialogs, file uploads and downloads. One per pane; the UI and navigation
 /// delegate of the pane's web view, the responsive view's other frames and the pane's pop-ups.
@@ -11,7 +38,7 @@ import CmdsCore
 /// - New windows (`BrowserNewWindow.decide`): a link to `_blank` opens a browser pane beside this one; `window.open`
 ///   gets a `BrowserPopupWindow` whose web view is made from the configuration WebKit passes, so `window.opener` and
 ///   `postMessage` work (sign-in pop-ups). A pane that is not on screen (a hidden workspace, an off-screen snapshot)
-///   opens no window.
+///   opens no window. Without a click or key in the pages only so many in a row (`PageWindowGuard`).
 /// - Dialogs and the open panel are sheets on the window of the web view that asked, never on an off-screen
 ///   `RenderOnlyWindow`; without such a window, and for a responsive frame loading what another frame navigated to (the
 ///   same dialog would come once per frame), they get WebKit's answer for no UI (OK, false, nil). WebKit raises an
@@ -29,6 +56,8 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// The URL the pane's page is navigating to (the failed URL when an error does not name it).
     private var pendingURL: URL?
     private var popups: [BrowserPopupWindow] = []
+    /// The count of windows this pane's pages opened, shared with the panes they opened.
+    var windowChain = PageWindowChain()
     private var sheets: [PendingSheet] = []
     /// The page dialogs on screen now, per web view, as `confirm("…")` (#919): an agent's script in that web view
     /// gives up at once (`BrowserPane.runPageScript`) instead of timing out and reloading the page.
@@ -129,9 +158,14 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
                                                url: navigationAction.request.url,
                                                paneOnScreen: Self.isOnScreen(webView.window),
                                                canOpenPane: pane?.onOpenInNewPane != nil)
+        if decision != .refuse, !windowChain.opens(navigationAction.request.url, for: pane) { return nil }
         switch decision {
         case .newPane(let url):
-            if pane?.onOpenInNewPane?(url) != true { webView.load(navigationAction.request) }
+            guard let opened = pane?.onOpenInNewPane?(url) else {
+                webView.load(navigationAction.request)
+                return nil
+            }
+            opened.pageDelegate.windowChain = windowChain
             return nil
         case .samePane:
             webView.load(navigationAction.request)
@@ -332,6 +366,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// (a dialog the user opens afterwards shows as usual).
     func agentClicking(for seconds: TimeInterval?) {
         agentClickUntil = seconds.map { Date().addingTimeInterval($0) }
+        if seconds != nil { windowChain.acted() }
     }
 
     /// Takes back files waiting for a dialog (the pane closes, a new upload).
@@ -348,7 +383,9 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         // `mailto:`, `tel:`…: a link the user follows goes to the app that handles it; WebKit cannot load them (#338).
         if let url = navigationAction.request.url, !BrowserAddress.loadsInPane(url),
            !WKWebView.handlesURLScheme(url.scheme ?? "") {
-            if BrowserAddress.opensExternally(url), navigationAction.navigationType == .linkActivated {
+            // A script can follow such a link too, again and again.
+            if BrowserAddress.opensExternally(url), navigationAction.navigationType == .linkActivated,
+               windowChain.opens(url, for: pane) {
                 NSWorkspace.shared.open(url)
             }
             return decisionHandler(.cancel)

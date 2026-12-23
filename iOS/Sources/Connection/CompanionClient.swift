@@ -80,6 +80,8 @@ final class CompanionClient {
     private var transportPolicy: SyncTLS.PeerPolicy?
     private var mirror = ScreenMirror()
     private var backoff = SyncBackoff()
+    /// When the Mac's `welcome` came on this connection (`SyncBackoff.ended`).
+    private var welcomedAt: Date?
     private var reconnectTask: Task<Void, Never>?
     private var pingTask: Task<Void, Never>?
     private var connectTimeoutTask: Task<Void, Never>?
@@ -126,6 +128,9 @@ final class CompanionClient {
     /// A request that waits for the end of `historyInterval` (one per pane); with a streaming Mac also the next try of
     /// an unanswered request.
     private var historyTasks: [String: Task<Void, Never>] = [:]
+    /// The waits between the tries of an unanswered request, growing to a minute (a Mac that refuses it, #1229).
+    private var historyWaits: [String: SyncBackoff] = [:]
+    private static let historyLongestWait: TimeInterval = 60
     /// Rows asked for per `requestScrollback`, and at most one request per pane this often. Bluetooth carries less
     /// (1000 rows of a wide pane can be about a megabyte).
     private static let historyLines = 500
@@ -239,7 +244,9 @@ final class CompanionClient {
             backoff.reset()
             openTransport()
         case .connected:
-            if Date().timeIntervalSince(lastInbound) > Self.resumeStaleAfter { openTransport() }
+            guard Date().timeIntervalSince(lastInbound) > Self.resumeStaleAfter else { return }
+            backoff.reset()
+            openTransport()
         default:
             break
         }
@@ -281,6 +288,7 @@ final class CompanionClient {
     private func openTransport(policy requested: SyncTLS.PeerPolicy? = nil) {
         guard let target else { return }
         teardown()
+        welcomedAt = nil
         var policy = requested
         if target.kind != .mock, policy == nil {
             guard let pin = pairingPin ?? PairingStore.pairing(for: target.id)?.fingerprint else {
@@ -400,6 +408,8 @@ final class CompanionClient {
     }
 
     private func scheduleReconnect(reason: String?) {
+        backoff.ended(after: welcomedAt.map { Date().timeIntervalSince($0) })
+        welcomedAt = nil
         let delay = backoff.nextDelay()
         status = .reconnecting(in: delay, reason: reason)
         reconnectTask?.cancel()
@@ -426,7 +436,7 @@ final class CompanionClient {
             forgetPairingInProgress()
             status = .connected
             diagnostics.connected(linkPath)
-            backoff.reset()
+            welcomedAt = Date()
             mirror.removeAll()
             macFeatures = Set(welcome.features ?? [])
             // The Mac sends its schedules right after `state`; a Mac without the feature never does.
@@ -528,6 +538,7 @@ final class CompanionClient {
             if streamsHistory {
                 // From here on the Mac sends the rows that scroll off with the screen: no further requests.
                 historyTasks.removeValue(forKey: rows.paneID)?.cancel()
+                historyWaits[rows.paneID] = nil
             }
             historyMirror.receive(rows.lines, styles: rows.styles, paneID: rows.paneID)
             publishHistories()
@@ -718,6 +729,7 @@ final class CompanionClient {
         for paneID in Array(historyTasks.keys) + Array(historyRequestedAt.keys) where !paneIDs.contains(paneID) {
             historyTasks.removeValue(forKey: paneID)?.cancel()
             historyRequestedAt[paneID] = nil
+            historyWaits[paneID] = nil
         }
         if status.isLive { send(.subscribe(.init(paneIDs: paneIDs))) }
     }
@@ -750,9 +762,10 @@ final class CompanionClient {
         send(.requestScrollback(.init(paneID: paneID, lines: lines)))
         guard streamsHistory else { return }
         // The Mac may leave a request unanswered while output keeps moving the rows (sync-protocol.md "Scrollback"),
-        // and with the rows streamed nothing else asks again: try again until it answers.
+        // and with the rows streamed nothing else asks again: try again until it answers, less and less often.
+        let pause = historyWaits[paneID, default: SyncBackoff(base: interval, cap: Self.historyLongestWait, jitter: 0)].nextDelay()
         historyTasks[paneID] = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(interval))
+            try? await Task.sleep(for: .seconds(pause))
             guard let self, !Task.isCancelled else { return }
             self.historyTasks[paneID] = nil
             self.refreshHistory(paneID: paneID)
@@ -804,6 +817,7 @@ final class CompanionClient {
         historyTasks.values.forEach { $0.cancel() }
         historyTasks = [:]
         historyRequestedAt = [:]
+        historyWaits = [:]
     }
 
     func setViewedPane(_ paneID: String?, workspaceID: String?) {

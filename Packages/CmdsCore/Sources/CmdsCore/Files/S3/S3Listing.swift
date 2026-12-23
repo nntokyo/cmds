@@ -102,3 +102,20 @@ private final class ListParser: NSObject, XMLParserDelegate {
         text = ""
     }
 }
+
+/// The pages of one listing: a server that gives the same continuation token again, or empty pages without an end, would
+/// be asked for ever (#1232).
+struct S3Pages {
+    static let maxEmptyInARow = 1000
+    private var seen: Set<String> = []
+    private var empty = 0
+
+    /// The token of the page after `page`; nil: it was the last.
+    mutating func next(after page: S3ListPage) throws -> String? {
+        guard page.isTruncated, let token = page.nextContinuationToken else { return nil }
+        guard seen.insert(token).inserted else { throw S3Error.malformed("the server repeats a page of its list") }
+        empty = page.objects.isEmpty && page.prefixes.isEmpty ? empty + 1 : 0
+        guard empty < Self.maxEmptyInARow else { throw S3Error.malformed("the server's list goes on without items") }
+        return token
+    }
+}
