@@ -136,7 +136,8 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
                                                                 object: nil)
         }
         screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0  // launched with the displays off
-        // Fewer frames of the assistant's pulse while cmds is behind other apps (#1157); a new accent colour draws the frames again.
+        // Fewer frames of the assistant's pulse while cmds is behind other apps (#1157); a new accent colour draws the
+        // frames again.
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(activeChanged), name: name, object: nil)
         }
@@ -619,7 +620,8 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 extension MenuBarStatusItem {
     /// `debug.menubar_animation`: whether the spinner and the pulse run; `sleep` / `wake` post the displays'
     /// notifications as macOS would (#638; nothing on the screen changes); `front` / `back` / `menu` / `auto` set the
-    /// pace (#1157, #1221); `compare` with `dir` checks the cached frames (`debugCompare`).
+    /// pace (#1157, #1221), `open` / `close` are the menu's own calls without showing it; `compare`
+    /// with `dir` checks the cached frames (`debugCompare`).
     func debugAnimation(_ action: String?, dir: String? = nil) -> JSONValue {
         switch action {
         case "compare":
@@ -627,6 +629,10 @@ extension MenuBarStatusItem {
             return debugCompare(dir: dir)
         case "front", "back", "menu": debugPace = action.flatMap(DebugPace.init); scheduleAnimator()
         case "auto": debugPace = nil; scheduleAnimator()
+        case "open", "close":
+            // The menu's own delegate calls, without showing it.
+            guard let menu = item?.menu else { return .object(["error": .string("no item")]) }
+            if action == "open" { menuNeedsUpdate(menu); menuWillOpen(menu) } else { menuDidClose(menu) }
         default: break
         }
         let names: [String: Notification.Name] = ["sleep": NSWorkspace.screensDidSleepNotification,

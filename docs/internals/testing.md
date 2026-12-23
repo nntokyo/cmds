@@ -277,7 +277,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   (`frames`, at most one per spinner and pulse step) and the bitmaps drawn for them (`bitmaps`, one per frame and
   destination look, scale and colour space). `action` `sleep` / `wake` / `resign` / `activate` / `lock` / `unlock` /
   `saver` / `saverStop` hands the item that notification, as macOS would (to this app only); `front` / `back` / `menu` sets
-  the pace as with cmds in front, behind, or the menu open, `auto` follows the app again; `compare` with `dir`
+  the pace as with cmds in front, behind, or the menu open, `auto` follows the app again; `open` / `close` make the
+  menu's own delegate calls without showing it; `compare` with `dir`
   writes a test picture's frames as the item draws them (`new-light-2x-0.png` …) and as drawn before the cache
   (`old-…`), in Light and Dark at 1× and 2×, and the live button (`button.png`), and returns per look and scale how
   many pixels differ. The item must be shown (`ShowInMenuBar`; isolated
