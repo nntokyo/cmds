@@ -389,12 +389,13 @@ public struct VTScreen: Sendable {
         var column = cursorColumn - (autowrap && pendingWrap ? 0 : 1)
         guard column >= 0 else { return }
         if column > 0, grid[cursorRow].cells[column].isWideTail { column -= 1 }
-        guard let cluster = ClusterEnd(grid[cursorRow].cells[column].glyph), cluster.count < VTWidth.maxScalars else { return }
+        let glyph = grid[cursorRow].cells[column].glyph, scalars = glyph.scalars
+        guard let base = scalars.first, scalars.count < VTWidth.maxScalars else { return }
         if scalar.value == 0xFE0F || scalar.value == 0xFE0E {
             // As libghostty, whose test leaves out the emoji that take a skin tone.
-            guard let base = cluster.glyph.scalars.first, VTWidth.properties(base).kind == .pictographic else { return }
+            guard VTWidth.properties(base).kind == .pictographic else { return }
         }
-        if let glyph = cluster.glyph.adding(scalar, quota: &clusterQuota) { grid[cursorRow].cells[column].glyph = glyph }
+        if let glyph = glyph.adding(scalar, quota: &clusterQuota) { grid[cursorRow].cells[column].glyph = glyph }
     }
 
     /// Prints a run of ASCII (0x20 to 0x7E) as `printScalar` prints each of its characters, a row at a time.

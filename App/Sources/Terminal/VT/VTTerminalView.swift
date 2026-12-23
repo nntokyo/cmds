@@ -681,6 +681,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         // AppKit does not call `resignFirstResponder` when the first responder leaves the window.
         isFirstResponder = window?.firstResponder === self
         tellFocus()
+        // Out of a window the release of a held key (of a shortcut that switched tabs) is not heard of.
+        selectingPointer = nil
         if let window {
             // AppKit tells of the window's appearance before `window` is set.
             if updateConfiguration() || window.backingScaleFactor != scale { updateFont() }
@@ -708,13 +710,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         guard on, let window else { return }
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             if let self, let window = self.window, event.window === window, !self.closed {
-                let flags = event.modifierFlags
-                self.changePointer {
-                    self.selectingPointer = .whileSelecting(shift: flags.contains(.shift), option: flags.contains(.option),
-                                                            reportsMouse: self.session.reportsMouse)
-                }
-                self.refreshLinkHover(at: self.convert(window.mouseLocationOutsideOfEventStream, from: nil),
-                                      flags: event.modifierFlags)
+                self.modifiersChanged(event.modifierFlags, at: self.convert(window.mouseLocationOutsideOfEventStream, from: nil))
             }
             return event
         }
@@ -742,12 +738,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
         }
     }
 
-    /// Tests only: the cursor the view's cursor rect shows.
+    /// Tests only: the pointer the view's cursor rect shows, by its CSS name.
     var debugCursor: String { (linkHover == nil ? selectingPointer ?? pointerShape : .pointer).rawValue }
     /// Tests only: modifiers pressed or let go with the pointer at `location` (the real path reads the pointer).
-    func debugFlagsChanged(_ flags: NSEvent.ModifierFlags, at location: NSPoint) {
-        refreshLinkHover(at: location, flags: flags)
-    }
+    func debugFlagsChanged(_ flags: NSEvent.ModifierFlags, at location: NSPoint) { modifiersChanged(flags, at: location) }
     /// Tests only: the selected text.
     var debugSelection: String { session.selectionText() ?? "" }
 
@@ -760,7 +754,15 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// The program's pointer: the text one until it says something else (OSC 22) or follows the mouse.
     func showPointer(_ shape: VTPointerShape) {
-        changePointer { pointerShape = shape }
+        // Also while a modifier key is held, as libghostty shows it.
+        changePointer { (pointerShape, selectingPointer) = (shape, nil) }
+    }
+
+    private func modifiersChanged(_ flags: NSEvent.ModifierFlags, at location: NSPoint) {
+        let shape = VTPointerShape.whileSelecting(shift: flags.contains(.shift), option: flags.contains(.option),
+                                                  reportsMouse: session.reportsMouse)
+        changePointer { selectingPointer = shape }
+        refreshLinkHover(at: location, flags: flags)
     }
 
     private func changePointer(_ change: () -> Void) {

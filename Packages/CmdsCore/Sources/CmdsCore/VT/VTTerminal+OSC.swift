@@ -33,11 +33,11 @@ extension VTTerminal {
         case 7: workingDirectory(rest, &events)
         case 8: hyperlink(rest)
         case 9: conEmuOrNotification(rest, &events)
+        case 21: kittyColors(rest, bell: bell, &events)
         case 22:
             // Without a name, what it is without the program's; one nobody knows changes nothing.
             if rest.isEmpty { pointerShape = mouseTracking == nil ? .text : .default }
             else if let shape = VTPointerShape(name: Self.text(rest)) { pointerShape = shape }
-        case 21: kittyColors(rest, bell: bell, &events)
         case 52: clipboard(rest, &events)
         case 133: promptMark(rest, &events)
         case 777:

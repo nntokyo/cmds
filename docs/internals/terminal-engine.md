@@ -493,7 +493,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    when the cell or the modifiers change, also on ⌘ pressed or let go without a move, not during a drag, and not
    while the program reports the mouse unless Shift is held); the underline is looked up again on each draw, so it
    follows the output. An OSC 8 link's underline is its run of cells (libghostty underlines every cell on screen
-   with the same link). The pointer is otherwise the text one, libghostty's default; OSC 22 shapes are not read.
+   with the same link). The pointer is otherwise the program's (OSC 22; the text one at first), and a held
+   Shift or Option shows that a drag selects text or a rectangle (`VTPointerShape`).
    `debug.terminal_mouse` drives these through the view's own handlers (right click: its selection only).
    The search model is ported too (`VTSearch`, from `terminal/search`): the plain text with soft wraps joined as
    `PageFormatter` writes it, UTF-8 compared byte for byte with ASCII case ignored, overlapping hits, newest first,

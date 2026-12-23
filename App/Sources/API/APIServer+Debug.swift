@@ -762,7 +762,7 @@ extension APIServer {
             // Tests only (#1047): a mouse event at a terminal cell of the cmds engine through its view's own handlers
             // (`action`: "move", "down", "up", "flags" (modifiers changed with the pointer there) or "rightdown" (the
             // right click's selection only: the context menu would wait for a person); `row`, `col`; `mods` as for
-            // debug.terminal_key). Returns the cursor the view's cursor rect shows ("hand" over a link with ⌘ held)
+            // debug.terminal_key). Returns the cursor the view's cursor rect shows ("pointer" over a link with ⌘ held)
             // and the selected text.
             guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal,
                   let window = terminal.view.window else { throw RPCError.invalidParams("not a terminal pane") }
