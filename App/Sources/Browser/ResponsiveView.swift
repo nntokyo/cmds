@@ -54,6 +54,9 @@ final class ResponsiveView: NSView {
     private var syncedURL: URL?
     /// Ends frames sending each other back and forth (#1209).
     private var bounce = FrameBounce()
+    /// When a person last clicked or typed in the pane (its toolbar too): what the frames do next is theirs.
+    private var personAt: Date?
+    private var inputMonitor: Any?
     private var watcher: FileWatcher?
     private var reloadWork: DispatchWorkItem?
     private lazy var scrollHandler = WeakScriptHandler(self)
@@ -130,6 +133,30 @@ final class ResponsiveView: NSView {
         updateLabel(of: frame)
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopMonitor()
+        guard window != nil else { return }
+        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.noteInput(event) }
+            return event
+        }
+    }
+
+    private func stopMonitor() {
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }
+        inputMonitor = nil
+    }
+
+    private func noteInput(_ event: NSEvent) {
+        guard let window, event.window === window else { return }
+        var pane: NSView = self
+        while !(pane is BrowserPane), let parent = pane.superview { pane = parent }
+        let target = event.type == .keyDown ? window.firstResponder as? NSView
+            : window.contentView.flatMap { $0.hitTest($0.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) }
+        if target?.isDescendant(of: pane) == true { personAt = Date() }
+    }
+
     /// The pane opens a page: the frames follow each other again.
     func pageOpened() {
         bounce = FrameBounce()
@@ -144,10 +171,19 @@ final class ResponsiveView: NSView {
         if frame.ended {
             parts.append(String(localized: "Page ended unexpectedly", comment: "responsive view (#1209): label of a frame whose page crashed twice"))
         } else if bounce.isHeld {
-            parts.append(String(localized: "Not following: the page redirects by size", comment: "responsive view (#1209): label while the frames no longer load each other's address"))
+            parts.append(String(localized: "Not following the other frames", comment: "responsive view (#1209): label while the frames no longer load each other's address"))
         }
         frame.label.stringValue = parts.joined(separator: "  ")
         frame.label.toolTip = frame.ended || bounce.isHeld ? frame.label.stringValue : nil
+    }
+
+    /// Loads the frames again whose web content process ended.
+    func reloadEnded() {
+        for frame in frames where frame.ended {
+            frame.ended = false
+            updateLabel(of: frame)
+            frame.webView.reload()
+        }
     }
 
     func reloadAll() {
@@ -160,6 +196,7 @@ final class ResponsiveView: NSView {
 
     /// Takes the extra frames down (their WebContent processes end) and gives the primary back as it was.
     func close() {
+        stopMonitor()
         watcher?.cancel()
         watcher = nil
         reloadWork?.cancel()
@@ -213,6 +250,8 @@ final class ResponsiveView: NSView {
 
     private func load(_ url: URL, in frame: Frame) {
         frame.loadingFromSync = true
+        frame.ended = false
+        updateLabel(of: frame)
         if url.isFileURL {
             frame.webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
@@ -242,7 +281,7 @@ final class ResponsiveView: NSView {
         guard let url, BrowserPane.isWebPage(url), !source.settling, url != syncedURL else { return }
         syncedURL = url
         let wasHeld = bounce.isHeld
-        let follows = bounce.follows(frames.firstIndex { $0 === source } ?? 0, at: Date())
+        let follows = bounce.follows(frames.firstIndex { $0 === source } ?? 0, at: Date(), personAt: personAt)
         if bounce.isHeld != wasHeld { frames.forEach(updateLabel) }
         guard follows else { return watchFile() }
         for frame in frames where frame !== source && frame.webView.url != url {

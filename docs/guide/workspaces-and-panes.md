@@ -595,9 +595,9 @@ cmds browser responsive --off                               # show the page once
 
 - **Navigation** follows you: following a link, submitting, going back or typing an address in any frame loads the
   new address in the others. A frame that cmds sent to an address ignores its own address changes until a second
-  after that page loaded, so a site that redirects phones elsewhere (`m.` sites) does not bounce the frames around. When a page redirects by size later than that, the frames stop
-  following each other after three turns (their labels say so) until 30 seconds pass without a change or you open an
-  address.
+  after that page loaded, so a site that redirects phones elsewhere (`m.` sites) does not bounce the frames around.
+  When pages redirect each other by size later than that, the frames stop following each other after three turns
+  (their labels say so) until you click or type in the pane or open an address.
 - **Scrolling** (Sync Scrolling, on by default) moves the other frames to the same *proportion* of their page: half
   way down the phone page is half way down the desktop page, as the same content is taller at narrower widths.
   The position is the share of the scrollable height (`scrollY / (scrollHeight − innerHeight)`), so sections line
@@ -629,9 +629,12 @@ cmds browser watch --off
 - **Debounced**: a save that writes several files reloads once, 0.3 s after the last change (at least every 2 s
   while a folder keeps changing).
 - **Reloads that cause themselves end**: when the server writes a file into the folder with each request (a log, a
-  database), every reload would cause the next. After 5 reloads in a row, each less than 2 s after the one before, or 30
-  in 10 minutes, the page stays; the button turns red and its tooltip and menu say so. The next change goes on reloading
-  it (after the second limit: the first one after 10 s without a change). Better: watch a folder the server does not write to.
+  database), every reload would cause the next. The page is held (the button turns red, its tooltip and menu say so)
+  after 5 reloads in a row, each less than 2 s after the one before; after 30 in 10 minutes; and after 100 while nobody
+  used the Mac's keyboard or pointer. It reloads once more when the files have been quiet for 10 s, so the end of a long
+  build is shown. It goes on with a later change, when the 10 minutes have room again, or with the first change after
+  somebody is back at the Mac. Turning the watch on again ends the hold. Better: watch a folder the server does not
+  write to.
 - **Local pages only**: `file://`, `localhost` (and `*.localhost`), `127.0.0.1` and `::1`. A page on the web does not
   reload, so a link away from your dev server stops the reloads, until you turn on **Also Reload Remote Pages**
   (`--remote`).

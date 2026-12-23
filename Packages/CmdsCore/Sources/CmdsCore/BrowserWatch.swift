@@ -92,7 +92,7 @@ public struct BrowserWatch: Equatable, Sendable {
         }
     }
 
-    /// API and CLI form: `{"on", "folder"?, "remote", "active"?, "error"?}` (`active`: watching now; a pane off screen
+    /// API and CLI form: `{"on", "folder"?, "remote", "active"?, "held"?, "error"?}` (`active`: watching now; a pane off screen
     /// or on a page that does not reload is not, nor one with a `problem`, reported as `error`).
     /// `held`: the page's reloads kept setting themselves off and were stopped (`ReloadGuard`).
     public static func json(_ watch: BrowserWatch?, active: Bool? = nil, problem: Problem? = nil, held: Bool = false) -> JSONValue {
@@ -114,7 +114,7 @@ public struct BrowserWatch: Equatable, Sendable {
         } else if json["active"]?.boolValue == false {
             line += " (paused: pane not on screen or page not local)"
         } else if json["held"]?.boolValue == true {
-            line += " (held: each reload changed files in the folder; watch a folder the server does not write to)"
+            line += " (held after many reloads: if a reload changes files in the folder, watch one the server does not write to)"
         }
         return line
     }

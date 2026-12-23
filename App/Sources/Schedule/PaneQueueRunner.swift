@@ -43,7 +43,9 @@ final class PaneQueueRunner {
     func start() {
         switch PaneQueue.load(from: url) {
         case .missing: break
-        case .loaded(let loaded): queue = loaded
+        case .loaded(let loaded):
+            queue = loaded
+            if !queue.endEntered(now: Date()).isEmpty { save() }
         case .unreadable(let error, let movedTo):
             if case .failure = movedTo { locked = true }
             scheduleLog.error("pane queue: the file could not be read: \(String(describing: error), privacy: .public)")
@@ -328,6 +330,8 @@ final class PaneQueueRunner {
                 scheduleLog.notice("queue: input box changed before Return in \(tag, privacy: .public), not sent")
                 return end(item, .failed, now: now, leftAtPrompt: item.isShellCommand)
             }
+            queue.entered(id: item.id, at: now)
+            save()
             terminal.sendText("\r")
             delivery.enterAt = now
             move(&delivery, to: .confirming, now: now)

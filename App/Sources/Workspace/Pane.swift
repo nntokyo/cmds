@@ -164,6 +164,10 @@ final class Pane {
     /// The session restored here was cut off while working; until it is told to continue (or the agent ran again),
     /// later saves keep saying so. `continueAfterResume`: tell it once resumed (Resume Always).
     var resumeInterrupted = false
+    /// Restarts in a row after which the agent was told to go on (`RestartNotes`), saved with the session; 0 once it
+    /// ends a turn after being told. `restartNoteWorked`: seen working since.
+    var restartNotes = 0
+    var restartNoteWorked = false
     var continueAfterResume = false
     /// What it is told then (`ResumeNote`), and the name of that run in the schedule history.
     var continueNote: String?

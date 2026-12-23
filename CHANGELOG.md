@@ -20,14 +20,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Loops without an end (#1209):
   - **Reload on File Changes** no longer reloads a page forever when the server writes a file into the watched folder
-    with each request: it stops after 5 reloads in a row (or 30 in 10 minutes), says so on the button, and goes on with
-    the next change.
+    with each request: it stops after 5 reloads in a row (or 30 in 10 minutes, or 100 while nobody uses the Mac), says so on
+    the button, reloads once more when the files have been quiet for 10 seconds, and goes on with later changes.
   - The **responsive view** no longer sends its frames back and forth when a page redirects by size a while after
-    loading, and a frame whose web process ends twice within a minute is not reloaded again until you press Reload.
-  - **Compact idle agents at the threshold** gives up after 3 compactions that did not bring the context down (before:
+    loading, and a page whose web process ends again and again (twice within a minute, or 3 times in a row) is
+    not reloaded again until you press Reload.
+  - **Compact automatically** gives up after 3 compactions that did not bring the context down (before:
     one every 2 hours, without an end).
   - **Carry on after API and network errors** sends at most 6 lines in a row in a long outage (before: 3 an hour,
     without an end).
+  - **Chat view**: a table that fits only while no scroll bar takes room (System Settings › Appearance › Show scroll bars:
+    Always, or a mouse) is no longer drawn again and again.
+  - A queued instruction whose Return was pressed just before cmds quit is not typed a second time after the restart.
+  - An agent whose own work restarts cmds is told to continue after 3 restarts in a row at most, then you are notified.
+  - An account switch that waits while another program is in front of the pane gives up after 10 minutes.
 - Terminal (#1198): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), terminals
   have the dark one, as cmds' window is always dark. They always had the light one. A program that asks for the
   appearance is told "dark" from the start.

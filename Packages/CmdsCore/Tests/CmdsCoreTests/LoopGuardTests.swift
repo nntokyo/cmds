@@ -6,80 +6,182 @@ import XCTest
 final class LoopGuardTests: XCTestCase {
     private func at(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
 
-    /// The reloads in a day of a server that writes a file into the watched folder `delay` after each reload.
-    private func reloads(delay: Double) -> Int {
-        var held = ReloadGuard(), now = 0.0, count = 0
-        while now < 24 * 3600, held.reloads(at: at(now)) {
+    /// The reloads in a day of a server that writes files `delays` after each reload. Each write cancels a reload that
+    /// waits, as the app does. `person`: somebody uses the Mac all the time.
+    private func reloads(delays: [Double], person: Bool = false) -> Int {
+        var held = ReloadGuard(), writes = [0.0], pending: Double?, count = 0
+        while true {
+            writes.sort()
+            guard let next = [writes.first, pending].compactMap({ $0 }).min(), next < 24 * 3600 else { return count }
+            var loaded = false
+            if next == writes.first {
+                writes.removeFirst()
+                pending = nil
+                switch held.changed(at: at(next), personAt: person ? at(next) : nil) {
+                case .reload: loaded = true
+                case .later(let wait): pending = next + wait
+                case .drop: break
+                }
+            } else {
+                pending = nil
+                held.catchUp(at: at(next))
+                loaded = true
+            }
+            guard loaded else { continue }
             count += 1
-            now += delay + BrowserWatch.debounce
+            writes += delays.map { next + $0 + BrowserWatch.debounce }
         }
-        return count
     }
 
     func testReloadsThatSetThemselvesOffEnd() {
-        XCTAssertEqual(reloads(delay: 0.1), ReloadGuard.maxInARow)
-        XCTAssertEqual(reloads(delay: 1.5), ReloadGuard.maxInARow)
-        XCTAssertEqual(reloads(delay: 3), ReloadGuard.maxPerWindow)
-        XCTAssertEqual(reloads(delay: 15), ReloadGuard.maxPerWindow)
+        // One more than the limit: the catching up.
+        XCTAssertEqual(reloads(delays: [0.1]), ReloadGuard.maxInARow + 1)
+        XCTAssertEqual(reloads(delays: [1.5]), ReloadGuard.maxInARow + 1)
+        for delays in [[3.0], [9], [19], [25], [60], [600], [3, 15], [0.1, 5], [1, 30]] {
+            XCTAssertLessThanOrEqual(reloads(delays: delays), ReloadGuard.maxUnattended + 1, "\(delays)")
+        }
+        // Somebody at the Mac: the rate holds.
+        let windows = Int(24 * 3600 / ReloadGuard.window)
+        for delays in [[3.0], [3, 15]] {
+            XCTAssertLessThanOrEqual(reloads(delays: delays, person: true), windows * (ReloadGuard.maxPerWindow + 1), "\(delays)")
+        }
     }
 
     func testAHeldPageReloadsForTheNextEdit() {
         var held = ReloadGuard()
-        for i in 0..<ReloadGuard.maxInARow { XCTAssertTrue(held.reloads(at: at(Double(i) * 0.4))) }
-        XCTAssertFalse(held.reloads(at: at(2)))
+        for i in 0..<ReloadGuard.maxInARow { XCTAssertEqual(held.changed(at: at(Double(i) * 0.4)), .reload) }
+        XCTAssertEqual(held.changed(at: at(2)), .later(ReloadGuard.quietTime))
         XCTAssertTrue(held.isHeld)
-        XCTAssertTrue(held.reloads(at: at(60)))
+        held.catchUp(at: at(12))
+        XCTAssertEqual(held.changed(at: at(12.4)), .drop)
+        XCTAssertTrue(held.isHeld)
+        XCTAssertEqual(held.changed(at: at(60)), .reload)
         XCTAssertFalse(held.isHeld)
     }
 
-    func testABuildThatWritesForLongKeepsReloading() {
-        // The debounce's ceiling: a reload every 2 s and a bit, up to the second limit; then the first after a pause.
+    func testTheEndOfALongBuildIsShown() {
+        // A reload every 2 s and a bit (the debounce's ceiling), up to the rate; then one after the last write.
         var held = ReloadGuard()
-        for i in 0..<ReloadGuard.maxPerWindow { XCTAssertTrue(held.reloads(at: at(Double(i) * 2.1)), "\(i)") }
-        XCTAssertFalse(held.reloads(at: at(64)))
-        XCTAssertFalse(held.reloads(at: at(73)))
-        XCTAssertTrue(held.reloads(at: at(84)))
+        for i in 0..<ReloadGuard.maxPerWindow { XCTAssertEqual(held.changed(at: at(Double(i) * 2.1)), .reload, "\(i)") }
+        for second in 64...90 { XCTAssertEqual(held.changed(at: at(Double(second))), .later(ReloadGuard.quietTime)) }
+        held.catchUp(at: at(100))
+        // An edit after that is shown when the rate has room (the first reload was at 0).
+        XCTAssertEqual(held.changed(at: at(120)), .later(ReloadGuard.window - 120))
+        XCTAssertEqual(held.changed(at: at(ReloadGuard.window + 10)), .reload)
         XCTAssertFalse(held.isHeld)
     }
 
-    func testEditsNowAndThenAlwaysReload() {
+    func testEditsOfAPersonAlwaysReload() {
         var held = ReloadGuard()
-        for i in 0..<200 { XCTAssertTrue(held.reloads(at: at(Double(i) * 25)), "\(i)") }
+        for i in 0..<1000 {
+            let now = Double(i) * 25
+            XCTAssertEqual(held.changed(at: at(now), personAt: at(now - 1)), .reload, "\(i)")
+        }
+    }
+
+    /// The loads of the other frames when the URL changes in `frames`, one after another, again and again.
+    private func follows(_ frames: [Int], every seconds: Double) -> Int {
+        var bounce = FrameBounce()
+        return (0..<1000).filter { bounce.follows(frames[$0 % frames.count], at: at(Double($0) * seconds)) }.count
     }
 
     func testFramesThatRedirectEachOtherStop() {
-        var bounce = FrameBounce(), loads = 0
-        for i in 0..<1000 where bounce.follows(i % 2, at: at(Double(i) * 2)) { loads += 1 }
-        XCTAssertEqual(loads, FrameBounce.maxInARow)
-        XCTAssertTrue(bounce.isHeld)
-        // Half a minute of rest.
-        XCTAssertTrue(bounce.follows(0, at: at(2000 + FrameBounce.window)))
-        XCTAssertFalse(bounce.isHeld)
+        XCTAssertEqual(follows([0, 1], every: 2), FrameBounce.maxInARow)
+        // Slowly, and with two changes in each frame (a redirect to a redirect).
+        XCTAssertEqual(follows([0, 1], every: 3600), FrameBounce.maxInARow)
+        XCTAssertEqual(follows([0, 0, 1, 1], every: 1), 2 * FrameBounce.maxInARow)
     }
 
-    func testBrowsingInOneFrameIsAlwaysFollowed() {
+    func testAPersonBrowsingIsAlwaysFollowed() {
         var bounce = FrameBounce()
-        for i in 0..<100 { XCTAssertTrue(bounce.follows(1, at: at(Double(i)))) }
-        // Now and then in another one.
-        XCTAssertTrue(bounce.follows(0, at: at(101)))
-        XCTAssertTrue(bounce.follows(0, at: at(102)))
-        XCTAssertTrue(bounce.follows(1, at: at(103)))
+        // A link in the second frame, Back in the first, over and over.
+        for i in 0..<100 { XCTAssertTrue(bounce.follows(i % 2, at: at(Double(i) * 5), personAt: at(Double(i) * 5 - 1)), "\(i)") }
+        // Held, then a click: again.
+        for i in 0..<10 { _ = bounce.follows(i % 2, at: at(1000 + Double(i))) }
+        XCTAssertTrue(bounce.isHeld)
+        XCTAssertTrue(bounce.follows(1, at: at(1020), personAt: at(1019)))
+        XCTAssertFalse(bounce.isHeld)
+        // One frame alone, without a person (a page that goes on by itself).
+        XCTAssertEqual(follows([1], every: 1), 1000)
     }
 
-    func testAPageThatCrashesIsReloadedOnceAMinute() {
+    func testAPageThatCrashesIsNotReloadedForEver() {
+        // Each crash comes `gap` after the reload; one that is not reloaded has no process to end again.
+        for (gap, expected) in [(1.0, 1), (60, 1), (61, 3), (600, 3), (3000, 3)] {
+            var crashes = CrashReloads()
+            let count = (0..<1000).prefix { crashes.reloads(at: at(Double($0) * gap)) }.count
+            XCTAssertEqual(count, expected, "\(gap)")
+        }
+        // Once in a while on a page that runs well otherwise.
         var crashes = CrashReloads()
-        XCTAssertTrue(crashes.reloads(at: at(0)))
-        for second in stride(from: 1.0, through: 60, by: 1) { XCTAssertFalse(crashes.reloads(at: at(second))) }
-        XCTAssertTrue(crashes.reloads(at: at(61)))
+        for i in 0..<10 { XCTAssertTrue(crashes.reloads(at: at(Double(i) * CrashReloads.healthy))) }
+    }
+
+    /// The text is taller at the width without a scroll bar than beside one, so the bar comes and goes.
+    func testAChatTableAndTheScrollBarEnd() {
+        for bar in [15.0, 16, 17] {
+            for width in stride(from: 100.0, to: 1000, by: 7) {
+                var drawn = width, shown = false, redraws = 0
+                for _ in 0..<1000 {
+                    let overflows = drawn >= width  // lined up: the taller form
+                    if overflows != shown { shown = overflows }
+                    let now = shown ? width - bar : width
+                    if ChatTableWidth.redraws(drawn: drawn, width: now) {
+                        drawn = now
+                        redraws += 1
+                    }
+                }
+                XCTAssertLessThanOrEqual(redraws, 1)
+            }
+        }
+        XCTAssertTrue(ChatTableWidth.redraws(drawn: 0, width: 5))
+        XCTAssertTrue(ChatTableWidth.redraws(drawn: 500, width: 499))
+        XCTAssertTrue(ChatTableWidth.redraws(drawn: 500, width: 524))
+    }
+
+    /// cmds quits right after Return, each time: typed once.
+    func testAQueuedLineIsTypedOnceHoweverOftenCmdsQuits() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("loop-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var queue = PaneQueue(), typed = 0
+        try queue.add(text: "go on", paneTag: "t1", now: at(0))
+        try queue.add(text: "then this", paneTag: "t1", now: at(0))
+        try queue.save(to: url)
+        for start in 1...10 {
+            guard case .loaded(var loaded) = PaneQueue.load(from: url) else { return XCTFail("not loaded") }
+            _ = loaded.endEntered(now: at(Double(start)))
+            if let head = loaded.head(of: "t1") {
+                loaded.entered(id: head.id, at: at(Double(start)))
+                typed += 1
+            }
+            try loaded.save(to: url)
+        }
+        XCTAssertEqual(typed, 2)
+    }
+
+    func testAnAgentWhoseWorkRestartsCmdsIsNotToldForEver() {
+        var told = 0
+        for _ in 0..<100 where RestartNotes.tells(inARow: told) { told += 1 }
+        XCTAssertEqual(told, RestartNotes.maxInARow)
+    }
+
+    func testAnAccountSwitchDoesNotWaitForEver() {
+        var seconds = 0.0
+        while ClaudeAccountSwitchTiming.quitStep(attempts: 1, sinceLast: seconds, agentInForeground: false) == .wait, seconds < 86_400 {
+            seconds += 1
+        }
+        XCTAssertEqual(seconds, ClaudeAccountSwitchTiming.elsewhereLimit)
     }
 
     /// The compactions of a week; `figure`: what the agent reports so many minutes after the start.
-    private func compactions(_ figure: (Int) -> Double) -> Int {
+    /// `session`, `own`: who reports it.
+    private func compactions(session: (Int) -> String = { _ in "s" }, own: (Int) -> Bool = { _ in true },
+                             _ figure: (Int) -> Double) -> Int {
         var crossing = ContextWatch.Crossing(), typed = 0
         let pane = ContextWatch.Pane(kind: .claude, idleFor: 3600, queued: 0, sinceTyping: nil, local: true, isNoticePane: false)
         for minute in 0..<(7 * 24 * 60) {
             let now = at(Double(minute) * 60)
-            ContextWatch.advance(&crossing, percent: figure(minute), threshold: 80, sessionID: "s", own: true)
+            ContextWatch.advance(&crossing, percent: figure(minute), threshold: 80, sessionID: session(minute), own: own(minute))
             guard ContextWatch.shouldCompact(crossing, pane: pane, now: now) else { continue }
             ContextWatch.attempted(&crossing, at: now)
             ContextWatch.delivered(&crossing, at: now)
@@ -93,6 +195,9 @@ final class LoopGuardTests: XCTestCase {
         XCTAssertEqual(compactions { _ in 88 }, ContextWatch.maxAttempts)
         // A little lower now and then, not below the threshold less the hysteresis.
         XCTAssertEqual(compactions { $0 % 240 < 120 ? 88 : 74 }, ContextWatch.maxAttempts)
+        // Two sessions in turns; low figures that are not the pane's own agent's.
+        XCTAssertEqual(compactions(session: { "s\($0 % 2)" }) { _ in 88 }, ContextWatch.maxAttempts)
+        XCTAssertEqual(compactions(own: { $0 % 30 != 0 }) { $0 % 30 == 0 ? 20 : 88 }, ContextWatch.maxAttempts)
         // Ones that help: again at the next crossing.
         XCTAssertEqual(compactions { $0 % 1440 < 60 ? 88 : 20 }, 7)
     }
@@ -119,5 +224,19 @@ final class LoopGuardTests: XCTestCase {
         // Half an hour without an error: again.
         for minute in 30_000...30_030 { Recovery.observe(&track, error: nil, now: at(Double(minute) * 60)) }
         XCTAssertEqual(track.inARow, 0)
+        // Half an hour without the input box (scrolled back) says nothing.
+        track.inARow = 3
+        for minute in 40_000...40_100 { Recovery.observe(&track, error: nil, readable: false, now: at(Double(minute) * 60)) }
+        XCTAssertEqual(track.inARow, 3)
+    }
+
+    /// The setting turned off and on more than an hour after the last line: typing still starts the count again.
+    func testTypingCountsAfterTheSettingWasOff() {
+        let track = Recovery.Track(inARow: Recovery.maxInARow, lastSentAt: at(0))
+        var typed = track, idle = track
+        Recovery.observe(&typed, error: .api, typedAt: at(7000), now: at(7200))
+        Recovery.observe(&idle, error: .api, typedAt: at(-60), now: at(7200))
+        XCTAssertEqual(typed.inARow, 0)
+        XCTAssertEqual(idle.inARow, Recovery.maxInARow)
     }
 }

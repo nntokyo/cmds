@@ -10,7 +10,7 @@ import CmdsCore
 //   page before it again (still loaded under the notice).
 // - An untrusted certificate is refused. Continue Anyway on the notice trusts that host and port for the rest of the
 //   session (`BrowserPageDelegate.trustedHosts`, never saved); there is no API for it.
-// - A WebContent process that ends reloads its page by itself once a minute at most; another crash within the minute
+// - A WebContent process that ends reloads its page by itself, once a minute and 3 times in a row at most; another crash within the minute
 //   leaves the notice with Reload. The URL stays in the address bar and `browser.get_url` meanwhile.
 
 /// Why the pane's page is not shown.
@@ -81,7 +81,10 @@ extension BrowserPane {
         loadFailure = failure
         loadFailureView?.removeFromSuperview()
         let view = BrowserLoadFailureView(failure: failure)
-        view.onReload = { [weak self] in self?.retryFailedLoad() }
+        view.onReload = { [weak self] in
+            self?.crashReloads.removeAllObjects()  // a person asks: counted anew
+            self?.retryFailedLoad()
+        }
         view.onContinue = { [weak self] in self?.continueAnyway() }
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view, positioned: .above, relativeTo: viewportHost)
@@ -105,6 +108,7 @@ extension BrowserPane {
 
     /// Reload on the notice (and the toolbar's while it shows): loads the failed URL again.
     func retryFailedLoad() {
+        responsiveView?.reloadEnded()
         guard let url = loadFailure?.url else { return clearLoadFailure() }
         load(url)
     }

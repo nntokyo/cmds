@@ -49,9 +49,9 @@ public enum Recovery {
         public var process: Int32?
 
         public init(errorSince: Date? = nil, answered: Bool = false, sent: [Date] = [], process: Int32? = nil,
-                    inARow: Int = 0) {
+                    inARow: Int = 0, lastSentAt: Date? = nil) {
             self.inARow = inARow
-            lastSentAt = sent.last
+            self.lastSentAt = lastSentAt
             self.errorSince = errorSince
             self.answered = answered
             self.sent = sent
@@ -61,14 +61,16 @@ public enum Recovery {
 
     /// Moves the record on with what the board reads now (nil: no error, or one the rule does not answer) and the
     /// process in front of the pane. `typedAt`: when a person last typed into it.
+    /// `readable`: the agent's input box is on screen; without it, no error seen says nothing about the error being over.
     public static func observe(_ track: inout Track, error: TurnError.Kind?, process: Int32? = nil, typedAt: Date? = nil,
-                               now: Date) {
+                               readable: Bool = true, now: Date) {
         if let typedAt, let last = track.lastSentAt, typedAt > last { track.inARow = 0 }
         track.sent = track.sent.filter { now.timeIntervalSince($0) < window }
         guard let error, answers(error) else {
             track.errorSince = nil
             track.answered = false
             track.process = nil
+            guard readable else { return track.clearSince = nil }
             let since = track.clearSince ?? now
             track.clearSince = since
             if now.timeIntervalSince(since) >= recovered { track.inARow = 0 }

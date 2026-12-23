@@ -142,7 +142,7 @@ extension MCPServer {
                 "off": .object(["type": "boolean", "description": "Show the page once again."]),
              ]),
         Tool(name: "browser_watch",
-             description: "Reload a cmds browser pane's page whenever files in a folder change (debounced; .git, node_modules, build folders and dot files are ignored), e.g. a file:// page or a dev server without hot reload while you edit its files. Only local pages (file://, localhost) reload unless remote is true. Returns the state.",
+             description: "Reload a cmds browser pane's page whenever files in a folder change (debounced; .git, node_modules, build folders and dot files are ignored), e.g. a file:// page or a dev server without hot reload while you edit its files. Only local pages (file://, localhost) reload unless remote is true. Returns the state (held: true when reloads that kept causing the next one were stopped; watch a folder the server does not write to).",
              properties: [
                 "pane": browserPane,
                 "dir": string("Absolute folder to watch. Default: the folder watched before, else the workspace's folder."),

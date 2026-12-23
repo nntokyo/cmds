@@ -4,103 +4,146 @@ import Foundation
 // docs/internals/architecture.md "Loops, repeats and limits"). Pure: the app asks before it acts.
 
 /// Reload on file changes: a server that writes a file into the watched folder with each request makes every reload
-/// the cause of the next one.
+/// the cause of the next one. FSEvents can leave out only the changes of cmds itself (`kFSEventStreamCreateFlagIgnoreSelf`),
+/// not the server's, and does not say who made one; so the reloads are counted.
 public struct ReloadGuard: Equatable, Sendable {
     /// A reload this soon after the last one may be set off by it.
     public static let echoTime: TimeInterval = 2
     /// Reloads in a row, each within `echoTime` of the one before.
     public static let maxInARow = 5
-    /// The bound for a server that writes later than `echoTime`.
+    /// The rate for a server that writes later than `echoTime`.
     public static let maxPerWindow = 30
     public static let window: TimeInterval = 10 * 60
-    /// After `maxPerWindow`: this long without a change, then the next one reloads again.
+    /// The end of it: reloads while nobody touched the Mac.
+    public static let maxUnattended = 100
+    /// Held: this long without a change, then one reload.
     public static let quietTime: TimeInterval = 10
 
+    /// What to do with a change.
+    public enum Decision: Equatable, Sendable {
+        case reload
+        /// Held: `catchUp` this long after the last change, so the page shows the last state of the files.
+        case later(TimeInterval)
+        /// Held, and caught up.
+        case drop
+    }
+
     private var reloads: [Date] = []
+    private var lastAt: Date?
     private var inARow = 0
-    /// The last reload refused for `maxPerWindow`; nil: that limit is not reached.
-    private var refusedAt: Date?
-    /// The last reload was refused.
+    private var unattended = 0
+    private var caughtUp = false
+    /// The last change was refused.
     public private(set) var isHeld = false
 
     public init() {}
 
-    /// Files changed and the page is due to reload `now`: whether it does. A reload allowed here is counted.
-    public mutating func reloads(at now: Date) -> Bool {
-        if let refusedAt {
-            guard now.timeIntervalSince(refusedAt) >= Self.quietTime else { return refuse(at: now) }
-            self = ReloadGuard()
+    /// Files changed and the page is due to reload `now`. A reload allowed here is counted. `personAt`: when somebody
+    /// last used the keyboard or pointer of this Mac.
+    public mutating func changed(at now: Date, personAt: Date? = nil) -> Decision {
+        if let personAt, let lastAt, personAt > lastAt { unattended = 0 }
+        reloads.removeAll { now.timeIntervalSince($0) >= Self.window || $0 > now }
+        isHeld = true
+        if unattended >= Self.maxUnattended { return caughtUp ? .drop : .later(Self.quietTime) }
+        if reloads.count >= Self.maxPerWindow, let oldest = reloads.first {
+            // Caught up: the next one when the rate has room again.
+            return .later(caughtUp ? max(Self.quietTime, Self.window - now.timeIntervalSince(oldest)) : Self.quietTime)
         }
-        reloads.removeAll { now.timeIntervalSince($0) >= Self.window }
-        if reloads.count >= Self.maxPerWindow { return refuse(at: now) }
         if let last = reloads.last, now.timeIntervalSince(last) < Self.echoTime {
-            guard inARow < Self.maxInARow else {
-                isHeld = true
-                return false
-            }
+            guard inARow < Self.maxInARow else { return caughtUp ? .drop : .later(Self.quietTime) }
             inARow += 1
         } else {
             inARow = 1
         }
-        reloads.append(now)
+        count(now)
         isHeld = false
-        return true
+        caughtUp = false
+        return .reload
     }
 
-    private mutating func refuse(at now: Date) -> Bool {
-        refusedAt = now
-        isHeld = true
-        return false
+    /// The reload of a hold, `later` after the last change: a build that wrote for long is shown finished.
+    public mutating func catchUp(at now: Date) {
+        caughtUp = true
+        count(now)
+    }
+
+    private mutating func count(_ now: Date) {
+        reloads.append(now)
+        lastAt = now
+        unattended += 1
     }
 }
 
 /// Responsive view: pages that redirect by width send the frames back and forth, each frame's redirect being loaded in
 /// the others, which redirect again.
 public struct FrameBounce: Equatable, Sendable {
-    /// Changes of the URL in a row that come from another frame than the one before; the last one is not followed.
+    /// Changes of the URL that come from another frame than the one before, since a person last clicked or typed in
+    /// the pane; the last one is not followed.
     public static let maxInARow = 3
-    /// Only within this time of the change before.
-    public static let window: TimeInterval = 30
 
-    private var last: (frame: Int, at: Date)?
-    private var inARow = 0
+    private struct Change: Equatable { var frame: Int; var at: Date }
+    private var last: Change?
+    private var turns = 0
 
     public init() {}
 
     /// The frames do not follow each other now.
-    public var isHeld: Bool { inARow >= Self.maxInARow }
+    public var isHeld: Bool { turns >= Self.maxInARow }
 
-    /// The URL of `frame` changed by itself (a link, a redirect): whether the other frames load it.
-    public mutating func follows(_ frame: Int, at now: Date) -> Bool {
-        if let last, now.timeIntervalSince(last.at) < Self.window {
-            if isHeld {
-                self.last = (frame, now)
-                return false
-            }
-            inARow = last.frame == frame ? 0 : inARow + 1
-        } else {
-            inARow = 0
+    /// The URL of `frame` changed by itself (a link, a redirect): whether the other frames load it. `personAt`: when a
+    /// person last clicked or typed in the pane.
+    public mutating func follows(_ frame: Int, at now: Date, personAt: Date? = nil) -> Bool {
+        if let last {
+            if let personAt, personAt > last.at { turns = 0 } else if last.frame != frame, !isHeld { turns += 1 }
         }
-        last = (frame, now)
+        last = Change(frame: frame, at: now)
         return !isHeld
-    }
-
-    public static func == (a: Self, b: Self) -> Bool {
-        a.last?.frame == b.last?.frame && a.last?.at == b.last?.at && a.inARow == b.inARow
     }
 }
 
 /// A web view whose web content process ended is reloaded by itself, but not a page that ends it each time.
 public struct CrashReloads: Equatable, Sendable {
+    /// Not twice within this time.
     public static let window: TimeInterval = 60
+    /// Reloads in a row at most; a page that ran for `healthy` starts the count again.
+    public static let maxInARow = 3
+    public static let healthy: TimeInterval = 3600
     private var last: Date?
+    private var inARow = 0
 
     public init() {}
 
     /// The process ended `now`: whether the page is loaded again.
     public mutating func reloads(at now: Date) -> Bool {
-        if let last, now.timeIntervalSince(last) <= Self.window { return false }
+        if let last {
+            let since = now.timeIntervalSince(last)
+            if since <= Self.window { return false }
+            if since >= Self.healthy { inARow = 0 }
+        }
+        guard inARow < Self.maxInARow else { return false }
+        inARow += 1
         last = now
         return true
     }
+}
+
+/// A chat text with a table is drawn for its width: lined up while that fits, else as records. A table lined up can be
+/// taller than its records, so the vertical scroll bar (when it takes room) would come, narrow the text, go again, and so
+/// on without an end, a redraw each time.
+public enum ChatTableWidth {
+    /// More than a scroll bar takes (15 to 17 points): the bar going away is no reason to draw again.
+    public static let growth: Double = 24
+
+    /// Whether a text drawn for `drawn` (0: not yet) is drawn again at `width`.
+    public static func redraws(drawn: Double, width: Double) -> Bool {
+        width > 0 && (width <= drawn - 1 || width >= drawn + growth || drawn <= 0)
+    }
+}
+
+/// An agent that a restart of cmds cut off is told to go on. One whose work restarts cmds would be told again after each
+/// restart.
+public enum RestartNotes {
+    /// Restarts in a row after which an agent is told, without having ended a turn since.
+    public static let maxInARow = 3
+    public static func tells(inARow: Int) -> Bool { inARow < maxInARow }
 }

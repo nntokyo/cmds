@@ -111,6 +111,8 @@ struct SessionState: Codable {
         var switchResuming: AccountSwitch.Saved? = nil
         /// The pane's lineage (`Pane.sessionLineage`), oldest first. Added later.
         var lineage: [String]? = nil
+        /// `Pane.restartNotes`. Added later.
+        var restartNotes: Int? = nil
     }
 
     /// The tiled view (several workspaces side by side). Added later: older sessions lack it, older versions ignore it.

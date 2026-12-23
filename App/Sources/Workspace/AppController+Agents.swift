@@ -254,6 +254,12 @@ extension AppController {
         }
         guard activity != pane.agentActivity else { return }
         pane.agentActivity = activity
+        if pane.restartNotes > 0, !pane.continueAfterResume {
+            if activity == .busy { pane.restartNoteWorked = true } else if activity == .idle, pane.restartNoteWorked {
+                pane.restartNotes = 0  // ended a turn: its work does not restart cmds
+                scheduleSave()
+            }
+        }
         if activity != .none { pane.agentEverSeen = true }
         followElementPoint(pane, activity: activity)
         if emitChange { emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id)) }

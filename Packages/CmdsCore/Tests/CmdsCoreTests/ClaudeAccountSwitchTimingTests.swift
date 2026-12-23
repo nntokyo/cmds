@@ -26,6 +26,8 @@ final class ClaudeAccountSwitchTimingTests: XCTestCase {
         // Something else in the foreground (not the shell yet): no keys are typed into it.
         XCTAssertEqual(Timing.quitStep(attempts: 1, sinceLast: 10, agentInForeground: false), .wait)
         XCTAssertEqual(Timing.quitStep(attempts: 2, sinceLast: 10, agentInForeground: false), .wait)
+        // Not for ever (#1209).
+        XCTAssertEqual(Timing.quitStep(attempts: 1, sinceLast: Timing.elsewhereLimit, agentInForeground: false), .giveUp)
         // Giving up does not depend on what is in front.
         XCTAssertEqual(Timing.quitStep(attempts: 3, sinceLast: 5, agentInForeground: false), .giveUp)
     }

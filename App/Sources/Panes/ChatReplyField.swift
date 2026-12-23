@@ -61,14 +61,14 @@ final class ChatReplyField: NSTextField {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        guard markdown != nil, newSize.width > 0, abs(newSize.width - renderedWidth) >= 1, !redrawQueued else { return }
+        guard markdown != nil, ChatTableWidth.redraws(drawn: renderedWidth, width: newSize.width), !redrawQueued else { return }
         // After this layout pass: a new text changes the height, which is laid out again.
         redrawQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self, let markdown = self.markdown else { return }
             self.redrawQueued = false
             let width = self.bounds.width
-            guard abs(width - self.renderedWidth) >= 1 else { return }
+            guard ChatTableWidth.redraws(drawn: self.renderedWidth, width: width) else { return }
             self.renderedWidth = width
             let rendered = ChatTranscriptView.markdown(markdown, width: width - 4)
             guard !rendered.isEqual(to: self.attributedStringValue) else { return }

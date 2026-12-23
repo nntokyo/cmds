@@ -236,6 +236,7 @@ final class BrowserPane: NSView {
         lastUsed = Date()
         requestedURL = url
         responsiveView?.pageOpened()
+        crashReloads.removeAllObjects()
         webView.load(URLRequest(url: url))
         addressField.stringValue = url.absoluteString
         return true
