@@ -66,10 +66,10 @@ final class VTSessionReadingTests: XCTestCase {
         // there is.
         var screen = VTScreen(rows: 3, columns: 4)
         "abc漢".unicodeScalars.forEach { screen.printScalar($0) }
-        XCTAssertEqual(VTSession.joined(screen.grid[...]), "abc漢\n")
+        XCTAssertEqual(VTSession.joined(0..<screen.screenRowCount, of: screen), "abc漢\n")
         screen = VTScreen(rows: 3, columns: 4)
         "abc 漢".unicodeScalars.forEach { screen.printScalar($0) }
-        XCTAssertEqual(VTSession.joined(screen.grid[...]), "abc 漢\n")
+        XCTAssertEqual(VTSession.joined(0..<screen.screenRowCount, of: screen), "abc 漢\n")
         // Only blanks: no text at all.
         let blanks = try session("     ", rows: 4, columns: 4)
         usleep(300_000)
@@ -89,7 +89,7 @@ final class VTSessionReadingTests: XCTestCase {
     func testJoinedKeepsBlanksOfWrappedRows() {
         var screen = VTScreen(rows: 2, columns: 4)
         "ab  cd".unicodeScalars.forEach { screen.printScalar($0) }
-        XCTAssertEqual(VTSession.joined(screen.grid[...]), "ab  cd")
+        XCTAssertEqual(VTSession.joined(0..<screen.screenRowCount, of: screen), "ab  cd")
     }
 }
 #endif

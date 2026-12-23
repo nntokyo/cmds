@@ -96,18 +96,16 @@ extension VTSession {
     /// Screen rows (0 = the oldest history row), one line each; nil when the range leaves the screen.
     public func screenRows(_ range: Range<Int>) -> [String]? {
         withTerminal { terminal in
-            let rows = Self.screenRows(of: terminal.screen)
-            guard range.lowerBound >= 0, range.upperBound <= rows.count else { return nil }
-            return rows[range].map(\.text)
+            guard range.lowerBound >= 0, range.upperBound <= terminal.screen.screenRowCount else { return nil }
+            return range.map { terminal.screen.screenRow($0).text }
         }
     }
 
     /// Screen rows `rows` as text, soft-wrapped rows joined into their line; nil when the range leaves the screen.
     public func screenText(_ rows: ClosedRange<Int>) -> String? {
         withTerminal { terminal in
-            let all = Self.screenRows(of: terminal.screen)
-            guard rows.lowerBound >= 0, rows.upperBound < all.count else { return nil }
-            return Self.joined(all[rows])
+            guard rows.lowerBound >= 0, rows.upperBound < terminal.screen.screenRowCount else { return nil }
+            return Self.joined(rows.lowerBound..<rows.upperBound + 1, of: terminal.screen)
         }
     }
 
@@ -124,7 +122,7 @@ extension VTSession {
     public func scrollbackText(maxLines: Int) -> String {
         guard maxLines > 0 else { return "" }
         return withTerminal { terminal in
-            var lines = Self.joined(Self.screenRows(of: terminal.screen)[...]).components(separatedBy: "\n")
+            var lines = Self.joined(0..<terminal.screen.screenRowCount, of: terminal.screen).components(separatedBy: "\n")
             while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
                 lines.removeLast()
             }
@@ -132,25 +130,24 @@ extension VTSession {
         }
     }
 
-    private static func screenRows(of screen: VTScreen) -> [VTRow] {
-        (screen.onAlternateScreen ? [] : Array(screen.scrollback)) + screen.grid
-    }
-
-    /// Rows as lines: a row that wraps onto the next keeps its trailing blanks and has no line break after it.
-    static func joined(_ rows: ArraySlice<VTRow>) -> String {
-        var out = ""
-        for (index, row) in zip(rows.indices, rows) {
-            if row.wrapped, index < rows.endIndex - 1 {
+    /// Rows as lines: a row that wraps onto the next keeps its trailing blanks and has no line break after it. One row at
+    /// a time: a whole history unpacked is tens of megabytes.
+    static func joined(_ rows: Range<Int>, of screen: VTScreen) -> String {
+        var out = "", next = rows.first.map(screen.screenRow)
+        for index in rows {
+            guard let row = next else { break }
+            next = index + 1 < rows.upperBound ? screen.screenRow(index + 1) : nil
+            if row.wrapped, let next {
                 var cells = row.cells[...]
                 // The blank left at the edge when a wide character did not fit is not part of the line (libghostty's
                 // spacer head; the reflow reads it the same way).
-                if rows[index + 1].cells.first?.width == 2, let last = cells.last, VTScreen.isPlainBlank(last) {
+                if next.cells.first?.width == 2, let last = cells.last, VTScreen.isPlainBlank(last) {
                     cells = cells.dropLast()
                 }
-                for cell in cells where !cell.isWideTail { out += cell.text.isEmpty ? " " : cell.text }
+                for cell in cells where !cell.isWideTail { out += cell.glyph.isEmpty ? " " : cell.text }
             } else {
                 out += row.text
-                if index < rows.endIndex - 1 { out += "\n" }
+                if next != nil { out += "\n" }
             }
         }
         return out

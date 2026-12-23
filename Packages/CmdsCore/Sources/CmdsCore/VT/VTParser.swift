@@ -71,7 +71,7 @@ public struct VTParser: Sendable {
         return out
     }
 
-    private mutating func step(_ byte: UInt8, _ emit: (VTAction) -> Void) {
+    mutating func step(_ byte: UInt8, _ emit: (VTAction) -> Void) {
         // Inside a string, ESC may start ST (ESC \); anything else after it ends the string and is parsed anew. The
         // string is dispatched then, as in Williams' state machine and libghostty (which the corpus compares with),
         // so CAN or SUB right after that ESC no longer cancel it. DEL between ESC and \ is ignored.
@@ -126,6 +126,9 @@ public struct VTParser: Sendable {
         case .dcsIgnore, .sosPmApcString: break
         }
     }
+
+    /// The next byte is text of its own: not inside a sequence, a string or a UTF-8 character.
+    var isAtText: Bool { state == .ground && utf8Needed == 0 }
 
     private var isString: Bool {
         switch state {

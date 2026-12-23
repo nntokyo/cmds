@@ -251,7 +251,7 @@ final class GhosttySurfaceView: NSView {
 
     private func updateOcclusion() {
         guard let window else { return }
-        setShownToRenderer(window.occlusionState.contains(.visible))
+        setShownToRenderer(window.occlusionState.contains(.visible) || TerminalEngineProvider.measuresUnseen)
     }
 
     /// Before a pane out of any window is given a new size (`PaneContainerView.sizeOffscreen`, #1175): a surface made
@@ -386,7 +386,7 @@ final class GhosttySurfaceView: NSView {
     }
 
     private func updateFocus() {
-        let want = isFirstResponderFlag && (window?.isKeyWindow ?? false)
+        let want = isFirstResponderFlag && (window?.isKeyWindow ?? false || TerminalEngineProvider.measuresUnseen)
         guard want != focused else { return }
         focused = want
         if !want { suppressNextLeftMouseUp = false }

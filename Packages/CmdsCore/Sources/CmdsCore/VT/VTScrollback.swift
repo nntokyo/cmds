@@ -1,9 +1,9 @@
 import Foundation
 
 /// The rows scrolled off the top of the primary screen, oldest first (#1047, stage 2 PR 6): a ring buffer, so adding
-/// a row when full drops the oldest in constant time.
+/// a row when full drops the oldest in constant time. Kept packed (`VTPackedRow`); reading a row makes it anew.
 public struct VTScrollback: RandomAccessCollection, Sendable {
-    private var storage: [VTRow] = []
+    private var storage: [VTPackedRow] = []
     /// Where the oldest row is in `storage` once it is full.
     private var head = 0
     /// Most rows kept (0: none).
@@ -39,7 +39,10 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     public var startIndex: Int { 0 }
     public var endIndex: Int { storage.count }
 
-    public subscript(position: Int) -> VTRow {
+    public subscript(position: Int) -> VTRow { packed(position).row }
+
+    /// For a question about a row that does not need all its cells.
+    func packed(_ position: Int) -> VTPackedRow {
         precondition(position >= 0 && position < storage.count, "scrollback index out of range")
         return storage[(head + position) % storage.count]
     }
@@ -51,12 +54,17 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
             return
         }
         if storage.count < limit {
-            storage.append(row)
+            storage.append(VTPackedRow(row))
         } else {
-            storage[head] = row
+            storage[head] = VTPackedRow(row)
             head = (head + 1) % limit
             pruned += 1
         }
+    }
+
+    /// The OSC 8 links of all rows.
+    func forEachLink(_ body: (Int32) -> Void) {
+        for row in storage { row.forEachLink(body) }
     }
 
     mutating func removeAll() {
@@ -69,7 +77,7 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     mutating func setLimit(_ newLimit: Int) {
         let newLimit = Swift.max(0, newLimit)
         guard newLimit != limit else { return }
-        let kept = Array(suffix(newLimit))
+        let kept = Array((storage[head...] + storage[..<head]).suffix(newLimit))
         limit = newLimit
         storage = kept
         head = 0
@@ -78,7 +86,7 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
 
     /// Replaces the rows (a reflow); only the newest `limit` are kept.
     mutating func replace<C: Collection>(with rows: C) where C.Element == VTRow {
-        storage = Array(rows.suffix(limit))
+        storage = rows.suffix(limit).map(VTPackedRow.init)
         head = 0
         generation = Self.nextGeneration()
     }

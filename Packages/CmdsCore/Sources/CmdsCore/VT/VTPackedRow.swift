@@ -1,0 +1,170 @@
+import Foundation
+
+/// A history row in little memory (#1047): the blank cells at its end left out, one byte a cell while the text is
+/// Latin-1 and nothing is wide (four otherwise), and style, link and meaning once for each run of cells that share them.
+/// `row` gives back exactly the row it was made of.
+struct VTPackedRow: Sendable {
+    private struct Header {
+        var columns: UInt32
+        var cells: UInt32
+        var runs: UInt32
+        var wrapped: Bool
+        var isWide: Bool
+        var prompt: VTRowPrompt
+    }
+
+    /// Cells in a row that differ in their text and width only.
+    private struct Run {
+        var end: UInt32
+        var cell: VTCell
+    }
+
+    /// Header, runs, cells: read and written by this process only.
+    private let bytes: ContiguousArray<UInt8>
+    private static let headerSize = MemoryLayout<Header>.stride, runSize = MemoryLayout<Run>.stride
+
+    init(_ row: VTRow) {
+        bytes = row.cells.withUnsafeBufferPointer { cells in
+            var count = cells.count
+            // Most rows end in many blanks: some at a time first.
+            Self.blanks.withUnsafeBytes { blanks in
+                while count >= Self.blanks.count,
+                      memcmp(cells.baseAddress! + count - Self.blanks.count, blanks.baseAddress!, blanks.count) == 0 {
+                    count -= Self.blanks.count
+                }
+            }
+            while count > 0, cells[count - 1].glyph.isEmpty, cells[count - 1] == .blank { count -= 1 }
+            return withUnsafeTemporaryAllocation(of: UInt32.self, capacity: max(count, 1)) { ends in
+                // Where each run ends, and whether a byte is enough for every cell.
+                var runs = 0, wide: UInt32 = 0
+                if count > 0 {
+                    var attributes = Attributes(cells.baseAddress!)
+                    for i in 0..<count {
+                        let next = Attributes(cells.baseAddress! + i)
+                        // Equal cells may differ in unused bytes; the fields decide then.
+                        if next != attributes, !cells[i].sharesAttributes(with: cells[i - 1]) {
+                            ends[runs] = UInt32(i)
+                            runs += 1
+                        }
+                        attributes = next
+                        wide |= cells[i].glyph.value & ~0xFF | UInt32(cells[i].width ^ 1)
+                    }
+                    ends[runs] = UInt32(count)
+                    runs += 1
+                }
+                return Self.packed(row, cells, count, runs: UnsafeBufferPointer(rebasing: ends[0..<runs]), isWide: wide != 0)
+            }
+        }
+    }
+
+    private static func packed(_ row: VTRow, _ cells: UnsafeBufferPointer<VTCell>, _ count: Int,
+                               runs: UnsafeBufferPointer<UInt32>, isWide: Bool) -> ContiguousArray<UInt8> {
+        let start = headerSize + runs.count * runSize, size = start + count * (isWide ? 4 : 1)
+        return ContiguousArray(unsafeUninitializedCapacity: size) { buffer, used in
+            let out = UnsafeMutableRawPointer(buffer.baseAddress!)
+            // Padding between the fields is written too.
+            out.initializeMemory(as: UInt8.self, repeating: 0, count: start)
+            out.storeBytes(of: Header(columns: UInt32(cells.count), cells: UInt32(count), runs: UInt32(runs.count),
+                                      wrapped: row.wrapped, isWide: isWide, prompt: row.prompt), as: Header.self)
+            var first = 0
+            for (r, end) in runs.enumerated() {
+                (out + headerSize + r * runSize).storeBytes(of: Run(end: end, cell: cells[first]), as: Run.self)
+                first = Int(end)
+            }
+            if isWide {
+                for i in 0..<count {
+                    // A cluster's flag is bit 31 and its number small; a scalar has 21 bits.
+                    out.storeBytes(of: cells[i].glyph.value | UInt32(cells[i].width) << 28, toByteOffset: start + i * 4,
+                                   as: UInt32.self)
+                }
+            } else {
+                let text = buffer.baseAddress! + start
+                for i in 0..<count { text[i] = UInt8(truncatingIfNeeded: cells[i].glyph.value) }
+            }
+            used = size
+        }
+    }
+
+    /// The bytes of a cell between its glyph and its width.
+    private struct Attributes: Equatable {
+        private let words: (UInt32, UInt64, UInt64, UInt64, UInt8)
+
+        @inline(__always)
+        init(_ cell: UnsafePointer<VTCell>) {
+            let raw = UnsafeRawPointer(cell)
+            assert(MemoryLayout<VTCell>.offset(of: \.style) == 4 && MemoryLayout<VTCell>.offset(of: \.width) == 33)
+            words = (raw.load(fromByteOffset: 4, as: UInt32.self), raw.loadUnaligned(fromByteOffset: 8, as: UInt64.self),
+                     raw.loadUnaligned(fromByteOffset: 16, as: UInt64.self),
+                     raw.loadUnaligned(fromByteOffset: 24, as: UInt64.self), raw.load(fromByteOffset: 32, as: UInt8.self))
+        }
+
+        @inline(__always)
+        static func == (a: Attributes, b: Attributes) -> Bool {
+            a.words.0 == b.words.0 && a.words.1 == b.words.1 && a.words.2 == b.words.2 && a.words.3 == b.words.3
+                && a.words.4 == b.words.4
+        }
+    }
+
+    private static let blanks = [VTCell](repeating: .blank, count: 16)
+
+    var row: VTRow {
+        bytes.withUnsafeBytes { raw in
+            let header = raw.loadUnaligned(as: Header.self), runs = Int(header.runs), count = Int(header.cells)
+            let text = Self.headerSize + runs * Self.runSize
+            let cells = [VTCell](unsafeUninitializedCapacity: Int(header.columns)) { out, used in
+                var i = 0
+                for r in 0..<runs {
+                    let run = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self)
+                    var cell = run.cell
+                    while i < Int(run.end) {
+                        Self.read(&cell, at: i, in: raw, text: text, isWide: header.isWide)
+                        out.initializeElement(at: i, to: cell)
+                        i += 1
+                    }
+                }
+                for i in count..<Int(header.columns) { out.initializeElement(at: i, to: .blank) }
+                used = Int(header.columns)
+            }
+            return VTRow(cells: cells, wrapped: header.wrapped, prompt: header.prompt)
+        }
+    }
+
+    var wrapped: Bool { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).wrapped } }
+    var prompt: VTRowPrompt { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).prompt } }
+
+    /// One cell of `row`, without making the others.
+    func cell(at column: Int) -> VTCell {
+        bytes.withUnsafeBytes { raw in
+            let header = raw.loadUnaligned(as: Header.self), runs = Int(header.runs)
+            guard column < Int(header.cells) else { return .blank }
+            var r = 0
+            while raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: UInt32.self) <= column { r += 1 }
+            var cell = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self).cell
+            Self.read(&cell, at: column, in: raw, text: Self.headerSize + runs * Self.runSize, isWide: header.isWide)
+            return cell
+        }
+    }
+
+    /// Sets the glyph and the width of the cell at `column`; `text` is where the cells begin.
+    @inline(__always)
+    private static func read(_ cell: inout VTCell, at column: Int, in raw: UnsafeRawBufferPointer, text: Int, isWide: Bool) {
+        if isWide {
+            let value = raw.loadUnaligned(fromByteOffset: text + column * 4, as: UInt32.self)
+            cell.glyph = VTCellText(packed: value & ~(7 << 28))
+            cell.width = UInt8(value >> 28 & 7)
+        } else {
+            cell.glyph = VTCellText(ascii: raw[text + column])
+            cell.width = 1
+        }
+    }
+
+    /// The OSC 8 links its cells have.
+    func forEachLink(_ body: (Int32) -> Void) {
+        bytes.withUnsafeBytes { raw in
+            for r in 0..<Int(raw.loadUnaligned(as: Header.self).runs) {
+                let link = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self).cell.link
+                if link != 0 { body(link) }
+            }
+        }
+    }
+}

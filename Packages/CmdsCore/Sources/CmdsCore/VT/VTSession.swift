@@ -52,6 +52,8 @@ public final class VTSession: @unchecked Sendable {
     private var source: DispatchSourceRead?
     private var processSource: DispatchSourceProcess?
     private var started = false
+    /// What was read last; on the read queue only.
+    private var buffer = [UInt8](repeating: 0, count: 65_536)
     /// The pty reported its end (only read on `readQueue`).
     private var outputEnded = false
     private var exited = false
@@ -63,6 +65,8 @@ public final class VTSession: @unchecked Sendable {
         self.pty = pty
         self.delegateQueue = DispatchQueue(label: "cmds.vt.session.delegate", target: delegateQueue)
         terminal = VTTerminal(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
+        // Takes some milliseconds the first time: not while the first letter past ASCII waits.
+        DispatchQueue.global(qos: .utility).async { _ = VTWidth.basicPlane.count }
     }
 
     /// Begins reading the program's output and watching for its end (after the callbacks are set). Only the first
@@ -100,7 +104,6 @@ public final class VTSession: @unchecked Sendable {
     /// Reads what is there and feeds it to the terminal; false at the end of the output (or nothing read).
     private func readAvailable() -> Bool {
         guard !outputEnded else { return false }
-        var buffer = [UInt8](repeating: 0, count: 65_536)
         let count = read(pty.masterFD, &buffer, buffer.count)
         if count < 0, errno == EINTR || errno == EAGAIN { return false }
         guard count > 0 else {

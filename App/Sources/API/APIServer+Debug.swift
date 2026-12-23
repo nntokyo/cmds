@@ -677,11 +677,63 @@ extension APIServer {
             if try params.bool("reconnect") == true { (pane.container.banner as? SSHNoAnswerBannerView)?.onReconnect?() }
             connection.reply(id: id, result: .object(["noAnswerBar": .bool(pane.container.banner is SSHNoAnswerBannerView),
                                                       "watching": .bool(pane.sshAnswer.since != nil)]))
+        case "debug.terminal_latency":
+            // Tests only (#1047): types `count` characters into a terminal of either engine, `gap_ms` apart, and answers
+            // the milliseconds from each `keyDown` to the first image with other pixels on the view's layer. The
+            // program must echo, and nothing else may change the screen (no blinking cursor).
+            guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal,
+                  let window = terminal.view.window else { throw RPCError.invalidParams("not a terminal pane") }
+            let count = try params.int("count") ?? 50, gap = try params.int("gap_ms") ?? 100
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    var times: [JSONValue] = [], missed = 0
+                    for i in 0..<count {
+                        try await Task.sleep(for: .milliseconds(gap))
+                        let before = VTReplay.shownSurface(of: terminal.view).map(VTReplay.pixels)
+                        let text = String(Character(UnicodeScalar(UInt8(97 + i % 26))))
+                        guard let event = NSEvent.keyEvent(
+                            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                            windowNumber: window.windowNumber, context: nil, characters: text,
+                            charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0) else { continue }
+                        var last = VTReplay.shownSurface(of: terminal.view)
+                        let start = ContinuousClock.now
+                        terminal.view.keyDown(with: event)
+                        var took: Duration?
+                        while took == nil, ContinuousClock.now - start < .seconds(1) {
+                            try await Task.sleep(for: .microseconds(100))
+                            guard let now = VTReplay.shownSurface(of: terminal.view), now !== last else { continue }
+                            let elapsed = ContinuousClock.now - start
+                            last = now
+                            if VTReplay.pixels(now) != before { took = elapsed }
+                        }
+                        if let took { times.append(.number(took / .milliseconds(1))) } else { missed += 1 }
+                    }
+                    return .object(["ms": .array(times), "missed": .number(Double(missed))])
+                }
+            }
+        case "debug.terminal_frames":
+            // Tests only (#1047): how many images a terminal's layer got in `seconds`.
+            guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal else {
+                throw RPCError.invalidParams("not a terminal pane")
+            }
+            let seconds = try params.int("seconds") ?? 5
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    var last = VTReplay.shownSurface(of: terminal.view), frames = 0
+                    let end = ContinuousClock.now + .seconds(seconds)
+                    while ContinuousClock.now < end {
+                        try await Task.sleep(for: .milliseconds(1))
+                        let now = VTReplay.shownSurface(of: terminal.view)
+                        if now !== last { frames += 1; last = now }
+                    }
+                    return .object(["frames": .number(Double(frames))])
+                }
+            }
         case "debug.terminal_image":
             // Tests only (#1047): draws a terminal of either engine once, also in a window nobody sees, and writes its
             // image to `path` as a PNG (Display P3).
             guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal,
-                  let layer = terminal.view.layer else { throw RPCError.invalidParams("not a terminal pane") }
+                  terminal.view.layer != nil else { throw RPCError.invalidParams("not a terminal pane") }
             let url = URL(fileURLWithPath: try params.required("path"))
             let surface = (terminal.view as? GhosttySurfaceView)?.surface
             if let surface { ghostty_surface_set_occlusion(surface, true) }
@@ -694,7 +746,7 @@ extension APIServer {
                     }
                     var shown: IOSurface?
                     for _ in 0..<30 { // the first image of an instance takes longer: the shaders are compiled
-                        shown = ([layer] + (layer.sublayers ?? [])).lazy.compactMap { $0.contents as? IOSurface }.first
+                        shown = VTReplay.shownSurface(of: terminal.view)
                         if shown != nil { break }
                         try await Task.sleep(for: .milliseconds(100))
                     }
@@ -1183,6 +1235,18 @@ enum VTReplay {
         if let grid = surface.gridSize, grid.cols == columns, grid.rows == rows { return }
         let grid = surface.gridSize
         throw RPCError.invalidParams("the surface is \(grid?.cols ?? 0)x\(grid?.rows ?? 0), not \(columns)x\(rows)")
+    }
+
+    /// The image a terminal of either engine shows.
+    static func shownSurface(of view: NSView) -> IOSurface? {
+        guard let layer = view.layer else { return nil }
+        return ([layer] + (layer.sublayers ?? [])).lazy.compactMap { $0.contents as? IOSurface }.first
+    }
+
+    static func pixels(_ surface: IOSurface) -> Data {
+        surface.lock(options: .readOnly, seed: nil)
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        return Data(bytes: surface.baseAddress, count: surface.bytesPerRow * surface.height)
     }
 
     static func wait(seconds: Double, _ failure: @autoclosure () -> String, until done: () throws -> Bool) async throws {

@@ -504,6 +504,29 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    in a capture of the window). The numbers go into this document; stage 5 starts when the own engine is not worse
    on any of them.
 
+   `scripts/vt/measure-engines.py` takes them, with an optimised DEBUG build. Latency ends at the image on the view's
+   layer, not at the screen, so no window has to come to the front. First numbers (Apple M1, busy with other work, two runs
+   an engine, the engines alternated, median and range; own engine as of the packed history):
+
+   | | libghostty | own engine |
+   |---|---|---|
+   | `seq 1 2000000`, wall s | 3.12 (3.07–3.18) | 2.34 (2.32–2.37) |
+   | the same, CPU s | 7.27 (7.26–7.27) | 2.99 (2.95–3.04) |
+   | coloured `git log -p`, 5.5 MB, wall s | 0.04 (0.04–0.05) | **0.18** (0.18–0.18) |
+   | the same, CPU s | 0.25 (0.22–0.28) | 0.25 (0.24–0.25) |
+   | idle, steady cursor, CPU ms a second | 3.81 (3.29–4.33) | 3.08 (2.97–3.19) |
+   | key to image, median ms | 24.1 (24.0–24.3) | 2.7 (2.7–2.8) |
+   | a pane's memory, empty, MB | 4.4 (3.8–5.0) | 0.9 (0.0–1.7) |
+   | the same after 20,000 lines of 100 characters, MB | 5.4 (4.8–6.0) | 4.4 (4.1–4.7) |
+
+   The last row is not quite like for like: libghostty keeps all of these lines, the own engine 10,000. Open: the one
+   in bold, CPU while the cursor blinks, the history's limit (libghostty's is 50 MB of cells), and a final run on a quiet Mac.
+
+   Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
+   (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that
+   no program can use up the others' room), a history row is packed
+   (`VTPackedRow`), ASCII goes to the screen in runs, and widths below U+10000 come from a table.
+
 ## Risks
 
 - Correctness across the long tail of programs: the corpus and side-by-side running are the guard. Nothing switches

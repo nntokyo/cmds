@@ -43,7 +43,7 @@ public enum VTSymbols {
         }
     }
 
-    private static func codepoint(_ cell: VTCell) -> UInt32 { cell.text.unicodeScalars.first?.value ?? 0 }
+    private static func codepoint(_ cell: VTCell) -> UInt32 { cell.glyph.firstScalar?.value ?? 0 }
 
     // MARK: The Nerd Font rules
 

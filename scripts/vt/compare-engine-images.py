@@ -52,12 +52,12 @@ def domains(support):
         yield "tokyo.n-n.cmds.isolated." + hashlib.sha256(path.encode()).hexdigest()[:16]
 
 
-def start(app, engine, support):
+def start(app, engine, support, extra=()):
     # The same font in both: libghostty's own default is built into it.
     for domain in domains(support):
         subprocess.run(["defaults", "write", domain, "TerminalFontFamily", os.environ.get("FONT", "Menlo")], check=True)
     environment = [f"CMDS_SUPPORT_DIR={support}", "CMDS_SYNC_DISABLED=1", "CMDS_SYNC_NO_BONJOUR=1",
-                   "CMDS_SYNC_NO_BLUETOOTH=1", "CMDS_AGENT_RESUME=never", f"CMDS_TERMINAL_ENGINE={engine}"]
+                   "CMDS_SYNC_NO_BLUETOOTH=1", "CMDS_AGENT_RESUME=never", f"CMDS_TERMINAL_ENGINE={engine}", *extra]
     if config := os.environ.get("CONFIG"):
         folder = os.path.join(support, "xdg", "ghostty")
         os.makedirs(folder)

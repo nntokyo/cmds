@@ -36,21 +36,36 @@ public enum VTRowPrompt: UInt8, Sendable { case none, prompt, continuation }
 
 /// One cell of the grid. A wide character fills its cell and leaves a wide tail (width 0) in the next one.
 public struct VTCell: Equatable, Sendable {
-    /// The grapheme drawn here ("" for an empty cell or a wide tail).
-    public var text: String
+    // The glyph first and the width last: `VTPackedRow` compares the bytes between them.
+    var glyph: VTCellText
     public var style: VTStyle
-    public var width: UInt8
     /// OSC 8 link id, 0: none.
     public var link: Int32
     /// What the shell integration said this cell is (OSC 133; libghostty's `semantic_content`).
-    public var semantic: VTSemantic = .output
-    public static let blank = VTCell(text: "", style: VTStyle(), width: 1, link: 0)
+    public var semantic: VTSemantic
+    public var width: UInt8
+    /// No bytes between two cells that are nobody's: equal rows of blanks are then equal bytes.
+    private var unused: UInt16 = 0
+    public static let blank = VTCell(glyph: .empty, style: VTStyle(), width: 1, link: 0)
+
+    init(glyph: VTCellText, style: VTStyle, width: UInt8, link: Int32, semantic: VTSemantic = .output) {
+        (self.glyph, self.style, self.width, self.link, self.semantic) = (glyph, style, width, link, semantic)
+    }
+
+    public init(text: String, style: VTStyle, width: UInt8, link: Int32, semantic: VTSemantic = .output) {
+        self.init(glyph: VTCellText(text: text), style: style, width: width, link: link, semantic: semantic)
+    }
+
+    /// The grapheme drawn here ("" for an empty cell or a wide tail).
+    public var text: String {
+        get { glyph.text }
+        set { glyph = VTCellText(text: newValue) }
+    }
     public var isWideTail: Bool { width == 0 }
 
-    /// The text by its characters: `String` counts U+FA19 as equal to U+795E, which looks different.
-    public static func == (a: VTCell, b: VTCell) -> Bool {
-        a.width == b.width && a.link == b.link && a.semantic == b.semantic && a.style == b.style
-            && a.text.utf8.elementsEqual(b.text.utf8)
+    /// Equal but for the text and the width.
+    func sharesAttributes(with other: VTCell) -> Bool {
+        link == other.link && semantic == other.semantic && style == other.style
     }
 }
 
@@ -65,10 +80,20 @@ public struct VTRow: Equatable, Sendable {
         blank.style.background = style.background
         cells = Array(repeating: blank, count: columns)
     }
+    init(cells: [VTCell], wrapped: Bool, prompt: VTRowPrompt) {
+        (self.cells, self.wrapped, self.prompt) = (cells, wrapped, prompt)
+    }
+    /// As a new row of the same length, in the same memory; `blanks` is such a row's cells.
+    mutating func clear(_ blanks: [VTCell]) {
+        cells.withUnsafeMutableBufferPointer { cells in
+            blanks.withUnsafeBufferPointer { _ = cells.update(fromContentsOf: $0) }
+        }
+        (wrapped, prompt) = (false, .none)
+    }
     /// The row's text, wide tails skipped, trailing blanks trimmed.
     public var text: String {
         var out = ""
-        for cell in cells where !cell.isWideTail { out += cell.text.isEmpty ? " " : cell.text }
+        for cell in cells where !cell.isWideTail { out += cell.glyph.isEmpty ? " " : cell.text }
         while out.hasSuffix(" ") { out.removeLast() }
         return out
     }
@@ -152,20 +177,29 @@ public struct VTScreen: Sendable {
     /// The command line ends at the end of the line (OSC 133;I): the next line is output again.
     var semanticEndsAtEOL = false
     /// The last printed grapheme and its width, for REP (CSI b).
-    var lastPrinted: (text: String, width: Int)?
+    var lastPrinted: (glyph: VTCellText, width: Int)?
     /// The grapheme printed last, while more scalars may still join it (even from a later read).
     var cluster: Cluster?
+    /// How many clusters no terminal showed before this one may still add (`VTCellText`). Then a mark that would make
+    /// another is dropped.
+    var clusterQuota = 1 << 16
+    /// The cells of a new row as made last (`clearRow`).
+    private var blanks: [VTCell] = []
 
     struct Cluster: Sendable {
         var row: Int
         var column: Int
-        var scalars: [Unicode.Scalar]
-        var text: String
+        var first: Unicode.Scalar
+        /// The scalars after the first.
+        var more: [Unicode.Scalar] = []
+        var glyph: VTCellText
         var width: Int
         /// Where the cursor was left: anything that moved it since ends the cluster.
         var cursorRow: Int
         var cursorColumn: Int
         var pendingWrap: Bool
+        var scalars: [Unicode.Scalar] { [first] + more }
+        var last: Unicode.Scalar { more.last ?? first }
     }
 
     public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
@@ -205,26 +239,55 @@ public struct VTScreen: Sendable {
         // A variation selector not right after a base of an emoji variation sequence is dropped, not stored (as
         // libghostty does).
         if VTWidth.isVariationSelector(scalar) {
-            guard let current = cluster, isCurrent(current), let last = current.scalars.last,
-                  VTWidth.isVariationBase(last) else { return }
+            guard let current = cluster, isCurrent(current), VTWidth.isVariationBase(current.last) else { return }
         }
-        if var current = cluster, isCurrent(current), VTWidth.extends(scalar, cluster: current.scalars) {
-            current.scalars.append(scalar)
-            current.text.unicodeScalars.append(scalar)
+        // ASCII never joins (`VTWidth.extends`).
+        if scalar.value >= 0x7F, var current = cluster, isCurrent(current),
+           VTWidth.extends(scalar, cluster: current.scalars) {
+            guard let glyph = current.glyph.adding(scalar, quota: &clusterQuota) else { return }
+            current.more.append(scalar)
+            current.glyph = glyph
             grow(current)
             return
         }
         cluster = nil
         guard !VTWidth.isControl(scalar) else { return }
-        var text = ""
-        text.unicodeScalars.append(scalar)
-        let width = VTWidth.width(of: scalar)
-        guard width > 0, let at = print(text, width: width) else {
+        let width = VTWidth.width(of: scalar), glyph = VTCellText(scalar)
+        guard width > 0, let at = print(glyph, width: width) else {
             // A zero-width character that breaks from the previous grapheme is dropped, as libghostty does.
-            if width == 0, !VTWidth.isDroppedAlone(scalar) { appendToPrevious(text) }
+            if width == 0, !VTWidth.isDroppedAlone(scalar) { appendToPrevious([scalar]) }
             return
         }
-        cluster = Cluster(row: at.row, column: at.column, scalars: [scalar], text: text, width: width,
+        cluster = Cluster(row: at.row, column: at.column, first: scalar, glyph: glyph, width: width,
+                          cursorRow: cursorRow, cursorColumn: cursorColumn, pendingWrap: pendingWrap)
+    }
+
+    /// Prints a run of ASCII (0x20 to 0x7E) as `printScalar` prints each of its characters, a row at a time.
+    mutating func printASCII(_ bytes: UnsafeBufferPointer<UInt8>) {
+        guard !insertMode, charset.isPlain else {
+            for byte in bytes { printScalar(charset.map(Unicode.Scalar(byte))) }
+            return
+        }
+        guard let last = bytes.last else { return }
+        var cell = VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic)
+        var at = (row: cursorRow, column: cursorColumn), done = 0
+        while done < bytes.count {
+            if pendingWrap { softWrap() }
+            let limit = cursorColumn > rightMargin ? columns : rightMargin + 1
+            let count = min(bytes.count - done, limit - cursorColumn), start = cursorColumn
+            grid[cursorRow].cells.withUnsafeMutableBufferPointer { cells in
+                for i in 0..<count {
+                    cell.glyph = VTCellText(ascii: bytes[done + i])
+                    cells[start + i] = cell
+                }
+            }
+            repairWide(row: cursorRow, around: start, width: count)
+            at = (cursorRow, start + count - 1)
+            advance(by: count, limit: limit)
+            done += count
+        }
+        lastPrinted = (VTCellText(ascii: last), 1)
+        cluster = Cluster(row: at.row, column: at.column, first: Unicode.Scalar(last), glyph: VTCellText(ascii: last), width: 1,
                           cursorRow: cursorRow, cursorColumn: cursorColumn, pendingWrap: pendingWrap)
     }
 
@@ -233,7 +296,7 @@ public struct VTScreen: Sendable {
 
     private func isCurrent(_ c: Cluster) -> Bool {
         c.cursorRow == cursorRow && c.cursorColumn == cursorColumn && c.pendingWrap == pendingWrap
-            && c.row < rows && c.column < columns && grid[c.row].cells[c.column].text == c.text
+            && c.row < rows && c.column < columns && grid[c.row].cells[c.column].glyph == c.glyph
             && grid[c.row].cells[c.column].width == UInt8(c.width)
     }
 
@@ -251,8 +314,8 @@ public struct VTScreen: Sendable {
                     cursorColumn = c.column + 1
                     insertBlanks(1)
                 }
-                grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 2, link: link, semantic: semantic)
-                grid[c.row].cells[c.column + 1] = VTCell(text: "", style: style, width: 0, link: link, semantic: semantic)
+                grid[c.row].cells[c.column] = VTCell(glyph: c.glyph, style: style, width: 2, link: link, semantic: semantic)
+                grid[c.row].cells[c.column + 1] = VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic)
                 repairWide(row: c.row)
                 if c.column + 2 >= columns {
                     cursorColumn = columns - 1
@@ -270,17 +333,17 @@ public struct VTScreen: Sendable {
                 // Written again with the cell's own style and link.
                 let (currentStyle, currentLink) = (self.style, self.link)
                 (self.style, self.link) = (style, link)
-                if let at = print(c.text, width: 2) {
+                if let at = print(c.glyph, width: 2) {
                     c.row = at.row
                     c.column = at.column
                     c.width = 2
                 }
                 (self.style, self.link) = (currentStyle, currentLink)
             } else {
-                grid[c.row].cells[c.column].text = c.text // no room and no wrap: stays one column
+                grid[c.row].cells[c.column].glyph = c.glyph // no room and no wrap: stays one column
             }
         } else if newWidth == 1, c.width == 2 {
-            grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 1, link: link, semantic: semantic)
+            grid[c.row].cells[c.column] = VTCell(glyph: c.glyph, style: style, width: 1, link: link, semantic: semantic)
             if c.column + 1 < columns { grid[c.row].cells[c.column + 1] = blankCell() }
             if pendingWrap, c.column + 1 == columns - 1 {
                 pendingWrap = false
@@ -290,9 +353,9 @@ public struct VTScreen: Sendable {
             }
             c.width = 1
         } else {
-            grid[c.row].cells[c.column].text = c.text
+            grid[c.row].cells[c.column].glyph = c.glyph
         }
-        lastPrinted = (c.text, newWidth)
+        lastPrinted = (c.glyph, newWidth)
         c.cursorRow = cursorRow
         c.cursorColumn = cursorColumn
         c.pendingWrap = pendingWrap
@@ -305,9 +368,14 @@ public struct VTScreen: Sendable {
     /// Returns where it was written (nil: dropped, or joined to the previous cell).
     @discardableResult
     mutating func print(_ grapheme: String, width: Int) -> (row: Int, column: Int)? {
+        print(VTCellText(text: grapheme), width: width)
+    }
+
+    @discardableResult
+    private mutating func print(_ grapheme: VTCellText, width: Int) -> (row: Int, column: Int)? {
         cluster = nil
         guard width > 0 else {
-            appendToPrevious(grapheme)
+            appendToPrevious(grapheme.scalars)
             return nil
         }
         // A one-column screen has no room for a wide character: it takes the one column.
@@ -336,9 +404,9 @@ public struct VTScreen: Sendable {
         }
         let at = (row: cursorRow, column: cursorColumn)
         if insertMode { insertBlanks(width) }
-        grid[cursorRow].cells[cursorColumn] = VTCell(text: grapheme, style: style, width: UInt8(width), link: link, semantic: semantic)
+        grid[cursorRow].cells[cursorColumn] = VTCell(glyph: grapheme, style: style, width: UInt8(width), link: link, semantic: semantic)
         if width == 2, cursorColumn + 1 < columns {
-            grid[cursorRow].cells[cursorColumn + 1] = VTCell(text: "", style: style, width: 0, link: link, semantic: semantic)
+            grid[cursorRow].cells[cursorColumn + 1] = VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic)
         }
         repairWide(row: cursorRow, around: cursorColumn, width: width)
         lastPrinted = (grapheme, width)
@@ -361,7 +429,7 @@ public struct VTScreen: Sendable {
     mutating func repeatLast(_ count: Int) {
         guard let last = lastPrinted else { return }
         let limit = rows * columns
-        for _ in 0..<min(max(count, 1), limit) { print(last.text, width: last.width) }
+        for _ in 0..<min(max(count, 1), limit) { print(last.glyph, width: last.width) }
     }
 
     private mutating func softWrap() {
@@ -375,19 +443,20 @@ public struct VTScreen: Sendable {
         if kept == .prompt { grid[cursorRow].prompt = .continuation }
     }
 
-    private mutating func appendToPrevious(_ mark: String) {
+    private mutating func appendToPrevious(_ marks: [Unicode.Scalar]) {
         // Without autowrap the cursor stays on the last column (or the right margin) once it wrote there.
         let last = cursorColumn > rightMargin ? columns - 1 : rightMargin
         let stayed = pendingWrap
-            || (!autowrap && cursorColumn == last && !grid[cursorRow].cells[cursorColumn].text.isEmpty)
+            || (!autowrap && cursorColumn == last && !grid[cursorRow].cells[cursorColumn].glyph.isEmpty)
         var column = stayed ? cursorColumn : cursorColumn - 1
         // At the row's start, or after an empty cell, it has nothing to join and is dropped, as libghostty does.
         guard column >= 0 else { return }
         if grid[cursorRow].cells[column].isWideTail, column > 0 { column -= 1 }
-        let text = grid[cursorRow].cells[column].text
+        var glyph = grid[cursorRow].cells[column].glyph
         // Bounded like a cluster: marks past `VTWidth.maxScalars` are dropped.
-        guard !text.isEmpty, text.unicodeScalars.count < VTWidth.maxScalars else { return }
-        grid[cursorRow].cells[column].text += mark
+        guard !glyph.isEmpty, glyph.scalars.count < VTWidth.maxScalars else { return }
+        for mark in marks { glyph = glyph.adding(mark, quota: &clusterQuota) ?? glyph }
+        grid[cursorRow].cells[column].glyph = glyph
     }
 
     /// Blanks half of a wide character left by an edit: a tail without its head, or a head without its tail.
@@ -478,9 +547,11 @@ public struct VTScreen: Sendable {
         let keep = fullScreenRegion && !onAlternateScreen
         let pruned = scrollback.pruned
         for _ in 0..<n {
-            let gone = grid.remove(at: scrollTop)
-            if keep { scrollback.append(gone) }
-            grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
+            // The history packs a copy; the row's memory becomes the new row.
+            var row = grid.remove(at: scrollTop)
+            if keep { scrollback.append(row) }
+            clearRow(&row)
+            grid.insert(row, at: scrollBottom)
         }
         if keep {
             removedRows += scrollback.pruned - pruned
@@ -500,8 +571,9 @@ public struct VTScreen: Sendable {
             return
         }
         for _ in 0..<n {
-            grid.remove(at: scrollBottom)
-            grid.insert(VTRow(columns: columns, style: style), at: scrollTop)
+            var row = grid.remove(at: scrollBottom)
+            clearRow(&row)
+            grid.insert(row, at: scrollTop)
         }
     }
 
@@ -524,6 +596,14 @@ public struct VTScreen: Sendable {
             }
             repairWide(row: row)
         }
+    }
+
+    /// Makes `row`, taken off the grid, a new one: scrolling needs no memory of its own.
+    private mutating func clearRow(_ row: inout VTRow) {
+        if blanks.count != columns || blanks[0].style.background != style.background {
+            blanks = Array(repeating: blankCell(), count: columns)
+        }
+        row.clear(blanks)
     }
 
     // MARK: Cursor

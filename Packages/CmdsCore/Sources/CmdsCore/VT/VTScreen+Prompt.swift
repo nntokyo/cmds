@@ -80,5 +80,5 @@ extension VTScreen {
         return cells[0..<end].filter { $0.semantic == .input && isTyped($0) }.count
     }
 
-    private static func isTyped(_ cell: VTCell) -> Bool { !cell.text.isEmpty && cell.text != " " }
+    private static func isTyped(_ cell: VTCell) -> Bool { !cell.glyph.isEmpty && cell.glyph != VTCellText(" ") }
 }

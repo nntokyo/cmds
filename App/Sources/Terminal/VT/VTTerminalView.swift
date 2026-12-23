@@ -211,7 +211,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
         drawImage()
     }
 
-    private var isSeen: Bool { window?.occlusionState.contains(.visible) == true }
+    private var isSeen: Bool {
+        guard let window else { return false }
+        return window.occlusionState.contains(.visible) || TerminalEngineProvider.measuresUnseen
+    }
 
     /// A terminal nobody sees keeps no images, tens of megabytes each time (libghostty frees its frames too), and no
     /// timer.
@@ -247,7 +250,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
         return options
     }
 
-    private var isFocused: Bool { window?.firstResponder === self && window?.isKeyWindow == true }
+    private var isFocused: Bool {
+        guard let window, window.firstResponder === self else { return false }
+        return window.isKeyWindow || TerminalEngineProvider.measuresUnseen
+    }
 
     /// Around the image while the view grows.
     private func showBackground(_ color: VTColorScheme.RGB) {
