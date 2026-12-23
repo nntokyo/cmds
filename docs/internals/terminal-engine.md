@@ -162,7 +162,13 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      images on the screen and free all that then show nowhere, ED 3 those that begin in the history, a resize takes them along with the text. Unlike there, one
      whose first row has left the history (or the alternate screen) shows until its last has, and a transfer that failed ends
      with its last part.
-     Not yet: drawing the images, animations (answered with an error), mode 5522.
+     **Drawing** (`VTScreen+ImageDrawing`, `VTImagePlaceholder`, `VTImageTextures`, after `graphics_unicode.zig`,
+     `terminal/render.zig` and `renderer/image.zig`): each frame takes the placements in the viewport, sorted by z and id: below
+     the cells' backgrounds (z under -2^30), below the text (z under 0) or over it. Placeholders (U+10EEEE with marks) show their
+     part of a virtual placement, always below the text. A terminal keeps the textures of its last frame, and 64 MB of others it still
+     has the images of. Images paint a frame 64 times over at most; those below are left out. Unlike there, an image's colours are
+     taken as sRGB, as all others are, and parts are not rounded to whole pixels, so they meet without a seam.
+     Not yet: animations (answered with an error), mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
@@ -436,7 +442,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
 
    Not yet in the renderer: `font-style`, `font-synthetic-style`, `font-variation`, `font-codepoint-map` and the `adjust-`
    keys, `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `window-colorspace`,
-   linear blending, images (Kitty graphics) and custom shaders.
+   linear blending and custom shaders.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

@@ -3,7 +3,8 @@ import Foundation
 import Metal
 
 /// Draws a terminal's rows with Metal (#1047 stage 4 step 4), as libghostty's `renderer/Metal.zig` does: one pass
-/// with the backgrounds, then every glyph, line and the cursor as rectangles from the glyph atlases.
+/// with the backgrounds, then every glyph, line and the cursor as rectangles from the glyph atlases, and images below, between
+/// and above them.
 ///
 /// Used from one thread, the one its glyph cache is used from.
 public final class VTMetalRenderer {
@@ -21,6 +22,10 @@ public final class VTMetalRenderer {
         public var extends: Sides = []
         /// `minimum-contrast`: text, lines and a cursor with less against the background turn black or white. 1: never.
         public var minimumContrast: Float = 1
+        /// In the order they are drawn.
+        var images: [VTImageDrawing] = []
+        /// The terminal's; without it no images are drawn.
+        var textures: VTImageTextures?
 
         public init(columns: Int, rows: [VTRowDrawing], background: VTColorScheme.RGB) {
             self.columns = columns
@@ -35,6 +40,8 @@ public final class VTMetalRenderer {
         // As in VTMetalShaders.
         public static let left = Sides(rawValue: 1), right = Sides(rawValue: 2)
         public static let top = Sides(rawValue: 4), bottom = Sides(rawValue: 8)
+        /// No sides, only sent with them: which half of the backgrounds is drawn, with images between the two.
+        static let onlyScreen = Sides(rawValue: 16), onlyCells = Sides(rawValue: 32)
     }
 
     /// The target's format; its colour space is Display P3 (`CGColorSpace.displayP3`).
@@ -71,6 +78,14 @@ public final class VTMetalRenderer {
         }
     }
 
+    struct ImageInstance {
+        /// x, y, width and height.
+        var place, source: SIMD4<Float>
+    }
+
+    /// How many times images may paint the whole target in a frame.
+    static let maxImageLayers: Float = 64
+
     /// Buffers of frames the GPU is done with, for the next ones.
     private final class Pool: @unchecked Sendable {
         private let lock = NSLock()
@@ -87,7 +102,8 @@ public final class VTMetalRenderer {
 
         func give(_ buffers: [MTLBuffer]) {
             lock.lock()
-            free = Array((free + buffers).suffix(6))
+            // Those of three frames.
+            free = Array((free + buffers).suffix(9))
             lock.unlock()
         }
     }
@@ -111,7 +127,10 @@ public final class VTMetalRenderer {
 
     private struct Pipelines {
         let background: MTLRenderPipelineState
+        /// The cells' backgrounds over images.
+        let cells: MTLRenderPipelineState
         let glyph: MTLRenderPipelineState
+        let image: MTLRenderPipelineState
     }
 
     private static let compiling = NSLock()
@@ -147,7 +166,9 @@ public final class VTMetalRenderer {
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
         return Pipelines(background: try pipeline("screen_vertex", "background_fragment", blends: false),
-                         glyph: try pipeline("glyph_vertex", "glyph_fragment", blends: true))
+                         cells: try pipeline("screen_vertex", "background_fragment", blends: true),
+                         glyph: try pipeline("glyph_vertex", "glyph_fragment", blends: true),
+                         image: try pipeline("image_vertex", "image_fragment", blends: true))
     }
 
     /// Adds `frame` to `commands`, over all of `target` (a render target in `pixelFormat`). The rows must come from
@@ -176,13 +197,27 @@ public final class VTMetalRenderer {
         }
         if let cursor, block == nil { add(cursor.drawing.glyph, row: cursor.row, columns, isCursor: true) }
 
-        guard let cells = buffer(backgrounds), let rectangles = buffer(instances) else { return false }
+        // What a frame may paint has a limit, as all terminals wait for it: images below so many others are left out, and so is one
+        // the GPU has no memory for.
+        let width = Float(target.width), height = Float(target.height)
+        var room = width * height * Self.maxImageLayers
+        let shown = Array(frame.images.reversed().prefix { image in
+            let (x, y) = (image.place.x + Float(frame.left), image.place.y + Float(frame.top))
+            room -= max(min(x + image.place.z, width) - max(x, 0), 0) * max(min(y + image.place.w, height) - max(y, 0), 0)
+            return room >= 0
+        }.reversed())
+        frame.textures?.prepare(shown.map(\.image), device)
+        let images = shown.filter { frame.textures?[$0.image] != nil }
+        let places = images.map { ImageInstance(place: $0.place, source: $0.source) }
+
+        guard let cells = buffer(backgrounds), let rectangles = buffer(instances), let imagePlaces = buffer(places) else { return false }
+        let buffers = [cells, rectangles, imagePlaces]
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
-            pool.give([cells, rectangles])
+            pool.give(buffers)
             return false
         }
         var uniforms = Uniforms(
@@ -197,10 +232,33 @@ public final class VTMetalRenderer {
             cursorCells: block.map { UInt32(clamping: $0.columns.upperBound &- $0.columns.lowerBound &+ 1) } ?? 0,
             extends: frame.extends.rawValue)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBuffer(cells, offset: 0, index: 2)
-        encoder.setRenderPipelineState(pipelines.background)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        func drawBackground(_ pipeline: MTLRenderPipelineState, _ part: Sides) {
+            uniforms.extends = frame.extends.union(part).rawValue
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+            encoder.setRenderPipelineState(pipeline)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        /// Those of a layer; the ones of one image after another at once.
+        func drawImages(_ layer: VTImageDrawing.Layer) {
+            guard var next = images.firstIndex(where: { $0.layer == layer }) else { return }
+            encoder.setRenderPipelineState(pipelines.image)
+            while next < images.count, images[next].layer == layer {
+                let first = next, image = images[next].image
+                while next < images.count, images[next].layer == layer, images[next].image === image { next += 1 }
+                encoder.setVertexBuffer(imagePlaces, offset: first * MemoryLayout<ImageInstance>.stride, index: 0)
+                encoder.setFragmentTexture(frame.textures?[image], index: 0)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: next - first)
+            }
+        }
+        if images.first?.layer == .belowBackgrounds {
+            drawBackground(pipelines.background, .onlyScreen)
+            drawImages(.belowBackgrounds)
+            drawBackground(pipelines.cells, .onlyCells)
+        } else {
+            drawBackground(pipelines.background, [])
+        }
+        drawImages(.belowText)
         if !instances.isEmpty {
             encoder.setRenderPipelineState(pipelines.glyph)
             encoder.setVertexBuffer(rectangles, offset: 0, index: 0)
@@ -210,8 +268,9 @@ public final class VTMetalRenderer {
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                    instanceCount: instances.count)
         }
+        drawImages(.aboveText)
         encoder.endEncoding()
-        commands.addCompletedHandler { [pool] _ in pool.give([cells, rectangles]) }
+        commands.addCompletedHandler { [pool] _ in pool.give(buffers) }
         return true
     }
 

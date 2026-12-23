@@ -128,11 +128,13 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private var shownOptions: Options?
     /// Frames in a row the GPU could not make.
     private var failures = 0
+    private let textures = VTImageTextures()
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
 
     /// For tests: rows that were not kept, and images that were made.
     private(set) var rowsDrawn = 0
     private(set) var imagesMade = 0
+    var textureCount: Int { Self.queue.sync { textures.count } }
     func sharesFonts(with other: VTScreenRenderer) -> Bool {
         Self.queue.sync { fonts != nil && fonts?.fonts === other.fonts?.fonts }
     }
@@ -174,6 +176,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         }
         Self.queue.async {
             (self.surfaces, self.last, self.drawn, self.kept, self.shownOptions) = ([], nil, nil, [], nil)
+            self.textures.removeAll()
         }
     }
 
@@ -268,6 +271,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         var frame = VTMetalRenderer.Frame(columns: screen.columns, rows: drawings(screen.rows, colors, fonts),
                                           background: colors.background)
         (frame.left, frame.top, frame.minimumContrast) = (options.left, options.top, options.minimumContrast)
+        (frame.images, frame.textures) = (screen.images, textures)
         frame.extends = Self.extends(options.paddingColor, screen.rows, colors)
         // While text is composed it stands in for the cursor.
         if let cursor = screen.cursor, options.composing.isEmpty,

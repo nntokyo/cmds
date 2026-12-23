@@ -71,6 +71,28 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertFalse(images[2].surface === images[3].surface, "the one shown is not drawn into")
     }
 
+    func testAnImageOfTheProgram() async throws {
+        session.updateTerminal { $0.resize(rows: 4, columns: 10, cellSize: (metrics.cellWidth, metrics.cellHeight)) }
+        let blank = try await draw()
+        let pixel = Data([200, 30, 40]).base64EncodedString()
+        feed("\u{1B}_Ga=T,i=1,f=24,s=1,v=1,c=3,r=2,C=1,q=2;\(pixel)\u{1B}\\")
+        let shown = try await draw()
+        func differs(_ column: Int, _ row: Int) -> Bool {
+            let at = ((row * metrics.cellHeight + metrics.cellHeight / 2) * options.width + column * metrics.cellWidth + metrics.cellWidth / 2) * 4
+            return blank[at..<at + 4] != shown[at..<at + 4]
+        }
+        XCTAssertEqual((0..<4).map { differs($0, 1) }, [true, true, true, false])
+        XCTAssertFalse(differs(1, 2))
+        feed("\u{1B}_Ga=d\u{1B}\\")
+        let gone = try await draw()
+        XCTAssertEqual(gone, blank)
+        feed("\u{1B}_Ga=T,i=1,f=24,s=1,v=1,C=1,q=2;\(pixel)\u{1B}\\")
+        try await draw()
+        XCTAssertEqual(renderer.textureCount, 1)
+        renderer.releaseImages()
+        XCTAssertEqual(renderer.textureCount, 0)
+    }
+
     /// A blinking cursor changes between two images that are made once; whatever changes the screen makes new ones.
     func testABlinkingCursorDrawsNothingNew() async throws {
         feed("text\u{1B}[1 q")
