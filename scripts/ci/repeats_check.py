@@ -82,7 +82,7 @@ def main():
         return 2
     if sys.argv[1:]:
         lines = ["# File, places that act later or again, what they are (scripts/ci/repeats_check.py).",
-                 "# \"before #1209\": not looked at one by one; look at it when the file's number changes."]
+                 "# Each was looked at (#1209, #1229): what starts it, what ends it. Look again when a file's number changes."]
         for path, number in sorted(found.items()):
             old = listed.get(path)
             note = old[1] if old and old[0] == number else "TODO: once, or the row of the design's table"

@@ -271,6 +271,10 @@ struct VideoRenderer {
                 for index in frames {
                     while !input.isReadyForMoreMediaData {
                         try Task.checkCancellation()
+                        // A writer that failed (a full disk) may never be ready again (#1229).
+                        guard writer.status == .writing else {
+                            throw VideoEditError("could not convert the GIF: \(writer.error?.localizedDescription ?? "")")
+                        }
                         try await Task.sleep(nanoseconds: 5_000_000)
                     }
                     try Task.checkCancellation()

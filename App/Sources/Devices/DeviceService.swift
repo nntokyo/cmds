@@ -66,6 +66,8 @@ final class DeviceService {
     private var lastUse: [String: Date] = [:]
     /// Energy saver: when this run first saw each device cmds started (the idle time counts from it at the latest).
     private var trackedSince: [String: Date] = [:]
+    /// The energy saver's shutdowns of a device that failed in a row since it was last used (#1229).
+    private var failedShutdowns: [String: Int] = [:]
     private var idleTimer: Timer?
     /// When the idle timer last fired: a longer gap means the Mac slept.
     private var lastIdleTick: Date?
@@ -474,6 +476,7 @@ final class DeviceService {
 
     /// A device command used `id`: its idle time starts again.
     private func noteUse(_ id: String) {
+        failedShutdowns[id] = nil
         lastUse[id] = Date()
         startIdleTimer()
     }
@@ -520,8 +523,8 @@ final class DeviceService {
             for id in idle { lastUse[id] = now }
             idle = []
         }
-        for id in idle {
-            // Shut down only once per idle stretch: a failure waits for the next idle period.
+        for id in idle where failedShutdowns[id, default: 0] < DeviceInput.maxFailedShutdowns {
+            // Shut down only once per idle stretch: a failure waits for the next idle period, a few times.
             lastUse[id] = now
             Task { [weak self] in
                 guard let self else { return }
@@ -535,6 +538,7 @@ final class DeviceService {
                 case true?:
                     deviceLog.notice("energy saver: shutting down idle \(id, privacy: .public)")
                     do { _ = try await self.shutdown(id) } catch {
+                        self.failedShutdowns[id, default: 0] += 1
                         deviceLog.error("energy saver: shutdown of \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                     }
                 }
@@ -559,6 +563,7 @@ final class DeviceService {
 
     /// Stops watching a device cmds started that stopped outside cmds.
     private func forgetStarted(_ id: String) {
+        failedShutdowns[id] = nil
         lastUse[id] = nil
         trackedSince[id] = nil
         if id.hasPrefix("avd:") {

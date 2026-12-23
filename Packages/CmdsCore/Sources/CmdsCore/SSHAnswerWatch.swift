@@ -7,6 +7,10 @@ import Foundation
 public struct SSHAnswerWatch: Equatable, Sendable {
     public static let limit: TimeInterval = 10
 
+    /// How long until the screen is looked at again after `verdict`. A host that does not answer may be back hours later,
+    /// or never: looked at for as long as ssh runs, but less often (#1229).
+    public static func lookInterval(after verdict: Verdict) -> TimeInterval { verdict == .noAnswer ? 5 : 1 }
+
     public enum Verdict: Equatable, Sendable {
         /// Nothing to watch, or still within `limit`.
         case waiting

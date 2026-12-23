@@ -140,6 +140,11 @@ public enum PaneReadiness {
         }
     }
 
+    /// How long until the panes that wait for a resume are looked at again; `waited`: the shortest of their waits, since
+    /// the resume was asked for or the pane's terminal started. Nothing ends the wait but a prompt, an agent or a person
+    /// (an SSH pane may be connected hours later), so it only slows down (#1229).
+    public static func resumeLookInterval(waited: TimeInterval) -> TimeInterval { waited < 60 ? 0.4 : 2 }
+
     /// Past the gate: the resume command is typed at an empty prompt that has settled. A remote prompt report only
     /// shortens the wait on an SSH pane.
     public static func resumeStep(_ o: PaneObservation, remote: Remote?) -> ResumeStep {

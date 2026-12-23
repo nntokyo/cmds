@@ -52,7 +52,11 @@ final class VideoEditorBar: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The bar is gone: an export that is still being started goes on, but is not followed.
+    private var isTornDown = false
+
     func tearDown() {
+        isTornDown = true
         pollTimer?.invalidate()
         pollTimer = nil
     }
@@ -394,6 +398,7 @@ final class VideoEditorBar: NSView {
     private func begin(_ edit: VideoEdit) async {
         do {
             let status = try await VideoJobs.shared.start(edit)
+            guard !isTornDown else { return }
             jobID = status.id
             progress.doubleValue = 0
             progress.isHidden = false

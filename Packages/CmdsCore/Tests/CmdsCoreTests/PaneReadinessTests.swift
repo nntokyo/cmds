@@ -153,4 +153,12 @@ final class PaneReadinessTests: XCTestCase {
         o.foreground = .shell
         XCTAssertFalse(PaneReadiness.isCodexIdle(o, sessionReported: true))
     }
+
+    func testAWaitForAResumeSlowsDown() {
+        XCTAssertEqual(PaneReadiness.resumeLookInterval(waited: 0), 0.4)
+        XCTAssertEqual(PaneReadiness.resumeLookInterval(waited: 59), 0.4)
+        XCTAssertEqual(PaneReadiness.resumeLookInterval(waited: 60), 2)
+        XCTAssertEqual(PaneReadiness.resumeLookInterval(waited: 86_400), 2)
+        XCTAssertEqual(PaneReadiness.resumeLookInterval(waited: -5), 0.4, "the clock was set back")
+    }
 }
