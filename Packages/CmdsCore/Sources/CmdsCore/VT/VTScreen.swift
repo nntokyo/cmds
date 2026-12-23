@@ -121,6 +121,20 @@ public struct VTRow: Equatable, Sendable {
         }
         used = end
     }
+    /// The same for characters of two columns and three bytes: each in a copy of `head` with an empty tail after it.
+    mutating func writeWide(_ text: UnsafeBufferPointer<UInt8>, at start: Int, as head: VTCell) {
+        let count = text.count / 3, end = max(used, start + count * 2)
+        cells.withUnsafeMutableBufferPointer { cells in
+            var head = head, tail = head
+            tail.width = 0
+            for i in 0..<count {
+                head.glyph = VTCellText(VTWidth.scalar(text, at: i))
+                cells[start + i * 2] = head
+                cells[start + i * 2 + 1] = tail
+            }
+        }
+        used = end
+    }
     /// The row's text, wide tails skipped, trailing blanks trimmed.
     public var text: String {
         var out = ""
@@ -371,6 +385,33 @@ public struct VTScreen: Sendable {
         lastPrinted = Unicode.Scalar(last)
     }
 
+    /// Prints a run of characters that `VTWidth.standsAlone` allows, in UTF-8 of three bytes each, as `printScalar` prints
+    /// each of them, but as many at once as the row has room for.
+    mutating func printWide(_ bytes: UnsafeBufferPointer<UInt8>) {
+        let count = bytes.count / 3
+        guard count > 0 else { return }
+        // Only the first can join what is before the cursor.
+        printScalar(VTWidth.scalar(bytes, at: 0))
+        var done = 1
+        while done < count {
+            let limit = rightLimit, start = cursorColumn, room = min((limit - start) / 2, count - done)
+            // The character at a wrap, and what is rare, as always.
+            guard room > 0, !pendingWrap, !insertMode, charset.isUTF8, limit - leftMargin > 1 else {
+                printScalar(VTWidth.scalar(bytes, at: done))
+                done += 1
+                continue
+            }
+            endEdges(writing: 2)
+            if start + room * 2 == columns { grid[cursorRow].hasEdge = false }
+            grid[cursorRow].writeWide(UnsafeBufferPointer(rebasing: bytes[done * 3..<(done + room) * 3]), at: start,
+                                      as: VTCell(glyph: .empty, style: style, width: 2, link: link, semantic: semantic))
+            repairWide(row: cursorRow, beside: start..<start + room * 2)
+            advance(by: room * 2, limit: limit)
+            done += room
+            lastPrinted = VTWidth.scalar(bytes, at: done - 1)
+        }
+    }
+
     /// Prints a character of `width` columns (1 or 2) in a cell of its own at the cursor.
     private mutating func print(_ character: VTCellText, width: Int) {
         // A one-column screen has no room for a wide character: it takes the one column.
@@ -470,7 +511,7 @@ public struct VTScreen: Sendable {
         repairWide(row: row, in: max(column - 1, 0)..<min(column + width + 1, columns))
     }
 
-    /// The same after narrow characters were written in `range`: only a head before them and a tail after them can be left.
+    /// The same after whole characters were written in `range`: only a head before them and a tail after them can be left.
     private mutating func repairWide(row: Int, beside range: Range<Int>) {
         let headIsLeft = range.lowerBound > 0 && grid[row].cells[range.lowerBound - 1].width == 2
         let tailIsLeft = range.upperBound < columns && grid[row].cells[range.upperBound].width == 0

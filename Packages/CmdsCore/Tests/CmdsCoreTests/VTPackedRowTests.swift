@@ -332,9 +332,70 @@ final class VTPackedRowTests: XCTestCase {
         }
     }
 
+    /// The same for runs of characters of two columns: at odd and even columns, at the edges, over what was there.
+    func testWideRunsAreTheirCharacters() {
+        let states = ["", "\u{1B}[3;5H", "\u{1B}[3;4H", "\u{1B}[6;10H", "\u{1B}[6;11H", "\u{1B}[6;11H.", "\u{1B}[?7l\u{1B}[2;8H", "\u{1B}[?7l\u{1B}[2;11H.",
+                      "\u{1B}[4h", "abcdef\u{1B}[1;2H\u{1B}[4h", "\u{1B}(0", "\u{1B}(B", "\u{1B}N", "\u{600}", "\u{1100}", "e\u{301}", "\u{1F468}\u{200D}",
+                      "\u{1B}[?69h\u{1B}[3;8s\u{1B}[6;5H", "\u{1B}[?69h\u{1B}[3;7s\u{1B}[6;4H", "\u{1B}[?69h\u{1B}[3;8s\u{1B}[6;10H",
+                      "\u{1B}[?69h\u{1B}[3;8s\u{1B}[1;1H", "\u{1B}[?69h\u{1B}[5;6s\u{1B}[2;5H", "\u{1B}[31;44m\u{1B}]8;;http://a/\u{7}",
+                      "\u{1B}]133;A\u{7}\u{1B}[6;8H", "\u{1B}[2;5r\u{1B}[5;9H"]
+        let before = ["", "\u{1B}[H" + String(repeating: "本日", count: 16) + "\u{1B}[1;2H", "\u{1B}[H" + String(repeating: "a", count: 60) + "\u{1B}[2;1H",
+                      "\u{1B}[H " + String(repeating: "漢", count: 30) + "\u{1B}[2;1H", "\u{1B}[H1234567890\u{1B}[41m日\u{1B}[m\u{1B}[2;1H"]
+        for columns in [1, 2, 3, 10, 11] {
+            for state in states.flatMap({ state in before.map { $0 + state } }) {
+                for text in ["日", "日本", "日本語、カナ", String(repeating: "日本語ー。Ａ　", count: 7)] {
+                    var terminal = VTTerminal(rows: 6, columns: columns, scrollbackLimit: 20)
+                    terminal.feed(Array(state.utf8))
+                    var run = terminal.screen, single = terminal.screen
+                    let bytes = Array(text.utf8)
+                    bytes.withUnsafeBufferPointer {
+                        XCTAssertEqual(VTWidth.endOfWideRun($0, from: 0), bytes.count)
+                        run.printWide($0)
+                    }
+                    for scalar in text.unicodeScalars { single.printScalar(scalar) }
+                    let name = "\(columns) " + (state + "|" + text).debugDescription
+                    for next in ["\u{3099}", "\u{FE0F}", "x"] {
+                        XCTAssertEqual(run.grid, single.grid, name)
+                        XCTAssertEqual(run.grid.map(\.continues), single.grid.map(\.continues), name)
+                        XCTAssertEqual(Array(run.scrollback), Array(single.scrollback), name)
+                        XCTAssertEqual([run.cursorRow, run.cursorColumn, run.pendingWrap ? 1 : 0],
+                                       [single.cursorRow, single.cursorColumn, single.pendingWrap ? 1 : 0], name)
+                        for row in run.grid { XCTAssertTrue(row.cells[row.used...].allSatisfy { $0 == .blank }, name) }
+                        for scalar in next.unicodeScalars { run.printScalar(scalar); single.printScalar(scalar) }
+                        run.repeatLast(1)
+                        single.repeatLast(1)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A run ends before what is narrow, joins, is not UTF-8 or is cut off.
+    func testWhereAWideRunEnds() {
+        func end(_ bytes: [UInt8]) -> Int { bytes.withUnsafeBufferPointer { VTWidth.endOfWideRun($0, from: 0) } }
+        func end(_ text: String) -> Int { end(Array(text.utf8)) }
+        XCTAssertEqual(end("日本a"), 6)
+        XCTAssertEqual(end("か\u{3099}"), 3, "a voiced mark of its own joins")
+        XCTAssertEqual(end("日ｱ"), 3, "half-width")
+        XCTAssertEqual(end("日\u{1F600}"), 3, "four bytes")
+        XCTAssertEqual(end("日한"), 3, "syllables join with jamo")
+        XCTAssertEqual(end("é"), 0)
+        XCTAssertEqual(end([0xE6, 0x97, 0xA5, 0xE6, 0x9C]), 3, "cut off")
+        XCTAssertEqual(end([0xE6, 0x97, 0x41]), 0)
+        XCTAssertEqual(end([0xE6, 0x41, 0xA5]), 0)
+        XCTAssertEqual(end([0xE0, 0x80, 0x80]), 0)
+        XCTAssertEqual(end([0xED, 0xA0, 0x80]), 0)
+        // All that may be in one: none shares a cell with the one before it, whichever that is.
+        for value in UInt32(0x1000)...0xFFFF {
+            guard let scalar = Unicode.Scalar(value), VTWidth.standsAlone(scalar) else { continue }
+            XCTAssertEqual(VTWidth.width(of: scalar), 2)
+            XCTAssertFalse(VTWidth.extends(scalar, cluster: ["日"]) || VTWidth.extends("日", cluster: [scalar]), "\(value)")
+        }
+    }
+
     /// Text comes out the same wherever the reads are cut.
     func testRunsOfText() {
-        let parts = ["\u{1B}[3;1H日本語日本語日本語", "\u{1B}[3;2Hab", "\u{1B}[?7labcdefghijklmnopqrstuvwxyz\u{1B}[?7h", "\r\nabcdefghijklmnopqrstuvwxyz",
+        let parts = ["\u{1B}[3;1H日本語日本語日本語", "\u{1B}[4h日本\u{1B}[4lか\u{3099}が、한글ｱ日\u{FE0F}", "\u{1B}[3;2Hab", "\u{1B}[?7labcdefghijklmnopqrstuvwxyz\u{1B}[?7h", "\r\nabcdefghijklmnopqrstuvwxyz",
                      "\u{1B}[4hins\u{1B}[4l", "\u{1B}(0qqx\u{1B}(Bq\u{1B}Nq", "e\u{301}x\u{301}", "\u{1B}[?69h\u{1B}[3;8sabcdefghijk\u{1B}[?69l", "ab\u{1B}[5b"]
         let bytes = Array(parts.joined().utf8)
         var whole = VTTerminal(rows: 6, columns: 11, scrollbackLimit: 20), single = whole

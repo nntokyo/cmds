@@ -174,13 +174,16 @@ public struct VTTerminal: Sendable {
         var events: [VTEvent] = []
         var parser = self.parser, i = 0
         while i < bytes.count {
-            // Runs of ASCII, most of all output, go to the screen as they are.
+            // Runs of ASCII, most of all output, go to the screen as they are, and so do those of ideographs and kana.
             var end = i
             if parser.isAtText { while end < bytes.count, (0x20...0x7E).contains(bytes[end]) { end += 1 } }
             if end > i {
                 screen.printASCII(UnsafeBufferPointer(rebasing: bytes[i..<end]))
                 i = end
             } else if bytes[i] == 0x1B, parser.isAtText, let end = plainSGR(bytes, i) {
+                i = end
+            } else if bytes[i] >= 0xE1, parser.isAtText, case let end = VTWidth.endOfWideRun(bytes, from: i), end > i {
+                screen.printWide(UnsafeBufferPointer(rebasing: bytes[i..<end]))
                 i = end
             } else {
                 parser.step(bytes[i]) { action in handle(action, &events) }
