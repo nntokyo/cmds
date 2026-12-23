@@ -7,46 +7,56 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.168.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.168.0</link>
-      <sparkle:version>192</sparkle:version>
-      <sparkle:shortVersionString>0.168.0</sparkle:shortVersionString>
+      <title>cmds 0.169.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.169.0</link>
+      <sparkle:version>193</sparkle:version>
+      <sparkle:shortVersionString>0.169.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 22 Dec 2026 07:42:41 GMT</pubDate>
+      <pubDate>Wed, 23 Dec 2026 11:08:41 GMT</pubDate>
       <description><![CDATA[
-<h3>変更</h3>
-<ul>
-<li>メモリ（#1171）：起動後にまだ開いていないワークスペースの端末や、ほかのタブの後ろにある端末が、画面を描き続けたりグラフィックス用のメモリを持ち続けたりしなくなりました。最初に表示したときに描きます。端末 19 個を復元した直後の試験で、メモリが 666 MB → 233 MB になりました（すべてのワークスペースを一度表示した後は、これまでとほぼ同じです）。</li>
-<li>サイドバー（#1170）：エージェントが作業を始めたり終えたりするたびに、すべての行を作り直さなくなりました。変わった行だけを更新し、ウィンドウが隠れている間は待って、見えたときにまとめて反映します。変更 1 回あたりのメインスレッドの処理は、試験で約 3.8 ms → 0.3 ms です。</li>
-<li>エージェントの動き（#1173）：作業中のエージェントの動くタイトルと状態報告の処理を軽くしました。</li>
-<li>バックグラウンドの確認（#1172）：フォルダのブランチは、<code>.git</code> のファイルが変わったときだけ読み直します。</li>
-<li>Claude の上限（#1179）：上限メッセージを探す処理が、画面を 1 回で読み、新しい行だけを調べるようになりました。見つけるメッセージはこれまでと同じです。ワークスペース 20 個の試験で、1 回あたり約 6.3 ms → 2.4 ms です。</li>
-</ul>
 <h3>修正</h3>
 <ul>
-<li>端末の大きさ（#1175）：まだ開いていないワークスペースや、ほかのタブの後ろの端末も、表示したときと同じ幅と高さで動くようになりました。これまでは最初に表示するまで小さい大きさ（約 49 桁 × 17 行）だったため、そこで動くプログラムやエージェントの出力がその幅で折り返されていました。</li>
-<li>端末の表示（#1171）：ワークスペース・分割・タブを切り替えたときに、端末が一瞬空になることを減らしました（一度に 4 つまで）。</li>
-<li>Codex（#1162）：Codex の起動直後や <code>/new</code> の直後に来た承認の依頼と完了の知らせが失われることがありました。最大 10 秒預かり、その Codex を見つけしだい正しいペインに表示します。</li>
-</ul>
-<h3>Changed</h3>
+<li>終わらない繰り返し（#1209）：条件がそろうと同じ動作を止まらずに繰り返すところを直しました。
 <ul>
-<li>Memory (#1171): terminals in workspaces you have not opened since launch, or behind other tabs, no longer keep drawing or hold graphics memory; they draw when you first show them. Right after a restart that restored 19 terminals, memory went from 666 MB to 233 MB in a test (once every workspace has been shown, it is about the same as before).</li>
-<li>Sidebar (#1170): an agent starting or finishing work no longer rebuilds every row. Only the rows that changed are updated, and while the window is covered they wait and catch up when it shows. Main-thread work per change went from about 3.8 ms to 0.3 ms in a test.</li>
-<li>Agent activity (#1173): a busy agent's animated title and its status reports take less work.</li>
-<li>Background scan (#1172): a folder's branch is read again only when its <code>.git</code> files change.</li>
-<li>Claude limits (#1179): looking for limit messages reads a screen in one go and checks only its new lines. The same messages are found. With 20 workspaces, about 6.3 ms per scan before and 2.4 ms after.</li>
+<li>「ファイルの変更で再読み込み」：サーバーが監視中のフォルダへ書き込むと、ページを読み込み続けることがありました。続けて 5 回で止まり、理由をボタンに表示します。ファイルの動きが 10 秒止まると、多くて 2 回読み直します。次の変更からはまた再読み込みします。</li>
+<li>レスポンシブ表示：画面の幅で転送するページで、画面どうしが行き来し続けなくなりました。何度も異常終了するページも、繰り返し読み直しません。</li>
+<li>「自動で圧縮する」：圧縮してもコンテキストが下がらないときは、3 回でやめます。すでにオンの方にも、この版から効きます。</li>
+<li>「API とネットワークのエラーのあと続けさせる」：続けて送るのは 6 回までです。</li>
+<li>チャット表示：スクロールバーを常に表示する設定で、表を描き直し続けることがなくなりました。</li>
+<li>予約した指示：Return を押した直後に cmds が終了しても、再起動後にもう一度入力しません。</li>
+<li>再起動後の「続けて」の指示：続けて 3 回までにし、その後は通知します。</li>
+<li>アカウントの切り替え：別のプログラムがペインの前面にあるときは、10 分で待つのをやめます。</li>
+</ul></li>
+<li>端末の配色（#1198）：Ghostty の設定でライト用とダーク用のテーマを分けている場合（<code>theme = light:…,dark:…</code>）、ダーク用を使うようになりました。これまではいつもライト用でした。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>サイドバー（#1185）：エージェントの行の説明（ツールチップ）を、表示する直前に作るようにして、処理を軽くしました。内容は同じです。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Terminal size (#1175): terminals in workspaces you have not opened yet, and behind other tabs, now have the width and height they will have when shown. Before, they stayed small (about 49 columns by 17 rows) until first shown, so programs and agents there wrapped their output at that width.</li>
-<li>Terminal display (#1171): switching workspaces, splits or tabs leaves terminals empty for a moment less often (up to four at a time).</li>
-<li>Codex (#1162): an approval request or finished turn that came right after Codex started, or right after <code>/new</code>, could be lost. cmds now holds it for up to 10 seconds and shows it on the right pane as soon as it finds that Codex.</li>
+<li>Loops without an end (#1209): several things that could repeat for ever now stop.
+<ul>
+<li>Reload on File Changes: a server that writes into the watched folder could reload the page for ever. It stops after 5 reloads in a row and says why on the button, reloads (twice at most) once the files have been quiet for 10 seconds, and goes on with later changes.</li>
+<li>Responsive view: its frames no longer send each other back and forth when a page redirects by width, and a page that ends unexpectedly again and again is not reloaded each time.</li>
+<li>Compact automatically: gives up after 3 compactions that did not bring the context down. If you have it on, this applies from this version.</li>
+<li>Carry on after API and network errors: at most 6 lines in a row.</li>
+<li>Chat view: a table is no longer drawn again and again when scroll bars are always shown.</li>
+<li>Queued instructions: one whose Return was pressed just before cmds quit is not typed again after the restart.</li>
+<li>Told to continue after a restart: 3 restarts in a row at most, then a notification.</li>
+<li>Account switch: gives up after 10 minutes when another program is in front of the pane.</li>
+</ul></li>
+<li>Terminal colours (#1198): with a theme for each appearance in the Ghostty config (<code>theme = light:…,dark:…</code>), terminals use the dark one. They always used the light one before.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Sidebar (#1185): the tooltip on an agent's lines is made when it is about to show, which takes less work. It says the same as before.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.168.0/cmds-0.168.0.dmg" length="25533405" type="application/octet-stream" sparkle:edSignature="qQM7LYkNMDHgBtC/Yicf2KRE3o0/BEvi43elSlRNi7B1121fMrPjzQvlmIkxc5ScMTRjrrwFcN9oP1vIaGMDBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.169.0/cmds-0.169.0.dmg" length="28041198" type="application/octet-stream" sparkle:edSignature="54MuKylDL9pNX/ccuFr9e30ZhDV/2UkH7uyBpI2d+TfNkQWSCR8all9EMAREcDoabnmxFK9nU+7GT75JN65vAw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: PtTt8HioGnusyXOYUcsLuf18/prFSkPMv68fUdR/fXsxMxyAWF2NtproCqpvUSc85leF56Kluj4HmYfrbNv1DA==
-length: 5534
+edSignature: 63nXJsgqB91sKhgDNyt2RxtoqFSGSX02pVc5GXjSjmI1kl6jmVclVK7BXYvhcHlwB/NiStIxoaQMyQu0qbodCg==
+length: 4967
 -->
