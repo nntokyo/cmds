@@ -134,6 +134,13 @@ public final class VTPTY: @unchecked Sendable {
         }
     }
 
+    /// Whether the program reads a line without showing it, most likely a password (`termio/Exec.zig`).
+    var readsPassword: Bool {
+        var attributes = termios()
+        guard tcgetattr(masterFD, &attributes) == 0 else { return false }
+        return attributes.c_lflag & tcflag_t(ICANON) != 0 && attributes.c_lflag & tcflag_t(ECHO) == 0
+    }
+
     /// The process group in the foreground of the tty (the shell, or the command it runs); nil once it is gone.
     public var foregroundProcessGroup: pid_t? {
         let group = tcgetpgrp(masterFD)

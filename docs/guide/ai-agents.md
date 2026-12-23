@@ -681,7 +681,9 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
     up the shell), the pane does not close. It keeps its id, tag, workspace and schedules, a new shell starts in it,
     and the session is offered (or resumed) the same way, told to go on when the cut cut a turn short. A plain `exit`
     still closes the pane, as does the end of a pane started with a command (`cmds new --command claude`). A pane
-    restarts its shell at most once a minute: cut off again sooner, it closes.
+    restarts its shell at most once a minute: cut off again sooner, it closes. After 3 such restarts in a row, less
+    than an hour apart, *Always* no longer resumes the session by itself either: it is offered, and a notification
+    says so.
   - A Claude Code session saved under an account signed in with a different Claude login than the one that owns it
     (Claude Code records its owner in the transcript) is offered under the account signed in as the owner; under
     another login Claude Code would only ask "This session belongs to another account" (#790). Only owner records

@@ -42,12 +42,15 @@ public struct VTCursorDrawing: Equatable, Sendable {
 /// How the cursor looks (`renderer/cursor.zig`).
 public enum VTCursorStyle: Sendable {
     case block, hollowBlock, bar, underline
+    /// At a password prompt.
+    case lock
 
-    /// The style for DECSCUSR's `shape` (0: `standard`), nil when it is not drawn. Not focused it is always the
-    /// outline; `isBlinkOn` is whether a blinking cursor is in its visible half. No cursor is drawn while an input
+    /// The style for DECSCUSR's `shape` (0: `standard`), nil when it is not drawn. At a password prompt it is the lock,
+    /// also when the program hides the cursor. Not focused it is always the outline; `isBlinkOn` is whether a blinking cursor is in its visible half. No cursor is drawn while an input
     /// method composes at it (`Row.compose`): the caller leaves it out then.
     public init?(shape: Int, standard: VTCursorStyle = .block, isVisible: Bool, isBlinking: Bool, isFocused: Bool,
-                 isBlinkOn: Bool) {
+                 isBlinkOn: Bool, readsPassword: Bool = false) {
+        if readsPassword { self = .lock; return }
         guard isVisible else { return nil }
         guard isFocused else { self = .hollowBlock; return }
         if isBlinking, !isBlinkOn { return nil }
@@ -59,12 +62,14 @@ public enum VTCursorStyle: Sendable {
         }
     }
 
-    var sprite: VTSpecialSprite {
+    /// Nil for the lock, which is a character.
+    var sprite: VTSpecialSprite? {
         switch self {
         case .block: .cursorRect
         case .hollowBlock: .cursorHollowRect
         case .bar: .cursorBar
         case .underline: .cursorUnderline
+        case .lock: nil
         }
     }
 }
@@ -85,8 +90,12 @@ public final class VTRowBuilder {
         /// The cursor's column while it is in the viewport, drawn or not: no ligature runs over it, so none joins
         /// and splits as it blinks.
         public var cursor: Int?
+        /// It is part of a prompt (`VTRowPrompt`).
+        public var isPrompt = false
         /// Columns of text being composed: no selection, hit or link shows there.
         private(set) var composed: Range<Int>?
+        /// The terminal's own cells, while text is composed over them.
+        fileprivate var terminalCells: [VTCell]?
 
         public struct Hit: Equatable, Sendable {
             public var columns: Range<Int>
@@ -122,7 +131,7 @@ public final class VTRowBuilder {
             }
             guard !composed.isEmpty else { return nil }
             let first = min(max(column, 0), cells.count - composed.count)
-            let range = first..<first + composed.count
+            let range = first..<first + composed.count, original = cells
             // No half of a wide character beside it.
             func blank(_ column: Int) {
                 var blank = VTCell.blank
@@ -132,6 +141,7 @@ public final class VTRowBuilder {
             if first > 0, cells[first].isWideTail { blank(first - 1) }
             if range.upperBound < cells.count, cells[range.upperBound].isWideTail { blank(range.upperBound) }
             cells.replaceSubrange(range, with: composed.reversed())
+            terminalCells = original
             self.composed = range
             return range
         }
@@ -144,6 +154,17 @@ public final class VTRowBuilder {
     public init(resolver: VTFontResolver, metrics: VTFontMetrics) {
         shaper = VTShaper(resolver: resolver)
         glyphs = VTGlyphCache(resolver: resolver, metrics: metrics)
+    }
+
+    /// Whether the padding above or below the grid may have the colours of `row` beside it (`renderer/row.zig`
+    /// `neverExtendBg`): not when a cell has the terminal's background, nor for a prompt or a row with Powerline shapes.
+    static func extends(_ row: Row, _ colors: VTColorScheme) -> Bool {
+        !row.isPrompt && (row.terminalCells ?? row.cells).allSatisfy { cell in
+            switch cell.glyph.firstScalar?.value ?? 0 {
+            case 0xE0B0...0xE0C8, 0xE0CA, 0xE0CC...0xE0D2, 0xE0D4: false
+            default: colors.explicit(cell.style.background).map { $0 != colors.background } ?? false
+            }
+        }
     }
 
     private enum Mark { case none, selection, hit, selectedHit }
@@ -202,7 +223,9 @@ public final class VTRowBuilder {
         guard row.cells.indices.contains(column) else { return nil }
         let first = row.cells[column].isWideTail && column > 0 ? column - 1 : column
         let cell = row.cells[first], isWide = cell.width == 2
-        guard let glyph = glyphs.glyph(for: style.sprite, cells: isWide ? 2 : 1) else { return nil }
+        // The lock is Nerd Fonts' (the built-in fonts have it).
+        guard let glyph = style.sprite.map({ glyphs.glyph(for: $0, cells: isWide ? 2 : 1) })
+            ?? glyphs.glyph(for: 0xF023, presentation: .text, cells: isWide ? 2 : 1) else { return nil }
         let color = colors.cursor.map { colors.resolve($0, cell.style) } ?? colors.foreground
         var drawing = VTCursorDrawing(glyph: .init(column: first, glyph: glyph, color: color, alpha: 255))
         if style == .block {

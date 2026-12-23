@@ -33,7 +33,7 @@ final class VTFontResolverTests: XCTestCase {
 
     func testTheBuiltInFontDrawsWithoutAFamily() throws {
         for family in [nil, "No Such Family"] {
-            let r = VTFontResolver(family: family, points: 13, scale: 2, builtIn: builtIn)
+            let r = VTFontResolver(families: VTFontFamilies(family), points: 13, scale: 2, builtIn: builtIn)
             for style in VTFontStyle.allCases {
                 let a = try XCTUnwrap(r.resolve(0x41, style: style)), face = r.faces[a.faceIndex]
                 XCTAssertEqual(CTFontCopyFamilyName(face.font) as String, "JetBrains Mono")
@@ -44,7 +44,7 @@ final class VTFontResolverTests: XCTestCase {
             }
             // JetBrains Mono has a glyph for it, but is no font the person chose: an emoji stays one.
             XCTAssertEqual(name(r, r.resolve(0x26A1)), "AppleColorEmoji")
-            let metrics = VTFontMetrics(family: family, points: 13, scale: 2, builtIn: builtIn)
+            let metrics = VTFontMetrics(families: VTFontFamilies(family), points: 13, scale: 2, builtIn: builtIn)
             // As libghostty's cells at this size.
             XCTAssertEqual([metrics.cellWidth, metrics.cellHeight], [16, 34])
         }
@@ -58,12 +58,12 @@ final class VTFontResolverTests: XCTestCase {
         try FileManager.default.removeItem(at: folder)
         XCTAssertNotNil(copy.text(.regular), "the app was moved")
         XCTAssertNil(copy.symbols)
-        XCTAssertEqual(VTFontMetrics(family: nil, points: 13, scale: 2, builtIn: .init(folder: folder.appendingPathComponent("x"))),
-                       VTFontMetrics(family: "Menlo", points: 13, scale: 2), "no files")
+        XCTAssertEqual(VTFontMetrics(families: VTFontFamilies(nil), points: 13, scale: 2, builtIn: .init(folder: folder.appendingPathComponent("x"))),
+                       VTFontMetrics(families: VTFontFamilies("Menlo"), points: 13, scale: 2), "no files")
     }
 
     func testTheBuiltInFontHelpsOut() throws {
-        let r = VTFontResolver(family: "Menlo", points: 13, scale: 2, builtIn: builtIn)
+        let r = VTFontResolver(families: VTFontFamilies("Menlo"), points: 13, scale: 2, builtIn: builtIn)
         for style in VTFontStyle.allCases {
             XCTAssertEqual(name(r, r.resolve(0x41, style: style))?.hasPrefix("Menlo"), true)
         }

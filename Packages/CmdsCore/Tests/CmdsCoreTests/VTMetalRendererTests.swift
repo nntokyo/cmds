@@ -22,8 +22,8 @@ final class VTMetalRendererTests: XCTestCase {
     }
 
     private func makeBuilder() throws {
-        builder = VTRowBuilder(resolver: VTFontResolver(family: "Menlo", points: 13, scale: 2),
-                               metrics: VTFontMetrics(family: "Menlo", points: 13, scale: 2))
+        builder = VTRowBuilder(resolver: VTFontResolver(families: VTFontFamilies("Menlo"), points: 13, scale: 2),
+                               metrics: VTFontMetrics(families: VTFontFamilies("Menlo"), points: 13, scale: 2))
     }
 
     private struct Image {
@@ -81,12 +81,12 @@ final class VTMetalRendererTests: XCTestCase {
         typealias Uniforms = VTMetalRenderer.Uniforms
         typealias Instance = VTMetalRenderer.Instance
         XCTAssertEqual([\Uniforms.screenSize, \.cellSize, \.padding, \.gridSize, \.cursorPosition, \.cursorText,
-                        \.background, \.minimumContrast, \.cursorCells].map { MemoryLayout<Uniforms>.offset(of: $0) },
-                       [0, 8, 16, 24, 28, 32, 36, 40, 44])
+                        \.background, \.minimumContrast, \.cursorCells, \.extends].map { MemoryLayout<Uniforms>.offset(of: $0) },
+                       [0, 8, 16, 24, 28, 32, 36, 40, 44, 48])
         XCTAssertEqual([\Instance.position, \.size, \.bearings, \.cell, \.color, \.flags]
             .map { MemoryLayout<Instance>.offset(of: $0) }, [0, 4, 8, 12, 16, 20])
         XCTAssertEqual(MemoryLayout<VTMetalRenderer.Instance>.stride, 24)
-        XCTAssertEqual(MemoryLayout<VTMetalRenderer.Uniforms>.stride, 48)
+        XCTAssertEqual(MemoryLayout<VTMetalRenderer.Uniforms>.stride, 56)
     }
 
     func testBackgroundsAndPadding() throws {
@@ -108,6 +108,26 @@ final class VTMetalRendererTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// `window-padding-color`: the sides that extend show the nearest cell, corners the one in the corner.
+    func testPaddingWithTheCellsColours() throws {
+        var frame = frame(["\u{1B}[41m  \u{1B}[42m  ", "\u{1B}[43m \u{1B}[m  \u{1B}[44m "])
+        (frame.left, frame.top) = (5, 7)
+        let screen = try shown(scheme.background), color = try (1...4).map { try shown(scheme.palette[$0]) }
+        let right = 4 * width + 9, bottom = 2 * height + 13
+        let points = [(0, 0), (right, 0), (0, bottom), (right, bottom), (0, 10), (right, 10), (6, 0), (6, bottom), (6 + width, bottom)]
+        func check(_ sides: VTMetalRenderer.Sides, _ expected: [[Double]], line: UInt = #line) throws {
+            frame.extends = sides
+            let image = try render(frame)
+            for ((x, y), color) in zip(points, expected) { assertPixel(image[x, y], color, "\(x),\(y)", line: line) }
+        }
+        try check([], Array(repeating: screen, count: 9))
+        try check([.left, .right, .top, .bottom],
+                  [color[0], color[1], color[2], color[3], color[0], color[1], color[0], color[2], screen])
+        // A corner needs both of its sides.
+        try check([.left, .top], [color[0], screen, screen, screen, color[0], screen, color[0], screen, screen])
+        try check([.right, .bottom], [screen, screen, screen, color[3], screen, color[1], screen, color[2], screen])
     }
 
     /// Every pixel of a letter is its mask between the background and the text colour.

@@ -16,6 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Claude accounts (#1216): a limit message left on the screen of an idle pane was taken for a new limit after 5 hours, and
+  its "resets 3pm" for tomorrow's 3 pm: cmds then showed the account as limited, offered another account (or switched to
+  it, with automatic switching) and held the pane's queue. A line already handled now counts again only when
+  its limit is over and Claude Code shows it once more. The same for the old messages a resumed session shows again.
+- Resume Always (#1217): an agent whose shell is cut off again and again is resumed by itself 3 times in a row, then only
+  offered, with a notification.
+- Previews (#1209): a file that is there but cannot be read was loaded again every second.
 - Subagent cards (#1219): a new card no longer logs conflicting layout constraints before it has its width.
 
 ## [0.169.0] - 2026-12-23

@@ -17,8 +17,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
         /// Where the grid starts.
         public var left = 0
         public var top = 0
-        /// nil, or a family that is not installed: the built-in font.
-        public var fontFamily: String?
+        /// None, or none that is installed: the built-in font.
+        public var fonts: VTFontFamilies
         public var builtInFonts: VTBuiltInFonts?
         /// The cells the view counts with; nil: the font's as it is now. Another font may have the family's name by the
         /// time a terminal draws (one was installed meanwhile): glyphs are shared only by terminals with the same cells.
@@ -29,6 +29,9 @@ public final class VTScreenRenderer: @unchecked Sendable {
         public var colors: VTColorScheme
         /// The cursor of a program that asked for none (`cursor-style`).
         public var cursorStyle = VTCursorStyle.block
+        /// `cursor-opacity`, while it is focused.
+        public var cursorAlpha: UInt8 = 255
+        public var paddingColor = VTPaddingColor.background
         public var minimumContrast: Float = 1
         public var isFocused = false
         /// A blinking cursor is in its visible half.
@@ -38,11 +41,11 @@ public final class VTScreenRenderer: @unchecked Sendable {
         /// The viewport cell whose link is underlined.
         public var pointer: VTSelection.Point?
 
-        public init(width: Int, height: Int, fontFamily: String?, fontPoints: Double, scale: Double,
+        public init(width: Int, height: Int, fonts: VTFontFamilies, fontPoints: Double, scale: Double,
                     colors: VTColorScheme) {
             self.width = width
             self.height = height
-            self.fontFamily = fontFamily
+            self.fonts = fonts
             self.fontPoints = fontPoints
             self.scale = scale
             self.colors = colors
@@ -71,14 +74,14 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
         init?(_ key: Key, device: MTLDevice) {
             guard let renderer = try? VTMetalRenderer(device: device) else { return nil }
-            let resolver = VTFontResolver(family: key.family, points: key.points, scale: key.scale, builtIn: key.builtIn)
+            let resolver = VTFontResolver(families: key.families, points: key.points, scale: key.scale, builtIn: key.builtIn)
             builder = VTRowBuilder(resolver: resolver, metrics: key.metrics
-                ?? VTFontMetrics(family: key.family, points: key.points, scale: key.scale, builtIn: key.builtIn))
+                ?? VTFontMetrics(families: key.families, points: key.points, scale: key.scale, builtIn: key.builtIn))
             self.renderer = renderer
         }
 
         struct Key: Hashable {
-            var family: String?
+            var families: VTFontFamilies
             var builtIn: VTBuiltInFonts?
             var metrics: VTFontMetrics?
             var points: Double
@@ -119,6 +122,10 @@ public final class VTScreenRenderer: @unchecked Sendable {
         /// Which of `imagesMade` it is.
         var number: Int
     }
+    /// The state is looked at again soon, as the last image shows the lock of a password prompt.
+    private var watchesPrompt = false
+    /// What the last image was made with.
+    private var shownOptions: Options?
     /// Frames in a row the GPU could not make.
     private var failures = 0
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
@@ -165,7 +172,9 @@ public final class VTScreenRenderer: @unchecked Sendable {
             wanted = nil
             releases += 1
         }
-        Self.queue.async { (self.surfaces, self.last, self.drawn, self.kept) = ([], nil, nil, []) }
+        Self.queue.async {
+            (self.surfaces, self.last, self.drawn, self.kept, self.shownOptions) = ([], nil, nil, [], nil)
+        }
     }
 
     private func drawWanted() {
@@ -205,8 +214,26 @@ public final class VTScreenRenderer: @unchecked Sendable {
                     self.kept.removeAll { $0.state != shown.state || $0.image.surface === shown.image.surface }
                     self.kept = self.kept.suffix(1) + [shown]
                 }
+                if self.lock.withLock({ self.releases == releases }) {
+                    self.shownOptions = shown.options
+                    if shown.state.readsPassword { self.watchPrompt() }
+                }
                 self.drawWanted()
             }
+        }
+    }
+
+    /// A program shows its keys again without a word, and may stay silent: the lock must not stay (`termio/Exec.zig`
+    /// asks as often, all the time).
+    private func watchPrompt() {
+        guard !watchesPrompt else { return }
+        watchesPrompt = true
+        Self.queue.asyncAfter(deadline: .now() + .milliseconds(200)) { [weak self] in
+            guard let self else { return }
+            watchesPrompt = false
+            guard let options = shownOptions else { return }
+            // An image being made may have other options, and may have read the state before it changed.
+            if session.drawingState.readsPassword || lock.withLock({ self.isBusy }) { watchPrompt() } else { draw(options) }
         }
     }
 
@@ -228,7 +255,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
     /// Nil when there is nothing to show: the program holds the screen, or there are no shaders.
     private func encode(_ options: Options) throws -> (Image, VTSession.DrawingState, MTLCommandBuffer)? {
-        let key = Fonts.Key(family: options.fontFamily, builtIn: options.builtInFonts, metrics: options.metrics,
+        let key = Fonts.Key(families: options.fonts, builtIn: options.builtInFonts, metrics: options.metrics,
                             points: options.fontPoints, scale: options.scale)
         guard options.width > 0, options.height > 0, let fonts = fonts(key),
               let screen = session.screenContents(pointer: options.pointer, composing: options.composing)
@@ -241,12 +268,15 @@ public final class VTScreenRenderer: @unchecked Sendable {
         var frame = VTMetalRenderer.Frame(columns: screen.columns, rows: drawings(screen.rows, colors, fonts),
                                           background: colors.background)
         (frame.left, frame.top, frame.minimumContrast) = (options.left, options.top, options.minimumContrast)
+        frame.extends = Self.extends(options.paddingColor, screen.rows, colors)
         // While text is composed it stands in for the cursor.
         if let cursor = screen.cursor, options.composing.isEmpty,
            let style = VTCursorStyle(shape: screen.cursorShape, standard: options.cursorStyle,
                                      isVisible: screen.cursorVisible, isBlinking: screen.cursorBlinking,
-                                     isFocused: options.isFocused, isBlinkOn: options.isBlinkOn),
-           let drawing = fonts.builder.cursor(style, at: cursor.column, in: screen.rows[cursor.row], colors: colors) {
+                                     isFocused: options.isFocused, isBlinkOn: options.isBlinkOn,
+                                     readsPassword: screen.state.readsPassword),
+           var drawing = fonts.builder.cursor(style, at: cursor.column, in: screen.rows[cursor.row], colors: colors) {
+            if options.isFocused { drawing.glyph.alpha = options.cursorAlpha }
             frame.cursor = (cursor.row, drawing)
         }
         guard fonts.renderer.draw(frame, glyphs: fonts.builder.glyphs, to: target.texture, in: buffer) else {
@@ -260,6 +290,18 @@ public final class VTScreenRenderer: @unchecked Sendable {
                           && options.isFocused && options.composing.isEmpty,
                       pointer: options.pointer, pointerIsOnLink: screen.rows.contains { $0.link != nil },
                       background: colors.background), screen.state, buffer)
+    }
+
+    /// Beside the grid always, above and below it unless the row there speaks against it (`rebuildCells`).
+    private static func extends(_ color: VTPaddingColor, _ rows: [VTRowBuilder.Row],
+                                _ colors: VTColorScheme) -> VTMetalRenderer.Sides {
+        guard color != .background, let first = rows.first, let last = rows.last else { return [] }
+        var sides: VTMetalRenderer.Sides = [.left, .right, .top, .bottom]
+        if color == .extend {
+            if !VTRowBuilder.extends(first, colors) { sides.remove(.top) }
+            if rows.count > 1, !VTRowBuilder.extends(last, colors) { sides.remove(.bottom) }
+        }
+        return sides
     }
 
     private func fonts(_ key: Fonts.Key) -> Fonts? {

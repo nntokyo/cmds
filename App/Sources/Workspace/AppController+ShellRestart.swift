@@ -44,7 +44,15 @@ extension AppController {
            ClaudeTurnState.cutOff(sessionID: session.sessionID, configDir: session.configDir) == true {
             pane.resumeInterrupted = true
         }
-        offerResumeAfterDisconnect(pane)
+        let resumes = pane.shellRestarts.resumes(at: now)
+        offerResumeAfterDisconnect(pane, byItself: resumes)
+        // Said once, not after each further restart.
+        if AgentResumeSettings.mode == .always, pane.resumeOffer != nil,
+           pane.shellRestarts.inARow == ShellRestartCount.maxInARow + 1 {
+            raiseAttention(pane: pane, title: String(localized: "Agent not resumed", comment: "notification (#1217): the shell was cut off under its agent again and again"),
+                           body: String(localized: "This pane’s shell ended \(pane.shellRestarts.inARow) times in a row while its agent ran. Resume it from the bar at the top of the pane.", comment: "notification (#1217)"),
+                           level: .warning)
+        }
         updateAgentActivity(pane, now: now, emitChange: false)
         if workspace.focusedPaneID == pane.id, workspace.id == selectedWorkspaceID, !consoleHasKeyboard {
             pane.focus()

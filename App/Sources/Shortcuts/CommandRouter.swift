@@ -452,7 +452,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     }
 
     @objc func resumeAllAgentSessions(_ sender: Any?) {
-        _ = try? controller.resumeAgentSessions(paneID: nil, all: true)
+        _ = try? controller.resumeAgentSessions(paneID: nil, all: true, byPerson: true)
     }
 
     @objc func setAgentResumeMode(_ sender: NSMenuItem) {
