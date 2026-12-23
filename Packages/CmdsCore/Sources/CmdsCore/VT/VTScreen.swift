@@ -169,7 +169,7 @@ public struct VTScreen: Sendable {
             scrollback.setLimit(newValue)
             // The oldest rows dropped by a smaller limit leave the top of the primary screen's rows.
             if !onAlternateScreen { removedRows += before - scrollback.count }
-            else { shiftInactiveViewport(removed: before - scrollback.count) }
+            else { shiftInactiveRows(removed: before - scrollback.count) }
             normalizeViewport()
         }
     }
@@ -190,8 +190,8 @@ public struct VTScreen: Sendable {
     var selectionAnchor: VTSelection?
     /// The images on the shown screen (`VTScreen+Images`).
     var images = VTImageStore()
-    /// With this many placements it is looked which have left the history.
-    var imagesToCheck = 64
+    /// At this many placements those that have left the history are looked for and dropped.
+    var placementsToCheck = 64
     /// A cell in pixels; 0: not known.
     var cellSize = (width: 0, height: 0)
     /// The viewport's top row in absolute rows (see `removedRows`) while it is scrolled back; nil while it follows
@@ -886,7 +886,7 @@ public struct VTScreen: Sendable {
             // The history's rows leave the top of the primary screen's rows.
             removedRows += scrollback.count
             scrollback.removeAll()
-            removeImagesInHistory()
+            removePlacementsInHistory()
             normalizeViewport()
         case 22:
             scrollAway()
@@ -1150,8 +1150,8 @@ public struct VTScreen: Sendable {
 
     /// The primary screen's viewport kept while the alternate screen is shown, after `removed` of its oldest history
     /// rows went: it keeps its row, stays at the top when that row went, and follows the output when no history row
-    /// is left above the grid.
-    mutating func shiftInactiveViewport(removed: Int) {
+    /// is left above the grid. Its images move along.
+    mutating func shiftInactiveRows(removed: Int) {
         inactive.images.moveRows(by: -removed)
         guard removed > 0, let row = inactive.viewportRow else { return }
         let shifted = max(row - removed, 0)

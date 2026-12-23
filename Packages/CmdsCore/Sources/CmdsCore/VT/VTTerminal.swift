@@ -720,6 +720,8 @@ public struct VTTerminal: Sendable {
         synchronizedOutputStarts = starts
         // What it added to the clusters all terminals share is still there.
         self.screen.clusterQuota = screen.clusterQuota
+        self.screen.images.limit = screen.images.limit
+        self.screen.inactive.images.limit = screen.images.limit
         // As libghostty (and xterm for DECSTR): the palette is the user's again, the text's, the background's and the
         // cursor's colours stay.
         colors.program.palette = [:]
