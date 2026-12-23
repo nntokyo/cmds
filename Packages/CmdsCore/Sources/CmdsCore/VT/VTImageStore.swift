@@ -37,6 +37,9 @@ struct VTImageStore: Sendable {
         /// The program's id; with `isInternal` one made up here for a placement sent without, which commands cannot name.
         var placement: UInt32
         var isInternal = false
+
+        /// Among those of an image.
+        var order: (Int, UInt32) { (isInternal ? 1 : 0, placement) }
     }
 
     /// An image where it shows.
@@ -285,9 +288,18 @@ struct VTImageStore: Sendable {
     }
 
     /// Of an image's placements the one meant when none is named: those the program named first, then the lowest id.
-    func first(of image: UInt32, isVirtual: Bool = false) -> Key? {
-        placements.filter { $0.key.image == image && (!isVirtual || $0.value.place == .virtual) }.keys
-            .min { ($0.isInternal ? 1 : 0, $0.placement) < ($1.isInternal ? 1 : 0, $1.placement) }
+    func first(of image: UInt32) -> Key? {
+        placements.keys.filter { $0.image == image }.min { $0.order < $1.order }
+    }
+
+    /// For every image with virtual placements the one meant when none is named.
+    func firstVirtual() -> [UInt32: Key] {
+        var first: [UInt32: Key] = [:]
+        for (key, placement) in placements where placement.place == .virtual {
+            if let other = first[key.image], other.order < key.order { continue }
+            first[key.image] = key
+        }
+        return first
     }
 
     /// The placement a relative one depends on in the end, and how far it is from it; nil: the chain has become too long.

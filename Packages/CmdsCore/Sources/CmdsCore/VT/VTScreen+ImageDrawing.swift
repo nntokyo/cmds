@@ -2,7 +2,7 @@ import Foundation
 
 /// An image, or a part of one, where it is drawn.
 struct VTImageDrawing {
-    /// What is drawn over it.
+    /// Where it goes among the backgrounds and the text.
     enum Layer { case belowBackgrounds, belowText, aboveText }
 
     var id: UInt32
@@ -25,13 +25,11 @@ extension VTScreen {
 
         // Parts of virtual placements, and where on the screen each of those begins.
         var corners: [VTImageStore.Key: (row: Int, column: Int)] = [:]
-        var targets: [VTImageStore.Key: VTImageStore.Key?] = [:]
-        if images.placements.values.contains(where: { $0.place == .virtual }) {
+        let virtual = images.firstVirtual()
+        if !virtual.isEmpty {
             for row in 0..<rows {
                 for part in VTImagePlaceholder.all(in: screenRow(top + row).cells) {
-                    let named = VTImageStore.Key(image: part.image, placement: part.placement)
-                    let target = targets[named] ?? images.placeholderTarget(named)
-                    targets[named] = .some(target)
+                    let target = part.placement == 0 ? virtual[part.image] : .init(image: part.image, placement: part.placement)
                     guard let target, let placement = images.placements[target],
                           let image = images.images[part.image]?.shown else { continue }
                     let corner = corners[target] ?? (row, part.columns.lowerBound)
@@ -68,24 +66,16 @@ extension VTScreen {
         }
         // Always in the same order, also where the protocol leaves it open.
         return found.sorted {
-            ($0.drawing.z, $0.key.image, $0.key.isInternal ? 1 : 0, $0.key.placement)
-                < ($1.drawing.z, $1.key.image, $1.key.isInternal ? 1 : 0, $1.key.placement)
+            ($0.drawing.z, $0.key.image, $0.key.order.0, $0.key.order.1) < ($1.drawing.z, $1.key.image, $1.key.order.0, $1.key.order.1)
         }.map(\.drawing)
-    }
-}
-
-private extension VTImageStore {
-    /// The placement that placeholders with these ids show.
-    func placeholderTarget(_ named: Key) -> Key? {
-        if named.placement != 0 { return placements[named] == nil ? nil : named }
-        return first(of: named.image, isVirtual: true)
     }
 }
 
 private extension VTImageStore.Placement {
     /// The part of the image in these cells: it is as large as fits in the placement's cells without a change of its shape, and in
-    /// the middle of them. Nil where there is nothing of it.
+    /// the middle of them; always below the text, whatever its z. Nil where there is nothing of it.
     func drawing(of part: VTImagePlaceholder, row: Int, _ image: VTImage, _ cell: CellSize) -> VTImageDrawing? {
+        // Unlike in `cells` a number left out is that of the image's own size, as in graphics_unicode.zig.
         let columns = columns > 0 ? columns : (image.width + cell.width - 1) / cell.width
         let rows = rows > 0 ? rows : (image.height + cell.height - 1) / cell.height
         let whole = SIMD2(Double(columns * cell.width), Double(rows * cell.height)), size = SIMD2(Double(image.width), Double(image.height))

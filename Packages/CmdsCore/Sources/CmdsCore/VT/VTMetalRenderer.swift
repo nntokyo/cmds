@@ -40,7 +40,7 @@ public final class VTMetalRenderer {
         // As in VTMetalShaders.
         public static let left = Sides(rawValue: 1), right = Sides(rawValue: 2)
         public static let top = Sides(rawValue: 4), bottom = Sides(rawValue: 8)
-        /// For the two halves of the backgrounds, with images between them.
+        /// No sides, only sent with them: which half of the backgrounds is drawn, with images between the two.
         static let onlyScreen = Sides(rawValue: 16), onlyCells = Sides(rawValue: 32)
     }
 
@@ -83,6 +83,9 @@ public final class VTMetalRenderer {
         var place, source: SIMD4<Float>
     }
 
+    /// How many times images may paint the whole target in a frame.
+    static let maxImageLayers: Float = 64
+
     /// Buffers of frames the GPU is done with, for the next ones.
     private final class Pool: @unchecked Sendable {
         private let lock = NSLock()
@@ -99,6 +102,7 @@ public final class VTMetalRenderer {
 
         func give(_ buffers: [MTLBuffer]) {
             lock.lock()
+            // Those of three frames.
             free = Array((free + buffers).suffix(9))
             lock.unlock()
         }
@@ -193,9 +197,17 @@ public final class VTMetalRenderer {
         }
         if let cursor, block == nil { add(cursor.drawing.glyph, row: cursor.row, columns, isCursor: true) }
 
-        // An image the GPU has no memory for is left out.
-        frame.textures?.prepare(frame.images.map(\.image), device)
-        let images = frame.images.filter { frame.textures?[$0.image] != nil }
+        // What a frame may paint has a limit, as all terminals wait for it: images below so many others are left out, and so is one
+        // the GPU has no memory for.
+        let width = Float(target.width), height = Float(target.height)
+        var room = width * height * Self.maxImageLayers
+        let shown = Array(frame.images.reversed().prefix { image in
+            let (x, y) = (image.place.x + Float(frame.left), image.place.y + Float(frame.top))
+            room -= max(min(x + image.place.z, width) - max(x, 0), 0) * max(min(y + image.place.w, height) - max(y, 0), 0)
+            return room >= 0
+        }.reversed())
+        frame.textures?.prepare(shown.map(\.image), device)
+        let images = shown.filter { frame.textures?[$0.image] != nil }
         let places = images.map { ImageInstance(place: $0.place, source: $0.source) }
 
         guard let cells = buffer(backgrounds), let rectangles = buffer(instances), let imagePlaces = buffer(places) else { return false }
