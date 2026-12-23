@@ -38,6 +38,22 @@ final class VTSessionTests: XCTestCase {
         session.resize(rows: 6, columns: 120, cellWidth: 10, cellHeight: 20)
         session.focus(false)
         waitForScreen(session, "^[[48;6;120;108;1080t^[[I^[[48;6;120;120;1200t^[[O")
+        session.resize(rows: 5, columns: 120, cellWidth: 10, cellHeight: 20)
+        waitForScreen(session, "^[[O^[[48;5;120;100;1200t")
+        session.resize(rows: 5, columns: 119, cellWidth: 10, cellHeight: 20)
+        waitForScreen(session, "^[[48;5;119;100;1190t")
+    }
+
+    /// The focus the view had before the program asked, and no size without mode 2048.
+    func testTheFocusIsKnownBeforeTheProgramAsks() throws {
+        let session = try session("stty raw -echo; printf '\\033[?1004hready'; exec cat -v")
+        defer { session.close() }
+        session.focus(true)
+        session.start()
+        waitForScreen(session, "ready^[[I")
+        session.resize(rows: 6, columns: 60, cellWidth: 9, cellHeight: 18)
+        session.focus(false)
+        waitForScreen(session, "ready^[[I^[[O")
     }
 
     /// The second is counted from the last time the program set the mode.

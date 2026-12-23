@@ -46,7 +46,9 @@ public struct VTTerminal: Sendable {
     public private(set) var reportsSize = false
     /// A cell in pixels, for the size reports; 0: not known.
     public private(set) var cellSize = (width: 0, height: 0)
-    /// XTSAVE's modes. One not saved is restored to what it is at the start, as in libghostty.
+    /// Mode 1048 as last set.
+    private var cursorSaved = false
+    /// XTSAVE's modes. One not saved is restored to what it is at the start (12, the blinking, to off), as in libghostty.
     private var savedModes: [Int: Bool] = [:]
     /// Mode 2031: the program is told when the colours or the appearance change.
     public private(set) var reportsColorScheme = false
@@ -528,6 +530,7 @@ public struct VTTerminal: Sendable {
             }
             screen.switchScreen(alternate: on, copiesCursor: true)
         case 1048:
+            cursorSaved = on
             if on { screen.saveCursor() } else { screen.restoreCursor() }
         case 1049:
             // The primary screen's cursor is saved, the alternate screen cleared; leaving restores the cursor.
@@ -587,6 +590,7 @@ public struct VTTerminal: Sendable {
         case 12: return cursorBlinking
         case 25: return cursorVisible
         case 47, 1047, 1049: return screen.onAlternateScreen
+        case 1048: return cursorSaved
         case 9, 1000, 1001, 1002, 1003: return mouseTracking == mode
         case 1005, 1006, 1015, 1016: return mouseEncoding == mode
         case 1004: return focusReporting

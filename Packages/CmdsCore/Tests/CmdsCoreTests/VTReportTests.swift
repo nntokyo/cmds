@@ -31,6 +31,9 @@ final class VTReportTests: XCTestCase {
         XCTAssertTrue(isOn(&terminal, 1))
         _ = replies(&terminal, "\(e)[?1l\(e)[?1s\(e)[?1h\(e)[?1r")
         XCTAssertFalse(isOn(&terminal, 1))
+        // Every mode named is saved, with the value it has.
+        _ = replies(&terminal, "\(e)[?1;7l\(e)[?2004h\(e)[?1;7;2004s\(e)[?1;7h\(e)[?2004l\(e)[?1;7;2004r")
+        XCTAssertEqual([1, 7, 2004].map { isOn(&terminal, $0) }, [false, false, true])
     }
 
     /// One never saved, or saved before a reset, goes back to what it is at the start.
@@ -57,6 +60,19 @@ final class VTReportTests: XCTestCase {
         XCTAssertTrue(terminal.screen.onAlternateScreen)
         _ = replies(&terminal, "\(e)[?1049r")
         XCTAssertFalse(terminal.screen.onAlternateScreen)
+        // Mode 1048 restored to off is the cursor restored.
+        _ = replies(&terminal, "\(e)c\(e)[3;3H\(e)[?1048h\(e)[H\(e)[?1048r")
+        XCTAssertEqual([terminal.screen.cursorRow, terminal.screen.cursorColumn], [2, 2])
+        XCTAssertEqual(replies(&terminal, "\(e)[?1004;2048h\(e)[?1004;2048s\(e)[?1004;2048l"), "ESC[O ESC[48;4;10;0;0t")
+        XCTAssertEqual(replies(&terminal, "\(e)[?1004;2048r"), "ESC[O ESC[48;4;10;0;0t")
+    }
+
+    /// The cursor blinks at the start, but mode 12 that was not saved is off.
+    func testMode12ThatWasNotSaved() {
+        var terminal = VTTerminal(rows: 4, columns: 10)
+        XCTAssertTrue(isOn(&terminal, 12))
+        _ = replies(&terminal, "\(e)[?12r")
+        XCTAssertFalse(isOn(&terminal, 12))
     }
 
     /// Without `?` these are still the margins and the cursor.
@@ -76,6 +92,8 @@ final class VTReportTests: XCTestCase {
         terminal.resize(rows: 24, columns: 40)
         XCTAssertEqual(replies(&terminal, "\(e)[14t"), "ESC[4;432;360t", "the cell stays")
         XCTAssertEqual(replies(&terminal, "\(e)c\(e)[16t"), "ESC[6;18;9t", "also after a reset")
+        terminal.resize(rows: 24, columns: 40, cellSize: (-1, -1))
+        XCTAssertEqual(replies(&terminal, "\(e)[16t"), "ESC[6;0;0t")
         // Moving or resizing the window, the title, a mode's number, more than was asked.
         XCTAssertEqual(replies(&terminal, "\(e)[8;10;10t\(e)[3;1;1t\(e)[21t\(e)[2048t\(e)[14;2t\(e)[t\(e)[?14t"), "")
         XCTAssertEqual([terminal.screen.rows, terminal.screen.columns], [24, 40])
