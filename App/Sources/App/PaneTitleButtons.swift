@@ -160,6 +160,9 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
         stack.addArrangedSubview(moreButton)
         stack.setHuggingPriority(.required, for: .horizontal)
         // With no width yet, the row's fixed-size buttons conflict one by one, with a log message each (#1219).
+        // The contextual ones come with the first refresh.
+        contextualRow.isHidden = true
+        divider.isHidden = true
         stack.setFrameSize(stack.fittingSize)
         view = stack
         // After events (a selection in a files pane, a page load), coalesced to once per turn of the run loop.
