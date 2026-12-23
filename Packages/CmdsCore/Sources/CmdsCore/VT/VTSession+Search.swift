@@ -132,7 +132,8 @@ final class VTSearchRunner: @unchecked Sendable {
     // Under `lock`:
     private var needle = ""
     private var updatePending = false
-    private var _published: VTSearch?
+    private var _published: VTSearch? { didSet { publishedCount &+= 1 } }
+    private var publishedCount: UInt64 = 0
     private var _onUpdate: ((Int?, Int?) -> Void)?
     private var _onHighlightsChange: (() -> Void)?
     // On `queue` only:
@@ -152,6 +153,8 @@ final class VTSearchRunner: @unchecked Sendable {
     }
 
     var published: VTSearch? { lock.withLock { _published } }
+    /// With how often it was set.
+    var publishedAndCount: (search: VTSearch?, count: UInt64) { lock.withLock { (_published, publishedCount) } }
 
     func search(_ newNeedle: String, in session: VTSession) {
         let changed: Bool = lock.withLock {

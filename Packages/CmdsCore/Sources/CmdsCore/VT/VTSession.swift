@@ -33,7 +33,9 @@ public final class VTSession: @unchecked Sendable {
     }
 
     private let lock = VTSessionLock()
-    private var terminal: VTTerminal
+    private var terminal: VTTerminal { didSet { changes &+= 1 } }
+    /// How often the terminal was written to: the same number, the same screen (`drawingState`).
+    private var changes: UInt64 = 0
     private var mouse = VTMouseEncoder()
     private var _optionAsAlt = VTKeyOptions.OptionAsAlt.no
     private var _onEvents: (([VTEvent]) -> Void)?
@@ -185,6 +187,22 @@ public final class VTSession: @unchecked Sendable {
     /// own methods must not be called from `body`).
     public func withTerminal<T>(_ body: (VTTerminal) throws -> T) rethrows -> T {
         try lock.withLock { try body(terminal) }
+    }
+
+    /// What a frame shows but for the view's options: equal ones look the same.
+    struct DrawingState: Equatable {
+        fileprivate(set) var changes: UInt64
+        fileprivate(set) var searches: UInt64
+    }
+
+    var drawingState: DrawingState {
+        let searches = searchRunner.publishedAndCount.count
+        return lock.withLock { DrawingState(changes: changes, searches: searches) }
+    }
+
+    /// The terminal with its state, read together; `searches` belongs to the search the caller shows.
+    func withTerminalState<T>(searches: UInt64, _ body: (VTTerminal, DrawingState) throws -> T) rethrows -> T {
+        try lock.withLock { try body(terminal, DrawingState(changes: changes, searches: searches)) }
     }
 
     /// Changes the terminal under the session's lock (the selection; output and resizing change it themselves).

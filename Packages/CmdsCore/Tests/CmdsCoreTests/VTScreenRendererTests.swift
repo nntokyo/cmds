@@ -66,7 +66,53 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertNotEqual(blank, hello)
         let again = try await draw()
         XCTAssertEqual(again, hello)
-        XCTAssertFalse(images[1].surface === images[2].surface, "the one shown is not drawn into")
+        feed("!")
+        try await draw()
+        XCTAssertFalse(images[2].surface === images[3].surface, "the one shown is not drawn into")
+    }
+
+    /// A blinking cursor changes between two images that are made once; whatever changes the screen makes new ones.
+    func testABlinkingCursorDrawsNothingNew() async throws {
+        feed("text\u{1B}[1 q")
+        func blink(_ on: Bool) async throws -> [UInt8] {
+            options.isBlinkOn = on
+            return try await draw()
+        }
+        let on = try await blink(true), off = try await blink(false)
+        XCTAssertNotEqual(on, off)
+        XCTAssertEqual(renderer.imagesMade, 2)
+        for _ in 0..<3 {
+            let on2 = try await blink(true), off2 = try await blink(false)
+            XCTAssertEqual(on2, on)
+            XCTAssertEqual(off2, off)
+        }
+        XCTAssertEqual(renderer.imagesMade, 2, "the six halves since were the two images again")
+        // Everything a frame shows ends it: output, a search, the selection, the size, the options.
+        let searched = expectation(description: "searched")
+        searched.assertForOverFulfill = false
+        session.onSearchUpdate = { total, _ in if total == 1 { searched.fulfill() } }
+        session.search("ex")
+        await fulfillment(of: [searched], timeout: 10)
+        let hits = try await blink(false)
+        XCTAssertNotEqual(hits, off)
+        session.endSearch()
+        let ended = try await blink(false)
+        XCTAssertEqual(ended, off)
+        let changes: [() -> Void] = [
+            { self.feed("x") },
+            { self.session.selection = VTSelection(start: .init(row: 0, column: 0), end: .init(row: 0, column: 1)) },
+            { self.session.resize(rows: 3, columns: 9) },
+            { self.options.colors.background = .init(1, 2, 3) },
+        ]
+        for change in changes {
+            change()
+            let made = renderer.imagesMade
+            defer { XCTAssertEqual(renderer.imagesMade, made + 2) }
+            for isOn in [true, false, true] {
+                let kept = try await blink(isOn), fresh = try await draw(try XCTUnwrap(newRenderer()))
+                XCTAssertEqual(kept, fresh)
+            }
+        }
     }
 
     /// Colours the program sets look as the same ones of the user, also in rows drawn before; reset, all is as it was.
@@ -89,7 +135,17 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(program, user)
     }
 
-    /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
+    /// A terminal nobody sees any more keeps no image, not even of the frame that was on its way.
+    func testNoImageComesAfterTheRelease() async throws {
+        feed("text")
+        renderer.draw(options)
+        renderer.draw(options)
+        renderer.releaseImages()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(images.count, 0)
+        try await draw()
+    }
+
     /// Padding larger than the view: nothing of the grid shows.
     func testAGridOutsideTheImage() async throws {
         feed("text \u{1B}[44mblue\u{1B}[0m \u{1B}[4munder\u{1B}[0m \u{1F600}")
@@ -105,6 +161,7 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(bytes[0], bytes[surface.width / 2])
     }
 
+    /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
     func testKeptRowsAreTheRightOnes() async throws {
         let steps = ["one\r\ntwo\r\nthree\r\nfour", "\r\nfive", "\r\n\r\n", "\u{1B}[2;2H\u{1B}[41mx", "\u{1B}[L",
                      "\u{1B}[2J", "same\r\nsame\r\nsame", "\u{1B}[H\u{1B}[M",

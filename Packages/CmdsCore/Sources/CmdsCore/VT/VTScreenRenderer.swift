@@ -101,18 +101,28 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
     private let lock = NSLock()
     private var wanted: Options?
+    /// Counts `releaseImages`: a frame begun before is not shown any more.
+    private var releases = 0
     private var isBusy = false
 
     // On the queue only.
     private var fonts: (key: Fonts.Key, fonts: Fonts)?
     private var surfaces: [(surface: IOSurface, texture: MTLTexture)] = []
     private var last: IOSurface?
+    /// The two images made last, while the terminal stays as it was: a cursor that blinks changes from one to the other.
+    private var kept: [Kept] = []
+    private struct Kept {
+        var options: Options
+        var state: VTSession.DrawingState
+        var image: Image
+    }
     /// Frames in a row the GPU could not make.
     private var failures = 0
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
 
-    /// For tests: rows that were not kept.
+    /// For tests: rows that were not kept, and images that were made.
     private(set) var rowsDrawn = 0
+    private(set) var imagesMade = 0
     func sharesFonts(with other: VTScreenRenderer) -> Bool {
         Self.queue.sync { fonts != nil && fonts?.fonts === other.fonts?.fonts }
     }
@@ -139,7 +149,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// it. Nil when nothing can be shown.
     public func image(_ options: Options) -> Image? {
         Self.queue.sync {
-            guard let (image, buffer) = try? encode(options) else { return nil }
+            guard let (image, _, buffer) = try? encode(options) else { return nil }
             buffer.commit()
             buffer.waitUntilCompleted()
             return buffer.status == .completed ? image : nil
@@ -148,32 +158,50 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
     /// Lets go of the images and the kept rows of a terminal nobody sees.
     public func releaseImages() {
-        Self.queue.async { (self.surfaces, self.last, self.drawn) = ([], nil, nil) }
+        lock.withLock {
+            wanted = nil
+            releases += 1
+        }
+        Self.queue.async { (self.surfaces, self.last, self.drawn, self.kept) = ([], nil, nil, []) }
     }
 
     private func drawWanted() {
-        let options = lock.withLock {
+        let (options, releases) = lock.withLock {
             defer { wanted = nil }
             if wanted == nil { isBusy = false }
-            return wanted
+            return (wanted, self.releases)
         }
         guard let options else { return }
+        let current = session.drawingState
+        if let same = kept.first(where: { $0.state == current && $0.options == options }) {
+            last = same.image.surface
+            return show(same, releases)
+        }
         do {
-            guard let (image, buffer) = try encode(options) else { return Self.queue.async { self.drawWanted() } }
+            guard let (image, state, buffer) = try encode(options) else { return Self.queue.async { self.drawWanted() } }
             buffer.addCompletedHandler { buffer in
                 guard buffer.status == .completed else { return Self.queue.async { self.drawAgain(options) } }
-                DispatchQueue.main.async {
-                    // Shown before the next frame starts, so frames are not made faster than they are taken.
-                    MainActor.assumeIsolated { self.deliver(image) }
-                    Self.queue.async {
-                        self.failures = 0
-                        self.drawWanted()
-                    }
-                }
+                self.show(Kept(options: options, state: state, image: image), releases)
             }
             buffer.commit()
         } catch {
             drawAgain(options)
+        }
+    }
+
+    /// Delivers an image, new or kept, and keeps it; unless `releaseImages` came meanwhile.
+    private func show(_ shown: Kept, _ releases: Int) {
+        DispatchQueue.main.async {
+            // Shown before the next frame starts, so frames are not made faster than they are taken.
+            if self.lock.withLock({ self.releases == releases }) { MainActor.assumeIsolated { self.deliver(shown.image) } }
+            Self.queue.async {
+                self.failures = 0
+                if self.last === shown.image.surface {
+                    self.kept.removeAll { $0.state != shown.state || $0.image.surface === shown.image.surface }
+                    self.kept = self.kept.suffix(1) + [shown]
+                }
+                self.drawWanted()
+            }
         }
     }
 
@@ -194,7 +222,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private struct Failure: Error {}
 
     /// Nil when there is nothing to show: the program holds the screen, or there are no shaders.
-    private func encode(_ options: Options) throws -> (Image, MTLCommandBuffer)? {
+    private func encode(_ options: Options) throws -> (Image, VTSession.DrawingState, MTLCommandBuffer)? {
         let key = Fonts.Key(family: options.fontFamily, builtIn: options.builtInFonts, metrics: options.metrics,
                             points: options.fontPoints, scale: options.scale)
         guard options.width > 0, options.height > 0, let fonts = fonts(key),
@@ -220,11 +248,12 @@ public final class VTScreenRenderer: @unchecked Sendable {
             throw Failure()
         }
         last = target.surface
+        imagesMade += 1
         return (Image(surface: target.surface, scale: options.scale,
                       cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
                           && options.isFocused && options.composing.isEmpty,
                       pointer: options.pointer, pointerIsOnLink: screen.rows.contains { $0.link != nil },
-                      background: colors.background), buffer)
+                      background: colors.background), screen.state, buffer)
     }
 
     private func fonts(_ key: Fonts.Key) -> Fonts? {
@@ -260,9 +289,16 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// A surface nothing shows any more, or a new one.
     private func target(width: Int, height: Int) -> (surface: IOSurface, texture: MTLTexture)? {
         surfaces.removeAll { $0.surface.width != width || $0.surface.height != height }
-        if let free = surfaces.first(where: { $0.surface !== last && !$0.surface.isInUse }) { return free }
+        kept.removeAll { $0.image.surface.width != width || $0.image.surface.height != height }
+        if let free = surfaces.first(where: { $0.surface !== last && !$0.surface.isInUse }) {
+            kept.removeAll { $0.image.surface === free.surface }
+            return free
+        }
         // The screen keeps at most two; more in use means someone holds on to them.
-        if surfaces.count >= 4 { surfaces.removeFirst() }
+        if surfaces.count >= 4 {
+            let gone = surfaces.removeFirst()
+            kept.removeAll { $0.image.surface === gone.surface }
+        }
         let device = commands.device
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: VTMetalRenderer.pixelFormat, width: width,
                                                                   height: height, mipmapped: false)
