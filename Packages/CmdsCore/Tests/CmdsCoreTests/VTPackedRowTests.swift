@@ -25,7 +25,7 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(VTPackedRow(VTRow(columns: columns)).row, VTRow(columns: columns))
     }
 
-    /// A line of plain text, most of any history, takes its letters and little more: 12 bytes, and what its array needs.
+    /// A line of plain text, most of any history, takes its letters and little more: 10 bytes, and what its object needs.
     func testPlainTextTakesItsLettersOnly() {
         func size(_ text: String) -> Int {
             var t = VTTerminal(rows: 2, columns: 120, scrollbackLimit: 10)
@@ -35,7 +35,7 @@ final class VTPackedRowTests: XCTestCase {
             XCTAssertEqual(row.cells.indices.map(packed.cell), row.cells)
             return packed.size - VTPackedRow.empty.size
         }
-        XCTAssertEqual(VTPackedRow.empty.size, 12 + 32 + MemoryLayout<VTPackedRow>.stride)
+        XCTAssertEqual(VTPackedRow.empty.size, 10 + 16 + MemoryLayout<VTPackedRow>.stride)
         let letters = String(repeating: "x", count: 100)
         XCTAssertEqual(size(letters), 100)
         XCTAssertEqual(size(String(repeating: "日", count: 50)), 400, "four bytes a cell")
