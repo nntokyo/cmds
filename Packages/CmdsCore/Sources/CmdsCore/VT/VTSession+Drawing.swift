@@ -12,14 +12,15 @@ struct VTScreenContents {
     var cursorBlinking: Bool
     var reverseColors: Bool
     var programColors: VTProgramColors
+    var state: VTSession.DrawingState
 }
 
 extension VTSession {
     /// The viewport with its selection, search hits, the link at `pointer` underlined and the text an input method is
     /// composing at the cursor; nil while the program holds the screen (mode 2026).
     func screenContents(pointer: VTSelection.Point?, composing: String) -> VTScreenContents? {
-        let search = searchRunner.published
-        return withTerminal { terminal -> VTScreenContents? in
+        let (search, searches) = searchRunner.publishedAndCount
+        return withTerminalState(searches: searches) { terminal, state -> VTScreenContents? in
             guard !terminal.synchronizedOutput else { return nil }
             let screen = terminal.screen, top = screen.viewportTop
             var rows = (0..<screen.rows).map { index -> VTRowBuilder.Row in
@@ -50,7 +51,7 @@ extension VTSession {
             return VTScreenContents(columns: screen.columns, rows: rows, cursor: cursor.map { ($0.row, $0.col) },
                                     cursorShape: terminal.cursorShape, cursorVisible: terminal.cursorVisible,
                                     cursorBlinking: terminal.cursorBlinking, reverseColors: terminal.reverseColors,
-                                    programColors: terminal.programColors)
+                                    programColors: terminal.programColors, state: state)
         }
     }
 }
