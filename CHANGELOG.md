@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.169.1] - 2026-12-24
+
 ### Changed
 
 - Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
