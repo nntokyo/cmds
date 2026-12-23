@@ -70,7 +70,7 @@ public final class VTSession: @unchecked Sendable {
         terminal = VTTerminal(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
         terminal.screen.scrollbackLimits = scrollbackLimits
         // Takes some milliseconds the first time: not while the first letter past ASCII waits.
-        DispatchQueue.global(qos: .utility).async { _ = VTWidth.basicPlane.count }
+        DispatchQueue.global(qos: .utility).async { _ = VTWidth.lowPlanes.count }
     }
 
     /// Begins reading the program's output and watching for its end (after the callbacks are set). Only the first

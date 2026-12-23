@@ -18,7 +18,6 @@ extension VTScreen {
     public mutating func resize(rows newRows: Int, columns newColumns: Int) {
         let newRows = min(max(1, newRows), Self.maxRows), newColumns = min(max(2, newColumns), Self.maxColumns)
         guard newRows != rows || newColumns != columns else { return }
-        cluster = nil
         let cursor: Mark = (cursorRow, cursorColumn, pendingWrap)
         // The selection's points as screen rows (the shown screen's history, then its grid).
         let selected = selectionPoints ?? []
@@ -62,15 +61,13 @@ extension VTScreen {
         // Margins go back to the whole screen on both. Tab stops are kept; new columns get one every 8.
         scrollTop = 0
         scrollBottom = newRows - 1
-        inactive.scrollTop = 0
-        inactive.scrollBottom = newRows - 1
         leftMargin = 0
         rightMargin = newColumns - 1
         tabStops = tabStops.filter { $0 < min(oldColumns, newColumns) }
             + stride(from: (oldColumns + 7) / 8 * 8, to: newColumns, by: 8).filter { $0 >= oldColumns }
         cursorRow = min(max(cursorRow, 0), newRows - 1)
         cursorColumn = min(max(cursorColumn, 0), newColumns - 1)
-        if !autowrap || cursorColumn != newColumns - 1 { pendingWrap = false }
+        if cursorColumn != newColumns - 1 { pendingWrap = false }
         restoreSelection(movedSelection)
         if viewport != nil { restoreViewport(movedViewport) }
     }

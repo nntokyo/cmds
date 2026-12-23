@@ -13,9 +13,9 @@ final class VTPlainSGRTests: XCTestCase {
         for other in ["\u{1B}[1", "\u{1B}[", "\u{1B}", "\u{1B}[1H", "\u{1B}[4:3m", "\u{1B}[?1m", "\u{1B}]1m", "\u{1B}[" + String(repeating: "1;", count: 17) + "m"] {
             XCTAssertNil(end(other), other.debugDescription)
         }
-        // It ends the character before it: the selector after it joins nothing.
+        // What comes after it still joins the character before it.
         t.feed(Array("\r\u{2764}\u{1B}[m\u{FE0F}".utf8))
-        XCTAssertEqual(t.screen.grid[0].cells[0].text, "\u{2764}")
+        XCTAssertEqual(t.screen.grid[0].cells[0].text, "\u{2764}\u{FE0F}")
     }
 
     func testPlainSequencesAsTheParserReadsThem() {

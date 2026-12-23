@@ -61,12 +61,12 @@ final class VTTerminalTests: XCTestCase {
         XCTAssertEqual(u.screen.cursorColumn, 3)
     }
 
-    func testEachScreenKeepsItsMarginsAndSavedCursor() {
+    func testTheScreensShareTheMarginsAndEachSavesACursor() {
         var t = terminal(10, 10)
         feed(&t, "\u{1B}[2;5r\u{1B}[4;4H\u{1B}7")
         feed(&t, "\u{1B}[?47h")
-        XCTAssertEqual(t.screen.scrollTop, 0)
-        XCTAssertEqual(t.screen.scrollBottom, 9)
+        XCTAssertEqual(t.screen.scrollTop, 1)
+        XCTAssertEqual(t.screen.scrollBottom, 4)
         feed(&t, "\u{1B}[1;1H\u{1B}7\u{1B}[?47l")
         XCTAssertEqual(t.screen.scrollTop, 1)
         XCTAssertEqual(t.screen.scrollBottom, 4)

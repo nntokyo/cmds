@@ -211,7 +211,6 @@ public struct VTTerminal: Sendable {
                         number = nil
                     }
                     guard byte == UInt8(ascii: "m") else { continue }
-                    screen.endCluster()
                     VTSGR.apply(UnsafeBufferPointer(rebasing: values[..<count]), to: &screen.style)
                     return i
                 default: return nil
@@ -225,10 +224,9 @@ public struct VTTerminal: Sendable {
 
     private mutating func handle(_ action: VTAction, _ events: inout [VTEvent]) {
         if case .print(let scalar) = action {
-            screen.printScalar(screen.charset.map(scalar))
+            screen.printScalar(scalar)
             return
         }
-        screen.endCluster()
         switch action {
         case .print: break
         case .execute(let byte): execute(byte, &events)
@@ -356,20 +354,26 @@ public struct VTTerminal: Sendable {
         }
     }
 
+    private static let takesOneCount = Set("@ABCDEFGIJKLMPSTXZ`abdejk".utf8), takesZero = Set("ILMPSTZ".utf8)
+
     private mutating func plainCSI(_ params: [[Int]], _ final: UInt8, _ count: Int, _ selector: Int,
                                    _ events: inout [VTEvent]) {
+        // As libghostty reads them: these take one parameter and do nothing with more, and an explicit 0 is none for some
+        // where it is 1 for the others.
+        if params.count > 1, Self.takesOneCount.contains(final) { return }
+        if params.count == 1, params[0].first == 0, Self.takesZero.contains(final) { return }
         switch final {
         case UInt8(ascii: "@"): screen.insertBlanks(count)
-        case UInt8(ascii: "A"): screen.cursorUp(count)
+        case UInt8(ascii: "A"), UInt8(ascii: "k"): screen.cursorUp(count)
         case UInt8(ascii: "B"), UInt8(ascii: "e"): screen.cursorDown(count)
         case UInt8(ascii: "C"), UInt8(ascii: "a"): screen.cursorForward(count)
-        case UInt8(ascii: "D"): screen.cursorBackward(count)
+        case UInt8(ascii: "D"), UInt8(ascii: "j"): screen.cursorBackward(count)
         case UInt8(ascii: "E"): screen.cursorDown(count); screen.carriageReturn()
         case UInt8(ascii: "F"): screen.cursorUp(count); screen.carriageReturn()
         case UInt8(ascii: "G"), UInt8(ascii: "`"):
             screen.moveTo(row: screen.cursorRow - originTop, column: count - 1)
         case UInt8(ascii: "H"), UInt8(ascii: "f"):
-            screen.moveTo(row: count - 1, column: VTParameters.count(params, 1) - 1)
+            if params.count <= 2 { screen.moveTo(row: count - 1, column: VTParameters.count(params, 1) - 1) }
         case UInt8(ascii: "I"): screen.tab(count)
         case UInt8(ascii: "J"): screen.eraseDisplay(selector)
         case UInt8(ascii: "K"): screen.eraseLine(selector)
@@ -377,7 +381,7 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "M"): screen.deleteLines(count)
         case UInt8(ascii: "P"): screen.deleteCharacters(count)
         case UInt8(ascii: "S"): screen.scrollUp(count)
-        case UInt8(ascii: "T"): if params.count <= 1 { screen.scrollDown(count) } // more: XTHIMOUSE, ignored
+        case UInt8(ascii: "T"): screen.scrollDown(count) // with more: XTHIMOUSE, ignored
         case UInt8(ascii: "X"): screen.eraseCharacters(count)
         case UInt8(ascii: "Z"): screen.backTab(count)
         case UInt8(ascii: "b"): screen.repeatLast(count)
@@ -464,10 +468,11 @@ public struct VTTerminal: Sendable {
             if on {
                 keepPrimaryCursorShape()
                 screen.saveCursor()
-                if !screen.onAlternateScreen {
-                    screen.switchScreen(alternate: true)
-                    screen.clearShownScreen()
-                }
+                let switches = !screen.onAlternateScreen, wraps = screen.pendingWrap
+                screen.switchScreen(alternate: true)
+                screen.clearShownScreen()
+                // Clearing ends a pending wrap, but the cursor comes from the primary screen after it.
+                screen.pendingWrap = switches && wraps
             } else {
                 // 47 and 1047 take the alternate screen's shape along; blinking is one mode for both screens.
                 if screen.onAlternateScreen { cursorShape = primaryCursorShape }

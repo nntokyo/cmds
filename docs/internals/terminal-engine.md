@@ -208,14 +208,13 @@ random-input test that checks the grid keeps its size and nothing traps.
    escape and DCS states; C0 other than BEL, CAN, SUB and ESC ignored inside OSC.
 2. **Screen basics** (`VTScreen`): cells with styles, print with pending wrap (set only while autowrap is on; cleared
    by BS, tabs, ICH, DECRC on another column), cursor moves with one-sided margins, erase/insert/delete that never
-   leave half a wide character, scroll regions (scrollback only from a full-screen region), tab stops, explicit `0`
-   parameters read as `1` where the default is `1`.
-3. **Graphemes and widths** (`VTWidth`): grapheme clusters kept across read chunks (the base is written at once and
-   the cell grows), regional-indicator pairs, emoji modifiers only on modifier bases, VS15/VS16 only on emoji, widths
-   from Unicode East Asian Width and Emoji_Presentation tables generated into a source file. At most 32 scalars per
-   cell.
-4. **Screens and modes**: 47, 1047 and 1049 kept apart; per-screen saved cursor, margins, origin mode and keyboard
-   flags; mouse modes switched off only by their own number; multi-parameter SM/RM; RIS resets everything but the colours of OSC 10 to 12; DA, DSR
+   leave half a wide character, scroll regions (scrollback only from a full-screen region), tab stops, an explicit `0`
+   as libghostty reads it (`1` for the cursor's movement, ECH, ICH and REP, nothing for tabs, IL, DL, DCH, SU and SD).
+3. **Graphemes and widths** (`VTWidth`, `VTGraphemeBreak`): libghostty's own table of widths and grapheme classes
+   (`generate-width-tables.py`) and its rules. A character joins the one in the cell before the cursor when they belong
+   together, whatever came between; at most 65 scalars a cell.
+4. **Screens and modes**: 47, 1047 and 1049 kept apart; per-screen saved cursor and keyboard flags, margins and
+   origin mode shared as in libghostty; mouse modes switched off only by their own number; multi-parameter SM/RM; RIS resets everything but the colours of OSC 10 to 12; DA, DSR
    (origin-relative) and DECXCPR replies.
 5. **SGR and OSC** (`VTTerminal`): SGR colours with missing arguments ignored without running them as other codes;
    OSC 0/2/4/7 (local host only)/8/9/9;4/10–12/21/52 (target kept; reads asked, never answered silently)/133/777 with field-exact
@@ -260,20 +259,11 @@ recorded outside cmds and replayed into both engines, so the app does not change
   libghostty's rows are text without cell widths, so they are laid out with `VTWidth`; the own engine's rows keep
   their real widths. A width disagreement therefore shows as text in another column. What libghostty's text cannot
   show (two cells whose characters Swift joins into one grapheme) is out of reach of this comparison.
-- **Found so far**: libghostty counts VS15/VS16 only after a base of an emoji variation sequence and drops the
-  selector elsewhere (`unicode/grapheme.zig`); the own engine follows it (the table comes from the same
-  `emoji-variation-sequences.txt`, kept in `scripts/vt/data/`).
-  With grapheme clustering on (mode 2027, libghostty's default) a zero-width character that does not join the
-  grapheme before it is dropped, not stored in the previous cell: format controls (ZWSP, LRM, BOM, WJ…) and Hangul
-  medial or final jamo outside a syllable. The synthetic `graphemes-edge` case holds these and the emoji sequences a
-  review expected to differ (skin tones after VS16, ZWJ without VS16): libghostty and the own engine agree on the
-  text of all. Their widths differ in seven of its rows, which only the image comparison below shows (#1193).
-  A mark at a row's start or after an empty cell has nothing to join and is dropped too (`Terminal.zig` `print`; compared
-  with libghostty-vt on random input, not part of that case).
-  Known differences: a grapheme continued after an SGR or a cursor move (libghostty joins it by what the cell before
-  holds; here only marks and joiners join there, so an emoji sequence split that way takes other cells), the widths of
-  some spacing marks and Indic conjuncts, prepended characters (U+0600–0605 and the like: zero width here, a cell of
-  their own there), and marks on a screen one column wide (dropped there).
+- **Printing against libghostty-vt** (#1193): `scripts/vt/compare-printing.py` feeds random output to both and compares
+  every cell's scalars and width and the cursor: characters that join, are wide or have no width, SGR, cursor movement,
+  margins, wrap, insert and origin modes, editing, REP, character sets, both screens. 130,000 inputs, no difference;
+  400 of them with libghostty's answers are unit tests (`VTPrintingTests`). Not compared so: styles, resizes, the
+  history, and marks on a screen one column wide.
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
@@ -378,7 +368,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
 
    `scripts/vt/compare-engine-images.py` shows the same output in both engines in isolated background instances and
    compares the images (what the layer is given, not its place on the screen). In Menlo, 9 of the 15 corpus cases are the same to the pixel; the others differ in the edges of
-   emoji (above), by up to 28 of 255 at the edges of curly lines and slanted separators, and in the widths of #1193.
+   emoji (above), by up to 28 of 255 at the edges of curly lines and slanted separators.
 
    A program that sets mode 2026 again right after unsetting it, without a pause, shows few of its frames, as there: a
    frame is only made while the mode is off.
