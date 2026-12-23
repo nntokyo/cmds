@@ -299,6 +299,8 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "O"): screen.charset.singleShift = 3                 // SS3
         case UInt8(ascii: "n"): screen.charset.gl = 2                          // LS2
         case UInt8(ascii: "o"): screen.charset.gl = 3                          // LS3
+        case UInt8(ascii: "V"): screen.setProtects(true, iso: true)           // SPA
+        case UInt8(ascii: "W"): screen.setProtects(false)                     // EPA
         case UInt8(ascii: "6"): screen.backIndex()                            // DECBI
         case UInt8(ascii: "9"): screen.forwardIndex()                         // DECFI
         case UInt8(ascii: "7"): screen.saveCursor()
@@ -391,6 +393,12 @@ public struct VTTerminal: Sendable {
             }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "W")):
             if params.count == 1, selector == 5 { screen.resetTabStops() }          // DECST8C
+        case (nil, [UInt8(ascii: "\"")], UInt8(ascii: "q")):
+            if params.count <= 1, (0...2).contains(selector) { screen.setProtects(selector == 1) } // DECSCA
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "J")):
+            if params.count <= 1 { screen.eraseDisplay(selector, aroundProtected: true) } // DECSED
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "K")):
+            if params.count <= 1 { screen.eraseLine(selector, aroundProtected: true) }     // DECSEL
         case (nil, [UInt8(ascii: "'")], UInt8(ascii: "}")):
             if params.count <= 1 { screen.insertColumns(count) }                  // DECIC
         case (nil, [UInt8(ascii: "'")], UInt8(ascii: "~")):
@@ -645,6 +653,7 @@ public struct VTTerminal: Sendable {
         screen.setHorizontalMarginsEnabled(false)
         screen.charset = VTCharsetState()
         screen.saved = nil
+        screen.resetProtection()
         programColors.palette = [:]
     }
 

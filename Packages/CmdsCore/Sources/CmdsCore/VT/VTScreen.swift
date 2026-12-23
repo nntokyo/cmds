@@ -44,8 +44,10 @@ public struct VTCell: Equatable, Sendable {
     /// What the shell integration said this cell is (OSC 133; libghostty's `semantic_content`).
     public var semantic: VTSemantic
     public var width: UInt8
+    /// Written while the program protected its text (DECSCA, SPA): some erasing leaves it.
+    var isProtected = false
     /// No bytes between two cells that are nobody's: equal rows of blanks are then equal bytes.
-    private var unused: UInt16 = 0
+    private var unused: UInt8 = 0
     public static let blank = VTCell(glyph: .empty, style: VTStyle(), width: 1, link: 0)
 
     init(glyph: VTCellText, style: VTStyle, width: UInt8, link: Int32, semantic: VTSemantic = .output) {
@@ -68,7 +70,7 @@ public struct VTCell: Equatable, Sendable {
 
     /// Equal but for the text and the width.
     func sharesAttributes(with other: VTCell) -> Bool {
-        link == other.link && semantic == other.semantic && style == other.style
+        link == other.link && semantic == other.semantic && isProtected == other.isProtected && style == other.style
     }
 }
 
@@ -212,7 +214,8 @@ public struct VTScreen: Sendable {
     public internal(set) var insertMode = false
     /// Columns with a tab stop, ascending.
     var tabStops: [Int]
-    typealias SavedCursor = (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool, charset: VTCharsetState)
+    typealias SavedCursor = (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool, charset: VTCharsetState,
+                              protects: Bool)
     /// DECSC's cursor (each screen has its own).
     var saved: SavedCursor?
     /// The alternate screen is shown (47, 1047, 1049).
@@ -231,6 +234,7 @@ public struct VTScreen: Sendable {
         var style = VTStyle()
         var semantic = VTSemantic.output
         var semanticEndsAtEOL = false
+        var erasesAroundProtected = false
         /// The primary screen's viewport top as a screen row while the alternate screen is shown (nil: following
         /// the output).
         var viewportRow: Int?
@@ -239,6 +243,10 @@ public struct VTScreen: Sendable {
     var link: Int32 = 0
     /// What the text being printed is by the shell integration's marks (the cursor's `semantic_content`).
     var semantic = VTSemantic.output
+    /// The text being printed is protected (DECSCA, SPA).
+    private(set) var protects = false
+    /// The last to protect text was SPA: then ED, EL and ECH leave protected cells too, as DECSED and DECSEL do; also after EPA.
+    private(set) var erasesAroundProtected = false
     /// The most columns the shown screen has had since its rows were made anew: up to there a resize that does not reflow
     /// keeps the wrap marks.
     var widest = 0
@@ -343,14 +351,14 @@ public struct VTScreen: Sendable {
                 softWrap()
                 column = cursorColumn
                 endEdges(writing: 2)
-                grid[cursorRow].cells[column] = VTCell(glyph: cell.glyph, style: style, width: 2, link: link, semantic: semantic)
+                grid[cursorRow].cells[column] = textCell(cell.glyph, width: 2)
             } else {
                 if column == 0, cursorRow > 0, grid[cursorRow].cells[1].width == 2 { grid[cursorRow - 1].hasEdge = false }
                 grid[cursorRow].cells[column].width = 2
             }
             cursorColumn += 1
             if cursorColumn == columns - 1 { grid[cursorRow].hasEdge = false }
-            grid[cursorRow].cells[cursorColumn] = VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic)
+            grid[cursorRow].cells[cursorColumn] = textCell(.empty, width: 0)
             repairWide(row: cursorRow, around: column, width: 2)
             advance(by: 1, limit: limit)
         case .narrow where cell.width == 2:
@@ -376,7 +384,7 @@ public struct VTScreen: Sendable {
             return
         }
         guard let last = bytes.last else { return }
-        let cell = VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic)
+        let cell = textCell(.empty, width: 1)
         var done = 0
         while done < bytes.count {
             // The limit is that of where the cursor was before a wrap, for the one character that wraps: as libghostty.
@@ -413,7 +421,7 @@ public struct VTScreen: Sendable {
             }
             if start + room * 2 == columns { grid[cursorRow].hasEdge = false }
             grid[cursorRow].writeWide(UnsafeBufferPointer(rebasing: bytes[done * 3..<(done + room) * 3]), at: start,
-                                      as: VTCell(glyph: .empty, style: style, width: 2, link: link, semantic: semantic))
+                                      as: textCell(.empty, width: 2))
             repairWide(row: cursorRow, beside: start..<start + room * 2)
             advance(by: room * 2, limit: limit)
             done += room
@@ -447,9 +455,9 @@ public struct VTScreen: Sendable {
             softWrap()
         }
         endEdges(writing: width)
-        grid[cursorRow].write(VTCell(glyph: character, style: style, width: UInt8(width), link: link, semantic: semantic), at: cursorColumn)
+        grid[cursorRow].write(textCell(character, width: UInt8(width)), at: cursorColumn)
         if width == 2, cursorColumn + 1 < columns {
-            grid[cursorRow].write(VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic), at: cursorColumn + 1)
+            grid[cursorRow].write(textCell(.empty, width: 0), at: cursorColumn + 1)
         }
         repairWide(row: cursorRow, around: cursorColumn, width: width)
         advance(by: width, limit: rightLimit)
@@ -472,7 +480,14 @@ public struct VTScreen: Sendable {
     }
 
     /// What a wide character leaves in a cell it has no room in: empty, but in the style of the text.
-    private func edgeBlank() -> VTCell { VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic) }
+    private func edgeBlank() -> VTCell { textCell(.empty, width: 1) }
+
+    /// A cell as the cursor writes it now.
+    private func textCell(_ glyph: VTCellText, width: UInt8) -> VTCell {
+        var cell = VTCell(glyph: glyph, style: style, width: width, link: link, semantic: semantic)
+        cell.isProtected = protects
+        return cell
+    }
 
     /// The cursor after a printed character: the next column, or the last before `limit` with a pending wrap.
     private mutating func advance(by width: Int, limit: Int) {
@@ -819,19 +834,19 @@ public struct VTScreen: Sendable {
     }
 
     /// ED: 0 below, 1 above, 2 all, 3 the scrollback, 22 all into the scrollback.
-    mutating func eraseDisplay(_ mode: Int) {
+    mutating func eraseDisplay(_ mode: Int, aroundProtected: Bool = false) {
         switch mode {
         case 0:
-            eraseLine(0)
-            for row in (cursorRow + 1)..<rows { grid[row] = VTRow(columns: columns, style: style) }
+            eraseLine(0, aroundProtected: aroundProtected)
+            eraseRows((cursorRow + 1)..<rows, aroundProtected: aroundProtected)
         case 1:
-            eraseLine(1)
-            for row in 0..<cursorRow { grid[row] = VTRow(columns: columns, style: style) }
+            eraseLine(1, aroundProtected: aroundProtected)
+            eraseRows(0..<cursorRow, aroundProtected: aroundProtected)
         case 2:
             // At a prompt (⌃L) what is on the screen goes to the history first.
             if !onAlternateScreen, endsInPrompt { scrollAway() }
             pendingWrap = false
-            for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
+            eraseRows(0..<rows, aroundProtected: aroundProtected)
         case 3:
             // The alternate screen has no history, and the primary one's stays.
             if onAlternateScreen { return }
@@ -869,7 +884,7 @@ public struct VTScreen: Sendable {
     }
 
     /// EL: 0 right of the cursor, 1 left, 2 all.
-    mutating func eraseLine(_ mode: Int) {
+    mutating func eraseLine(_ mode: Int, aroundProtected: Bool = false) {
         let range: Range<Int>
         switch mode {
         case 0: range = cursorColumn..<columns
@@ -878,9 +893,8 @@ public struct VTScreen: Sendable {
         default: return
         }
         pendingWrap = false
-        if mode != 1 { endWrap() } else if cursorColumn == columns - 1 { grid[cursorRow].hasEdge = false }
-        for column in range { grid[cursorRow].cells[column] = blankCell() }
-        repairWide(row: cursorRow)
+        if mode != 1 { endWrap() }
+        eraseCells(range, row: cursorRow, aroundProtected: aroundProtected)
     }
 
     /// ECH: `count` cells from the cursor blanked; the row no longer goes on in the next (`eraseChars`).
@@ -889,9 +903,45 @@ public struct VTScreen: Sendable {
         let end = cursorColumn + min(max(count, 1), columns - cursorColumn)
         splitEdges(at: [cursorColumn, end])
         endWrap()
-        for column in cursorColumn..<end { grid[cursorRow].cells[column] = blankCell() }
-        repairWide(row: cursorRow)
+        // A character cut by the start goes whole, even a protected one; one cut by the end stays, as in libghostty.
+        breakWide(at: cursorColumn)
+        eraseCells(cursorColumn..<end, row: cursorRow, aroundProtected: false)
     }
+
+    /// `aroundProtected`: DECSED and DECSEL, which leave protected cells whoever protected them.
+    private mutating func eraseRows(_ range: Range<Int>, aroundProtected: Bool) {
+        for row in range {
+            if aroundProtected || erasesAroundProtected {
+                // The row keeps its marks.
+                eraseCells(0..<columns, row: row, aroundProtected: true)
+            } else {
+                grid[row] = VTRow(columns: columns, style: style)
+            }
+        }
+    }
+
+    private mutating func eraseCells(_ range: Range<Int>, row: Int, aroundProtected: Bool) {
+        let keeps = aroundProtected || erasesAroundProtected, blank = blankCell()
+        for column in range {
+            if keeps {
+                // Of a character of two columns the first says it: the second may be younger (U+FE0F).
+                let isTail = column > 0 && grid[row].cells[column].isWideTail
+                if grid[row].cells[isTail ? column - 1 : column].isProtected { continue }
+            }
+            grid[row].cells[column] = blank
+            if column == columns - 1 { grid[row].hasEdge = false }
+        }
+        repairWide(row: row)
+    }
+
+    /// DECSCA and SPA (`iso`) protect the text printed from now on, or no longer.
+    mutating func setProtects(_ on: Bool, iso: Bool = false) {
+        protects = on
+        if on { erasesAroundProtected = iso }
+    }
+
+    /// DECSTR: also forgets who protected text last.
+    mutating func resetProtection() { (protects, erasesAroundProtected) = (false, false) }
 
     /// ICH: blanks inserted at the cursor, the rest of the row moved right (what passes the edge is lost).
     mutating func insertBlanks(_ count: Int) {
@@ -1042,12 +1092,15 @@ public struct VTScreen: Sendable {
         let primaryViewport = alternate ? viewportPin.map { max($0 - removedRows, 0) } : inactive.viewportRow
         let shown = ScreenState(grid: grid, saved: saved, cursor: (cursorRow, cursorColumn, pendingWrap),
                                 widest: max(widest, columns), style: style, semantic: semantic,
-                                semanticEndsAtEOL: semanticEndsAtEOL, viewportRow: alternate ? primaryViewport : nil)
+                                semanticEndsAtEOL: semanticEndsAtEOL,
+                                erasesAroundProtected: erasesAroundProtected, viewportRow: alternate ? primaryViewport : nil)
         grid = inactive.grid
         saved = inactive.saved
         widest = max(inactive.widest, columns)
-        // Each screen has a cursor of its own in libghostty, and with it the semantic state (`cursorCopy`).
+        // Each screen has a cursor of its own in libghostty, and with it the semantic state (`cursorCopy`); its protection comes
+        // with the cursor restored when it is not copied.
         if !copiesCursor { (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL) }
+        erasesAroundProtected = inactive.erasesAroundProtected
         link = 0
         inactive = shown
         onAlternateScreen = alternate
@@ -1064,10 +1117,9 @@ public struct VTScreen: Sendable {
         inactive.viewportRow = shifted < scrollback.count ? shifted : nil
     }
 
-    /// Blanks the shown screen (1047 leaving, 1049 entering), with the background of the style set now.
-    mutating func clearShownScreen() {
-        for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
-    }
+    /// Blanks the shown screen (1047 leaving, 1049 entering), with the background of the style set now;
+    /// what SPA protected there stays, as in libghostty.
+    mutating func clearShownScreen() { eraseRows(0..<rows, aroundProtected: false) }
 
     /// DECALN: the screen full of E in the current colours, the margins and origin mode off, the cursor home.
     mutating func alignmentTest() {
@@ -1088,7 +1140,7 @@ public struct VTScreen: Sendable {
 
     /// DECSC
     mutating func saveCursor() {
-        saved = (cursorRow, cursorColumn, style, originMode, pendingWrap, charset)
+        saved = (cursorRow, cursorColumn, style, originMode, pendingWrap, charset, protects)
     }
 
     /// DECRC: without a saved cursor, home with the default style. The pending wrap comes back only on the same
@@ -1099,12 +1151,14 @@ public struct VTScreen: Sendable {
             moveTo(row: 0, column: 0)
             style = VTStyle()
             charset = VTCharsetState()
+            protects = false
             return
         }
         cursorRow = min(saved.row, rows - 1)
         cursorColumn = min(saved.column, columns - 1)
         style = saved.style
         charset = saved.charset
+        protects = saved.protects
         originMode = saved.origin
         pendingWrap = saved.wrap && cursorColumn == saved.column
     }

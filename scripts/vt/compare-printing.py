@@ -6,15 +6,17 @@
 Needs libghostty-vt built from vendor/ghostty (`zig build -Demit-lib-vt` there: zig-out/lib and include); GHOSTTY names
 another checkout of it, as a worktree's is empty. The inputs come from `VTPrintingTests.testWriteInputs`: text with
 characters that join or are wide, cursor movement, margins, modes, editing, both screens; with --resizes the terminal
-changes its size up to four times. Compared are the cells with their styles and links, the rows' wrap and prompt marks,
+changes its size up to four times. Compared are the cells with their styles, links and protection, the rows' wrap and prompt marks,
 the history and the cursor. Prints the shortest inputs that differ (--show); exits 1 when there are any. --update writes
 the first 400 with libghostty's answers to Tests/CmdsCoreTests/VTPrinting/cases.txt, with --resizes to resizes.txt, which
 the unit tests check without libghostty.
 
-Three rare differences are left as they are. A wide character that wraps from past the right margin into margins two
+Four rare differences are left as they are. A wide character that wraps from past the right margin into margins two
 columns apart ends with a pending wrap in libghostty when it prints runs, not when it prints one by one, as here. libghostty
 blanks the empty cell at the end of a row that is already in the history when the wide character after it goes, which changes
 its style. And ED 22 counts here a cell a wide character had no room in before a right margin when it has a background.
+Of a character that got its second column after the protection changed, libghostty may erase one half and
+leave the other; here its first cell decides for both.
 
 Of the inputs with resizes only those both engines agree on are recorded, for two differences are wanted: libghostty keeps
 what ED 22 erased on the alternate screen in a history nobody sees and shows it again on a higher screen, and it joins the

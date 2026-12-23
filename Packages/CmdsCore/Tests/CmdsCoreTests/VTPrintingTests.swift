@@ -76,7 +76,7 @@ final class VTPrintingTests: XCTestCase {
 
     private static func shown(_ row: VTRow) -> String {
         row.cells.map { cell in
-            let style = shown(cell.style) + (cell.link == 0 ? "" : "L")
+            let style = shown(cell.style) + (cell.link == 0 ? "" : "L") + (cell.isProtected ? "P" : "")
             return ["t", "", "W"][Int(cell.width)] + cell.text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: "+")
                 + (style.isEmpty ? "" : "~" + style) + ","
         }.joined() + (row.wrapped ? "w" : "") + ["", "p", "c"][Int(row.prompt.rawValue)] + "/"
@@ -139,7 +139,7 @@ final class VTPrintingTests: XCTestCase {
                 case 12: text += "\u{1B}[\(next(5))b"
                 case 13: text += pick(["\u{1B}[?7l", "\u{1B}[?7h", "\u{1B}[?7h", "\u{1B}[?45h", "\u{1B}[?1045h", "\u{1B}[?45l", "\u{1B}[?1045l",
                                        "\u{1B}[?" + pick(["6", "7", "45", "69", "1045", "6;7;45;69;1045"]) + pick(["s", "r", "r"])])
-                case 14: text += pick(["\u{1B}[4h", "\u{1B}[4l", "\u{1B}[4l"])
+                case 14: text += pick(["\u{1B}[4h", "\u{1B}[4l", "\u{1B}[4l", "\u{1B}V", "\u{1B}W", "\u{1B}[1\"q", "\u{1B}[" + pick(["", "0", "2", "3"]) + "\"q"])
                 case 15: text += "\u{1B}[?69h\u{1B}[\(1 + next(4));\(4 + next(8))s"
                 case 16: text += "\u{1B}[\(next(4))" + pick(["X", "P", "@", "K", "J", "L", "M", "S", "T", "I", "Z"])
                 case 17: text += pick(["\u{1B}7", "\u{1B}8", "\u{1B}(0q\u{1B}(B", "\u{1B}*0\u{1B}N"])
@@ -151,7 +151,8 @@ final class VTPrintingTests: XCTestCase {
                 case 22: text += pick(["\u{1B}#8", "\u{1B}[!p", "\u{1B}H", "\u{1B}[3g", "\u{1B}[g", "\u{1B}[?5W", "\u{1B}[?69l", "\u{1B}[20h", "\u{1B}[20l",
                                        "\u{1B}]133;A\u{7}", "\u{1B}]133;A;redraw=1\u{7}", "\u{1B}]133;B\u{7}", "\u{1B}]133;C\u{7}", "\u{1B}]133;C\u{7}",
                                        "\u{1B}]133;A;k=c\u{7}", "\u{1B}]133;A;redraw=last\u{7}", "\u{1B}]133;A;redraw=0\u{7}"])
-                default: text += pick(["\u{1B}[1J", "\u{1B}[2J", "\u{1B}[J", "\u{1B}[3J", "\u{1B}[22J", "\u{1B}[K", "\u{1B}[3K"])
+                default: text += pick(["\u{1B}[1J", "\u{1B}[2J", "\u{1B}[J", "\u{1B}[3J", "\u{1B}[22J", "\u{1B}[K", "\u{1B}[3K",
+                                       "\u{1B}[?" + pick(["", "1", "2", "3", "22", "1;2"]) + pick(["J", "K"])])
                 }
             }
             return text
