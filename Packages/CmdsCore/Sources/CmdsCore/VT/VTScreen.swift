@@ -87,10 +87,12 @@ public struct VTRow: Equatable, Sendable {
     init(cells: [VTCell], used: Int, wrapped: Bool, prompt: VTRowPrompt) {
         (self.cells, self.used, self.wrapped, self.prompt) = (cells, used, wrapped, prompt)
     }
+    /// All but `used`, which only says where to look.
     public static func == (a: VTRow, b: VTRow) -> Bool {
         a.wrapped == b.wrapped && a.prompt == b.prompt && a.cells == b.cells
     }
-    /// As a new row of the same length, in the same memory; `blanks` is such a row's cells.
+    /// As a new row of the same length, in the same memory; `blanks` is such a row's cells,
+    /// `areDefault` when they are `VTCell.blank`.
     mutating func clear(_ blanks: [VTCell], areDefault: Bool) {
         let count = areDefault ? used : cells.count
         cells.withUnsafeMutableBufferPointer { cells in
@@ -126,7 +128,7 @@ public struct VTScreen: Sendable {
     public internal(set) var rows: Int
     public internal(set) var columns: Int
     public internal(set) var grid: [VTRow]
-    /// Rows scrolled off the top of the primary screen, oldest first (a ring buffer).
+    /// Rows scrolled off the top of the primary screen, oldest first.
     public internal(set) var scrollback: VTScrollback
     /// Most rows kept in the scrollback (a negative value counts as 0).
     public var scrollbackLimit: Int {
@@ -140,11 +142,11 @@ public struct VTScreen: Sendable {
             normalizeViewport()
         }
     }
-    /// With these the limit follows the width.
+    /// With these the limit follows the width: `scrollbackLimit` set by itself lasts until the next resize.
     public var scrollbackLimits: VTScrollbackLimits? {
         didSet {
             guard let limits = scrollbackLimits else { return }
-            scrollback.setByteLimit(limits.bytes)
+            scrollback.setByteLimit(limits.usedBytes)
             scrollbackLimit = limits.rows(columns: columns)
         }
     }

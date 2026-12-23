@@ -220,7 +220,7 @@ random-input test that checks the grid keeps its size and nothing traps.
 5. **SGR and OSC** (`VTTerminal`): SGR colours with missing arguments ignored without running them as other codes;
    OSC 0/2/4/7 (local host only)/8/9/9;4/10–12/21/52 (target kept; reads asked, never answered silently)/133/777 with field-exact
    parsing and length caps; the link table reference-counted and capped.
-6. **Scrollback and resize**: a ring buffer for the scrollback; same-size resize does nothing; shrinking trims blank
+6. **Scrollback and resize**: the rows packed (`VTPackedRow`), the oldest dropped at the limit; same-size resize does nothing; shrinking trims blank
    rows below the cursor first and never evicts the cursor's row; the alternate screen is resized without reflow and
    the primary screen is resized with it; reflow bounded to the scrollback limit, wide characters kept whole, saved
    cursor moved with its text.

@@ -7,27 +7,31 @@ public struct VTScrollbackLimits: Equatable, Sendable {
     public var lines = Int.max
     public init() {}
 
+    /// Any at all are at least two of its pages. (A small number of lines is kept as it is; there it is raised to a page.)
+    var usedBytes: Int { bytes == 0 ? 0 : max(bytes, 2 * 400_000) }
+
     func rows(columns: Int) -> Int {
-        // A page of its own (`page.zig` `std_capacity`: 215 rows of 215 cells) also has room for styles and clusters.
-        min(lines, bytes == .max ? .max : Int(Double(bytes) * 0.945) / (8 * (columns + 1)))
+        // Its pages also have room for styles and clusters: measured, 0.935 of them are cells and row headers.
+        min(lines, usedBytes == .max ? .max : Int(Double(usedBytes) * 0.935) / (8 * (columns + 1)))
     }
 }
 
 /// The rows scrolled off the top of the primary screen, oldest first (#1047, stage 2 PR 6). Adding a row when full drops
-/// the oldest in constant time. Kept packed (`VTPackedRow`); reading a row makes it anew.
+/// the oldest in constant time, taken over many. Kept packed (`VTPackedRow`); reading a row makes it anew.
 public struct VTScrollback: RandomAccessCollection, Sendable {
     /// The rows from `head` on; those before it are dropped and empty.
     private var storage: [VTPackedRow] = []
     private var head = 0
     /// Most rows kept (0: none).
     public private(set) var limit: Int
-    /// Most bytes the packed rows take: rows where every cell has a style of its own are larger than in libghostty.
+    /// Most bytes the packed rows take. Usual rows are far smaller than in libghostty; where every cell has another style
+    /// than the one before, they are larger and fewer are kept.
     private(set) var byteLimit = VTScrollbackLimits().bytes
     private(set) var bytes = 0
     /// Rows dropped past the limit so far (TerminalScrollbar.pruned): screen rows read earlier moved up by the
     /// difference. Clearing, a new limit and a reflow do not count, as in libghostty's `PageList.pruned_rows`.
     public private(set) var pruned = 0
-    /// Changes whenever kept rows are dropped or replaced other than by the limit (clearing, a new limit, a
+    /// Changes whenever kept rows are dropped or replaced other than by the limit (clearing, a lower limit, a
     /// reflow), and differs between scrollbacks (a full reset makes a new one). While it stays the same, a row's
     /// absolute number (`pruned` + its index) names the same row with the same cells: rows only move up and fall off
     /// the top. `VTSearch` keeps its hits in these numbers.
@@ -72,13 +76,16 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
         let packed = VTPackedRow(row)
         storage.append(packed)
         bytes += packed.size
-        while count > limit || (bytes > byteLimit && count > 1) {
-            dropFirst()
+        // After a wider screen lowered the limit there are more rows than it: two go for each that comes.
+        var most = 2
+        while (count > limit && most > 0) || (bytes > byteLimit && count > 1) {
+            dropOldest()
             pruned += 1
+            most -= 1
         }
     }
 
-    private mutating func dropFirst() {
+    private mutating func dropOldest() {
         bytes -= storage[head].size
         storage[head] = .empty
         head += 1
@@ -109,10 +116,10 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
         byteLimit = Swift.max(0, newLimit)
     }
 
-    /// Replaces the rows (a reflow) and the limit; only the newest are kept.
+    /// Replaces the rows (a reflow) and the limit, which may be lower than their number.
     mutating func replace(with rows: [VTPackedRow], limit: Int) {
         self.limit = Swift.max(0, limit)
-        keep(rows.suffix(self.limit))
+        keep(rows[...])
     }
 
     private mutating func keep(_ rows: ArraySlice<VTPackedRow>) {

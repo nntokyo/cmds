@@ -193,7 +193,7 @@ public struct VTTerminal: Sendable {
 
     /// Applies the SGR sequence at `start` when all of it is there with digits and `;` only: where it ends. Nil: the parser
     /// reads it.
-    private mutating func plainSGR(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int) -> Int? {
+    mutating func plainSGR(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int) -> Int? {
         guard start + 2 < bytes.count, bytes[start + 1] == UInt8(ascii: "[") else { return nil }
         return withUnsafeTemporaryAllocation(of: Int.self, capacity: 16) { values -> Int? in
             var count = 0, number: Int?, i = start + 2
@@ -212,9 +212,7 @@ public struct VTTerminal: Sendable {
                     }
                     guard byte == UInt8(ascii: "m") else { continue }
                     screen.endCluster()
-                    var style = screen.style
-                    VTSGR.apply(UnsafeBufferPointer(rebasing: values[..<count]), to: &style)
-                    screen.setStyle(style)
+                    VTSGR.apply(UnsafeBufferPointer(rebasing: values[..<count]), to: &screen.style)
                     return i
                 default: return nil
                 }
@@ -391,9 +389,7 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "h"), UInt8(ascii: "l"):
             for param in params { setANSIMode(param.first ?? -1, final == UInt8(ascii: "h")) }
         case UInt8(ascii: "m"):
-            var style = screen.style
-            VTSGR.apply(params, to: &style)
-            screen.setStyle(style)
+            VTSGR.apply(params, to: &screen.style)
         case UInt8(ascii: "n"):
             switch selector {
             case 5: events.append(.reply(Array("\u{1B}[0n".utf8)))

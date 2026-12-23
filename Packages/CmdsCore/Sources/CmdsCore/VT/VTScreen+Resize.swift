@@ -156,7 +156,10 @@ extension VTScreen {
     mutating func reflow(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int,
                          extra: [Position] = [])
         -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?, extra: [Position?]) {
-        let base = scrollback.count, limit = scrollbackLimits?.rows(columns: newColumns) ?? scrollback.limit
+        // A wider screen has room for fewer rows, but a resize drops none for that (`VTScrollback.append` does, bit by
+        // bit): a pane made large for a moment keeps its history.
+        let base = scrollback.count, newLimit = scrollbackLimits?.rows(columns: newColumns) ?? scrollback.limit
+        let limit = max(newLimit, base)
         /// The first row of the line that row `end - 1` of the history ends.
         func lineStart(_ end: Int) -> Int {
             var start = end - 1
@@ -219,7 +222,7 @@ extension VTScreen {
             next = start
         }
         let kept = min(above.count, room)
-        scrollback.replace(with: above[..<kept].reversed() + newest, limit: limit)
+        scrollback.replace(with: above[..<kept].reversed() + newest, limit: newLimit)
         // The extra points as rows of the new history and screen.
         var movedExtra: [Position?] = Array(repeating: nil, count: extra.count)
         for (point, position) in extraAbove where position.row < kept {
@@ -291,6 +294,8 @@ extension VTScreen {
         for (lineIndex, line) in lines.enumerated() {
             if lineIndex == screenStartLine { screenStartRow = dropped + out.count }
             var start = 0
+            let prompts = linePrompts[lineIndex]
+            var prompt = 0
             repeat {
                 var end = min(start + newColumns, line.count)
                 // A wide character is not split: its head moves to the next row.
@@ -298,7 +303,8 @@ extension VTScreen {
                 var row = VTRow(columns: newColumns)
                 for (i, cell) in line[start..<end].enumerated() { row.cells[i] = cell }
                 row.wrapped = end < line.count
-                row.prompt = linePrompts[lineIndex].last { $0.offset <= start }?.prompt ?? .none
+                while prompt + 1 < prompts.count, prompts[prompt + 1].offset <= start { prompt += 1 }
+                row.prompt = prompts.isEmpty ? .none : prompts[prompt].prompt
                 let last = end >= line.count
                 for m in marks.indices where markLine[m] == lineIndex {
                     let offset = markOffset[m]
