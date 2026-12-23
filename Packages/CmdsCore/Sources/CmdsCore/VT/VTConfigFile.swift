@@ -89,9 +89,16 @@ public struct VTConfigFile {
 
     /// The file a link leads to (what it includes is next to it, not to the link), and one name for each file.
     private static func resolved(_ path: String) -> String {
-        guard let real = realpath(path, nil) else { return (path as NSString).standardizingPath }
-        defer { free(real) }
-        return String(cString: real)
+        if let real = realpath(path, nil) {
+            defer { free(real) }
+            return String(cString: real)
+        }
+        // Not there: by its text alone. (`standardizingPath` would also take a leading /private away.)
+        var parts: [Substring] = []
+        for part in path.split(separator: "/") where part != "." {
+            if part == ".." { _ = parts.popLast() } else { parts.append(part) }
+        }
+        return "/" + parts.joined(separator: "/")
     }
 
     /// `theme`: one for both appearances, or `light:NAME,dark:NAME`.
