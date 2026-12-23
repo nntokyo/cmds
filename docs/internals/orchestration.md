@@ -151,19 +151,19 @@ A member whose context is nearly full is about to compact itself mid-task, or to
 - **After a compaction.** When cmds' command was typed, the agent worked on it and is idle again, the stall-notice pane is told to restate the member's task and key points (kind `compacted`, no pane text). As shipped, compactions cmds did not start (the agent's own, a person's `/compact`) are not told; they re-arm the pane when its figure falls (see the detailed design: Claude Code's `PreCompact` hook was left out).
 - **Not a security boundary.** The setting is offered in the app only, not through the socket or the CLI. A process with the user's rights could still change the app's preferences, so the guard that matters is the queue's typing rules, which hold for every line cmds types.
 
-**What the percentage is of (measured 2026-12-23, #1211).** Claude Code's [`used_percentage`](https://code.claude.com/docs/en/statusline#context-window-fields) counts against its auto-compact window since 2.1.336 (before: against the whole context window), and that window is 400K by default on models with a 1M context.
+**What the percentage is of (measured 2026-12-23, #1211).** Claude Code's [`used_percentage`](https://code.claude.com/docs/en/statusline#context-window-fields) counts against its auto-compact window since 2.1.336 (before: against the whole context window), and that window is 400K by default on current models with a native 1M context.
 
-- Do such sessions reach 80%? Yes: at about 320K tokens, before Claude Code compacts itself at about 367K (92%). Seen in cmds on Opus 5.6: 180,154 tokens as 45%, 265,231 as 66%, 311,544 as 78%, each with a reported context window of 1,000,000.
-- Where Claude Code compacted itself, by its transcripts of three weeks on one Mac (229 automatic compactions): 217 under 400K, the median about 367K; 12 above. The last of those, at 969,636, was in a session in which `/autocompact 1M` appears; the documentation names more cases (a version before 2.1.334, a resumed conversation already past 400K).
+- Do such sessions reach 80%? Yes, by these figures: at about 320K tokens, before Claude Code compacts itself at about 367K (92%). Seen in cmds on Opus 5.6: 180,154 tokens as 45%, 265,231 as 66%, 311,544 as 78%, each with a reported context window of 1,000,000. The step past 80% itself was not watched.
+- Where Claude Code compacted itself, by its transcripts of three weeks on one Mac (229 automatic compactions): 217 under 400K, the median about 367K; 12 above. The last of those, at 969,636, was in a session in which `/autocompact 1M` appears; the documentation names more cases (a version before 2.1.334, a resumed conversation already past 400K, a window raised for more than about 180K tokens of fixed prompt).
 - With the window set to 1M, 80% is about 800K tokens; with auto-compact off, the figure counts against the whole context window.
-- So the mark and the notice at 80% come before Claude Code's own compaction, and automatic compaction by cmds, when on, usually comes first for an agent that is idle then. It stays off by default because the agents do it themselves.
+- So the mark and the notice at 80% come before Claude Code's own compaction, and automatic compaction by cmds, when on, usually comes first for an agent that is idle then. Not always: a threshold of 95% is past the 92%, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` moves Claude Code's own lower, and its idle compaction may come at 200K tokens. It stays off by default because the agents do it themselves.
 
 Kinds report context differently:
 
 | Kind | Figure | Board and notice | Compaction |
 |---|---|---|---|
 | Claude Code | status line (`context_window.used_percentage`, of the auto-compact window) | yes | `/compact` with focus instructions |
-| Codex | session file (tokens and window) | yes | `/compact` |
+| Codex | session file (tokens of the window its model reports, both less a fixed 12K) | yes | `/compact` |
 | Antigravity CLI (`agy`) | status line | yes | none known: warning and notice only |
 | other agent CLIs, terminals | none | left empty, never guessed | none |
 

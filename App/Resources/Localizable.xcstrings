@@ -122,13 +122,13 @@
         }
       }
     },
-    "You normally do not need this: Claude Code compacts by itself, by default at about 367,000 tokens on models with a 1M context, and so does Codex at its model’s limit. On, cmds compacts earlier, while the agent is idle.": {
+    "You normally do not need this: Claude Code compacts by itself, by default at about 367,000 tokens on its current models with a 1M context, and so does Codex at its model’s default threshold. On, cmds can compact earlier, while the agent is idle.": {
       "comment": "Settings › Agents › Orchestration, under Compact automatically (#1211)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "通常はオンにする必要はありません。Claude Codeは標準で自動的に圧縮し（コンテキストが100万トークンのモデルでは、既定で約36万7千トークン）、Codexもモデルごとの上限で自動的に圧縮します。オンにすると、エージェントが待機している間に、cmdsがそれより早く圧縮します。"
+            "value": "通常はオンにする必要はありません。Claude Codeは標準で自動的に圧縮し（コンテキストが100万トークンの現行モデルでは、既定で約36万7千トークン）、Codexもモデルごとの既定値で自動的に圧縮します。オンにすると、エージェントが待機している間に、cmdsがそれより早く圧縮することがあります。"
           }
         }
       }
