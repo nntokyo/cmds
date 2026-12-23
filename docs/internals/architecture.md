@@ -89,7 +89,11 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   closed). All frames are laid out at their device size in one `ViewportHostView` scaled by a common factor (labels
   above, unscaled). Navigation: a frame's URL change (KVO, so link clicks, form posts, history and `pushState` alike)
   is loaded in the others unless that frame is still loading, or settling for a second after, a URL the view gave it
-  (keeps per-UA redirects from bouncing). Scrolling: `ResponsiveScroll.frameScript` in the `.defaultClient` world
+  (keeps per-UA redirects from bouncing). A page that redirects later than that would still send the frames back and
+  forth: `FrameBounce` counts URL changes that come from another frame than the one before within 30 s, and the
+  third is not loaded in the others; the frames then show their own pages until 30 s pass without a change or the pane
+  opens a page. Each frame is reloaded once in 60 s when its web process ends (`CrashReloads`), then its label says
+  so. Scrolling: `ResponsiveScroll.frameScript` in the `.defaultClient` world
   posts the scroll fraction of the scrollable height to the `cmdsResponsiveScroll` handler (a timer, not
   `requestAnimationFrame`, which WebKit pauses in covered windows); the others scroll to the same fraction via
   `__cmdsScrollTo`, whose own scroll event is ignored for 150 ms. A `FileWatcher` reloads every frame when a
@@ -101,7 +105,11 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   (`viewDidMoveToWindow`: a hidden workspace's panes have none) and its page passes `BrowserWatch.reloads` (re-checked
   on every URL change); when it stops because the pane left the window it keeps `FSEventsGetCurrentEventId()`, and the
   next stream starts `since` that id, so what changed meanwhile is replayed (one reload); stopping for a page that does
-  not reload keeps nothing. Paths are filtered by `BrowserWatch.isIgnored` (the `file://` page's own folder
+  not reload keeps nothing. `ReloadGuard` ends a reload that sets itself off (a server that writes a log or a database
+  into the folder with each request): a change less than 2 s after a reload may be the reload's own, and after 5 such
+  reloads in a row it is left out until a change comes later than that. A server that writes more slowly is ended by the
+  second limit, 30 reloads in 10 minutes. While held, the toolbar button and `browser.watch` say so (`held`). A build
+  that writes for long goes on reloading every 2 s, as its changes also come later than 2 s after a reload. Paths are filtered by `BrowserWatch.isIgnored` (the `file://` page's own folder
   is exempt from the folder rules) and a `WatchDebounce` (0.3 s trailing, 2 s ceiling) schedules `reload()` (all
   frames in the responsive view). Not saved in session.json or bundles; no sync protocol change.
 - **Browser screenshots** (`Browser/BrowserPane+Snapshot.swift`, params and answer in `CmdsCore/BrowserSnapshot.swift`;
@@ -168,7 +176,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   `browser.get_url`'s `error` (`BrowserLoadError`). `Browser/BrowserPane+LoadErrors.swift`: `BrowserPageDelegate`'s
   navigation-failure, crash (`webViewWebContentProcessDidTerminate`) and auth-challenge callbacks put a
   `BrowserLoadFailureView` over the viewport and keep `BrowserLoadFailure` (its URL is `currentURL` until another
-  page starts loading); server-trust challenges get WebKit's default handling unless the host:port is in
+  page starts loading). After a crash the page is loaded once more, not twice within 60 s (`CrashReloads`, one record per
+  web view: the pane's, the other frames of a responsive view, pop-ups); server-trust challenges get WebKit's default handling unless the host:port is in
   `BrowserPageDelegate.trustedHosts` (Continue Anyway, memory only); Basic / Digest challenges get a sign-in sheet
   (`URLCredential` `.forSession`). `Browser/BrowserPane+Find.swift`: ⌘F reuses `TerminalFindBar` (no regex toggle)
   over the viewport and `WKWebView.find(_:configuration:)`; `browser.find` is the same search without the bar.
@@ -790,6 +799,48 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
     every 60 s (unprivileged).
   - Isolated instances (`CMDS_SUPPORT_DIR`) hold the idle assertion (settings in memory only) but never prompt or run
     `pmset` with privileges; the lid menu item is disabled.
+
+## Loops, repeats and limits
+
+Everything in cmds that acts on its own (reloads, types into a pane, retries) can set itself off again: the reload makes
+the server write a file, the file reloads the page (#1209). So the design of each such thing answers four questions,
+and a change that adds one adds it to the table:
+
+1. **Trigger**: what starts it, and can its own effect be that trigger?
+2. **Stop**: what ends it with nobody at the Mac? "It calms down when the cause is gone" is not a stop.
+3. **Re-entrancy**: what happens when the trigger comes again while it runs: one pending run, never a second one.
+4. **Limit**: how many times in a row at most, whatever the cause. A rate ("once in 2 hours", "3 an hour") is not a
+   limit: it only makes an endless loop slow. The count goes back to zero only on proof that the cause is gone or that
+   a person acted, not because time passed or the action ran.
+
+At the limit the thing stops and says so where a person looks (the toolbar, the frame's label, the team board), and
+goes on by itself when question 4's proof comes. The rule is a pure type in CmdsCore with a test that plays the endless
+case (a log written by every reload, a context that never falls) and fails when the count has no bound.
+
+| What repeats | Trigger | Stop and limit | Again after |
+|---|---|---|---|
+| Reload on file changes (`ReloadGuard`) | a counted change in the watched folder; one reload pending (`WatchDebounce`) | 5 reloads in a row, each less than 2 s after the last; and 30 in 10 minutes | a change more than 2 s after the last reload; after the second limit, one after 10 s without a change; or the watch set again |
+| Responsive view: a frame's URL loaded in the others (`FrameBounce`) | a URL change in a frame that is not loading or settling | 3 changes in a row, each from another frame than the one before and within 30 s of it | a change after 30 s without one, or a page opened by the pane |
+| Reload after a web process ended (`CrashReloads`) | the crash callback, for each web view on its own | 1 in 60 s, then a notice | Reload |
+| Automatic compaction (`ContextWatch`) | the context figure at the threshold, agent idle 5 minutes | 3 tries for a crossing, 2 hours apart after one that ran | the figure 10 points below the threshold, or another session |
+| Carry on after API and network errors (`Recovery`) | the error on screen for 3 minutes | 3 lines an hour, 6 in a row | 30 minutes without an error, or a person typing in the pane |
+| Restart prompts, schedules, queued lines | one run per restart, schedule time or item (see [Schedules](#schedules)) | typed once, Return once; confirmation gives up after 20 s | the next restart or time |
+| GPU frame of the own terminal engine (`VTScreenRenderer`) | a failed command buffer | 5 tries, 100 ms apart | the next change to draw |
+| Device live view | a capture that failed | 5 in a row | shown again |
+| Update check (`Updater`) | a failed check | 8, 15 minutes apart | the next daily check |
+| Relay, Bluetooth, phone connection | the connection lost | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected |
+
+The counts live in memory: a restart of cmds starts them again. The last row has a growing wait instead of a limit, as
+trying again costs nothing and is what the user wants while the other side is away.
+
+Known without a guard yet, none seen happening (#1209): a queued line whose Return was pressed less than 20 s before cmds
+quit is typed again at the next start; an agent whose work restarts cmds is told to go on after every restart; a table
+in the chat view could change its form each time the scroll bar (when it takes room) comes and goes; an account switch
+waits in "quitting" for as long as another program is in front of the pane.
+
+A loop spread over many turns of the main run loop does not trip the hang watchdog ([Hangs](#hangs)). To look for one:
+count what repeats (`debug.perf` in DEBUG builds, the server's log for page loads) in an instance where nothing should
+happen.
 
 ## Socket API and CLI
 
