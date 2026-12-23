@@ -24,6 +24,9 @@ public enum VTFontStyle: Hashable, Sendable, CaseIterable {
 public struct VTFontFamilies: Hashable, Sendable {
     public var regular: [String] = [], bold: [String] = [], italic: [String] = [], boldItalic: [String] = []
     public var look = VTFontLook()
+    var choices: [VTFontStyle: VTFontChoice] = [:]
+    /// The last one with a character counts.
+    var replacements: [VTFontReplacement] = []
 
     public init() {}
 
@@ -72,7 +75,7 @@ public final class VTFontResolver {
     /// A face in the collection.
     public struct Face {
         public let font: CTFont
-        public let isFallback: Bool
+        public fileprivate(set) var isFallback: Bool
         /// The outlines are stroked this wide (in pixels) to make them bold; nil for a face drawn as it is.
         public var syntheticBold: Double?
         fileprivate let color: ColorState?
@@ -98,6 +101,8 @@ public final class VTFontResolver {
     private var cache: [Key: Int?] = [:]
     /// The faces of the font families for the styles looked for so far, each made when first asked for.
     private var styled: [VTFontStyle: (faces: [Int], isReal: Bool)] = [:]
+    /// The faces of `families.replacements` looked for so far; nil inside: not installed.
+    private var replacing: [String: Int?] = [:]
     /// The families to look for bold and italic faces in; without one they are made from `base`.
     private let families: VTFontFamilies
     var look: VTFontLook { families.look }
@@ -127,12 +132,16 @@ public final class VTFontResolver {
     static func primary(families: VTFontFamilies, points: Double, scale: Double, builtIn: VTBuiltInFonts?,
                         onlyFirst: Bool = false) -> (fonts: [CTFont], families: VTFontFamilies, isBuiltIn: Bool) {
         let size = CGFloat(points * scale)
-        let all = families.regular.lazy.compactMap { matching(family: $0, style: .regular, size: points).first }
+        let choice = families.choices[.regular] ?? .init()
+        let all = families.regular.lazy.compactMap { matching(family: $0, style: .regular, name: choice.name, size: points).first }
         let found = Array(all.prefix(onlyFirst ? 1 : .max))
-        if !found.isEmpty { return (found.map { CTFontCreateWithFontDescriptor($0, size, nil) }, families, false) }
+        if !found.isEmpty { return (found.map { choice.applied(to: CTFontCreateWithFontDescriptor($0, size, nil)) }, families, false) }
         if let text = builtIn?.text(.regular) { return ([CTFontCreateWithFontDescriptor(text, size, nil)], families, true) }
         var menlo = VTFontFamilies("Menlo")
         menlo.look = families.look
+        menlo.replacements = families.replacements
+        // The names and axes were for another family.
+        menlo.choices = families.choices.compactMapValues { $0.isOff ? VTFontChoice(isOff: true) : nil }
         return ([CTFontCreateWithName("Menlo-Regular" as CFString, size, nil)], menlo, false)
     }
 
@@ -182,10 +191,31 @@ public final class VTFontResolver {
     func faceIndex(for codepoint: UInt32, style: VTFontStyle = .regular, presentation: VTPresentation? = nil) -> Int? {
         let key = Key(codepoint: codepoint, presentation: presentation, style: style)
         if let cached = cache[key] { return cached }
-        let index = style == .regular ? find(codepoint, presentation: presentation)
-            : findStyled(codepoint, style, presentation: presentation)
+        let index = replacement(for: codepoint) ?? (style == .regular ? find(codepoint, presentation: presentation)
+            : families.choices[style]?.isOff ?? false ? faceIndex(for: codepoint, presentation: presentation)
+            : findStyled(codepoint, style, presentation: presentation))
         cache.updateValue(index, forKey: key)
         return index
+    }
+
+    /// The face the user wants `codepoint` drawn with in every style (`getIndexCodepointOverride`), even one cmds draws
+    /// itself; nil when there is none, or it is not installed or does not have it.
+    func replacement(for codepoint: UInt32) -> Int? {
+        guard let family = families.replacements.last(where: { $0.characters.contains(codepoint) })?.family else { return nil }
+        let index: Int?
+        if let known = replacing[family] {
+            index = known
+        } else {
+            index = family.isEmpty ? nil : Self.matching(family: family, style: .regular, size: points).first.map {
+                // From now on it is asked for other characters too, before a fallback is looked for.
+                var face = makeFallback($0)
+                face.isFallback = false
+                regular.append(add(face))
+                return faces.count - 1
+            }
+            replacing.updateValue(index, forKey: family)
+        }
+        return index.flatMap { Self.glyph(faces[$0].font, codepoint) == nil ? nil : $0 }
     }
 
     /// Whether a face has `codepoint`, in `presentation` when one is given (`SharedGrid.hasCodepoint`).
@@ -205,11 +235,16 @@ public final class VTFontResolver {
     /// it of.
     private func styledFaces(_ style: VTFontStyle) -> (faces: [Int], isReal: Bool) {
         if let known = styled[style] { return known }
-        let found = families[style].compactMap { Self.matching(family: $0, style: style, size: points).first }
+        let choice = families.choices[style] ?? .init()
+        let found = families[style].compactMap {
+            Self.matching(family: $0, style: style, name: choice.name, size: points).first
+                // A variable font may not say that it can be bold or italic.
+                ?? (choice.variations.isEmpty ? nil : Self.matching(family: $0, style: .regular, name: choice.name, size: points).first)
+        }
         var made: (faces: [Int], isReal: Bool) = ([], false)
         if !found.isEmpty {
             made = (found.map {
-                let font = CTFontCreateWithFontDescriptor($0, CTFontGetSize(faces[0].font), nil)
+                let font = choice.applied(to: CTFontCreateWithFontDescriptor($0, CTFontGetSize(faces[0].font), nil))
                 return add(Face(font: font, isFallback: false, color: ColorState(font: font)))
             }, true)
         } else if let base, !families.look.made.contains(style) {
@@ -367,16 +402,19 @@ public final class VTFontResolver {
         return matching(attributes, size: size) { Score(codepoint: codepoint, descriptor: $0) }
     }
 
-    /// The installed fonts of `family` for `style`, best first; none when the family has no such face.
-    static func matching(family: String, style: VTFontStyle, size: Double) -> [CTFontDescriptor] {
+    /// The installed fonts of `family` for `style`, best first; none when the family has no such face. With `name` the
+    /// one the family calls so, whether it is bold or italic or not.
+    static func matching(family: String, style: VTFontStyle, name: String? = nil, size: Double) -> [CTFontDescriptor] {
         var attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family]
+        if let name { attributes[kCTFontStyleNameAttribute] = name }
+        let style = name == nil ? style : .regular
         var traits = CTFontSymbolicTraits(rawValue: 0)
         if style.isBold { traits.insert(.traitBold) }
         if style.isItalic { traits.insert(.traitItalic) }
         if traits.rawValue != 0 {
             attributes[kCTFontTraitsAttribute] = [kCTFontSymbolicTrait: NSNumber(value: traits.rawValue)]
         }
-        return matching(attributes, size: size) { Score(codepoint: nil, descriptor: $0, style: style) }
+        return matching(attributes, size: size) { Score(codepoint: nil, descriptor: $0, style: style, name: name) }
     }
 
     private static func matching(_ attributes: [CFString: Any], size: Double,
@@ -430,7 +468,8 @@ public final class VTFontResolver {
         }
 
         /// `codepoint` nil: none is asked for.
-        init(codepoint: UInt32?, descriptor: CTFontDescriptor, style wanted: VTFontStyle = .regular) {
+        init(codepoint: UInt32?, descriptor: CTFontDescriptor, style wanted: VTFontStyle = .regular,
+             name: String? = nil) {
             let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
             glyphCount = UInt16(clamping: CTFontGetGlyphCount(font))
             self.codepoint = codepoint.map { VTFontResolver.glyph(font, $0) != nil } ?? false
@@ -448,6 +487,7 @@ public final class VTFontResolver {
             if style.utf8.count > 127 { style = "" }
             let desired: [String]
             switch wanted {
+            case _ where name != nil: desired = [name!]
             case .regular: desired = ["regular", "upright"]
             case .bold: desired = ["bold", "upright"]
             case .italic: desired = ["italic", "regular", "oblique"]

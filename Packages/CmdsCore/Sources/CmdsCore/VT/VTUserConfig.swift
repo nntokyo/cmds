@@ -89,6 +89,16 @@ public struct VTUserConfig: Equatable, Sendable {
         case "font-family-bold": add(\.bold)
         case "font-family-italic": add(\.italic)
         case "font-family-bold-italic": add(\.boldItalic)
+        case "font-style": fonts.choices[.regular, default: .init()].setStyle(value)
+        case "font-style-bold": fonts.choices[.bold, default: .init()].setStyle(value)
+        case "font-style-italic": fonts.choices[.italic, default: .init()].setStyle(value)
+        case "font-style-bold-italic": fonts.choices[.boldItalic, default: .init()].setStyle(value)
+        case "font-variation": fonts.choices[.regular, default: .init()].addVariation(value)
+        case "font-variation-bold": fonts.choices[.bold, default: .init()].addVariation(value)
+        case "font-variation-italic": fonts.choices[.italic, default: .init()].addVariation(value)
+        case "font-variation-bold-italic": fonts.choices[.boldItalic, default: .init()].addVariation(value)
+        case "font-codepoint-map":
+            if isEmpty { fonts.replacements = [] } else if let value { fonts.replacements += VTFontReplacement.parse(value) }
         case "font-feature": if isEmpty { fonts.look.features = [] } else if let value { fonts.look.features += VTFontLook.features(value) }
         case "font-synthetic-style": change(\.fonts.look.made, VTFontLook.made)
         case "font-thicken": change(\.fonts.look.thickens)

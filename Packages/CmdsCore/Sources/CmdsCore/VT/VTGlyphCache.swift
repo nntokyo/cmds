@@ -69,8 +69,8 @@ public final class VTGlyphCache {
                           constraint: constraint, room: Self.room(room ?? cells))
         if let known = characters[key] { return known }
         let made: VTGlyph?
-        // `CodepointResolver.getIndex`: a sprite whatever presentation is asked for.
-        if VTSprite.draws(codepoint) {
+        // `CodepointResolver.getIndex`: a sprite whatever presentation is asked for, unless the user wants a font's.
+        if VTSprite.draws(codepoint), resolver.replacement(for: codepoint) == nil {
             made = cached(.sprite(codepoint, cells: cells)) { drawSprite(codepoint, cells: cells) }
         } else if let found = resolver.resolve(codepoint, style: style, presentation: presentation) {
             made = glyph(found.glyph, face: found.faceIndex, constraint: constraint, room: key.room)

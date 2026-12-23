@@ -199,7 +199,7 @@ public final class VTShaper {
     }
 
     private func face(for codepoint: UInt32, style: VTFontStyle, presentation: VTPresentation?) -> VTTextRun.Face? {
-        if VTSprite.draws(codepoint) { return .sprite }
+        if VTSprite.draws(codepoint), resolver.replacement(for: codepoint) == nil { return .sprite }
         return resolver.faceIndex(for: codepoint, style: style, presentation: presentation).map { .font($0) }
     }
 
