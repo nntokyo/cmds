@@ -39,6 +39,9 @@ extension VTTerminal {
             if rest.isEmpty { pointerShape = mouseTracking == nil ? .text : .default }
             else if let shape = VTPointerShape(name: Self.text(rest)) { pointerShape = shape }
         case 52: clipboard(rest, &events)
+        case 5522:
+            let isCut = bytes.count >= VTParser.maxStringLength
+            if let event = clipboard.packet(rest, isCut: isCut, bell: bell) { events.append(event) }
         case 133: promptMark(rest, &events)
         case 777:
             let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 2, omittingEmptySubsequences: false)

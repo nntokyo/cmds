@@ -935,11 +935,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     @objc func paste(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
         lastKeyDownAt = Date()
         lastKeyWasReturn = false
         owner?.viewDidReceiveKeyInput()
-        owner?.pasteText(text)
+        owner?.pasteClipboard()
     }
 
     /// The selection's text to the clipboard (libghostty's `copy_to_clipboard`, plain text); the selection stays.
@@ -1046,7 +1045,7 @@ extension VTTerminalView: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(copy(_:)): !closed && !(session.selectionText() ?? "").isEmpty
-        case #selector(paste(_:)): !closed && NSPasteboard.general.string(forType: .string) != nil
+        case #selector(paste(_:)): !closed && (session.reportsPastes || TerminalPasteboard.text(.general) != nil)
         case #selector(selectAll(_:)): !closed
         default: true
         }

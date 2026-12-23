@@ -19,6 +19,9 @@ public enum VTEvent: Equatable, Sendable {
     case clipboardWrite(target: String, text: String)
     /// OSC 52 read (`?`): never answered by the terminal itself; the host asks the person and may reply.
     case clipboardRead(target: String)
+    /// OSC 5522: the program waits for an answer, also to a write.
+    case clipboardDataRead(VTClipboardRead)
+    case clipboardDataWrite(VTClipboardWrite)
     /// OSC 22, or the program began or stopped to follow the mouse.
     case pointerShape(VTPointerShape)
 }
@@ -45,6 +48,7 @@ public struct VTTerminal: Sendable {
     /// xterm modifyOtherKeys state 2 (CSI > 4 ; 2 m); any other CSI > Ps m or CSI > Ps n ends it.
     public private(set) var modifyOtherKeysState2 = false
     public private(set) var bracketedPaste = false
+    var clipboard = VTClipboardProtocol()
     public private(set) var focusReporting = false
     /// The view has the focus: what a program is told that asks for it (mode 1004), at once and when it changes.
     public var isFocused = false
@@ -618,6 +622,7 @@ public struct VTTerminal: Sendable {
             if on { events.append(.reply(focusReport(focused: isFocused))) }
         case 1007: alternateScroll = on
         case 2004: bracketedPaste = on
+        case 5522: clipboard.reportsPastes = on
         case 2031: reportsColorScheme = on
         case 2048:
             reportsSize = on
@@ -655,6 +660,7 @@ public struct VTTerminal: Sendable {
         case 1004: return focusReporting
         case 1007: return alternateScroll
         case 2004: return bracketedPaste
+        case 5522: return clipboard.reportsPastes
         case 2031: return reportsColorScheme
         case 2048: return reportsSize
         case 2026: return synchronizedOutput

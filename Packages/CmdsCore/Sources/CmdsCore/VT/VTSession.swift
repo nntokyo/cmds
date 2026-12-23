@@ -363,6 +363,22 @@ public final class VTSession: @unchecked Sendable {
         }
     }
 
+    /// The program wants to be told of pastes (mode 5522), and gets no text then.
+    public var reportsPastes: Bool { lock.withLock { terminal.clipboard.reportsPastes } }
+
+    /// A paste from the clipboard, which has these types, told to a program that wants that. False: it wants the text.
+    public func reportPaste(_ available: [String]) -> Bool {
+        lock.withLock {
+            guard terminal.clipboard.reportsPastes else { return false }
+            return enqueueWrite(terminal.clipboard.pasteEvent(available))
+        }
+    }
+
+    /// Whether this text can be pasted without a question (`VTPaste.isSafe`).
+    public func canPaste(_ text: String) -> Bool {
+        VTPaste.isSafe(Array(text.utf8), bracketed: lock.withLock { terminal.bracketedPaste })
+    }
+
     /// The view gained or lost focus.
     public func focus(_ focused: Bool) {
         lock.withLock {

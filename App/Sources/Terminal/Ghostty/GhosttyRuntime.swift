@@ -4,7 +4,6 @@
 import AppKit
 import CmdsCore
 import GhosttyKit
-import UniformTypeIdentifiers
 import os
 
 let ghosttyLog = Logger(subsystem: "tokyo.n-n.cmds", category: "ghostty")
@@ -373,40 +372,6 @@ final class GhosttyRuntime {
         }
     }
 
-    @MainActor
-    private static func pasteboardString(_ pb: NSPasteboard) -> String? {
-        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-           !urls.isEmpty {
-            return ShellQuoting.quote(urls.map(\.path))
-        }
-        return pb.string(forType: .string)
-    }
-
-    @MainActor
-    private static func pasteboardData(_ pb: NSPasteboard, mime: String) -> Data? {
-        if mime == "text/plain" || mime == "text/plain;charset=utf-8" {
-            return pasteboardString(pb).map { Data($0.utf8) }
-        }
-        guard let type = UTType(mimeType: mime) else { return nil }
-        return pb.data(forType: NSPasteboard.PasteboardType(type.identifier))
-    }
-
-    @MainActor
-    private static func availableMimes(_ pb: NSPasteboard) -> [String] {
-        var result: [String] = []
-        var seen = Set<String>()
-        for type in pb.types ?? [] {
-            var mime: String?
-            if type == .string || type == .fileURL {
-                mime = "text/plain"
-            } else {
-                mime = UTType(type.rawValue)?.preferredMIMEType
-            }
-            if let mime, seen.insert(mime).inserted { result.append(mime) }
-        }
-        return result
-    }
-
     struct ClipboardItem {
         let mime: String
         let data: Data
@@ -432,11 +397,11 @@ final class GhosttyRuntime {
                 for i in 0..<mimesLen {
                     guard let ptr = mimes[i] else { continue }
                     let mime = String(cString: ptr)
-                    guard seen.insert(mime).inserted, let data = pasteboardData(pb, mime: mime) else { continue }
+                    guard seen.insert(mime).inserted, let data = TerminalPasteboard.data(pb, type: mime) else { continue }
                     items.append(ClipboardItem(mime: mime, data: data))
                 }
             }
-            let available = list ? availableMimes(pb) : []
+            let available = list ? TerminalPasteboard.types(pb) : []
             if items.isEmpty && !list { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
             completeClipboardRequest(surface, items: items, available: available, state: state)
             return GHOSTTY_CLIPBOARD_READ_STARTED
@@ -561,14 +526,7 @@ final class GhosttyRuntime {
         let work: @MainActor () -> Void = {
             guard let pb = pasteboard(location) else { return }
             let apply = {
-                pb.clearContents()
-                for item in items {
-                    if item.mime.hasPrefix("text/plain") {
-                        pb.setString(String(decoding: item.data, as: UTF8.self), forType: .string)
-                    } else if let type = UTType(mimeType: item.mime) {
-                        pb.setData(item.data, forType: NSPasteboard.PasteboardType(type.identifier))
-                    }
-                }
+                TerminalPasteboard.write(pb, items.map { (type: $0.mime, data: $0.data) })
             }
             if !confirm {
                 apply()
