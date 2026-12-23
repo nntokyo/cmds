@@ -103,7 +103,7 @@ Packages/CmdsCore/Sources/CmdsCore/Files/SSHFileConnection.swift	1	before #1209
 Packages/CmdsCore/Sources/CmdsCore/Files/TransferQueue.swift	1	before #1209
 Packages/CmdsCore/Sources/CmdsCore/LocalLLM/OllamaClient.swift	1	before #1209
 Packages/CmdsCore/Sources/CmdsCore/VT/VTScreenRenderer.swift	1	table: VTScreenRenderer
-Packages/CmdsCore/Sources/CmdsCore/VT/VTSession.swift	1	before #1209
+Packages/CmdsCore/Sources/CmdsCore/VT/VTSession.swift	2	table: VTSession.exitTold; and the end of synchronized output, a second after it was last set, one at a time
 Packages/CmdsCore/Sources/cmds-cli/Commands.swift	1	before #1209
 Packages/CmdsCore/Sources/cmds-cli/DevToolsCommands.swift	1	before #1209
 Packages/CmdsCore/Sources/cmds-cli/HarnessCommands.swift	1	before #1209
