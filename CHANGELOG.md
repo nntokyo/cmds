@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
+  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
+  on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
+  threshold (80%) stay as they are.
+
 ## [0.169.0] - 2026-12-23
 
 ### Changed

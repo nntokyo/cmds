@@ -100,6 +100,39 @@
         }
       }
     },
+    "Claude Code’s guide": {
+      "comment": "Settings › Agents › Orchestration: opens Claude Code's page about automatic compaction",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Codeの公式ガイド"
+          }
+        }
+      }
+    },
+    "Codex’s settings": {
+      "comment": "Settings › Agents › Orchestration: opens Codex's configuration reference",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codexの公式設定一覧"
+          }
+        }
+      }
+    },
+    "You normally do not need this: Claude Code compacts by itself, by default at about 367,000 tokens on its current models with a 1M context, and so does Codex at its model’s default threshold. On, cmds can compact earlier, while the agent is idle.": {
+      "comment": "Settings › Agents › Orchestration, under Compact automatically (#1211)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常はオンにする必要はありません。Claude Codeは標準で自動的に圧縮し（コンテキストが100万トークンの現行モデルでは、既定で約36万7千トークン）、Codexもモデルごとの既定値で自動的に圧縮します。オンにすると、エージェントが待機している間に、cmdsがそれより早く圧縮することがあります。"
+          }
+        }
+      }
+    },
     "Not following the other frames": {
       "comment": "responsive view (#1209): label while the frames no longer load each other's address",
       "localizations": {

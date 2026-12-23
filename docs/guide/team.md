@@ -42,6 +42,8 @@ With the [stall notice](queue.md#stalled-panes) on, its pane is also told once p
 
 ### Compacting automatically
 
+You normally do not need this. Claude Code [compacts by itself](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds): on its current models with a 1M context by default at about 367,000 tokens, and, under [some conditions](https://code.claude.com/docs/en/settings-reference#idlecompaction), a conversation left idle for about an hour from 200,000 tokens on. Codex compacts at its model's default threshold, or at `model_auto_compact_token_limit` ([configuration](https://developers.openai.com/codex/config-reference)). cmds' own compaction can come earlier (at the default 80% it usually does), while the agent is idle, and with the stall notice on its pane is told to restate the task. It is of most use when you turned the agent's own compaction off.
+
 Settings › Agents › Orchestration › **Compact automatically** (off by default; in the app only) lets cmds do the compaction itself. A Claude Code or Codex agent over the threshold gets its compact command (Claude Code: `/compact Keep the current task, decisions, open work and next steps.`, Codex: `/compact`) through the pane's queue, like an instruction you queue, only when all of these hold:
 
 - the figure was reported by the agent in that pane (a report sent from another pane or from outside cmds is shown, but never leads to a compaction);
