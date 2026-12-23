@@ -8,6 +8,8 @@ struct VTPackedRow: Sendable {
         var cells: UInt32
         var runs: UInt32
         var wrapped: Bool
+        var hasEdge: Bool
+        var continues: Bool
         var isWide: Bool
         var prompt: VTRowPrompt
     }
@@ -72,7 +74,7 @@ struct VTPackedRow: Sendable {
             // Padding between the fields is written too.
             out.initializeMemory(as: UInt8.self, repeating: 0, count: start)
             out.storeBytes(of: Header(cells: UInt32(count), runs: UInt32(runs.count),
-                                      wrapped: row.wrapped, isWide: isWide, prompt: row.prompt), as: Header.self)
+                                      wrapped: row.wrapped, hasEdge: row.hasEdge, continues: row.continues, isWide: isWide, prompt: row.prompt), as: Header.self)
             var first = 0
             for (r, end) in runs.enumerated() {
                 (out + headerSize + r * runSize).storeBytes(of: Run(end: end, cell: cells[first]), as: Run.self)
@@ -132,18 +134,24 @@ struct VTPackedRow: Sendable {
                 for i in count..<columns { out.initializeElement(at: i, to: .blank) }
                 used = columns
             }
-            return VTRow(cells: cells, used: count, wrapped: header.wrapped, prompt: header.prompt)
+            return VTRow(cells: cells, used: count, wrapped: header.wrapped, hasEdge: header.hasEdge, continues: header.continues,
+                         prompt: header.prompt)
         }
     }
 
+    /// How many cells are kept: those after them are blank.
+    var storedCells: Int { bytes.withUnsafeBytes { Int($0.loadUnaligned(as: Header.self).cells) } }
+    /// A cell of it has text.
+    var hasText: Bool { storedCells > 0 && row.cells.contains { !$0.glyph.isEmpty } }
     var wrapped: Bool { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).wrapped } }
+    var continues: Bool { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).continues } }
     var prompt: VTRowPrompt { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).prompt } }
 
     /// A line of its own that `columns` hold: a reflow only gives it the new width.
     func fits(_ columns: Int) -> Bool {
         let header = bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self) }, count = Int(header.cells)
         // Blanks at the end that are kept for their style alone are dropped by a reflow.
-        return !header.wrapped && count <= columns && (count == 0 || !VTScreen.isPlainBlank(cell(at: count - 1)))
+        return !header.wrapped && count <= columns && (count == 0 || !cell(at: count - 1).isUnused)
     }
 
     /// One cell of `row`, without making the others.

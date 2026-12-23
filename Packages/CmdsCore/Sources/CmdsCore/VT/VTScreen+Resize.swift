@@ -1,12 +1,14 @@
 import Foundation
 
-/// Resizing (#1047, stage 2 PR 6). Both screens take the new size together, so switching screens afterwards never
-/// shows a grid of the old size. The primary screen is reflowed (soft-wrapped lines are wrapped again at the new
-/// width, wide characters kept whole, the cursor and saved cursor moved with their text); the alternate screen is
-/// cut or padded without reflow, as full-screen programs redraw it. The selection moves with its text, as libghostty's
-/// tracked pins do through `PageList.resize`; a point whose row is no longer kept goes to the top left cell.
+/// Resizing (#1047, #1205) as libghostty does it (`Screen.resize`, `PageList.resize`). Both screens take the new size
+/// together. With autowrap on the primary screen is reflowed: soft-wrapped lines are wrapped again at the new width,
+/// wide characters kept whole. The alternate screen, and with autowrap off also the primary one, is cut or padded.
+///
+/// The screen is always the last rows of all there are, history and screen. So a screen that gets lower pushes rows into
+/// the history, after the blank ones at its end are dropped, and one that gets higher takes rows back from it when the
+/// cursor is on its last row. What points at text (the cursors, the selection, the viewport) moves with it.
 extension VTScreen {
-    /// A cursor position in the grid (row, column).
+    /// A position in rows counted from the oldest history row.
     typealias Position = (row: Int, column: Int)
 
     /// Largest grid a resize takes (a bound on memory, about 2 million cells).
@@ -14,319 +16,333 @@ extension VTScreen {
     public static let maxColumns = 2048
 
     /// A new size for both screens, at least 2 columns (a wide character always fits) and 1 row, at most
-    /// `maxColumns` × `maxRows`. A pending wrap moves with the cursor: the next character goes after the last one.
+    /// `maxColumns` × `maxRows`.
     public mutating func resize(rows newRows: Int, columns newColumns: Int) {
         let newRows = min(max(1, newRows), Self.maxRows), newColumns = min(max(2, newColumns), Self.maxColumns)
         guard newRows != rows || newColumns != columns else { return }
-        let cursor: Mark = (cursorRow, cursorColumn, pendingWrap)
-        // The selection's points as screen rows (the shown screen's history, then its grid).
         let selected = selectionPoints ?? []
-        var movedSelection: [Position?] = []
-        // The primary screen's viewport top moves with its row's text too (libghostty's viewport pin is tracked).
-        let viewport: Position? = onAlternateScreen ? inactive.viewportRow.map { ($0, 0) } : viewportScreenRow.map { ($0, 0) }
-        var movedViewport: Position?
+        let viewport = onAlternateScreen ? inactive.viewportRow : viewportScreenRow
+        let shownCursor: Cursor = (cursorRow, cursorColumn, pendingWrap)
+        let primary = onAlternateScreen ? inactive : ScreenState(grid: grid, saved: saved, cursor: shownCursor, semantic: semantic)
+        let alternate = onAlternateScreen ? ScreenState(grid: grid, saved: saved, cursor: shownCursor) : inactive
 
-        if onAlternateScreen {
-            // Shown: the alternate screen with the cursor. Kept aside: the primary screen, anchored on its last
-            // line with text or its saved cursor, whichever is lower, so shrinking pushes its top into the scrollback.
-            let alternate = Self.cut(grid: grid, cursor: cursor, saved: saved, rows: newRows, columns: newColumns,
-                                     extra: selected)
-            movedSelection = alternate.extra
-            grid = alternate.grid
-            (cursorRow, cursorColumn, pendingWrap) = alternate.cursor
-            saved = alternate.saved
-            let lastText = inactive.grid.lastIndex { !Self.isBlank($0) } ?? 0
-            let anchor: Mark = if let s = inactive.saved, s.row >= lastText { (s.row, s.column, s.wrap) } else { (lastText, 0, false) }
-            let primary = reflow(grid: inactive.grid, cursor: anchor, saved: inactive.saved, rows: newRows,
-                                 columns: newColumns, extra: viewport.map { [$0] } ?? [])
-            inactive.grid = primary.grid
-            inactive.saved = primary.saved
-            movedViewport = primary.extra.first ?? nil
-        } else {
-            let primary = reflow(grid: grid, cursor: cursor, saved: saved, rows: newRows, columns: newColumns,
-                                 extra: selected + (viewport.map { [$0] } ?? []))
-            movedSelection = Array(primary.extra.prefix(selected.count))
-            movedViewport = viewport == nil ? nil : primary.extra.last ?? nil
-            grid = primary.grid
-            (cursorRow, cursorColumn, pendingWrap) = primary.cursor
-            saved = primary.saved
-            let alternate = Self.cut(grid: inactive.grid, cursor: cursor, saved: inactive.saved, rows: newRows,
-                                     columns: newColumns)
-            inactive.grid = alternate.grid
-            inactive.saved = alternate.saved
-        }
-        let oldColumns = columns
-        rows = newRows
-        columns = newColumns
-        // Margins go back to the whole screen on both. Tab stops are kept; new columns get one every 8.
-        scrollTop = 0
-        scrollBottom = newRows - 1
-        leftMargin = 0
-        rightMargin = newColumns - 1
-        tabStops = tabStops.filter { $0 < min(oldColumns, newColumns) }
-            + stride(from: (oldColumns + 7) / 8 * 8, to: newColumns, by: 8).filter { $0 >= oldColumns }
-        cursorRow = min(max(cursorRow, 0), newRows - 1)
-        cursorColumn = min(max(cursorColumn, 0), newColumns - 1)
-        if cursorColumn != newColumns - 1 { pendingWrap = false }
-        restoreSelection(movedSelection)
-        if viewport != nil { restoreViewport(movedViewport) }
+        // The history takes part as it is, packed. A limit for the new width lowers what is kept only bit by bit
+        // (`VTScrollback.append`): a pane made large for a moment keeps its history.
+        let limit = scrollbackLimits?.rows(columns: newColumns) ?? scrollback.limit
+        var first = Resizing(history: scrollback.allPacked, state: primary, rows: rows, columns: columns,
+                             points: (onAlternateScreen ? [] : selected) + (viewport.map { [($0, 0)] } ?? []))
+        first.resize(rows: newRows, columns: newColumns, reflows: autowrap)
+        if primary.semantic != .output { first.clearPrompt(shellRedrawsPrompt) }
+        var second = Resizing(history: [], state: alternate, rows: rows, columns: columns, points: onAlternateScreen ? selected : [])
+        second.resize(rows: newRows, columns: newColumns, reflows: false)
+        second.dropHistory()
+
+        let kept = first.take(historyLimit: max(limit, scrollback.count))
+        scrollback.replace(with: kept.history, limit: limit)
+        let shown = onAlternateScreen ? second.take(historyLimit: 0) : kept, other = onAlternateScreen ? kept : second.take(historyLimit: 0)
+        (grid, saved) = (shown.grid, shown.saved)
+        (cursorRow, cursorColumn, pendingWrap) = shown.cursor
+        (inactive.grid, inactive.saved, inactive.cursor) = (other.grid, other.saved, other.cursor)
+
+        if columns != newColumns { tabStops = Array(stride(from: 8, to: newColumns, by: 8)) }
+        (rows, columns) = (newRows, newColumns)
+        // Margins go back to the whole screen.
+        (scrollTop, scrollBottom, leftMargin, rightMargin) = (0, newRows - 1, 0, newColumns - 1)
+        if !selected.isEmpty { restoreSelection(Array(shown.points.prefix(selected.count))) }
+        if viewport != nil { restoreViewport(kept.points.last ?? nil) }
     }
 
     /// A cursor in the grid with its pending wrap.
-    typealias Mark = (row: Int, column: Int, wrap: Bool)
-
-    /// Where a cursor ends up on a row of `columns` cells after the text it follows moved to `column` (its pending
-    /// wrap counted as one more cell): past the edge, it waits on the last column with a pending wrap.
-    static func place(_ column: Int, wrap: Bool, columns: Int) -> (column: Int, wrap: Bool) {
-        let logical = column + (wrap ? 1 : 0)
-        return logical >= columns ? (columns - 1, wrap) : (logical, false)
-    }
-
-    // MARK: Alternate screen: cut or pad
-
-    /// Rows and columns cut or padded. Shrinking drops blank rows below the cursor first, then rows from the top
-    /// down to the cursor's row (the alternate screen keeps no scrollback), then rows from the bottom; the cursor's
-    /// row stays. `extra` points (grid rows) move with their rows: nil when the row was cut from the top, the last
-    /// row when it was cut from the bottom.
-    static func cut(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int,
-                    extra: [Position] = []) -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?, extra: [Position?]) {
-        var grid = grid.map { resized($0, to: newColumns) }
-        var cursor = cursor
-        var saved = saved
-        var extraRows = extra.map(\.row)
-        while grid.count > newRows, grid.count - 1 > cursor.row, isBlank(grid[grid.count - 1]) { grid.removeLast() }
-        if grid.count > newRows {
-            let fromTop = min(grid.count - newRows, max(0, cursor.row - (newRows - 1)))
-            grid.removeFirst(fromTop)
-            cursor.row -= fromTop
-            saved?.row -= fromTop
-            extraRows = extraRows.map { $0 - fromTop }
-            if grid.count > newRows { grid.removeLast(grid.count - newRows) }
-        }
-        while grid.count < newRows { grid.append(VTRow(columns: newColumns)) }
-        let placed = place(cursor.column, wrap: cursor.wrap, columns: newColumns)
-        cursor = (min(max(cursor.row, 0), newRows - 1), placed.column, placed.wrap)
-        if var s = saved {
-            s.row = min(max(s.row, 0), newRows - 1)
-            (s.column, s.wrap) = place(s.column, wrap: s.wrap, columns: newColumns)
-            saved = s
-        }
-        let moved: [Position?] = zip(extra, extraRows).map { point, row in
-            row < 0 ? nil : (min(row, newRows - 1), min(point.column, newColumns - 1))
-        }
-        return (grid, cursor, saved, moved)
-    }
-
-    /// A row cut or padded to `columns` (at least 2), without half a wide character at the new edge. A row of
-    /// another width no longer continues on the next one.
-    static func resized(_ row: VTRow, to columns: Int) -> VTRow {
-        var row = row
-        if row.cells.count > columns {
-            row.cells.removeLast(row.cells.count - columns)
-            row.wrapped = false
-        } else if row.cells.count < columns {
-            row.cells += Array(repeating: VTCell.blank, count: columns - row.cells.count)
-            row.wrapped = false
-        }
-        // A head left at the edge without its tail.
-        if let last = row.cells.last, last.width == 2 { row.cells[columns - 1] = .blank }
-        if let first = row.cells.first, first.isWideTail { row.cells[0] = .blank }
-        return row
-    }
-
-    static func isBlank(_ row: VTRow) -> Bool {
-        !row.wrapped && row.cells.allSatisfy(isPlainBlank)
-    }
+    typealias Cursor = (row: Int, column: Int, wraps: Bool)
 
     static func isPlainBlank(_ cell: VTCell) -> Bool {
         cell.glyph.isEmpty && !cell.isWideTail && cell.style.background == .default && cell.link == 0
     }
 
-    // MARK: Primary screen: reflow
+    /// What a shell does with its prompt after a resize (OSC 133;A;redraw=…, `osc.semantic_prompt.Redraw`): draws all of
+    /// it anew, its last line only, or nothing.
+    enum PromptRedraw: Sendable { case all, last, none }
+}
 
-    /// The scrollback and `grid` joined into lines (soft wraps followed), wrapped again at `columns`, and the screen
-    /// taken from the end. `extra` points (rows counted from the oldest history row) move with their text too; nil when
-    /// their row is no longer kept.
-    ///
-    /// The lines on the screen are wrapped together. Those above it are done one by one from the newest until the
-    /// scrollback is full, and most of them fit in the new width and stay packed.
-    mutating func reflow(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int,
-                         extra: [Position] = [])
-        -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?, extra: [Position?]) {
-        // A wider screen has room for fewer rows, but a resize drops none for that (`VTScrollback.append` does, bit by
-        // bit): a pane made large for a moment keeps its history.
-        let base = scrollback.count, newLimit = scrollbackLimits?.rows(columns: newColumns) ?? scrollback.limit
-        let limit = max(newLimit, base)
-        /// The first row of the line that row `end - 1` of the history ends.
-        func lineStart(_ end: Int) -> Int {
-            var start = end - 1
-            while start > 0, scrollback.packed(start - 1).wrapped { start -= 1 }
-            return start
-        }
-        // Where the line on the screen's first row starts.
-        let split = base > 0 && scrollback.packed(base - 1).wrapped ? lineStart(base) : base
-        let below = (split..<base).map { scrollback[$0] } + grid
+/// One screen while its size changes: all its rows, the last `rows` of them the screen, and what points into them.
+private struct Resizing {
+    private var all: [VTPackedRow]
+    private var rows: Int
+    private var columns: Int
+    /// The cursor, the saved one when there is one, then the points given.
+    private var pins: [(row: Int, column: Int)?]
+    private let hasSaved: Bool
+    private var wraps: Bool
+    private var saved: VTScreen.SavedCursor?
+    /// The cursor's row on the screen before; what follows depends on it.
+    private let oldCursorRow: Int
 
-        // Rows of the points that move with their text; a pending wrap counts as one cell more.
-        var marks: [Mark] = [(base - split + cursor.row, cursor.column, cursor.wrap)]
-        if let s = saved { marks.append((base - split + s.row, s.column, s.wrap)) }
-        let firstExtra = marks.count, extraBelow = extra.indices.filter { extra[$0].row >= split }
-        marks += extraBelow.map { (extra[$0].row - split, extra[$0].column, false) }
-        let wrapped = Self.wrap(below, base: base - split, marks: marks, columns: newColumns,
-                                keepRows: limit < .max / 4 ? limit + newRows : .max / 4)
-        let (out, dropped, markOut, screenStartRow) = (wrapped.rows, wrapped.dropped, wrapped.marks, wrapped.screenStartRow)
-
-        // The screen: blank rows below the cursor are dropped first; the old screen's top stays at the top
-        // unless the text no longer fits; the cursor's row is never pushed out. Rows numbered past `dropped`.
-        let cursorOut = markOut[0].row - dropped
-        var end = out.count
-        while end - 1 > cursorOut, Self.isBlank(out[end - 1]) { end -= 1 }
-        let startRow = max(screenStartRow - dropped, 0)
-        var top = end - startRow > newRows ? end - newRows : startRow
-        top = min(max(top, cursorOut - newRows + 1, 0), max(cursorOut, 0))
-        var screen = Array(out[top..<min(out.count, top + newRows)])
-        while screen.count < newRows { screen.append(VTRow(columns: newColumns)) }
-        let historyStart = max(0, top - limit)
-        let newest = out[historyStart..<top].map(VTPackedRow.init)
-
-        // The lines above, newest first; `above` is their rows from the last to the first.
-        var above: [VTPackedRow] = []
-        let room = dropped > 0 ? 0 : limit - newest.count
-        /// Extra points above, as rows counted from the last of `above`.
-        var extraAbove: [Int: Position] = [:]
-        let marked = extra.indices.filter { extra[$0].row < split }
-        above.reserveCapacity(min(room, split))
-        var next = split
-        var bytes = newest.reduce(0) { $0 + $1.size }
-        while next > 0, above.count < room, bytes < scrollback.byteLimit {
-            let start = lineStart(next), points = marked.filter { (start..<next).contains(extra[$0].row) }
-            var first = scrollback.packed(start)
-            if points.isEmpty, next - start == 1, first.fits(newColumns) {
-                first.columns = newColumns
-                above.append(first)
-                bytes += first.size
-            } else {
-                let line = Self.wrap((start..<next).map { scrollback[$0] }, base: next - start,
-                                     marks: points.map { (extra[$0].row - start, extra[$0].column, false) },
-                                     columns: newColumns, keepRows: .max / 4)
-                for (point, mark) in zip(points, line.marks) {
-                    extraAbove[point] = (above.count + line.rows.count - 1 - mark.row, mark.column)
-                }
-                let packed = line.rows.reversed().map(VTPackedRow.init)
-                above += packed
-                bytes += packed.reduce(0) { $0 + $1.size }
-            }
-            next = start
-        }
-        let kept = min(above.count, room)
-        scrollback.replace(with: above[..<kept].reversed() + newest, limit: newLimit)
-        // The extra points as rows of the new history and screen.
-        var movedExtra: [Position?] = Array(repeating: nil, count: extra.count)
-        for (point, position) in extraAbove where position.row < kept {
-            movedExtra[point] = (kept - 1 - position.row, position.column)
-        }
-        for (point, mark) in zip(extraBelow, markOut[firstExtra...]) {
-            let row = mark.row - dropped - historyStart
-            if row >= 0 { movedExtra[point] = (min(kept + row, scrollback.count + newRows - 1), mark.column) }
-        }
-
-        var newSaved = saved
-        if var s = saved {
-            s.row = min(max(markOut[1].row - dropped - top, 0), newRows - 1)
-            (s.column, s.wrap) = (markOut[1].column, markOut[1].wrap)
-            newSaved = s
-        }
-        return (screen, (cursorOut - top, markOut[0].column, markOut[0].wrap), newSaved, movedExtra)
+    init(history: [VTPackedRow], state: VTScreen.ScreenState, rows: Int, columns: Int, points: [VTScreen.Position]) {
+        all = history + state.grid.map(VTPackedRow.init)
+        (self.rows, self.columns) = (rows, columns)
+        (saved, hasSaved, wraps, oldCursorRow) = (state.saved, state.saved != nil, state.cursor.wraps, state.cursor.row)
+        let base = history.count
+        pins = [(base + state.cursor.row, state.cursor.column)]
+        if let saved { pins.append((base + saved.row, saved.column)) }
+        pins += points
     }
 
-    /// `all` joined into lines and wrapped at `newColumns`. `base`: the screen's first row in it; `marks` move with their
-    /// text. Before the line of the first mark, rows older than the last `keepRows` are dropped as they are made (counted
-    /// in `dropped`), so the work and memory stay bounded; the marks and `screenStartRow` count them.
-    private static func wrap(_ all: [VTRow], base: Int, marks: [Mark], columns newColumns: Int, keepRows: Int)
-        -> (rows: [VTRow], dropped: Int, marks: [Mark], screenStartRow: Int) {
-        // 1. Lines: soft-wrapped rows joined; plain blanks at the end of a line dropped. A mark keeps its offset
-        // in the line even past its text.
-        var lines: [[VTCell]] = []
-        var current: [VTCell] = []
-        // Each source row's prompt mark from the offset of its first cell in the line: a new row takes the mark of
-        // the row its first cell came from (libghostty's reflow copies the row metadata so).
-        var linePrompts: [[(offset: Int, prompt: VTRowPrompt)]] = []
-        var currentPrompts: [(offset: Int, prompt: VTRowPrompt)] = []
-        var markLine = Array(repeating: 0, count: marks.count), markOffset = Array(repeating: 0, count: marks.count)
-        var screenStartLine = 0, screenStartOffset = 0
-        for (index, row) in all.enumerated() {
-            if index == base { (screenStartLine, screenStartOffset) = (lines.count, current.count) }
-            var cells = row.cells
-            // The blank left at the edge when a wide character did not fit is not part of the line.
-            if Self.endsInSpacerHead(row, next: index + 1 < all.count ? all[index + 1] : nil) {
-                cells.removeLast()
+    private var top: Int { all.count - rows }
+
+    mutating func resize(rows newRows: Int, columns newColumns: Int, reflows: Bool) {
+        if !reflows {
+            cut(to: newColumns)
+            setRows(newRows)
+        } else if newColumns < columns {
+            setRows(newRows)
+            reflow(to: newColumns)
+        } else {
+            if newColumns > columns { reflow(to: newColumns) }
+            setRows(newRows)
+        }
+        finishCursors()
+    }
+
+    /// `resizeWithoutReflow`, the rows.
+    private mutating func setRows(_ newRows: Int) {
+        if newRows < rows {
+            // Blank rows at the end go first, down to one something points at.
+            var left = rows - newRows
+            while left > 0, let last = all.last, !last.hasText, !pins.contains(where: { $0?.row == all.count - 1 }) {
+                all.removeLast()
+                left -= 1
             }
-            for (m, mark) in marks.enumerated() where mark.row == index {
-                (markLine[m], markOffset[m]) = (lines.count, current.count + mark.column + (mark.wrap ? 1 : 0))
+            rows = newRows
+        } else if newRows > rows {
+            // Rows come back from the history only when the cursor is on the last one.
+            if oldCursorRow >= rows - 1 { append(blanks: newRows - all.count) } else { append(blanks: newRows - rows) }
+            rows = newRows
+        }
+    }
+
+    private mutating func append(blanks count: Int) {
+        if count > 0 { all += Array(repeating: VTPackedRow(VTRow(columns: columns)), count: count) }
+    }
+
+    /// Without reflow, the columns: a wide character cut in half goes.
+    private mutating func cut(to newColumns: Int) {
+        guard newColumns != columns else { return }
+        for i in all.indices {
+            if all[i].storedCells <= newColumns, !all[i].wrapped {
+                all[i].columns = newColumns
+                continue
             }
-            if !row.wrapped {
-                while let last = cells.last, Self.isPlainBlank(last) { cells.removeLast() }
+            var row = all[i].row
+            row.hasEdge = false
+            if newColumns > columns {
+                row.continues = false
+                // Rows made wider are copied, and no longer go on in the next.
+                row.cells += Array(repeating: .blank, count: newColumns - columns)
+                row.wrapped = false
+                all[i] = VTPackedRow(row)
+                continue
             }
-            currentPrompts.append((current.count, row.prompt))
-            current += cells
-            if !row.wrapped {
-                lines.append(current)
-                linePrompts.append(currentPrompts)
-                current = []
-                currentPrompts = []
+            row.cells.removeLast(columns - newColumns)
+            if row.cells[newColumns - 1].width == 2 { row.cells[newColumns - 1] = .blank }
+            all[i] = VTPackedRow(row)
+        }
+        for i in pins.indices { if let pin = pins[i], pin.column >= newColumns { pins[i]?.column = newColumns - 1 } }
+        columns = newColumns
+    }
+
+    /// `resizeCols`: the rows wrapped again, and the cursor kept as far from the end of the screen as it was when that
+    /// needs no rows of text.
+    private mutating func reflow(to newColumns: Int) {
+        let remaining = max(0, rows - (oldCursorRow + 1)), wrapped = wrappedRowsToCursor()
+        wrap(at: newColumns)
+        columns = newColumns
+        append(blanks: rows - all.count)
+        guard let cursor = pins[0], cursor.row >= top else { return }
+        let more = max(0, wrappedRowsToCursor() - wrapped), below = rows - (cursor.row - top + 1)
+        append(blanks: max(0, max(0, remaining - more) - below))
+    }
+
+    /// The rows from the screen's first to the cursor's that go on from the row before.
+    private func wrappedRowsToCursor() -> Int {
+        guard let cursor = pins[0], cursor.row >= top else { return 0 }
+        return (top...cursor.row).filter { all[$0].continues }.count
+    }
+
+    /// `ReflowCursor.reflowRow` for each row.
+    private mutating func wrap(at newColumns: Int) {
+        var made = Reflowed(columns: newColumns)
+        made.done.reserveCapacity(all.count)
+        var pinned: [Int: [Int]] = [:]
+        for (i, pin) in pins.enumerated() { if let pin { pinned[pin.row, default: []].append(i) } }
+        for index in all.indices {
+            let row = all[index], points = pinned[index] ?? []
+            // Most lines are a row that fits: only its width changes.
+            if !row.wrapped, made.isAtLineStart, row.fits(newColumns), points.allSatisfy({ (pins[$0]?.column ?? 0) < newColumns }) {
+                if row.storedCells == 0, row.prompt == .none, points.isEmpty {
+                    if !row.continues { made.newRows += 1 }
+                } else {
+                    let place = made.add(row)
+                    for i in points { pins[i]?.row = place }
+                }
+                continue
+            }
+            let source = row.row
+            var length = columns
+            if !source.wrapped {
+                while length > 0, source.cells[length - 1].isUnused { length -= 1 }
+                if length == 0, source.prompt != .none { length = 1 }
+            }
+            // What points past the text keeps its place as far as the new row has it.
+            for i in points where i != 0 {
+                guard var pin = pins[i] else { continue }
+                if pin.column >= length { pin.column = min(pin.column, newColumns - 1 - made.startColumn) }
+                pins[i] = pin
+                length = max(length, pin.column + 1)
+            }
+            if points.contains(0), let cursor = pins[0] { length = max(length, cursor.column + 1) }
+            // A blank row is only made once a row with something in it follows.
+            guard length > 0 else {
+                if !source.continues { made.newRows += 1 }
+                continue
+            }
+            for move in made.add(source, length, points.compactMap { i in pins[i].map { (i, $0.column) } }) {
+                pins[move.pin] = (move.row, move.column)
             }
         }
-        if !current.isEmpty {
-            lines.append(current)
-            linePrompts.append(currentPrompts)
+        all = made.finished()
+    }
+
+    /// The cursors after it: one whose row went into the history goes home, and a pending wrap that is no longer at the
+    /// edge is the next cell.
+    private mutating func finishCursors() {
+        func finished(_ pin: (row: Int, column: Int)?, _ wraps: Bool) -> VTScreen.Cursor {
+            var place = (row: top, column: 0)
+            if let pin, pin.row >= top { place = pin }
+            return wraps && place.column != columns - 1 ? (place.row, place.column + 1, false) : (place.row, place.column, wraps)
+        }
+        let cursor = finished(pins[0], wraps)
+        (pins[0], wraps) = ((cursor.row, cursor.column), cursor.wraps)
+        if hasSaved {
+            let isKept = (pins[1]?.row ?? -1) >= top, place = finished(pins[1], isKept && saved?.wrap == true)
+            pins[1] = (place.row, place.column)
+            saved?.wrap = place.wraps
+        }
+    }
+
+    /// Blanks the prompt the cursor is in, for the shell draws it anew (`clearPromptForRedraw`).
+    mutating func clearPrompt(_ redraw: VTScreen.PromptRedraw) {
+        guard let cursor = pins[0] else { return }
+        let start: Int?
+        switch redraw {
+        case .none: return
+        case .last: start = cursor.row
+        case .all:
+            // The prompt at or above the cursor, from its first row.
+            var row = cursor.row
+            while row >= 0, all[row].prompt == .none { row -= 1 }
+            while row > 0, all[row].prompt == .continuation, all[row - 1].prompt != .none { row -= 1 }
+            start = row >= 0 ? row : nil
+        }
+        guard let start else { return }
+        for i in start..<(redraw == .last ? start + 1 : all.count) {
+            all[i] = VTPackedRow(VTRow(cells: Array(repeating: .blank, count: columns), used: 0, wrapped: all[i].wrapped, hasEdge: false,
+                                        continues: all[i].continues, prompt: all[i].prompt))
+        }
+    }
+
+    /// The alternate screen keeps none; what points there goes to the top left.
+    mutating func dropHistory() {
+        let gone = top
+        all.removeFirst(gone)
+        for i in pins.indices { if let pin = pins[i] { pins[i] = pin.row < gone ? (0, 0) : (pin.row - gone, pin.column) } }
+    }
+
+    /// The result, with at most `historyLimit` rows of history; a point in rows dropped for that is nil.
+    func take(historyLimit: Int) -> (history: [VTPackedRow], grid: [VTRow], cursor: VTScreen.Cursor, saved: VTScreen.SavedCursor?,
+                                      points: [VTScreen.Position?]) {
+        let dropped = max(0, top - historyLimit)
+        var saved = saved
+        if hasSaved, let place = pins[1] {
+            saved?.row = place.row - top
+            saved?.column = place.column
+        }
+        let points = pins.dropFirst(hasSaved ? 2 : 1).map { pin -> VTScreen.Position? in
+            pin.flatMap { $0.row >= dropped ? ($0.row - dropped, $0.column) : nil }
+        }
+        return (Array(all[dropped..<top]), all[top...].map(\.row), ((pins[0]?.row ?? top) - top, pins[0]?.column ?? 0, wraps), saved, points)
+    }
+
+    /// The rows made so far, and the one being written.
+    private struct Reflowed {
+        var done: [VTPackedRow] = []
+        /// Rows to begin before the next text.
+        var newRows = 0
+        private let columns: Int
+        /// Nil: the last of `done`, which is whole.
+        private var current: VTRow?
+        private var x = 0
+
+        init(columns: Int) {
+            self.columns = columns
+            current = VTRow(columns: columns)
         }
 
-        // 2. Lines wrapped at the new width. `out` keeps the newest rows only: once a line before the cursor's ends,
-        // rows that can be neither on the screen nor in the scrollback are dropped (`dropped` counts them).
-        var out: [VTRow] = []
-        var dropped = 0
-        var markOut = marks.map { _ in (row: 0, column: 0, wrap: false) }
-        var screenStartRow = 0
-        for (lineIndex, line) in lines.enumerated() {
-            if lineIndex == screenStartLine { screenStartRow = dropped + out.count }
-            var start = 0
-            let prompts = linePrompts[lineIndex]
-            var prompt = 0
-            repeat {
-                var end = min(start + newColumns, line.count)
-                // A wide character is not split: its head moves to the next row.
-                if end < line.count, end > start + 1, line[end].isWideTail { end -= 1 }
-                var row = VTRow(columns: newColumns)
-                for (i, cell) in line[start..<end].enumerated() { row.cells[i] = cell }
-                row.wrapped = end < line.count
-                while prompt + 1 < prompts.count, prompts[prompt + 1].offset <= start { prompt += 1 }
-                row.prompt = prompts.isEmpty ? .none : prompts[prompt].prompt
-                let last = end >= line.count
-                for m in marks.indices where markLine[m] == lineIndex {
-                    let offset = markOffset[m]
-                    if offset >= start, offset < end || last {
-                        let placed = Self.place(offset - start - (marks[m].wrap ? 1 : 0), wrap: marks[m].wrap,
-                                                columns: newColumns)
-                        markOut[m] = (dropped + out.count, placed.column, placed.wrap)
-                    }
-                }
-                if lineIndex == screenStartLine, screenStartOffset >= start, screenStartOffset < end {
-                    screenStartRow = dropped + out.count
-                }
-                out.append(row)
-                start = max(end, start + 1)
-            } while start < line.count
-            // The screen began after this line's text (its first row was erased into the line it continued).
-            if lineIndex == screenStartLine, screenStartOffset > 0, screenStartOffset >= line.count {
-                screenStartRow = dropped + out.count
-            }
-            if let first = markLine.first, lineIndex < first, out.count > 2 * keepRows {
-                let extra = out.count - keepRows
-                out.removeFirst(extra)
-                dropped += extra
+        var isAtLineStart: Bool { newRows > 0 || (done.isEmpty && x == 0) }
+        /// Where the next source row's text begins.
+        var startColumn: Int { newRows > 0 || x == columns ? 0 : x }
+
+        private mutating func nextRow() {
+            if let current { done.append(VTPackedRow(current)) }
+            (current, x) = (VTRow(columns: columns), 0)
+        }
+
+        private mutating func beginRows() {
+            while newRows > 0 {
+                nextRow()
+                newRows -= 1
             }
         }
-        if out.isEmpty { out.append(VTRow(columns: newColumns)) }
-        return (out, dropped, markOut, screenStartRow)
+
+        /// A row as it is but for its width; gives back its place.
+        mutating func add(_ row: VTPackedRow) -> Int {
+            beginRows()
+            var same = row
+            same.columns = columns
+            done.append(same)
+            (current, newRows) = (nil, 1)
+            return done.count - 1
+        }
+
+        /// The first `length` cells of `source`; gives back where its cells at the `points` went.
+        mutating func add(_ source: VTRow, _ length: Int, _ points: [(pin: Int, column: Int)]) -> [(pin: Int, row: Int, column: Int)] {
+            beginRows()
+            var moved: [(pin: Int, row: Int, column: Int)] = []
+            current?.prompt = source.prompt
+            for i in 0..<length {
+                let cell = source.cells[i]
+                if x == columns { wrap(source.prompt) }
+                for point in points where point.column == i { moved.append((point.pin, done.count, x)) }
+                // The cell a wide character had no room in is no part of the line.
+                if source.hasEdge, i == source.cells.count - 1 { continue }
+                if cell.width == 2, x == columns - 1 {
+                    current?.hasEdge = true
+                    wrap(source.prompt)
+                    for point in points where point.column == i { moved.append((point.pin, done.count, x)) }
+                }
+                current?.cells[x] = cell
+                x += 1
+            }
+            if !source.wrapped { newRows += 1 }
+            return moved
+        }
+
+        private mutating func wrap(_ prompt: VTRowPrompt) {
+            current?.wrapped = true
+            nextRow()
+            current?.prompt = prompt
+            current?.continues = true
+        }
+
+        func finished() -> [VTPackedRow] { current.map { done + [VTPackedRow($0)] } ?? done }
     }
 }

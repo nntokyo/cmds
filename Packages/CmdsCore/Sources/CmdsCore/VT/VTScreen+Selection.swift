@@ -60,7 +60,7 @@ extension VTScreen {
     /// The point is the blank a wide character that did not fit left at the end of a wrapped row (a spacer head).
     private func isSpacerHead(_ p: VTSelection.Point) -> Bool {
         guard p.column == columns - 1, p.row + 1 < screenRowCount, rowIsWrapped(p.row) else { return false }
-        return Self.endsInSpacerHead(screenRow(p.row), next: screenRow(p.row + 1))
+        return Self.endsInSpacerHead(screenRow(p.row))
     }
 
     // MARK: The selection
@@ -387,7 +387,7 @@ extension VTScreen {
         var blankCells = 0
         for r in tl.row...br.row {
             let row = screenRow(r)
-            let spacerHead = row.wrapped && r + 1 < count && Self.endsInSpacerHead(row, next: screenRow(r + 1))
+            let spacerHead = Self.endsInSpacerHead(row)
             let rowEnd = min(selection.rectangle || r == br.row ? endX + 1 : columns, row.cells.count)
             var rowStart = 0
             if startX > 0, selection.rectangle || r == tl.row, startX < row.cells.count {

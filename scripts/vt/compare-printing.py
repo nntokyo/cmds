@@ -58,7 +58,7 @@ def main():
         raise SystemExit("the engines did not answer every input")
     differ = [i for i in range(count) if answers[i] != shown[i]]
     print(f"{count} inputs, {len(differ)} differ")
-    for i in sorted(differ, key=lambda i: sum(len(p[0]) for p in inputs[i][2]))[:5]:
+    for i in sorted(differ, key=lambda i: sum(len(p[0]) for p in inputs[i][2]))[:int(args[args.index("--show") + 1]) if "--show" in args else 5]:
         rows, columns, parts = inputs[i]
         shown_parts = " ".join(f"{text.decode(errors='replace')!a}" + (f" -> {r}x{c}" if r else "") for text, r, c in parts)
         print(f"{rows}x{columns} {shown_parts}\n  libghostty {answers[i]}\n  own engine {shown[i]}")

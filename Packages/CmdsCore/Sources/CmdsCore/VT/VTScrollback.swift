@@ -96,6 +96,9 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
         }
     }
 
+    /// All rows, oldest first.
+    var allPacked: [VTPackedRow] { head == 0 ? storage : Array(storage[head...]) }
+
     /// The OSC 8 links of all rows.
     func forEachLink(_ body: (Int32) -> Void) {
         for row in storage[head...] { row.forEachLink(body) }
