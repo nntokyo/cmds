@@ -4,7 +4,9 @@ import Foundation
 /// `ImageStorage` (graphics_storage.zig).
 struct VTImageStore: Sendable {
     struct Stored: Sendable {
+        /// The first frame of an animation.
         var image: VTImage
+        var animation = VTImageAnimation()
         /// The number (`I`) the program gave it; 0: none.
         var number: UInt32 = 0
         /// For a short time only: goes before others.
@@ -15,7 +17,19 @@ struct VTImageStore: Sendable {
         fileprivate(set) var age = 0
         /// How many placements show it.
         fileprivate(set) var uses = 0
-        var bytes: Int { image.pixels.count }
+        /// Each frame is as large as the image.
+        var bytes: Int { image.pixels.count * animation.count }
+        /// The frame that shows.
+        var shown: VTImage { frame(animation.playback.current)! }
+
+        /// From 0.
+        func frame(_ index: Int) -> VTImage? {
+            index == 0 ? image : animation.frames.indices.contains(index - 1) ? animation.frames[index - 1].image : nil
+        }
+
+        fileprivate mutating func changeFrame(_ index: Int, _ change: (inout VTImage) -> Void) {
+            if index == 0 { change(&image) } else { change(&animation.frames[index - 1].image) }
+        }
     }
 
     struct Key: Hashable, Sendable {
@@ -67,9 +81,14 @@ struct VTImageStore: Sendable {
         var loader: VTImageLoader
         /// What the command that began it said; those that go on only bring data.
         var stored: (id: UInt32, number: UInt32, isTransient: Bool, isImplicit: Bool)
-        var display: VTGraphicsCommand.Display?
+        var purpose: Purpose
         var response: VTGraphicsResponse
         var quiet: VTGraphicsCommand.Quiet
+
+        enum Purpose: Sendable {
+            case image(VTGraphicsCommand.Display?)
+            case frame(VTGraphicsCommand.FrameLoading)
+        }
     }
 
     // MARK: Images
@@ -102,9 +121,9 @@ struct VTImageStore: Sendable {
     }
 
     /// Images go until there is room for `more`: first those that show nowhere, of those the transient ones, of those the oldest.
-    private mutating func makeRoom(for more: Int) {
+    private mutating func makeRoom(for more: Int, besides kept: UInt32? = nil) {
         guard bytes + more > limit else { return }
-        let order = images.sorted {
+        let order = images.filter { $0.key != kept }.sorted {
             let a = ($0.value.uses > 0 ? 1 : 0, $0.value.isTransient ? 0 : 1, $0.value.age)
             let b = ($1.value.uses > 0 ? 1 : 0, $1.value.isTransient ? 0 : 1, $1.value.age)
             return a < b
@@ -123,6 +142,56 @@ struct VTImageStore: Sendable {
         removePlacements { key, _ in ids.contains(key.image) }
         for id in ids { if let old = images.removeValue(forKey: id) { bytes -= old.bytes } }
     }
+
+    // MARK: Animations
+
+    /// Changes an image's animation, not its frames' pixels or number.
+    mutating func updateAnimation(_ id: UInt32, _ change: (inout VTImageAnimation) -> Void) {
+        guard images[id] != nil else { return }
+        change(&images[id]!.animation)
+    }
+
+    /// Changes a frame's pixels: in place, when the caller does not have the frame too.
+    mutating func changeFrame(_ index: Int, of id: UInt32, _ change: (inout VTImage) -> Void) {
+        guard images[id]?.frame(index) != nil else { return }
+        images[id]!.changeFrame(index, change)
+    }
+
+    /// Adds a frame; other images go for it when there is no room. False: there is none.
+    mutating func addFrame(_ frame: VTImageAnimation.Frame, to id: UInt32) -> Bool {
+        let more = frame.image.pixels.count
+        guard let stored = images[id], stored.bytes + more <= limit else { return false }
+        makeRoom(for: more, besides: id)
+        // It may have been a part of what went.
+        guard images[id] != nil else { return false }
+        images[id]!.animation.frames.append(frame)
+        bytes += more
+        return true
+    }
+
+    /// Removes a frame, from 1; 0 is the first and one past the end the last. When it is the one that shows, the one that takes
+    /// its place does. False: it is the only one.
+    mutating func removeFrame(_ number: UInt32, of id: UInt32) -> Bool {
+        guard var stored = images[id], !stored.animation.frames.isEmpty else { return false }
+        let index = min(max(Int(number), 1), stored.animation.count) - 1, before = stored.bytes
+        let next = stored.animation.frames.remove(at: max(index - 1, 0))
+        if index == 0 { (stored.image, stored.animation.firstGap) = (next.image, next.gap) }
+        var playback = stored.animation.playback
+        if index < playback.current { playback.current -= 1 } else if index == playback.current {
+            (playback.current, playback.shownAt) = (min(index, stored.animation.count - 1), nil)
+        }
+        stored.animation.playback = playback
+        images[id] = stored
+        bytes += stored.bytes - before
+        return true
+    }
+
+    mutating func play(_ steps: [UInt32: VTImageAnimation.Playback]) {
+        for (id, playback) in steps { updateAnimation(id) { $0.playback = playback } }
+    }
+
+    /// Whether any image plays: only then time matters.
+    var plays: Bool { images.values.contains { $0.animation.playback.state != .stopped && !$0.animation.frames.isEmpty } }
 
     // MARK: Placements
 

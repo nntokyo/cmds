@@ -135,7 +135,7 @@ final class VTImagePlacementTests: XCTestCase {
         send("i=3,s=1,v=1,m=1;AAA=")
         let begun = try XCTUnwrap(store.loading)
         terminal.screen.images.loading = .init(loader: try VTImageLoader(.init(width: 1, height: 1), payload: [0, 0, 0], limit: 3),
-                                               stored: begun.stored, display: nil, response: begun.response, quiet: .no)
+                                               stored: begun.stored, purpose: .image(nil), response: begun.response, quiet: .no)
         XCTAssertEqual(send("m=1;AAA="), "i=3;EINVAL: invalid data")
         XCTAssertEqual(send("m=0;AAA="), "i=3;EINVAL: invalid data")
         XCTAssertNil(store.loading)
@@ -186,6 +186,16 @@ final class VTImagePlacementTests: XCTestCase {
         feed("~[5;1H\n")
         image(1, 1, "i=2,q=2")
         image(1, 1, "i=3,q=2")
+        XCTAssertEqual(ids, [2, 3])
+        // Nor for a frame.
+        make(history: 0)
+        terminal.screen.images.limit = 12
+        image(1, 1)
+        send("a=p,i=1,C=1,q=2")
+        feed("~[5;1H\n")
+        image(1, 1, "i=2,q=2")
+        image(1, 1, "i=3,q=2")
+        send("a=f,i=3,s=1,v=1,q=2;AAAAAA==")
         XCTAssertEqual(ids, [2, 3])
     }
 

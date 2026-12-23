@@ -5,15 +5,31 @@ import Foundation
 import ImageIO
 import zlib
 
-/// An image a program sent (Kitty graphics), decoded. It never changes: another one is another object.
-final class VTImage: Sendable {
+/// An image a program sent (Kitty graphics), decoded. It never changes while anybody has it: another one is another object, though
+/// it may have taken over the pixels of one nobody else had (`put`).
+final class VTImage: @unchecked Sendable {
     let width: Int
     let height: Int
     /// RGBA, premultiplied, row by row from the top. libghostty keeps three-byte RGB, and multiplies only
     /// when it draws.
-    let pixels: [UInt8]
+    private(set) var pixels: [UInt8]
 
     init(width: Int, height: Int, pixels: [UInt8]) { (self.width, self.height, self.pixels) = (width, height, pixels) }
+
+    /// The pixels of an image that is about to go: only for its last holder.
+    fileprivate func givenUpPixels() -> [UInt8] {
+        var given: [UInt8] = []
+        swap(&given, &pixels)
+        return given
+    }
+
+    /// Changes the pixels of `image`, which becomes another object. In place when nobody else has it, so a small change of a large
+    /// image costs little.
+    static func change(_ image: inout VTImage, _ body: (UnsafeMutableBufferPointer<UInt8>) -> Void) {
+        var pixels = isKnownUniquelyReferenced(&image) ? image.givenUpPixels() : image.pixels
+        pixels.withUnsafeMutableBufferPointer { body($0) }
+        image = VTImage(width: image.width, height: image.height, pixels: pixels)
+    }
 }
 
 /// Why an image cannot be used, as the program is told.

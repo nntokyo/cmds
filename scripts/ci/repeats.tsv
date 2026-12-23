@@ -106,7 +106,7 @@ App/WakeHelper/main.swift	1	one shot: the helper exits 60 s after its last conne
 Packages/CmdsCore/Sources/CmdsCore/Files/SSHFileConnection.swift	1	bounded: up to 20 looks, 25 ms apart, for the rest of ssh's stderr
 Packages/CmdsCore/Sources/CmdsCore/Files/TransferQueue.swift	1	one shot, one pending: transfer changes told at most every 0.1 s
 Packages/CmdsCore/Sources/CmdsCore/LocalLLM/OllamaClient.swift	1	one shot: the time limit of a request; cancelled when the request ends
-Packages/CmdsCore/Sources/CmdsCore/VT/VTScreenRenderer.swift	2	table: VTScreenRenderer
+Packages/CmdsCore/Sources/CmdsCore/VT/VTScreenRenderer.swift	3	table: VTScreenRenderer (a failed frame, watchPrompt, play)
 Packages/CmdsCore/Sources/CmdsCore/VT/VTSession.swift	2	table: VTSession.exitTold; and the end of synchronized output, a second after it was last set, one at a time
 Packages/CmdsCore/Sources/cmds-cli/Commands.swift	1	CLI `stats --watch`: every 2 s (0.5 to 3600) until interrupted or a call fails
 Packages/CmdsCore/Sources/cmds-cli/DevToolsCommands.swift	1	CLI `browser console --follow`: every 0.5 s until interrupted or a call fails

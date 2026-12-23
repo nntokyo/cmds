@@ -86,7 +86,7 @@ final class VTMetalRendererTests: XCTestCase {
 
     private func drawing(_ image: VTImage, _ x: Int, _ y: Int, _ width: Int, _ height: Int, z: Int = 0,
                          source: SIMD4<Float>? = nil) -> VTImageDrawing {
-        VTImageDrawing(image: image, place: SIMD4(Float(x), Float(y), Float(width), Float(height)),
+        VTImageDrawing(id: 1, image: image, place: SIMD4(Float(x), Float(y), Float(width), Float(height)),
                        source: source ?? SIMD4(0, 0, Float(image.width), Float(image.height)), z: z)
     }
 
