@@ -37,11 +37,31 @@ final class VTPackedRowTests: XCTestCase {
     /// A full table knows its clusters still, and takes no new ones.
     func testAFullTableOfClusters() {
         let table = VTCellText.Clusters(limit: 2)
-        XCTAssertEqual(table.index(of: ["e", "\u{301}"]), 0)
-        XCTAssertEqual(table.index(of: ["a", "\u{301}"]), 1)
-        XCTAssertNil(table.index(of: ["o", "\u{301}"]))
-        XCTAssertEqual(table.index(of: ["e", "\u{301}"]), 0)
-        XCTAssertEqual(table.text(1), "a\u{301}")
+        var quota = 9
+        func index(_ before: UInt32) -> UInt32? { table.index(of: .init(before: before, last: 0x301), quota: &quota) }
+        XCTAssertEqual(index(1), 0)
+        XCTAssertEqual(index(2), 1)
+        XCTAssertNil(index(3))
+        XCTAssertEqual(index(1), 0)
+        XCTAssertEqual(quota, 7)
+    }
+
+    /// A terminal that made up too many clusters shows no more new ones; what it shows stays, and others go on.
+    func testOneTerminalsManyClusters() {
+        var many = VTTerminal(rows: 3, columns: 40), other = many
+        many.screen.clusterQuota = 100
+        // Marks no other test puts together.
+        let marks = (UInt32(0x1DC0)...0x1DDF).compactMap(Unicode.Scalar.init)
+        many.feed(Data("e\u{301}\r\n".utf8))
+        for a in marks { for b in marks { many.feed(Data("\rx\(a)\(b)".utf8)) } }
+        XCTAssertEqual(many.screen.clusterQuota, 0)
+        XCTAssertEqual(many.screen.grid[0].cells[0].text.unicodeScalars.count, 2)
+        XCTAssertEqual(many.screen.grid[1].cells[0].text, "x", "without its marks, not without its letter")
+        XCTAssertEqual(many.screen.cursorColumn, 1)
+        many.feed(Data("\r\ne\u{301}".utf8))
+        XCTAssertEqual(many.screen.grid[2].cells[0].text, "e\u{301}", "known ones still show")
+        other.feed(Data("y\u{1DC0}\u{1DC1}".utf8))
+        XCTAssertEqual(Array(other.screen.grid[0].cells[0].text.unicodeScalars), ["y", "\u{1DC0}", "\u{1DC1}"])
     }
 
     /// The table of widths and joining says what looking each character up says.

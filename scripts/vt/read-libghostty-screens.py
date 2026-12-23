@@ -91,10 +91,11 @@ def refuse(app):
     if not app.endswith(".app") or not os.path.isdir(app):
         return "not an app bundle"
     macos = os.path.join(app, "Contents", "MacOS")
-    # The method's name is in DEBUG builds only (in the binary or Xcode's debug dylib next to it).
+    # A method's name that is in DEBUG builds only (in the binary or Xcode's debug dylib next to it); one of more than 15
+    # letters, as an optimised build has shorter ones in its code.
     if not os.path.isfile(os.path.join(macos, "cmds")) or subprocess.run(
-            ["grep", "-r", "-q", "-a", "-F", "debug.vt_replay", macos]).returncode != 0:
-        return "not a DEBUG build of cmds (no debug.vt_replay)"
+            ["grep", "-r", "-q", "-a", "-F", "debug.offscreen_snapshot", macos]).returncode != 0:
+        return "not a DEBUG build of cmds (no debug.offscreen_snapshot)"
     return None
 
 

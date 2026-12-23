@@ -180,6 +180,9 @@ public struct VTScreen: Sendable {
     var lastPrinted: (glyph: VTCellText, width: Int)?
     /// The grapheme printed last, while more scalars may still join it (even from a later read).
     var cluster: Cluster?
+    /// How many clusters no terminal showed before this one may still add (`VTCellText`). Then a mark that would make
+    /// another is dropped.
+    var clusterQuota = 1 << 18
     /// The cells of a new row as made last (`clearRow`).
     private var blanks: [VTCell] = []
 
@@ -241,8 +244,9 @@ public struct VTScreen: Sendable {
         // ASCII never joins (`VTWidth.extends`).
         if scalar.value >= 0x7F, var current = cluster, isCurrent(current),
            VTWidth.extends(scalar, cluster: current.scalars) {
+            guard let glyph = current.glyph.adding(scalar, quota: &clusterQuota) else { return }
             current.more.append(scalar)
-            current.glyph = VTCellText(current.scalars)
+            current.glyph = glyph
             grow(current)
             return
         }
@@ -251,7 +255,7 @@ public struct VTScreen: Sendable {
         let width = VTWidth.width(of: scalar), glyph = VTCellText(scalar)
         guard width > 0, let at = print(glyph, width: width) else {
             // A zero-width character that breaks from the previous grapheme is dropped, as libghostty does.
-            if width == 0, !VTWidth.isDroppedAlone(scalar) { appendToPrevious(glyph.text) }
+            if width == 0, !VTWidth.isDroppedAlone(scalar) { appendToPrevious([scalar]) }
             return
         }
         cluster = Cluster(row: at.row, column: at.column, first: scalar, glyph: glyph, width: width,
@@ -371,7 +375,7 @@ public struct VTScreen: Sendable {
     private mutating func print(_ grapheme: VTCellText, width: Int) -> (row: Int, column: Int)? {
         cluster = nil
         guard width > 0 else {
-            appendToPrevious(grapheme.text)
+            appendToPrevious(grapheme.scalars)
             return nil
         }
         // A one-column screen has no room for a wide character: it takes the one column.
@@ -439,7 +443,7 @@ public struct VTScreen: Sendable {
         if kept == .prompt { grid[cursorRow].prompt = .continuation }
     }
 
-    private mutating func appendToPrevious(_ mark: String) {
+    private mutating func appendToPrevious(_ marks: [Unicode.Scalar]) {
         // Without autowrap the cursor stays on the last column (or the right margin) once it wrote there.
         let last = cursorColumn > rightMargin ? columns - 1 : rightMargin
         let stayed = pendingWrap
@@ -448,10 +452,11 @@ public struct VTScreen: Sendable {
         // At the row's start, or after an empty cell, it has nothing to join and is dropped, as libghostty does.
         guard column >= 0 else { return }
         if grid[cursorRow].cells[column].isWideTail, column > 0 { column -= 1 }
-        let text = grid[cursorRow].cells[column].text
+        var glyph = grid[cursorRow].cells[column].glyph
         // Bounded like a cluster: marks past `VTWidth.maxScalars` are dropped.
-        guard !text.isEmpty, text.unicodeScalars.count < VTWidth.maxScalars else { return }
-        grid[cursorRow].cells[column].text += mark
+        guard !glyph.isEmpty, glyph.scalars.count < VTWidth.maxScalars else { return }
+        for mark in marks { glyph = glyph.adding(mark, quota: &clusterQuota) ?? glyph }
+        grid[cursorRow].cells[column].glyph = glyph
     }
 
     /// Blanks half of a wide character left by an edit: a tail without its head, or a head without its tail.

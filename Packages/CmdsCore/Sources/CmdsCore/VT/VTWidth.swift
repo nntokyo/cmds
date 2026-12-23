@@ -48,7 +48,7 @@ public enum VTWidth {
 
     /// For each scalar below U+10000 its width, and 4 when it joins no cluster whatever came before: looked up once, as
     /// Japanese, Chinese and Korean text asks for every character.
-    private static let basicPlane: [UInt8] = (UInt32(0)..<0x10000).map { v in
+    static let basicPlane: [UInt8] = (UInt32(0)..<0x10000).map { v in
         guard let scalar = Unicode.Scalar(v) else { return 0 }
         let isMark = contains(VTWidthTables.zeroWidth, v) || scalar.properties.generalCategory == .spacingMark
         let joins = isMark || isPictograph(scalar) || hangulJoins(scalar, after: "a") != nil
