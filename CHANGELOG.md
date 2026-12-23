@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Menu bar item (#1221): while agents work and the menu is closed, the arc around the number moves on by one step a
+  second. It moved about 7 times a second with cmds in front and 3 times behind other apps, and macOS draws the whole
+  item again for each step. With the menu open it turns as before, and so it
+  does while the assistant listens. Measured with optimised Debug builds on a test instance
+  with 6 working agents (medians of three 7-second runs, this Mac busy with other builds): the app's CPU 11.6 % in front
+  and 6.3 % behind → 2.4 %; 0.7 % with the arc still.
 - Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
   Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
   on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the

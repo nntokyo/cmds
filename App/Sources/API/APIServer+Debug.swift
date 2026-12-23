@@ -519,7 +519,8 @@ extension APIServer {
             }
         case "debug.menubar_animation":
             // Tests only: the menu bar item's spinner and pulse; `action` sleep/wake/resign/activate/lock/unlock/saver/
-            // saverStop (#638), front/back/auto (the frame rate) and compare with `dir` (the cached frames, #1157).
+            // saverStop (#638), front/back/menu/auto (the pace), open/close (the menu's own calls without showing it,
+            // #1221) and compare with `dir` (the cached frames, #1157).
             guard let item = MenuBarStatusItem.shared else { throw RPCError.invalidParams("no menu bar item") }
             connection.reply(id: id, result: item.debugAnimation(try params.string("action"), dir: try params.string("dir")))
         case "debug.menubar_reply":
