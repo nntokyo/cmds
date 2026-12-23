@@ -117,7 +117,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      values read from a pane. `term` and `termProgram` are options: which `TERM` and
      `TERM_PROGRAM` the own engine announces is decided at switch-over (stage 5), when it is known which
      `xterm-ghostty` capabilities it covers.
-   - **Session** (`VTSession`): a pty read into a `VTTerminal` on a queue of its own, replies written back, and
+   - **Session** (`VTSession`): a pty read on one queue and parsed into a `VTTerminal` on another (up to 256 KB
+     wait between them, so a program that writes a lot goes on meanwhile), replies written back, and
      keys, mouse, paste, focus and raw bytes (an agent's typing, an input method's committed text) encoded for the
      program; tested end to end with `/bin/sh` (typing through the key encoder, a DSR reply read by the program,
      SIGHUP on close). Input-method preedit stays in the view: only committed text reaches the session. Replies
@@ -371,7 +372,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    second at most), finds fonts, shapes, and draws into an `IOSurface`; the main thread only sets it as a layer's
    contents. One frame is made at a time and what comes meanwhile becomes one more, `updateLayer` asks at most once a
    display frame and not for a window nobody sees, and a row is drawn again only when it changed, also after it scrolled.
-   The session's lock lets whoever waits go before the reader of the output (`VTSessionLock`), or a flood would hold up
+   The session's lock lets whoever waits go before the parser of the output (`VTSessionLock`), or a flood would hold up
    the renderer and the main thread. Terminals with the same font share its glyphs. The cursor blinks (0.6 s a half, as
    there) only in the focused view of the key window, and stays on while output comes; while nothing else changes, it
    goes from one to the other of two images made once (`VTSession.drawingState` tells). A terminal nobody sees frees its
@@ -517,8 +518,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    |---|---|---|
    | `seq 1 2000000`, wall s | 2.80 (2.78–2.83) | 2.31 (2.31–2.32) |
    | the same, CPU s | 6.55 (6.50–6.57) | 3.40 (3.38–3.48) |
-   | coloured `git log -p`, 5.5 MB, wall s | 0.04 (0.04–0.04) | **0.13** (0.13–0.13) |
-   | the same, CPU s | 0.13 (0.12–0.19) | **0.18** (0.18–0.22) |
+   | coloured `git log -p`, 5.5 MB, wall s ¹ | 0.04 (0.04–0.07) | **0.06** (0.06–0.07) |
+   | the same, CPU s ¹ | 0.15 (0.13–0.23) | 0.11 (0.11–0.12) |
    | idle, focused, steady cursor, CPU ms a second | 6.32 (6.27–6.37) | 2.09 (2.04–2.14) |
    | idle, focused, blinking cursor, CPU ms a second | 6.31 (6.20–6.41) | 4.14 (4.09–4.19) |
    | key to image, median ms | 23.1 (22.8–23.3) | 2.7 (2.7–3.1) |
@@ -526,7 +527,13 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    | the same after 20,000 lines of 100 characters, MB | 4.7 (4.6–5.3) | **6.1** (5.8–6.1) |
 
    libghostty makes a frame every 0.6 s also while a focused cursor is steady. The own engine is behind in the numbers in
-   bold: a tenth of a second for 5.5 MB of coloured text, and 1.4 MB a pane.
+   bold: some 0.02 s for 5.5 MB of coloured text, and 1.4 MB a pane.
+
+   ¹ Measured again, at a load of 36 to 46, after reading was split from parsing (`VTSession`: macOS hands a pty's output out
+   1 KB at a time, and the program waited while each piece was parsed); before it 0.13 s and 0.18 s of CPU. In the same
+   run the other rows were as far ahead as above: `seq` 2.48 s and 3.98 s of CPU against 3.52 and 7.91, key to image 2.8 ms
+   against 24.0. A piece under 1 KB is parsed on the thread that read it: handed over like the others, `seq` took 5.71 s
+   of CPU.
 
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is
