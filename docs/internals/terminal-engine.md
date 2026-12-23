@@ -474,18 +474,24 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `mouse-scroll-multiplier`'s defaults (precise ×1, discrete ×3, macOS ticks at least one). A key that sends
    something, typed or sent text and a paste go back to the output (`scroll-to-bottom = keystroke`; output does
    not). `scroll(toRow:)` moves the viewport, and the engine's search scrolls the selected hit to the top when none
-   of its rows is shown (`TerminalSearch.select` with `if_needed`). The keys are libghostty's macOS
-   defaults (`VTKeyBinding`): ⌘Home and ⌘End (`scroll_to_top`, `scroll_to_bottom`), ⌘Page Up and ⌘Page Down (a
-   screen's rows), ⌘↑/⌘↓ and ⇧⌘↑/⇧⌘↓ (`jump_to_prompt`) and ⌘J (`scroll_to_selection`, by its character; without a
-   selection the key goes on, as a "performable" binding). ⌘←, ⌘→ and ⌘⌫ send ⌃A, ⌃E and ⌃U, ⌥← and ⌥→ ESC b and
-   ESC f; ⇧ with an arrow, Page Up, Page Down, Home or End moves the end of a selection and keeps it in sight; ⌘E
-   searches the selected text. ⌘K clears the screen and the history (`VTScreen.clearAll`): at a prompt all of it, and
-   the shell draws its prompt again on a form feed; in a running program what is above the cursor; on the alternate
-   screen nothing. libghostty clears the history first, so the screen of a prompt stays in it; here it goes too. None
-   of these work while the input method composes, and the user's own `keybind` lines are not read yet. A selection drag at or past the top or bottom edge (within a pixel, `autoscroll_buffer`)
-   scrolls a row every 15 ms (`selection_scroll_ms`) and drags the selection to the pointer's cell again
-   (`SelectionGesture.autoscrollTick`) until the pointer moves back in, the button goes up or the press's screen is
-   gone.
+   of its rows is shown (`TerminalSearch.select` with `if_needed`).
+
+   The keys are libghostty's macOS defaults (`VTKeyBinding`): ⌘Home and ⌘End (`scroll_to_top`,
+   `scroll_to_bottom`), ⌘Page Up and ⌘Page Down (a screen's rows), ⌘↑/⌘↓ and ⇧⌘↑/⇧⌘↓ (`jump_to_prompt`) and ⌘J
+   (`scroll_to_selection`, by its character). ⌘←, ⌘→ and ⌘⌫ send ⌃A, ⌃E and ⌃U, ⌥← and ⌥→ ESC b and ESC f; ⇧
+   with an arrow, Page Up, Page Down, Home or End moves the end of a selection and keeps it in sight, and
+   without one goes to the program as every "performable" binding with nothing to do; ⌘E searches the selected
+   text. ⌘K clears the screen and the history (`VTScreen.clearAll`): at a prompt all of it, and the shell draws
+   its prompt again on a form feed; in a running program what is above the cursor; on the alternate screen
+   nothing. libghostty clears the history first, so the screen of a prompt stays in it; here it goes too. None
+   of these work while the input method composes, and the user's own `keybind` lines are not read yet. Of
+   libghostty's defaults ⇧⌘V (`paste_from_selection`: macOS has no such clipboard) and those that write the
+   screen to a file (`write_screen_file`) are left out.
+
+   A selection drag at or past the top or bottom edge (within a pixel, `autoscroll_buffer`) scrolls a row every
+   15 ms (`selection_scroll_ms`) and drags the selection to the pointer's cell again
+   (`SelectionGesture.autoscrollTick`) until the pointer moves back in, the button goes up or the press's screen
+   is gone.
 6. **Selection and copy** (CmdsCore model, app gestures): character, word (`selection_codepoints.zig` word
    boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, scrolling while
    a drag passes the edge, copy with soft wraps joined as `screenText` joins them.

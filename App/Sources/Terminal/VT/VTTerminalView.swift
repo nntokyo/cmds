@@ -874,7 +874,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             }
             let result = session.perform(binding)
             if result.changed { needsDisplay = true }
-            if case .send = binding { noteKeyInput() }
+            if result.sent { noteKeyInput() }
             if result.taken { return }
         }
         noteKeyInput(isReturn: (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText())

@@ -49,11 +49,6 @@ extension VTSession {
         }
     }
 
-    /// Moves the end of the selection by a key (Shift with an arrow key and the like).
-    public func adjustSelection(_ adjustment: VTSelection.Adjustment) {
-        updateTerminal { $0.screen.adjustSelection(adjustment) }
-    }
-
     /// The selection's text as Copy takes it (soft wraps joined, spaces at line ends dropped); nil without a
     /// selection.
     public func selectionText(trim: Bool = true) -> String? {

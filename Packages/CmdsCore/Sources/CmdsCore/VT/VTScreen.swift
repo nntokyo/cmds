@@ -895,22 +895,22 @@ public struct VTScreen: Sendable {
         }
     }
 
-    /// ⌘K (`Termio.clearScreen`): the history and all of the screen go; from a running program only what is above the cursor, which
-    /// it cannot draw again. nil: the alternate screen stays as it is. True: the shell is to draw its prompt anew.
+    /// ⌘K (`Termio.clearScreen`): the history and all of the screen go. While a program runs the cursor's row and those below it
+    /// stay: nobody would draw them again. nil: the alternate screen stays as it is. True: the shell is to draw its prompt anew.
     mutating func clearAll() -> Bool? {
         guard !onAlternateScreen else { return nil }
         let asksShell = cursorIsAtPrompt
         selection = nil
         if asksShell {
             eraseDisplay(2)
-        } else if cursorRow > 0 {
+        } else {
             grid = Array(grid[cursorRow...]) + (0..<cursorRow).map { _ in VTRow(columns: columns) }
             removedRows += cursorRow
             cursorRow = 0
-            clearImages()
         }
-        // Last: a prompt's screen went to the history.
+        // Last, unlike libghostty: a prompt's screen went to the history, and would stay there.
         eraseDisplay(3)
+        clearImages()
         return asksShell
     }
 

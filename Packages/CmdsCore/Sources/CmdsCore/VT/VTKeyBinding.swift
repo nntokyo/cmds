@@ -1,8 +1,8 @@
 import Foundation
 
 /// The keys a pane on the own engine (#1047) takes itself instead of sending them as they are: libghostty's default macOS key
-/// bindings (`Config.zig`, `Keybinds.init`) that no menu of cmds has. Some are "performable" there: when there is nothing to do, as
-/// for ⌘J without a selection, the key goes on to the program.
+/// bindings (`Config.zig`, `Keybinds.init`) for scrolling, editing, selecting, clearing and searching. Some are "performable" there: when
+/// there is nothing to do, as for ⇧← without a selection, the key goes on to the program.
 public enum VTKeyBinding: Equatable, Sendable {
     /// ⌘Home: the oldest history row at the top (`scroll_to_top`).
     case top
@@ -54,10 +54,11 @@ public enum VTKeyBinding: Equatable, Sendable {
         default: break
         }
         guard mods == [.command] else { return nil }
+        // Capital with Caps Lock.
         switch Unicode.Scalar(character) {
-        case "j": return .selection
-        case "k": return .clear
-        case "e": return .searchSelection
+        case "j", "J": return .selection
+        case "k", "K": return .clear
+        case "e", "E": return .searchSelection
         default: return nil
         }
     }
@@ -65,12 +66,11 @@ public enum VTKeyBinding: Equatable, Sendable {
 
 #if os(macOS)
 extension VTSession {
-    /// Does what a key is bound to. Returns whether it was taken and whether the picture changed.
-    public func perform(_ key: VTKeyBinding) -> (taken: Bool, changed: Bool) {
+    /// Does what a key is bound to. Returns whether it was taken, whether the picture changed and whether the program got something.
+    public func perform(_ key: VTKeyBinding) -> (taken: Bool, changed: Bool, sent: Bool) {
         // Read and changed under one lock, so output cannot move the selection or the rows in between.
         var toSend: [UInt8] = []
-        defer { send(toSend) }
-        return updateTerminal { terminal in
+        let (taken, changed): (Bool, Bool) = updateTerminal { terminal in
             let scroll: VTViewportScroll
             switch key {
             case .top: scroll = .top
@@ -103,6 +103,10 @@ extension VTSession {
             terminal.screen.scrollViewport(scroll)
             return (true, before != (terminal.screen.viewportTop, terminal.screen.viewportIsActive))
         }
+        send(toSend)
+        // The hits of the find bar are elsewhere now.
+        if key == .clear { searchRunner.screenChanged(self) }
+        return (taken, changed, !toSend.isEmpty)
     }
 }
 #endif
