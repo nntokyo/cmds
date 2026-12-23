@@ -2,7 +2,7 @@
 import XCTest
 
 /// The shell's environment (#1047 stage 3): libghostty's termio/Exec.zig and shell_integration.zig tests, and the
-/// values scripts/vt/read-libghostty-shell-env.py read from a real pane.
+/// values scripts/vt/read-libghostty-shell-env.py read from a real pane, but for the build's suffix of the version.
 final class VTShellEnvironmentTests: XCTestCase {
     private let resources = "/App.app/Contents/Resources/ghostty"
 

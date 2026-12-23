@@ -119,6 +119,7 @@ final class VTReportTests: XCTestCase {
         var terminal = VTTerminal(rows: 4, columns: 10)
         XCTAssertEqual(replies(&terminal, "\(e)[>q"), "ESCP>|ghostty 1.4.1ESC\\")
         XCTAssertEqual(replies(&terminal, "\(e)[>0q"), "ESCP>|ghostty 1.4.1ESC\\")
+        XCTAssertEqual(replies(&terminal, "\(e)[>1;2q"), "ESCP>|ghostty 1.4.1ESC\\")
         XCTAssertEqual(replies(&terminal, "\(e)[q\(e)[?q\(e)[> q"), "")
         let env = VTShellEnvironment.build(base: [:], command: "/bin/sh",
                                            options: .init(resourcesDirectory: nil, executableDirectory: nil)).environment
