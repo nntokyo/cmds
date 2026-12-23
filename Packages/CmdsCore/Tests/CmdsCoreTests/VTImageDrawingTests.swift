@@ -98,7 +98,32 @@ final class VTImageDrawingTests: XCTestCase {
         // The parent is out of sight, the child not.
         place("i=1,p=2,P=1,Q=1,V=3")
         feed("~[5;1H\n\n\n")
-        XCTAssertEqual(places, [[20, 40, 10, 20], [-10, 20, 10, 20]].filter { $0[0] >= 0 })
+        // The third is left of the grid now.
+        XCTAssertEqual(places, [[20, 40, 10, 20]])
+        place("i=1,p=3,P=1,Q=2,H=-3,V=-1,c=2,r=1,z=1")
+        XCTAssertEqual(places, [[20, 40, 10, 20], [-10, 20, 20, 20]])
+        for keys in ["H=8", "V=3"] {
+            place("i=1,p=3,P=1,Q=2,\(keys)")
+            XCTAssertEqual(places.count, 1, keys)
+        }
+        // The parent is below what is shown.
+        setUp()
+        image(1, 10, 20)
+        feed("~[5;1H\n\n")
+        place("i=1,p=1,C=1")
+        place("i=1,p=2,P=1,Q=1,V=-3")
+        terminal.screen.scrollViewport(.top)
+        XCTAssertEqual(places, [[0, 60, 10, 20]])
+    }
+
+    func testOrderOfOneImage() {
+        image(1, 10, 20)
+        place("i=1,C=1")
+        feed("~[1;2H")
+        place("i=1,p=2,C=1")
+        feed("~[1;3H")
+        place("i=1,p=1,C=1")
+        XCTAssertEqual(places.map { $0[0] }, [20, 10, 0])
     }
 
     // MARK: Placeholders
@@ -106,7 +131,7 @@ final class VTImageDrawingTests: XCTestCase {
     func testMarks() {
         XCTAssertEqual(VTImagePlaceholder.marks.count, 297)
         XCTAssertEqual(VTImagePlaceholder.marks, VTImagePlaceholder.marks.sorted())
-        XCTAssertEqual([VTImagePlaceholder.marks[0], VTImagePlaceholder.marks[296]], [0x305, 0x1D244])
+        XCTAssertEqual([0, 30, 294, 296].map { VTImagePlaceholder.marks[$0] }, [0x305, 0x483, 0x1D242, 0x1D244])
     }
 
     func testRuns() {
@@ -185,5 +210,62 @@ final class VTImageDrawingTests: XCTestCase {
         feed("~[2;5H~[38;5;1m#<0><0>~[3;4H#<1><0>")
         XCTAssertEqual(places.last, [40, 40, 10, 20])
         XCTAssertEqual(places.count, 3)
+        // Also from cells that show nothing themselves; and gone with them.
+        feed("~[1;1H#<9><0>")
+        XCTAssertEqual(places.last, [10, 20, 10, 20])
+        feed("~[1;1H ~[2;5H ")
+        XCTAssertEqual(places.last, [40, 60, 10, 20])
+        feed("~[3;4H ")
+        XCTAssertEqual(places, [])
+    }
+
+    func testPlaceholdersBelowAHistory() {
+        terminal.screen.scrollbackLimit = 1
+        image(1, 10, 20)
+        place("i=1,p=1,U=1,c=1,r=1")
+        place("i=1,p=2,P=1,Q=1,H=1,z=5")
+        feed("~[5;1H\n\n~[2;1H~[38;5;1m#<0><0>")
+        XCTAssertEqual(places, [[0, 20, 10, 20], [10, 20, 10, 20]])
+        terminal.screen.scrollViewport(.top)
+        XCTAssertEqual(places, [[0, 40, 10, 20], [10, 40, 10, 20]])
+    }
+
+    func testPlaceholdersWithoutAPlacement() {
+        // The first virtual one, not another.
+        image(1, 40, 40)
+        place("i=1,p=1,c=1,r=1,C=1")
+        place("i=1,U=1,c=2,r=2")
+        place("i=1,p=3,U=1,c=2,r=2")
+        place("i=1,p=2,U=1,c=4,r=2")
+        feed("~[3;1H~[38;5;1m#<1><1>")
+        XCTAssertEqual(drawn.first, [0, 40, 10, 20, 10, 20, 10, 20])
+    }
+
+    func testPlaceholdersOfAnImageThatDoesNotFillItsCells() {
+        image(1, 15, 20)
+        place("i=1,U=1")
+        feed("~[38;5;1m#<0><0>")
+        XCTAssertEqual(drawn, [[2.5, 0, 7.5, 20, 0, 0, 7.5, 20]])
+        image(2, 20, 30)
+        place("i=2,U=1")
+        feed("~[2J")
+        image(2, 20, 30)
+        place("i=2,U=1")
+        feed("~[H~[38;5;2m#<0><0>#")
+        XCTAssertEqual(drawn, [[0, 5, 20, 15, 0, 0, 20, 15]])
+    }
+
+    /// Each cell names another image: they are looked up without going through all placements each time.
+    func testManyPlaceholders() {
+        terminal = VTTerminal(rows: 60, columns: 200)
+        terminal.resize(rows: 60, columns: 200, cellSize: (10, 20))
+        image(1, 10, 20)
+        place("i=1,U=1")
+        let command = Array("\u{1B}_Ga=p,i=1,C=1,q=2\u{1B}\\".utf8)
+        terminal.feed(Array(repeatElement(command, count: 10_000).joined()))
+        feed((0..<12_000).map { "~[38;2;\($0 >> 8);\($0 & 255);7m#" }.joined())
+        let start = ContinuousClock.now
+        XCTAssertEqual(terminal.screen.imageDrawings().count, 10_000)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
     }
 }

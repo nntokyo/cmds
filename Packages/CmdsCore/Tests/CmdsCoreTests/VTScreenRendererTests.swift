@@ -86,6 +86,11 @@ final class VTScreenRendererTests: XCTestCase {
         feed("\u{1B}_Ga=d\u{1B}\\")
         let gone = try await draw()
         XCTAssertEqual(gone, blank)
+        feed("\u{1B}_Ga=T,i=1,f=24,s=1,v=1,C=1,q=2;\(pixel)\u{1B}\\")
+        try await draw()
+        XCTAssertEqual(renderer.textureCount, 1)
+        renderer.releaseImages()
+        XCTAssertEqual(renderer.textureCount, 0)
     }
 
     /// A blinking cursor changes between two images that are made once; whatever changes the screen makes new ones.

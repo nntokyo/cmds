@@ -159,7 +159,7 @@ public final class VTShaper {
     /// or there is none.
     private func face(for scalars: String.UnicodeScalarView, style: VTFontStyle) -> (VTTextRun.Face, UInt32?) {
         // A Kitty image placeholder is blank.
-        guard let first = scalars.first?.value, first != 0x10EEEE else {
+        guard let first = scalars.first?.value, first != VTImagePlaceholder.scalar else {
             return (face(for: 0x20, style: style, presentation: nil) ?? .font(0), 0x20)
         }
         let joined = scalars.dropFirst().map(\.value)

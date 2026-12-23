@@ -134,6 +134,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// For tests: rows that were not kept, and images that were made.
     private(set) var rowsDrawn = 0
     private(set) var imagesMade = 0
+    var textureCount: Int { Self.queue.sync { textures.count } }
     func sharesFonts(with other: VTScreenRenderer) -> Bool {
         Self.queue.sync { fonts != nil && fonts?.fonts === other.fonts?.fonts }
     }
@@ -175,7 +176,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         }
         Self.queue.async {
             (self.surfaces, self.last, self.drawn, self.kept, self.shownOptions) = ([], nil, nil, [], nil)
-            self.textures.prepare([], self.commands.device)
+            self.textures.removeAll()
         }
     }
 

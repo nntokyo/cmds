@@ -76,7 +76,7 @@ final class VTMetalRendererTests: XCTestCase {
         for (a, b) in zip(pixel, color) { XCTAssertEqual(Double(a), b, accuracy: accuracy, note, line: line) }
     }
 
-    /// Half transparent where `alpha` says; a colour for each pixel.
+    /// An image of these colours, pixel after pixel, all with this alpha.
     private func image(_ width: Int, _ height: Int, alpha: UInt8 = 255, _ colors: RGB...) -> VTImage {
         VTImage(width: width, height: height, pixels: (0..<width * height).flatMap { index -> [UInt8] in
             let color = colors[index % colors.count]
@@ -109,6 +109,12 @@ final class VTMetalRendererTests: XCTestCase {
         frame.images = [drawing(image(1, 1, alpha: 128, red), 0, 0, 10, 10)]
         let mixed = zip(try self.shown(red), try self.shown(scheme.background)).map { $0 * 128 / 255 + $1 * 127 / 255 }
         assertPixel(try render(frame)[8, 10], mixed, accuracy: 2.5)
+        // Rows as well as columns.
+        frame.images = [drawing(image(2, 2, red, blue, blue, red), 0, 0, 20, 20)]
+        let four = try render(frame)
+        for (x, y, color) in [(5, 7, red), (20, 7, blue), (5, 22, blue), (20, 22, red)] {
+            assertPixel(four[x, y], try self.shown(color), "\(x) \(y)")
+        }
         // No images without a place for their textures.
         frame.textures = nil
         assertPixel(try render(frame)[8, 10], try self.shown(scheme.background))
@@ -138,14 +144,56 @@ final class VTMetalRendererTests: XCTestCase {
         for (column, color) in [red, blue, green, red].enumerated() {
             assertPixel(all[column * width + width / 2, height / 2], try shown(color), "\(column)")
         }
-        XCTAssertEqual(frame.textures?.count, 2)
-        // Only what a frame shows is kept.
-        frame.images = [low]
-        _ = try render(frame)
-        XCTAssertEqual(frame.textures?.count, 1)
-        frame.images = []
-        _ = try render(frame)
-        XCTAssertEqual(frame.textures?.count, 0)
+        // Several of one image, and others between them.
+        let other = self.image(1, 1, blue)
+        frame.images = [image, image, other, image].enumerated().map { drawing($1, $0 * width, 0, width, height) }
+        let row = try render(frame)
+        for (column, color) in [red, red, blue, red].enumerated() {
+            assertPixel(row[column * width + width / 2, height / 2], try shown(color), "\(column)")
+        }
+    }
+
+    func testTexturesOfImages() throws {
+        let red = RGB(200, 30, 40), images = (0..<3).map { _ in image(4, 4, red) }
+        var frame = frame([""]), gone: VTImage? = image(4, 4, red)
+        let textures = VTImageTextures(unseenLimit: 2 * 64)
+        frame.textures = textures
+        func show(_ images: [VTImage]) throws {
+            frame.images = images.map { drawing($0, 0, 0, 4, 4) }
+            _ = try render(frame)
+        }
+        try show([images[0]])
+        let first = try XCTUnwrap(textures[images[0]])
+        try show([images[1]])
+        // Kept while it is not shown, and not sent again.
+        try show([images[0]])
+        XCTAssertTrue(textures[images[0]] === first)
+        // Two at most, those shown last.
+        try show([images[2]])
+        try show([gone!])
+        XCTAssertEqual(images.map { textures[$0] != nil }, [true, false, true])
+        // One that the terminal has no more goes at once.
+        gone = nil
+        try show([])
+        XCTAssertEqual(textures.count, 2)
+        textures.removeAll()
+        XCTAssertEqual(textures.count, 0)
+    }
+
+    func testImagesPaintOnlySoMuch() throws {
+        let red = RGB(200, 30, 40), low = image(1, 1, red), high = image(1, 1, alpha: 0, red)
+        var frame = frame(["", ""])
+        frame.textures = VTImageTextures()
+        func isLowDrawn(below count: Int, height: Int) throws -> Bool {
+            frame.images = [drawing(low, 0, 0, 9, 9)] + (0..<count).map { _ in drawing(high, -50, -50, 100 + 4 * width, height) }
+            _ = try render(frame)
+            return frame.textures?[low] != nil
+        }
+        let most = Int(VTMetalRenderer.maxImageLayers)
+        XCTAssertFalse(try isLowDrawn(below: most, height: 1000))
+        // What is outside does not count.
+        frame.textures?.removeAll()
+        XCTAssertTrue(try isLowDrawn(below: most * 4, height: 50))
     }
 
     /// Where Metal puts the fields of the structures in VTMetalShaders.
