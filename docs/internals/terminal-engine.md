@@ -387,18 +387,20 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    bytes, which is applied here.
 
    The config is read by cmds itself: `VTConfigFile` reads the files libghostty reads, those they include and the theme
-   under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: fonts' family and
-   size, colours with `palette-generate`, the cursor, the selection, the search, `minimum-contrast`, `window-padding-x`,
-   `-y` and `-balance` (`VTGridLayout`), `osc-color-report-format`. It is read again when the terminal font or
+   under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: the font's size
+   and its families, several and for each style (`VTFontFamilies`; one that is not installed is passed over, and the first
+   regular one makes the cells), colours with `palette-generate`, the cursor with `cursor-opacity`, the selection, the
+   search, `minimum-contrast`, `window-padding-x`, `-y` and `-balance` (`VTGridLayout`), `window-padding-color`, `osc-color-report-format`. It is read again when the terminal font or
    size in cmds' Settings changes, not when a file does. A program that asks (CSI ? 996 n) or wants to be told (mode 2031) learns the appearance; from libghostty it
    learns the dark one only when the theme is a pair. With three configs, the
    images of both engines are the same to the pixel (`CONFIG=` of the comparison script).
 
-   Not yet in the view: more than one `font-family` and those for bold and italic.
+   At a password prompt (the program reads lines and does not show them) the cursor is a lock. That is asked for with
+   each image, not five times a second as there: with a cursor that does not blink, it shows with the next output.
 
-   Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
-   `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock
-   cursor of a password prompt (the normal cursor shows there).
+   Not yet in the renderer: `font-style`, `font-synthetic-style`, `font-variation`, `font-codepoint-map` and the `adjust-`
+   keys, `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `window-colorspace`,
+   linear blending, images (Kitty graphics) and custom shaders.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

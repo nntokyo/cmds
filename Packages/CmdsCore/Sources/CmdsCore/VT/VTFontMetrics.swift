@@ -255,10 +255,10 @@ public struct VTFontMetrics: Hashable, Sendable {
         Int(min(max(value, -1_048_576), 1_048_576))
     }
 
-    /// The metrics of the regular face of `family` (as Settings › Terminal font names it) at `points` × `scale`
-    /// pixels, or of the font that draws without it.
-    public init(family: String?, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
-        self.init(VTFaceMetrics(font: VTFontResolver.primary(family: family, points: points, scale: scale,
-                                                             builtIn: builtIn).font))
+    /// The metrics of the regular face of the first of `families` that is installed at `points` × `scale` pixels, or of
+    /// the font that draws without them.
+    public init(families: VTFontFamilies, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
+        self.init(VTFaceMetrics(font: VTFontResolver.primary(families: families, points: points, scale: scale,
+                                                             builtIn: builtIn).fonts[0]))
     }
 }

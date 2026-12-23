@@ -18,7 +18,9 @@ enum VTMetalShaders {
       uchar4 background;
       float min_contrast;
       uint cursor_cells;
+      uint extends;
     };
+    constant uint LEFT = 1, RIGHT = 2, TOP = 4, BOTTOM = 8;
 
     // Laid out as VTMetalRenderer.Instance.
     struct Instance {
@@ -76,7 +78,10 @@ enum VTMetalShaders {
                                         const device uchar4* cells [[buffer(2)]]) {
       float4 screen = encode(load(u.background));
       int2 at = int2(floor((in.position.xy - u.padding) / u.cell_size));
-      if (any(at < 0) || any(at >= int2(u.grid_size))) return screen;
+      int2 last = int2(u.grid_size) - 1;
+      if ((at.x < 0 && !(u.extends & LEFT)) || (at.x > last.x && !(u.extends & RIGHT)) || (at.y < 0 && !(u.extends & TOP))
+          || (at.y > last.y && !(u.extends & BOTTOM)) || any(last < 0)) return screen;
+      at = clamp(at, int2(0), last);
       uchar4 cell = cells[at.y * u.grid_size.x + at.x];
       if (cell.a == 0) return screen;
       float4 color = encode(load(cell));

@@ -37,6 +37,11 @@ final class VTUserConfigTests: XCTestCase {
         let c = config("""
         font-family = One
         font-family = Two
+        font-family-bold = Three
+        font-family-italic = Four
+        font-family-bold-italic = Five
+        cursor-opacity = 0.5
+        window-padding-color = extend-always
         font-size = 15.5
         foreground = red
         background = #123
@@ -64,7 +69,10 @@ final class VTUserConfigTests: XCTestCase {
         scrollback-limit-lines = 300
         """)
         var e = VTUserConfig()
-        e.fontFamilies = ["One", "Two"]
+        e.fonts.regular = ["One", "Two"]
+        (e.fonts.bold, e.fonts.italic, e.fonts.boldItalic) = (["Three"], ["Four"], ["Five"])
+        e.cursorAlpha = 128
+        e.paddingColor = .always
         e.fontSize = 15.5
         e.colors.foreground = RGB(255, 0, 0)
         e.colors.background = RGB(0x11, 0x22, 0x33)
@@ -95,7 +103,7 @@ final class VTUserConfigTests: XCTestCase {
                     "cursor-style-blink", "selection-foreground", "selection-background", "search-foreground",
                     "search-background", "search-selected-foreground", "search-selected-background", "bold-color",
                     "faint-opacity", "minimum-contrast", "window-padding-x", "window-padding-y", "window-padding-balance",
-                    "osc-color-report-format", "scrollback-limit-bytes", "scrollback-limit-lines"]
+                    "cursor-opacity", "window-padding-color", "osc-color-report-format", "scrollback-limit-bytes", "scrollback-limit-lines"]
         var changed = c
         for key in keys { changed.set(key, "wrong!") }
         changed.set("palette", "256=red")
@@ -106,8 +114,15 @@ final class VTUserConfigTests: XCTestCase {
         changed.set("unknown", "1")
         for key in keys where key != "cursor-style-blink" { changed.set(key, nil) }
         XCTAssertEqual(changed, c)
-        for key in keys + ["font-family"] { changed.set(key, "") }
+        for key in keys + ["font-family", "font-family-bold", "font-family-italic", "font-family-bold-italic"] { changed.set(key, "") }
         XCTAssertEqual(changed, VTUserConfig())
+    }
+
+    func testStylesWithoutAFamilyHaveTheRegularOnes() {
+        let fonts = config("font-family = One\nfont-family = Two\nfont-family-italic = Three").fonts.completed
+        XCTAssertEqual([fonts.regular, fonts.bold, fonts.italic, fonts.boldItalic],
+                       [["One", "Two"], ["One", "Two"], ["Three"], ["One", "Two"]])
+        XCTAssertEqual(config("font-family-bold = One").fonts.completed.regular, [])
     }
 
     func testKeysOfOlderVersions() {

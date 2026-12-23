@@ -195,16 +195,21 @@ public final class VTSession: @unchecked Sendable {
     struct DrawingState: Equatable {
         fileprivate(set) var changes: UInt64
         fileprivate(set) var searches: UInt64
+        /// Asked for each time: the program changes it without a word.
+        fileprivate(set) var readsPassword: Bool
     }
 
     var drawingState: DrawingState {
-        let searches = searchRunner.publishedAndCount.count
-        return lock.withLock { DrawingState(changes: changes, searches: searches) }
+        let searches = searchRunner.publishedAndCount.count, readsPassword = pty.readsPassword
+        return lock.withLock { DrawingState(changes: changes, searches: searches, readsPassword: readsPassword) }
     }
 
     /// The terminal with its state, read together; `searches` belongs to the search the caller shows.
     func withTerminalState<T>(searches: UInt64, _ body: (VTTerminal, DrawingState) throws -> T) rethrows -> T {
-        try lock.withLock { try body(terminal, DrawingState(changes: changes, searches: searches)) }
+        let readsPassword = pty.readsPassword
+        return try lock.withLock {
+            try body(terminal, DrawingState(changes: changes, searches: searches, readsPassword: readsPassword))
+        }
     }
 
     /// Changes the terminal under the session's lock (the selection; output and resizing change it themselves).

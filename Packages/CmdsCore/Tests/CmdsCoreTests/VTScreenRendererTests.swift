@@ -10,7 +10,7 @@ final class VTScreenRendererTests: XCTestCase {
     private var renderer: VTScreenRenderer!
     private var options: VTScreenRenderer.Options!
     private var images: [VTScreenRenderer.Image] = []
-    private let metrics = VTFontMetrics(family: "Menlo", points: 13, scale: 2)
+    private let metrics = VTFontMetrics(families: VTFontFamilies("Menlo"), points: 13, scale: 2)
 
     override func setUp() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "no GPU")
@@ -19,7 +19,7 @@ final class VTScreenRendererTests: XCTestCase {
                             size: VTPTYSize(rows: 4, columns: 10))
         session = VTSession(pty: pty, rows: 4, columns: 10)
         renderer = try XCTUnwrap(newRenderer())
-        options = .init(width: 10 * metrics.cellWidth, height: 4 * metrics.cellHeight, fontFamily: "Menlo",
+        options = .init(width: 10 * metrics.cellWidth, height: 4 * metrics.cellHeight, fonts: VTFontFamilies("Menlo"),
                         fontPoints: 13, scale: 2,
                         colors: VTColorScheme(foreground: .init(220, 220, 220), background: .init(20, 24, 30)))
         options.isFocused = true
@@ -241,6 +241,31 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertTrue(session.withTerminal { $0.screen.text }.allSatisfy(\.isWhitespace), "the screen keeps its cells")
     }
 
+    /// While the program reads a line it does not show, the cursor is a lock.
+    func testTheCursorOfAPasswordPrompt() async throws {
+        options.builtInFonts = .inRepository
+        func setEcho(_ on: Bool) {
+            var attributes = termios()
+            XCTAssertEqual(tcgetattr(session.pty.masterFD, &attributes), 0)
+            if on { attributes.c_lflag |= tcflag_t(ECHO) } else { attributes.c_lflag &= ~tcflag_t(ECHO) }
+            XCTAssertEqual(tcsetattr(session.pty.masterFD, TCSANOW, &attributes), 0)
+        }
+        setEcho(true)
+        let block = try await draw()
+        setEcho(false)
+        let lock = try await draw()
+        XCTAssertNotEqual(lock, block)
+        options.isBlinkOn = false
+        options.isFocused = false
+        feed("\u{1B}[?25l")
+        let always = try await draw()
+        XCTAssertEqual(always, lock, "not focused, hidden and blinking too")
+        setEcho(true)
+        let hidden = try await draw()
+        XCTAssertNotEqual(hidden, lock)
+        XCTAssertNotEqual(hidden, block)
+    }
+
     func testTheLinkUnderThePointer() async throws {
         feed("\u{1B}]8;;https://example.com\u{7}link\u{1B}]8;;\u{7} text")
         let plain = try await draw()
@@ -290,11 +315,11 @@ final class VTScreenRendererTests: XCTestCase {
     func testTheBuiltInFont() async throws {
         feed("text \u{F07B} \u{1B}[1mbold")
         let menlo = try await draw()
-        options.fontFamily = nil
+        options.fonts = VTFontFamilies()
         options.builtInFonts = .inRepository
         let builtIn = try await draw()
         XCTAssertNotEqual(menlo, builtIn)
-        options.metrics = VTFontMetrics(family: nil, points: 13, scale: 2, builtIn: .inRepository)
+        options.metrics = VTFontMetrics(families: VTFontFamilies(nil), points: 13, scale: 2, builtIn: .inRepository)
         XCTAssertEqual(try image(), builtIn, "in its own cells")
     }
 
@@ -339,7 +364,7 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertFalse(renderer.sharesFonts(with: other))
         // The view of the other counted with a font that had the family's name before.
         options.fontPoints = 13
-        options.metrics = VTFontMetrics(family: "Monaco", points: 13, scale: 2)
+        options.metrics = VTFontMetrics(families: VTFontFamilies("Monaco"), points: 13, scale: 2)
         let image = try XCTUnwrap(other.image(options))
         XCTAssertFalse(renderer.sharesFonts(with: other))
         XCTAssertNotEqual(bytes(image.surface), try defaultCells(), "its own cells")
@@ -376,10 +401,49 @@ final class VTScreenRendererTests: XCTestCase {
         try changes("top")
         options.minimumContrast = 4
         try changes("contrast")
+        options.cursorAlpha = 100
+        try changes("cursor opacity")
         options.cursorStyle = .bar
         try changes("cursor style")
+        // Not focused, the outline is opaque.
+        options.isFocused = false
+        try changes("focus")
+        options.cursorAlpha = 255
+        XCTAssertEqual(try image(), images.last)
         let surface = try XCTUnwrap(renderer.image(options)).surface
         XCTAssertNotNil(IOSurfaceCopyValue(unsafeBitCast(surface, to: IOSurfaceRef.self), kIOSurfaceColorSpace))
+    }
+
+    /// `window-padding-color`: beside the grid always, above and below it only where the row there allows it.
+    func testPaddingColours() throws {
+        let (left, top) = (6, 6)
+        (options.left, options.top) = (left, top)
+        options.width += 2 * left
+        options.height += 2 * top
+        /// Whether the padding has another colour than the terminal's: left of, above and below the grid.
+        func sides(_ color: VTPaddingColor, _ text: String) throws -> [Bool] {
+            feed("\u{1B}[0m\u{1B}[H\u{1B}[2J\u{1B}[?25l")
+            options.paddingColor = .background
+            let plain = try image()
+            feed(text)
+            options.paddingColor = color
+            let shown = try image()
+            return [(0, options.height / 2), (options.width / 2, 0), (options.width / 2, options.height - 1)].map { x, y in
+                let at = (y * options.width + x) * 4
+                return shown[at..<at + 4] != plain[at..<at + 4]
+            }
+        }
+        let all = "\u{1B}[41m\u{1B}[2J"
+        XCTAssertEqual(try sides(.background, all), [false, false, false])
+        XCTAssertEqual(try sides(.extend, all), [true, true, true])
+        // One cell of the first row with the terminal's background, by default or as the same colour.
+        XCTAssertEqual(try sides(.extend, all + "\u{1B}[H\u{1B}[m "), [true, false, true])
+        XCTAssertEqual(try sides(.extend, all + "\u{1B}[4;1H\u{1B}[48;2;20;24;30m "), [true, true, false])
+        XCTAssertEqual(try sides(.always, all + "\u{1B}[H\u{1B}[m "), [true, true, true])
+        // A prompt, and a Powerline shape.
+        XCTAssertEqual(try sides(.extend, all + "\u{1B}[H\u{1B}]133;A\u{07}"), [true, false, true])
+        feed("\u{1B}c")
+        XCTAssertEqual(try sides(.extend, all + "\u{1B}[4;3H\u{E0B0}"), [true, true, false])
     }
 
     func testAnImageInUseIsNotDrawnInto() throws {
