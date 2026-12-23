@@ -90,6 +90,21 @@ final class VTScreenRendererTests: XCTestCase {
     }
 
     /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
+    /// Padding larger than the view: nothing of the grid shows.
+    func testAGridOutsideTheImage() async throws {
+        feed("text \u{1B}[44mblue\u{1B}[0m \u{1B}[4munder\u{1B}[0m \u{1F600}")
+        (options.left, options.top) = (200_000, 200_000)
+        renderer.draw(options)
+        try await wait(for: 1)
+        let surface = images[0].surface
+        surface.lock(options: .readOnly, seed: nil)
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        let bytes = surface.baseAddress.assumingMemoryBound(to: UInt32.self)
+        let last = (surface.height - 1) * surface.bytesPerRow / 4 + surface.width - 1
+        XCTAssertEqual(bytes[0], bytes[last])
+        XCTAssertEqual(bytes[0], bytes[surface.width / 2])
+    }
+
     func testKeptRowsAreTheRightOnes() async throws {
         let steps = ["one\r\ntwo\r\nthree\r\nfour", "\r\nfive", "\r\n\r\n", "\u{1B}[2;2H\u{1B}[41mx", "\u{1B}[L",
                      "\u{1B}[2J", "same\r\nsame\r\nsame", "\u{1B}[H\u{1B}[M",

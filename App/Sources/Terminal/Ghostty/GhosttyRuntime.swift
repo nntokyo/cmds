@@ -149,9 +149,6 @@ final class GhosttyRuntime {
         config = cfg
     }
 
-    /// The config the surfaces have, for reading values from it.
-    func withConfig<T>(_ body: (ghostty_config_t) -> T) -> T? { config.map(body) }
-
     private var cachedDefaultFontSize: Double?
 
     /// Font size of the user's Ghostty config without cmds' override (Settings shows it as the default).

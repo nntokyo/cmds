@@ -189,15 +189,18 @@ public final class VTSession: @unchecked Sendable {
         try lock.withLock { try body(&terminal) }
     }
 
-    /// Whether the cursor blinks when the program does not say (libghostty's `cursor-style-blink`); nil: it does, and
-    /// mode 12 may change it.
-    public func setCursorBlinkDefault(_ blinks: Bool?) {
-        updateTerminal { $0.cursorBlinkDefault = blinks }
-    }
-
-    /// The user's colours, for a program that asks for them.
-    public func setDefaultColors(_ colors: VTColorScheme) {
-        updateTerminal { $0.defaultColors = colors }
+    /// What programs see of the user's config and of the view's appearance: colours they ask for, and whether the cursor
+    /// blinks when they do not say. One that wants to be told (mode 2031) is, when
+    /// the colours or the appearance changed.
+    public func configure(_ config: VTUserConfig, isDark: Bool) {
+        let colors = config.drawnColors
+        lock.withLock {
+            terminal.cursorBlinkDefault = config.cursorBlinks
+            terminal.colorReplies = config.colorReplies
+            guard terminal.defaultColors != colors || terminal.isDark != isDark else { return }
+            (terminal.defaultColors, terminal.isDark) = (colors, isDark)
+            if terminal.reportsColorScheme { _ = enqueueWrite(terminal.colorSchemeReport) }
+        }
     }
 
     /// A new size for the terminal and the pty (the program gets SIGWINCH). Both change under the lock, so two
