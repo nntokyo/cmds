@@ -12,6 +12,7 @@ final class VTPackedRowTests: XCTestCase {
         for row in terminal.screen.grid {
             let packed = VTPackedRow(row)
             XCTAssertEqual(packed.row, row)
+            for made in [row, packed.row] { XCTAssertTrue(made.cells[made.used...].allSatisfy { $0 == .blank }) }
             XCTAssertEqual(row.cells.indices.map(packed.cell), row.cells)
             XCTAssertEqual([packed.wrapped ? 1 : 0, packed.prompt.rawValue], [row.wrapped ? 1 : 0, row.prompt.rawValue])
             var links: Set<Int32> = []

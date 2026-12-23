@@ -71,7 +71,10 @@ public struct VTCell: Equatable, Sendable {
 
 /// A row: its cells and whether it continues on the next row (a soft wrap).
 public struct VTRow: Equatable, Sendable {
-    public var cells: [VTCell]
+    public var cells: [VTCell] { didSet { used = cells.count } }
+    /// The cells from here on are `VTCell.blank`: most rows are short, and scrolling need not look at the rest. Whoever
+    /// writes cells and knows better sets it afterwards (`write`, `clear`).
+    private(set) var used: Int
     public var wrapped = false
     /// The row starts a prompt or continues one (OSC 133; libghostty's `semantic_prompt`).
     public var prompt: VTRowPrompt = .none
@@ -79,16 +82,33 @@ public struct VTRow: Equatable, Sendable {
         var blank = VTCell.blank
         blank.style.background = style.background
         cells = Array(repeating: blank, count: columns)
+        used = style.background == .default ? 0 : columns
     }
-    init(cells: [VTCell], wrapped: Bool, prompt: VTRowPrompt) {
-        (self.cells, self.wrapped, self.prompt) = (cells, wrapped, prompt)
+    init(cells: [VTCell], used: Int, wrapped: Bool, prompt: VTRowPrompt) {
+        (self.cells, self.used, self.wrapped, self.prompt) = (cells, used, wrapped, prompt)
+    }
+    public static func == (a: VTRow, b: VTRow) -> Bool {
+        a.wrapped == b.wrapped && a.prompt == b.prompt && a.cells == b.cells
     }
     /// As a new row of the same length, in the same memory; `blanks` is such a row's cells.
-    mutating func clear(_ blanks: [VTCell]) {
+    mutating func clear(_ blanks: [VTCell], areDefault: Bool) {
+        let count = areDefault ? used : cells.count
         cells.withUnsafeMutableBufferPointer { cells in
-            blanks.withUnsafeBufferPointer { _ = cells.update(fromContentsOf: $0) }
+            blanks.withUnsafeBufferPointer { _ = cells.update(fromContentsOf: UnsafeBufferPointer(rebasing: $0[..<count])) }
         }
-        (wrapped, prompt) = (false, .none)
+        (used, wrapped, prompt) = (areDefault ? 0 : cells.count, false, .none)
+    }
+    /// `text` from `start` on, each character in a copy of `cell`.
+    mutating func write(_ text: UnsafeBufferPointer<UInt8>, at start: Int, as cell: VTCell) {
+        let end = max(used, start + text.count)
+        cells.withUnsafeMutableBufferPointer { cells in
+            var cell = cell
+            for i in 0..<text.count {
+                cell.glyph = VTCellText(ascii: text[i])
+                cells[start + i] = cell
+            }
+        }
+        used = end
     }
     /// The row's text, wide tails skipped, trailing blanks trimmed.
     public var text: String {
@@ -269,18 +289,13 @@ public struct VTScreen: Sendable {
             return
         }
         guard let last = bytes.last else { return }
-        var cell = VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic)
+        let cell = VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic)
         var at = (row: cursorRow, column: cursorColumn), done = 0
         while done < bytes.count {
             if pendingWrap { softWrap() }
             let limit = cursorColumn > rightMargin ? columns : rightMargin + 1
             let count = min(bytes.count - done, limit - cursorColumn), start = cursorColumn
-            grid[cursorRow].cells.withUnsafeMutableBufferPointer { cells in
-                for i in 0..<count {
-                    cell.glyph = VTCellText(ascii: bytes[done + i])
-                    cells[start + i] = cell
-                }
-            }
+            grid[cursorRow].write(UnsafeBufferPointer(rebasing: bytes[done..<done + count]), at: start, as: cell)
             repairWide(row: cursorRow, around: start, width: count)
             at = (cursorRow, start + count - 1)
             advance(by: count, limit: limit)
@@ -603,7 +618,7 @@ public struct VTScreen: Sendable {
         if blanks.count != columns || blanks[0].style.background != style.background {
             blanks = Array(repeating: blankCell(), count: columns)
         }
-        row.clear(blanks)
+        row.clear(blanks, areDefault: style.background == .default)
     }
 
     // MARK: Cursor

@@ -25,7 +25,7 @@ struct VTPackedRow: Sendable {
 
     init(_ row: VTRow) {
         bytes = row.cells.withUnsafeBufferPointer { cells in
-            var count = cells.count
+            var count = min(row.used, cells.count)
             // Most rows end in many blanks: some at a time first.
             Self.blanks.withUnsafeBytes { blanks in
                 while count >= Self.blanks.count,
@@ -125,7 +125,7 @@ struct VTPackedRow: Sendable {
                 for i in count..<Int(header.columns) { out.initializeElement(at: i, to: .blank) }
                 used = Int(header.columns)
             }
-            return VTRow(cells: cells, wrapped: header.wrapped, prompt: header.prompt)
+            return VTRow(cells: cells, used: count, wrapped: header.wrapped, prompt: header.prompt)
         }
     }
 
