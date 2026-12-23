@@ -33,6 +33,8 @@ final class ResponsiveView: NSView {
         var loadingFromSync = false
         var settledAt = Date.distantPast
         var observations: [NSKeyValueObservation] = []
+        /// Its web content process ended twice within a minute: not reloaded by itself any more.
+        var ended = false
 
         init(webView: WKWebView, target: BrowserSnapshotRequest.Target) {
             self.webView = webView
@@ -50,6 +52,11 @@ final class ResponsiveView: NSView {
     private let primaryUserAgent: String?
     /// The URL the frames show.
     private var syncedURL: URL?
+    /// Ends frames sending each other back and forth (#1209).
+    private var bounce = FrameBounce()
+    /// When a person last clicked, scrolled or typed in the pane (its toolbar too): what the frames do next is theirs.
+    private var personAt: Date?
+    private var inputMonitor: Any?
     private var watcher: FileWatcher?
     private var reloadWork: DispatchWorkItem?
     private lazy var scrollHandler = WeakScriptHandler(self)
@@ -86,7 +93,6 @@ final class ResponsiveView: NSView {
                 pageDelegate.attach(webView)
             }
             let frame = Frame(webView: webView, target: target)
-            frame.label.stringValue = [target.preset?.name, target.size.description].compactMap { $0 }.joined(separator: "  ")
             frame.label.font = .systemFont(ofSize: 11)
             frame.label.textColor = .secondaryLabelColor
             frame.label.alignment = .center
@@ -97,6 +103,7 @@ final class ResponsiveView: NSView {
             attachScrollScript(webView)
             observe(frame)
             frames.append(frame)
+            updateLabel(of: frame)
             if index > 0, let url = syncedURL, BrowserPane.isWebPage(url) { load(url, in: frame) }
         }
         watchFile()
@@ -119,12 +126,77 @@ final class ResponsiveView: NSView {
         }
     }
 
+    /// A frame's page is not loaded again after its web content process ended twice within a minute.
+    func showEnded(_ webView: WKWebView) {
+        guard let frame = frames.first(where: { $0.webView === webView }) else { return }
+        frame.ended = true
+        updateLabel(of: frame)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopMonitor()
+        guard window != nil else { return }
+        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown, .scrollWheel, .swipe]) { [weak self] event in
+            MainActor.assumeIsolated { self?.noteInput(event) }
+            return event
+        }
+    }
+
+    private func stopMonitor() {
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }
+        inputMonitor = nil
+    }
+
+    private func noteInput(_ event: NSEvent) {
+        guard let window, event.window === window, event.type != .scrollWheel || event.phase == .began || event.phase == [] else { return }
+        var pane: NSView = self
+        while !(pane is BrowserPane), let parent = pane.superview { pane = parent }
+        let target = event.type == .keyDown ? window.firstResponder as? NSView
+            : window.contentView.flatMap { $0.hitTest($0.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) }
+        if target?.isDescendant(of: pane) == true { personAt = Date() }
+    }
+
+    /// The pane opens a page: the frames follow each other again.
+    func pageOpened() {
+        bounce = FrameBounce()
+        for frame in frames {
+            frame.ended = false
+            updateLabel(of: frame)
+        }
+    }
+
+    private func updateLabel(of frame: Frame) {
+        var parts = [frame.target.preset?.name, frame.target.size.description].compactMap { $0 }
+        if frame.ended {
+            parts.append(String(localized: "Page ended unexpectedly", comment: "responsive view (#1209): label of a frame whose page crashed twice"))
+        } else if bounce.isHeld {
+            parts.append(String(localized: "Not following the other frames", comment: "responsive view (#1209): label while the frames no longer load each other's address"))
+        }
+        frame.label.stringValue = parts.joined(separator: "  ")
+        frame.label.toolTip = frame.ended || bounce.isHeld ? frame.label.stringValue : nil
+    }
+
+    /// Loads the frames again whose web content process ended.
+    func reloadEnded() {
+        for frame in frames where frame.ended {
+            frame.ended = false
+            updateLabel(of: frame)
+            frame.webView.reload()
+        }
+    }
+
     func reloadAll() {
+        for frame in frames where frame.ended {
+            frame.ended = false
+            updateLabel(of: frame)
+        }
         for frame in frames { frame.webView.reload() }
     }
 
     /// Takes the extra frames down (their WebContent processes end) and gives the primary back as it was.
     func close() {
+        stopMonitor()
         watcher?.cancel()
         watcher = nil
         reloadWork?.cancel()
@@ -178,6 +250,8 @@ final class ResponsiveView: NSView {
 
     private func load(_ url: URL, in frame: Frame) {
         frame.loadingFromSync = true
+        frame.ended = false
+        updateLabel(of: frame)
         if url.isFileURL {
             frame.webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
@@ -206,6 +280,10 @@ final class ResponsiveView: NSView {
     private func urlChanged(_ url: URL?, in source: Frame) {
         guard let url, BrowserPane.isWebPage(url), !source.settling, url != syncedURL else { return }
         syncedURL = url
+        let wasHeld = bounce.isHeld
+        let follows = bounce.follows(frames.firstIndex { $0 === source } ?? 0, at: Date(), personAt: personAt)
+        if bounce.isHeld != wasHeld { frames.forEach(updateLabel) }
+        guard follows else { return watchFile() }
         for frame in frames where frame !== source && frame.webView.url != url {
             load(url, in: frame)
         }
@@ -286,6 +364,8 @@ final class ResponsiveView: NSView {
                 "device": .string(frame.target.label),
                 "url": frame.webView.url.map { .string($0.absoluteString) } ?? .null,
                 "title": .string(frame.webView.title ?? ""),
+                "label": .string(frame.label.stringValue),
+                "pid": (frame.webView.value(forKey: "_webProcessIdentifier") as? NSNumber).map { .number($0.doubleValue) } ?? .null,
                 "frame": .array([rect.minX, rect.minY, rect.width, rect.height].map { .number(Double($0)) }),
             ])
         })

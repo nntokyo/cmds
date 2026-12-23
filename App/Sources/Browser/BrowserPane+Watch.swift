@@ -18,18 +18,21 @@ extension BrowserPane {
             throw RPCError.invalidParams("not a folder: \(folder)")
         }
         setWatch(watch)
+        if !change.isQuery { reloadGuard = ReloadGuard() }  // turned on again: a held page starts anew
+        updateWatchButton()
         return watchJSON
     }
 
     var watchJSON: JSONValue {
         BrowserWatch.json(watch, active: watch == nil ? nil : directoryWatcher != nil && watchProblem == nil,
-                          problem: watchProblem)
+                          problem: watchProblem, held: reloadGuard.isHeld)
     }
 
     func setWatch(_ watch: BrowserWatch?) {
         guard watch != self.watch else { return }
         if watch?.folder != self.watch?.folder { watchEventID = nil }  // no replay of another folder's history
         self.watch = watch
+        reloadGuard = ReloadGuard()
         updateWatcher()
         if watch == nil { watchEventID = nil }  // turned on again later: nothing to replay
         updateWatchButton()
@@ -50,6 +53,7 @@ extension BrowserPane {
             })
             if directoryWatcher != nil {
                 watchEventID = nil
+                if catchUpOwed { catchUp(after: 0) }
                 watchProblem = Self.isFolder(watch.folder) ? nil : .folderMissing
             } else {
                 watchProblem = .cannotWatch
@@ -60,7 +64,10 @@ extension BrowserPane {
             watchEventID = window == nil ? FSEventsGetCurrentEventId() : nil
             watcher.stop()
             directoryWatcher = nil
+            // A held page's reload that waited is done when the pane is shown again: its change is not replayed.
+            let owed = catchUpOwed && window == nil
             cancelPendingReload()
+            catchUpOwed = owed
         }
     }
 
@@ -81,6 +88,7 @@ extension BrowserPane {
     private func cancelPendingReload() {
         watchReload?.cancel()
         watchReload = nil
+        catchUpOwed = false
         watchDebounce.reset()
     }
 
@@ -96,20 +104,55 @@ extension BrowserPane {
         #endif
         let fire = watchDebounce.change(at: Date())
         watchReload?.cancel()
+        catchUpOwed = false
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.watchDebounce.reset()
                 self.watchReload = nil
                 guard self.window != nil, self.watch?.reloads(self.webView.url) == true else { return }
-                self.reload()
-                #if DEBUG
-                self.watchReloadCount += 1
-                #endif
+                let wasHeld = self.reloadGuard.isHeld
+                let decision = self.reloadGuard.changed(at: Date(), personAt: max(Self.lastInputAt ?? .distantPast, self.lastUsed))
+                if self.reloadGuard.isHeld != wasHeld { self.updateWatchButton() }
+                switch decision {
+                case .reload: self.reloadForWatch()
+                case .later(let wait): self.catchUp(after: wait)
+                case .drop: break
+                }
             }
         }
         watchReload = item
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, fire.timeIntervalSinceNow), execute: item)
+    }
+
+    /// The reload of a held page (`ReloadGuard`), unless a change comes before.
+    private func catchUp(after wait: TimeInterval) {
+        catchUpOwed = true
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.watchReload = nil
+                guard self.window != nil, self.watch?.reloads(self.webView.url) == true else { return }
+                self.catchUpOwed = false
+                self.reloadGuard.catchUp(at: Date())
+                self.reloadForWatch()
+            }
+        }
+        watchReload = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: item)
+    }
+
+    /// When somebody last used this Mac's keyboard or pointer.
+    private static var lastInputAt: Date? {
+        guard let any = CGEventType(rawValue: ~0) else { return nil }  // kCGAnyInputEventType
+        return Date().addingTimeInterval(-CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any))
+    }
+
+    private func reloadForWatch() {
+        reload()
+        #if DEBUG
+        watchReloadCount += 1
+        #endif
     }
 
     func stopWatching() {
@@ -122,7 +165,7 @@ extension BrowserPane {
     // MARK: - Toolbar
 
     func updateWatchButton() {
-        let failed = watch != nil && watchProblem != nil
+        let failed = watch != nil && (watchProblem != nil || reloadGuard.isHeld)
         watchButton.contentTintColor = watch == nil ? nil : failed ? .systemRed : .controlAccentColor
         watchButton.image = NSImage(systemSymbolName: watch == nil ? "eye" : failed ? "eye.trianglebadge.exclamationmark" : "eye.fill",
                                     accessibilityDescription: Self.watchTitle)
@@ -131,11 +174,17 @@ extension BrowserPane {
             tip += " — " + (watch.folder as NSString).abbreviatingWithTildeInPath
             if let problem = watchProblemText {
                 tip += "\n" + problem
-            } else if directoryWatcher == nil {
+            } else if directoryWatcher == nil, !reloadGuard.isHeld {
                 tip += "\n" + String(localized: "Paused: the page is not local or the pane is not on screen.")
+            } else if reloadGuard.isHeld {
+                tip += "\n" + Self.watchHeldText
             }
         }
         watchButton.toolTip = tip
+    }
+
+    private static var watchHeldText: String {
+        String(localized: "Held after many reloads: does a reload change files in the folder? Then choose one the server does not write to.", comment: "browser toolbar (#1209): the page no longer reloads for every file change")
     }
 
     /// Why the watch is not watching, for the toolbar (`browser.watch` reports `BrowserWatch.Problem.message`).
@@ -179,7 +228,9 @@ extension BrowserPane {
         let folderTitle = folder.map { String(localized: "Folder: \(($0 as NSString).abbreviatingWithTildeInPath)") }
             ?? String(localized: "Folder: none")
         menu.addItem(item(folderTitle, nil, enabled: false))
-        if let problem = watchProblemText { menu.addItem(item(problem, nil, enabled: false)) }
+        if let problem = watchProblemText ?? (watch != nil && reloadGuard.isHeld ? Self.watchHeldText : nil) {
+            menu.addItem(item(problem, nil, enabled: false))
+        }
         menu.addItem(item(String(localized: "Choose Folder…"), #selector(chooseWatchFolder)))
         menu.addItem(.separator())
         let remote = item(String(localized: "Also Reload Remote Pages"), #selector(toggleWatchRemote), on: watch?.remote == true,

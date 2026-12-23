@@ -9,7 +9,7 @@ Run on every pull request, on pushes to `master` and by hand (Actions › CI ›
 
 | Job | Runner | What it checks |
 |---|---|---|
-| Website and update feed | ubuntu-latest | `scripts/ci/site_check.py --release --dmg-cache build/ci-dmg`: every page in `site/public` is well-formed HTML; `appcast.xml` has a valid feed signature for `SUPublicEDKey` (so a hand-edited feed fails), one item, and an enclosure on the GitHub release `vX.Y.Z`; every download and release link and the byte count on the pages name the appcast's version; the release DMG has the enclosure's length and Sparkle signature, and its SHA-256 is the one on the pages. The DMG is kept in the Actions cache (key: the appcast) and downloaded again only when its SHA-256 is no longer the release asset's digest, so CI adds one or two downloads to a release's count instead of one per run (until 0.34.0, about 500 of 687 counted downloads were CI). On the Mac, `run-local.sh --release` and `deploy-site.sh` pass `--built-dmg-dir build/release` as well: the DMG built there is used without a download when its SHA-256 is the release asset's digest (the same bytes), so the local runs add nothing to the count. Then `scripts/check-links.py` (Markdown links, `docs/…` mentions) |
+| Website and update feed | ubuntu-latest | `scripts/ci/site_check.py --release --dmg-cache build/ci-dmg`: every page in `site/public` is well-formed HTML; `appcast.xml` has a valid feed signature for `SUPublicEDKey` (so a hand-edited feed fails), one item, and an enclosure on the GitHub release `vX.Y.Z`; every download and release link and the byte count on the pages name the appcast's version; the release DMG has the enclosure's length and Sparkle signature, and its SHA-256 is the one on the pages. The DMG is kept in the Actions cache (key: the appcast) and downloaded again only when its SHA-256 is no longer the release asset's digest, so CI adds one or two downloads to a release's count instead of one per run (until 0.34.0, about 500 of 687 counted downloads were CI). On the Mac, `run-local.sh --release` and `deploy-site.sh` pass `--built-dmg-dir build/release` as well: the DMG built there is used without a download when its SHA-256 is the release asset's digest (the same bytes), so the local runs add nothing to the count. Then `scripts/check-links.py` (Markdown links, `docs/…` mentions) and `scripts/ci/repeats_check.py` ([below](#loops)) |
 | Swift packages and String Catalogs | macos-latest | every `.xcstrings` compiles (`xcstringstool`); `Packages/CmdsCore`: `swift test` (the library, the CLI and their tests); `Packages/CmdsSSH`: `swift test` (its end-to-end part needs a throwaway sshd and is skipped) |
 | iOS companion builds | macos-latest | `xcodegen generate`, then `CmdsCompanion` built for the iOS Simulator without signing (`scripts/ci/run-local.sh ios`), so a CmdsCore change cannot break the iPhone app unnoticed (#373) |
 
@@ -31,6 +31,17 @@ about the change. Check with
 (`runner_name` empty, `steps` 0) and run only that job again with `gh run rerun <run> --failed`; merge once it
 passes. A job cancelled after its steps started is a real cancellation (a newer push to the same branch: the
 workflow's `concurrency` stops older runs).
+
+### Loops
+
+`scripts/ci/repeats_check.py` (local job `repeats`) keeps loops without an end out (#1209). It fails when a file has more or
+fewer timers, delays, watches or reloads than `scripts/ci/repeats.tsv` lists, and when the app no longer calls a loop
+guard or a guard's test is gone; the tests themselves (`LoopGuardTests`) run with CmdsCore. When it fails for new code:
+answer the four questions of [Loops, repeats and limits](architecture.md#loops-repeats-and-limits), add a row to the
+table there when the code can repeat, a guard with a test and its line in `GUARDS`, then run it with `--update` and
+write the file's note. It matches text. It does not see a layout that changes its own size, a call that comes back through an
+event, a loop written as `while`, one kind swapped for another in the same file, or a guard whose answer is ignored: the
+pull request template asks for those, and one review of every pull request answers the same four questions.
 
 ## Website deploy (from a Mac)
 

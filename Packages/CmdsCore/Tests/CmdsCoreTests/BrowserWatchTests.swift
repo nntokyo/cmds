@@ -102,6 +102,10 @@ final class BrowserWatchTests: XCTestCase {
         let json = BrowserWatch.json(BrowserWatch(folder: "/p"), active: true)
         XCTAssertEqual(json, ["on": true, "folder": "/p", "remote": false, "active": true])
         XCTAssertEqual(BrowserWatch.summary(json), "watching /p")
+        let held = BrowserWatch.json(BrowserWatch(folder: "/p"), active: true, held: true)
+        XCTAssertEqual(held["held"], true)
+        XCTAssertTrue(BrowserWatch.summary(held).hasPrefix("watching /p (held"))
+        XCTAssertNil(BrowserWatch.json(nil, held: true)["held"])
         XCTAssertEqual(BrowserWatch.summary(BrowserWatch.json(nil)), "off")
         XCTAssertEqual(BrowserWatch.summary(BrowserWatch.json(BrowserWatch(folder: "/p", remote: true), active: false)),
                        "watching /p (remote pages too) (paused: pane not on screen or page not local)")

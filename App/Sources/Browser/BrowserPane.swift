@@ -146,6 +146,10 @@ final class BrowserPane: NSView {
     var watchEventID: FSEventStreamEventId?
     var watchDebounce = WatchDebounce()
     var watchReload: DispatchWorkItem?
+    /// Ends reloads that set themselves off (#1209).
+    var reloadGuard = ReloadGuard()
+    /// A reload of a held page waits (`catchUp(after:)`), or waits for the pane to be shown again.
+    var catchUpOwed = false
     let watchButton = BrowserPane.toolbarButton("eye", label: BrowserPane.watchTitle)
     /// The folder watching starts with: the workspace's folder (set by the pane's owner).
     var defaultWatchFolder: (() -> String?)?
@@ -166,8 +170,9 @@ final class BrowserPane: NSView {
     var loadFailureView: BrowserLoadFailureView?
     /// The last page committed in the pane: what a crashed page reloads.
     var lastCommittedURL: URL?
-    /// When a crashed page was last reloaded by itself (once a minute at most).
-    var lastCrashReload: Date?
+    /// When the pages of crashed web views were last reloaded by themselves (once a minute at most, each): the pane's,
+    /// the responsive view's other frames, pop-ups.
+    let crashReloads = NSMapTable<WKWebView, CrashReloadsBox>.weakToStrongObjects()
     // Find in page (BrowserPane+Find.swift, #338).
     var findBar: TerminalFindBar?
     // Point at Element (BrowserPane+Point.swift).
@@ -232,6 +237,8 @@ final class BrowserPane: NSView {
         suspendedTitle = nil
         lastUsed = Date()
         requestedURL = url
+        responsiveView?.pageOpened()
+        crashReloads.removeAllObjects()
         webView.load(URLRequest(url: url))
         addressField.stringValue = url.absoluteString
         return true
