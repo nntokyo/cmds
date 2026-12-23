@@ -29,6 +29,8 @@ final class BrowserNoticeView: NSVisualEffectView {
         case savePassword(site: String, user: String, update: Bool)
         /// A fill was refused or failed (#503); `text` says why.
         case passwordProblem(text: String)
+        /// The page opened windows again and again by itself (#1230).
+        case windowsHeld
     }
 
     /// `savePassword`'s Save / Update and Never for This Site.
@@ -98,6 +100,12 @@ final class BrowserNoticeView: NSVisualEffectView {
                                   #selector(saveClicked), primary: true))
             if !update { buttons.append(button(String(localized: "Never for This Site"), #selector(neverClicked))) }
             buttons.append(button(String(localized: "Not Now"), #selector(dismissClicked)))
+        case .windowsHeld:
+            symbol = "macwindow.badge.plus"
+            tint = .systemOrange
+            text = String(localized: "This page keeps opening new windows by itself, so cmds opens no more. Click in the page to allow them again.",
+                          comment: "browser pane notice (#1230)")
+            buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .passwordProblem(let problem):
             symbol = "key"
             tint = .systemOrange

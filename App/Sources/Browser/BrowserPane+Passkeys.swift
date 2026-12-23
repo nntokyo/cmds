@@ -137,6 +137,7 @@ enum PasskeyUserInput {
         while let current = target, !(current is WKWebView) { target = current.superview }
         view = target as? WKWebView
         time = view == nil ? nil : Date()
+        (view?.uiDelegate as? BrowserPageDelegate)?.windowChain.rule.acted()
     }
 
     /// When the user last clicked or typed in `webView`, if that was the last input anywhere in cmds.

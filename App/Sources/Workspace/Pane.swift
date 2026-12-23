@@ -313,9 +313,10 @@ final class Pane {
         // beside it; focused only when this pane has the focus (an agent's click in a background pane does not take
         // the keyboard, #235).
         browser.onOpenInNewPane = { [weak self] url in
-            guard let self, let controller = self.controller else { return false }
+            guard let self, let controller = self.controller else { return nil }
             let focus = controller.focusedPane === self
-            return (try? controller.openBrowser(paneID: self.id, url: url.absoluteString, focus: focus)) != nil
+            let opened = try? controller.openBrowser(paneID: self.id, url: url.absoluteString, focus: focus)
+            return opened.flatMap { controller.pane(id: $0.id)?.browser }
         }
         browser.onUserNavigated = { [weak self] in
             guard let self, self.openedBy != nil else { return }

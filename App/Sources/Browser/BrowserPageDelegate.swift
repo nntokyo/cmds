@@ -4,6 +4,12 @@ import ObjectiveC
 import WebKit
 import CmdsCore
 
+/// One `PageWindowGuard` for a page and the panes and pop-ups opened from it.
+@MainActor
+final class PageWindowChain {
+    var rule = PageWindowGuard()
+}
+
 /// What a browser pane's pages may ask of the app (#235; docs/guide/workspaces-and-panes.md "Pop-ups, dialogs and
 /// downloads"): new windows, JavaScript dialogs, file uploads and downloads. One per pane; the UI and navigation
 /// delegate of the pane's web view, the responsive view's other frames and the pane's pop-ups.
@@ -11,7 +17,7 @@ import CmdsCore
 /// - New windows (`BrowserNewWindow.decide`): a link to `_blank` opens a browser pane beside this one; `window.open`
 ///   gets a `BrowserPopupWindow` whose web view is made from the configuration WebKit passes, so `window.opener` and
 ///   `postMessage` work (sign-in pop-ups). A pane that is not on screen (a hidden workspace, an off-screen snapshot)
-///   opens no window.
+///   opens no window. Without a click or key in the pages only so many in a row (`PageWindowGuard`).
 /// - Dialogs and the open panel are sheets on the window of the web view that asked, never on an off-screen
 ///   `RenderOnlyWindow`; without such a window, and for a responsive frame loading what another frame navigated to (the
 ///   same dialog would come once per frame), they get WebKit's answer for no UI (OK, false, nil). WebKit raises an
@@ -29,6 +35,8 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// The URL the pane's page is navigating to (the failed URL when an error does not name it).
     private var pendingURL: URL?
     private var popups: [BrowserPopupWindow] = []
+    /// The count of windows this pane's pages opened, shared with the panes they opened.
+    var windowChain = PageWindowChain()
     private var sheets: [PendingSheet] = []
     /// The page dialogs on screen now, per web view, as `confirm("…")` (#919): an agent's script in that web view
     /// gives up at once (`BrowserPane.runPageScript`) instead of timing out and reloading the page.
@@ -129,9 +137,17 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
                                                url: navigationAction.request.url,
                                                paneOnScreen: Self.isOnScreen(webView.window),
                                                canOpenPane: pane?.onOpenInNewPane != nil)
+        if decision != .refuse, case .refuse(let first) = windowChain.rule.opens() {
+            if first { tellWindowsHeld(url: navigationAction.request.url) }
+            return nil
+        }
         switch decision {
         case .newPane(let url):
-            if pane?.onOpenInNewPane?(url) != true { webView.load(navigationAction.request) }
+            guard let opened = pane?.onOpenInNewPane?(url) else {
+                webView.load(navigationAction.request)
+                return nil
+            }
+            opened.pageDelegate.windowChain = windowChain
             return nil
         case .samePane:
             webView.load(navigationAction.request)
@@ -141,6 +157,12 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         case .popup:
             return openPopup(configuration: configuration, features: windowFeatures, from: webView)
         }
+    }
+
+    private func tellWindowsHeld(url: URL?) {
+        pane?.showNotice(.windowsHeld)
+        pane?.noteConsole(.dialog, level: .warn, "the page opened \(PageWindowGuard.maxInARow) windows in a row without a click; "
+                          + "no more are opened until someone clicks or types in it", url: url)
     }
 
     private func openPopup(configuration: WKWebViewConfiguration, features: WKWindowFeatures,
@@ -332,6 +354,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// (a dialog the user opens afterwards shows as usual).
     func agentClicking(for seconds: TimeInterval?) {
         agentClickUntil = seconds.map { Date().addingTimeInterval($0) }
+        if seconds != nil { windowChain.rule.acted() }
     }
 
     /// Takes back files waiting for a dialog (the pane closes, a new upload).

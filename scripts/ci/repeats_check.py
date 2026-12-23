@@ -32,6 +32,7 @@ GUARDS = [
     ("App/Sources/Browser/BrowserPane+LoadErrors.swift", "record.value.reloads(at:", "testAPageThatCrashesIsNotReloadedForEver"),
     ("App/Sources/Devices/DeviceService.swift", "failedShutdowns.triesAgain(", "testADeviceThatCannotBeShutDownIsLeftAlone"),
     ("App/Sources/Devices/DeviceService.swift", "self.shutdown(id, used: false)", "testADeviceThatCannotBeShutDownIsLeftAlone"),
+    ("App/Sources/Browser/BrowserPageDelegate.swift", "windowChain.rule.opens()", "testAPageThatOpensItselfStops"),
     ("App/Sources/Stall/ContextWatchRunner.swift", "ContextWatch.shouldCompact(", "testCompactionsThatDoNotHelpEnd"),
     ("App/Sources/Stall/ContextWatchRunner.swift", "ContextWatch.attempted(", "testCompactionsThatDoNotHelpEnd"),
     ("App/Sources/Stall/RecoveryRunner.swift", "Recovery.shouldAnswer(", "testCarryOnLinesInALongOutageEnd"),

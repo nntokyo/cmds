@@ -92,7 +92,7 @@ final class BrowserPane: NSView {
     let networkEventName = "cmds-network-" + UUID().uuidString
     // Pop-ups, `_blank` links, dialogs, uploads and downloads (BrowserPageDelegate.swift, #235).
     /// Opens a `target="_blank"` link in a new browser pane beside this one; false: none could be opened.
-    var onOpenInNewPane: ((URL) -> Bool)?
+    var onOpenInNewPane: ((URL) -> BrowserPane?)?
     /// Opens a page in a new tab beside this pane, in the background (a ⌘-click on a Chrome bookmark).
     var onOpenInNewTab: ((URL) -> Void)?
     // Developer tools (BrowserPane+WebDev.swift).
@@ -822,6 +822,7 @@ final class BrowserPane: NSView {
 
     @objc private func addressSubmitted() {
         guard (try? navigate(to: addressField.stringValue)) != nil else { return NSSound.beep() }
+        pageDelegate.windowChain.rule.acted()
         onUserNavigated?()
         window?.makeFirstResponder(webView)
     }

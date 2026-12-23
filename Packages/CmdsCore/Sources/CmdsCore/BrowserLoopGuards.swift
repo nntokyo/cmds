@@ -112,6 +112,32 @@ public struct FrameBounce: Equatable, Sendable {
     }
 }
 
+/// Windows, panes and tabs that pages open: a page that opens itself when it loads would go on without an end (#1230).
+/// One count for a page and everything opened from it.
+public struct PageWindowGuard: Equatable, Sendable {
+    /// In a row without a click or key in one of these pages. A button may open several at once.
+    public static let maxInARow = 10
+    private var inARow = 0
+
+    public enum Decision: Equatable, Sendable {
+        case open
+        /// Nothing opens. `first`: the first one since a person acted, to be told once.
+        case refuse(first: Bool)
+    }
+
+    public init() {}
+
+    /// A page asks for one more.
+    public mutating func opens() -> Decision {
+        guard inARow <= Self.maxInARow else { return .refuse(first: false) }
+        inARow += 1
+        return inARow <= Self.maxInARow ? .open : .refuse(first: true)
+    }
+
+    /// A person, or an agent for them, clicked or typed in one of the pages.
+    public mutating func acted() { inARow = 0 }
+}
+
 /// A web view whose web content process ended is reloaded by itself, but not a page that ends it each time.
 public struct CrashReloads: Equatable, Sendable {
     /// Not twice within this time.

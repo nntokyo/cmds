@@ -350,4 +350,23 @@ final class LoopGuardTests: XCTestCase {
         failures.used("a")
         XCTAssertTrue(failures.triesAgain("a"))
     }
+
+    func testAPageThatOpensItselfStops() {
+        var windows = PageWindowGuard()
+        // Each window that opens loads the page, which asks for the next.
+        var opened = 0, told = 0
+        for _ in 0..<1000 {
+            switch windows.opens() {
+            case .open: opened += 1
+            case .refuse(let first): told += first ? 1 : 0
+            }
+        }
+        XCTAssertEqual(opened, PageWindowGuard.maxInARow)
+        XCTAssertEqual(told, 1)
+        // A click in it: the count starts again, and so does the notice.
+        windows.acted()
+        for _ in 0..<PageWindowGuard.maxInARow { XCTAssertEqual(windows.opens(), .open) }
+        XCTAssertEqual(windows.opens(), .refuse(first: true))
+        XCTAssertEqual(windows.opens(), .refuse(first: false))
+    }
 }

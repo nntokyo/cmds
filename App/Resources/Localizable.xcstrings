@@ -3161,6 +3161,17 @@
         }
       }
     },
+    "This page keeps opening new windows by itself, so cmds opens no more. Click in the page to allow them again.": {
+      "comment": "browser pane notice (#1230)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページは自分で新しいウィンドウを開き続けるため、cmds は開くのを止めました。ページをクリックすると、また開けます。"
+          }
+        }
+      }
+    },
     "%@ asks for a passkey. Browser panes cannot use passkeys yet.": {
       "comment": "browser pane notice; host is the site, e.g. github.com",
       "localizations": {
