@@ -26,6 +26,20 @@ final class VTSessionTests: XCTestCase {
         wait(for: [shown], timeout: 4)
     }
 
+    /// With modes 2048 and 1004 the program reads each new size and the focus, but no size it already has.
+    func testTheProgramIsToldTheSizeAndTheFocus() throws {
+        let session = try session("stty raw -echo; printf '\\033[?2048h\\033[?1004hready'; exec cat -v")
+        defer { session.close() }
+        session.start()
+        waitForScreen(session, "ready")
+        session.resize(rows: 6, columns: 120, cellWidth: 9, cellHeight: 18)
+        session.resize(rows: 6, columns: 120, cellWidth: 9, cellHeight: 18)
+        session.focus(true)
+        session.resize(rows: 6, columns: 120, cellWidth: 10, cellHeight: 20)
+        session.focus(false)
+        waitForScreen(session, "^[[48;6;120;108;1080t^[[I^[[48;6;120;120;1200t^[[O")
+    }
+
     /// The second is counted from the last time the program set the mode.
     func testSynchronizedOutputSetAgain() throws {
         let session = try session("printf '\\033[?2026hheld'; sleep 0.7; printf '\\033[?2026h'; sleep 5")

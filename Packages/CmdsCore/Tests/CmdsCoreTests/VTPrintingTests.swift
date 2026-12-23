@@ -136,7 +136,8 @@ final class VTPrintingTests: XCTestCase {
                 case 10: text += "\u{1B}[\(1 + next(6));\(1 + next(13))H"
                 case 11: text += pick(["\t", "\u{8}", "\u{1B}M", "\u{1B}D", "\u{1B}E", "\n"])
                 case 12: text += "\u{1B}[\(next(5))b"
-                case 13: text += pick(["\u{1B}[?7l", "\u{1B}[?7h", "\u{1B}[?7h", "\u{1B}[?45h", "\u{1B}[?1045h", "\u{1B}[?45l", "\u{1B}[?1045l"])
+                case 13: text += pick(["\u{1B}[?7l", "\u{1B}[?7h", "\u{1B}[?7h", "\u{1B}[?45h", "\u{1B}[?1045h", "\u{1B}[?45l", "\u{1B}[?1045l",
+                                       "\u{1B}[?" + pick(["6", "7", "45", "69", "1045", "6;7;45;69;1045"]) + pick(["s", "r", "r"])])
                 case 14: text += pick(["\u{1B}[4h", "\u{1B}[4l", "\u{1B}[4l"])
                 case 15: text += "\u{1B}[?69h\u{1B}[\(1 + next(4));\(4 + next(8))s"
                 case 16: text += "\u{1B}[\(next(4))" + pick(["X", "P", "@", "K", "J", "L", "M", "S", "T", "I", "Z"])
