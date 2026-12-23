@@ -4,7 +4,7 @@ import CmdsCore
 /// The own engine's view (stage 4): shows the images `VTScreenRenderer` makes of the screen, and sends keys and input
 /// methods to the session.
 /// Step 6: the mouse selects text as libghostty's `Surface.zig` does (`VTSelectionGesture`), or goes to the program
-/// while it reports the mouse (Shift selects anyway). The wheel scrolls the viewport through the history, reports
+/// while it reports the mouse (Shift selects anyway, unless the program gets it too). The wheel scrolls the viewport through the history, reports
 /// to a program that reports the mouse, or sends cursor keys on the alternate screen (`Surface.scrollCallback`).
 @MainActor
 final class VTTerminalView: NSView, NSTextInputClient {
@@ -397,7 +397,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
                                  column: min(max(column, 0), max(grid.cols - 1, 0)))
     }
 
-    /// Whether the event goes to the program: it reports the mouse, and Shift, which selects, is not held.
+    /// Whether the event goes to the program: it reports the mouse, and Shift is not held or it gets that too.
     private func reportsMouse(_ event: NSEvent) -> Bool {
         !closed && session.reportsMouse(shift: event.modifierFlags.contains(.shift))
     }
@@ -426,7 +426,6 @@ final class VTTerminalView: NSView, NSTextInputClient {
         if changed { needsDisplay = true }
     }
 
-    /// The selection gave way to the program (it reports the mouse) or to typing (`selection-clear-on-typing`).
     private func clearSelection() {
         guard session.selection != nil else { return }
         session.clearSelection()
@@ -607,27 +606,28 @@ final class VTTerminalView: NSView, NSTextInputClient {
         switch behaviour.rightClick {
         case .menu: break
         case .ignore: return
-        case .copyOrPaste where session.selection == nil, .paste: return paste(nil)
+        case .copyOrPaste where session.selection == nil, .paste:
+            clearSelection()
+            return paste(nil)
         case .copy, .copyOrPaste:
             copySelection()
             return clearSelection()
         }
-        selectForContextMenu(event)
-        copySelected()
+        if selectForContextMenu(event) { copySelected() }
         // The menu takes the events from here on: no ⌘ release or move will reach this view to end the hover.
         setLinkHover(nil, setCursor: false)
         super.rightMouseDown(with: event)
     }
 
     /// `right-click-action = context-menu`: the link under the pointer when the link modifiers are held, else the
-    /// word, unless the click is in the selection.
-    func selectForContextMenu(_ event: NSEvent) {
+    /// word, unless the click is in the selection. Whether something else is selected now.
+    @discardableResult
+    func selectForContextMenu(_ event: NSEvent) -> Bool {
         let point = viewportPoint(event)
-        if linkModifiers(event), let changed = session.selectLinkUnlessSelected(viewport: point) {
-            selectionChanged(changed)
-        } else {
-            selectionChanged(session.selectWordUnlessSelected(viewport: point))
-        }
+        let changed = linkModifiers(event) ? session.selectLinkUnlessSelected(viewport: point) : nil
+        let isNew = changed ?? session.selectWordUnlessSelected(viewport: point)
+        selectionChanged(isNew)
+        return isNew
     }
 
     override func rightMouseUp(with event: NSEvent) {
@@ -796,7 +796,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private func modifiersChanged(_ flags: NSEvent.ModifierFlags, at location: NSPoint) {
         let shape = VTPointerShape.whileSelecting(shift: flags.contains(.shift), option: flags.contains(.option),
-                                                  reportsMouse: session.reportsMouse)
+                                                  reportsMouse: session.reportsMouse(shift: flags.contains(.shift)))
         changePointer { selectingPointer = shape }
         refreshLinkHover(at: location, flags: flags)
     }
@@ -814,7 +814,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// this view is what the pointer is over (not under a banner or another view).
     private func refreshLinkHover(at location: NSPoint, flags: NSEvent.ModifierFlags) {
         guard !closed, isPointerTarget(location), linkModifiers(flags),
-              !session.reportsMouse || flags.contains(.shift), capturedButtons.isEmpty,
+              !session.reportsMouse(shift: flags.contains(.shift)), capturedButtons.isEmpty,
               !(NSEvent.pressedMouseButtons & 1 != 0 && gesture.dragged)
         else {
             linkLookup = nil
@@ -854,11 +854,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     /// A move reported with the first captured button (none: a plain move, for any-event tracking). Moves without a
-    /// captured button wait for a key window, and Shift held over them leaves them unreported (it selects).
+    /// captured button wait for a key window, and those with Shift go to a program that gets its clicks.
     private func reportMotion(_ event: NSEvent) {
         guard !closed, session.reportsMouse else { return }
         if capturedButtons.isEmpty {
-            guard window?.isKeyWindow == true, NSApp.isActive, !event.modifierFlags.contains(.shift) else { return }
+            guard window?.isKeyWindow == true, NSApp.isActive, reportsMouse(event) else { return }
         }
         report(.motion, capturedButtons.min { $0.rawValue < $1.rawValue }, event)
     }
@@ -974,9 +974,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
             guard let text = session.selectionText(), !text.isEmpty else { return false }
             owner?.requestSearch(text)
         case .navigateSearch(let next): return owner?.navigateRunningSearch(next: next) ?? false
-        case .selectAll: selectAll(nil)
         default:
             let result = session.perform(action)
+            if action == .selectAll, result.taken { copySelected() }
             if result.changed { needsDisplay = true }
             if result.sent { noteKeyInput() }
             return result.taken

@@ -44,13 +44,16 @@ extension VTScreen {
 
         /// Typed characters of `row` from `first` to `last`.
         func typed(_ row: VTRow, _ first: Int, _ last: Int) -> Int {
-            row.cells.prefix(last + 1).dropFirst(first).count { $0.semantic == .input && !$0.isWideTail }
+            // The blank left where a wide character did not fit is none.
+            let last = Self.endsInSpacerHead(row) ? min(last, row.cells.count - 2) : last
+            return row.cells.prefix(max(last + 1, 0)).dropFirst(first).count { $0.semantic == .input && !$0.isWideTail }
         }
         var steps = 0, index = cursor.row
         if cursor < target {
             while true {
                 let row = screenRow(index), first = index == cursor.row ? cursor.column + 1 : 0
-                if index != cursor.row, row.prompt != .continuation { return steps }
+                // A line that wraps is marked only when a prompt does; libghostty stops there.
+                if index != cursor.row, row.prompt == .prompt || row.prompt == .none && !row.continues { return steps }
                 if index == target.row, row.cells.indices.contains(target.column), row.cells[target.column].semantic == .input {
                     return steps + typed(row, first, target.column)
                 }
@@ -72,7 +75,7 @@ extension VTScreen {
 #if os(macOS)
 // macOS only, like VTPTY.
 extension VTSession {
-    /// A single click that selected nothing, `viewport` where; whether the shell got it.
+    /// A click at `viewport`, which is the shell's only when nothing is selected; whether the shell got it.
     public func promptClick(viewport: VTSelection.Point) -> Bool {
         let bytes: [UInt8]? = withTerminal { terminal in
             guard terminal.behaviour.clickMovesCursor, terminal.screen.selection == nil else { return nil }

@@ -368,7 +368,7 @@ public final class VTSession: @unchecked Sendable {
         lock.withLock { terminal.reportsMouse && (!shift || terminal.capturesShift) }
     }
 
-    /// Shift only takes the click back from the program (`mouseModsWithCapture`).
+    /// The program tracks the mouse and does not get Shift, which takes the click back from it (`mouseModsWithCapture`).
     public var shiftOverridesMouse: Bool { lock.withLock { terminal.mouseTracking != nil && !terminal.capturesShift } }
 
     /// Pasted text, framed or with newlines as returns as the terminal's mode asks. The viewport goes back to the

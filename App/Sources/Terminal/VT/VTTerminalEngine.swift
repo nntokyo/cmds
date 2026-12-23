@@ -288,9 +288,13 @@ final class VTTerminalSurface: TerminalSurface {
             case .clipboardDataRead(let request): answer(request)
             case .clipboardDataWrite(let request):
                 let text = request.contents.first { VTClipboardContent.isText($0.type) }.map { String(decoding: $0.data, as: UTF8.self) }
-                allowWrite(showing: text ?? request.contents.map(\.type).joined(separator: "\n")) { [session] in
+                let asker = session.foregroundProcessGroupID
+                allowWrite(showing: text ?? request.contents.map(\.type).joined(separator: "\n")) { [weak self] isAllowed in
                     // Nothing at all empties the clipboard.
-                    _ = session.send(request.reply(!$0 ? .notAllowed : TerminalPasteboard.write(.general, request.contents) ? .done : .failed))
+                    let status: VTClipboardStatus = !isAllowed ? .notAllowed : TerminalPasteboard.write(.general, request.contents) ? .done : .failed
+                    // Only to the program that asked, as in `askToRead`.
+                    guard let self, !self.closed, !self.exited, self.session.foregroundProcessGroupID == asker else { return }
+                    _ = self.session.send(request.reply(status))
                 }
             case .pointerShape(let shape):
                 terminalView.showPointer(shape)
@@ -307,9 +311,7 @@ final class VTTerminalSurface: TerminalSurface {
             terminalView.presentConfirmation(
                 message: String(localized: "A program in this terminal wants to write to the clipboard. Allow it?"),
                 detail: Self.preview(text)
-            ) { [weak self] allowed in
-                if let self, !self.closed, !self.exited { answer(allowed) }
-            }
+            ) { answer($0) }
         }
     }
 

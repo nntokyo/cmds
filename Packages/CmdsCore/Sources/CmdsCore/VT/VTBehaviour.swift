@@ -35,6 +35,8 @@ public struct VTBehaviour: Equatable, Sendable {
     public var trustsBracketedPaste = true
     /// `link-url`: addresses and paths in the text, not only OSC 8 links.
     public var findsLinks = true
+    /// `link-osc8`
+    public var followsLinks = true
 
     public init() {}
 

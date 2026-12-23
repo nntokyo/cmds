@@ -36,7 +36,7 @@ extension VTTerminal {
         while bottom < screen.screenRowCount - 1, bottom - point.row < Self.linkLineRows,
               screen.rowIsWrapped(bottom) { bottom += 1 }
         let rows = (top...bottom).map { screen.screenRow($0) }
-        if cell.link != 0, let uri = links[cell.link] {
+        if behaviour.followsLinks, cell.link != 0, let uri = links[cell.link] {
             // The cells of the line in reading order, and the run with this link around the clicked one.
             let cells = rows.indices.flatMap { r in rows[r].cells.indices.map { (row: r, column: $0) } }
             let id = cell.link

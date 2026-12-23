@@ -49,8 +49,8 @@ extension VTSession {
         }
     }
 
-    /// The selection's text as Copy takes it (soft wraps joined, spaces at line ends dropped unless the user's config keeps them); nil without a
-    /// selection.
+    /// The selection's text as Copy takes it; nil without a selection. Soft wraps are joined, and spaces at line ends dropped
+    /// unless the user's config keeps them.
     public func selectionText() -> String? {
         withTerminal { $0.screen.selectionText(trim: $0.behaviour.copyTrims) }
     }

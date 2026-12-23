@@ -167,6 +167,7 @@ public struct VTUserConfig: Equatable, Sendable {
         case "clipboard-paste-protection": change(\.behaviour.asksBeforePaste)
         case "clipboard-paste-bracketed-safe": change(\.behaviour.trustsBracketedPaste)
         case "link-url": change(\.behaviour.findsLinks)
+        case "link-osc8": change(\.behaviour.followsLinks)
         case "keybind": if let value { keybinds.add(value) }
         case "macos-option-as-alt":
             change(\.optionAsAlt) { ["false": .no, "true": .yes, "left": .left, "right": .right][$0] }

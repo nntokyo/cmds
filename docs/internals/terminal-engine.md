@@ -346,7 +346,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `formatter.zig`'s VT output byte for byte, SGR, CUF, ECH, OSC 8 and the kept blank rows at the end; the one
    difference is that Ghostty closes and reopens the style and link at each of its memory pages, which the own engine
    does not have). The program's requests to the host go through the same paths as today:
-   an OSC 52 clipboard read is answered only after a person allows it in the confirmation
+   an OSC 52 clipboard read is by default (`clipboard-read`) answered only after a person allows it in the confirmation
    `GhosttyRuntime.confirmReadClipboard` shows (denied without one, never answered silently); OSC 52 writes, OSC
    9/777 notifications, OSC 9;4 progress, titles and the working directory through the surface delegate.
    First PR: `VTTerminalSurface` and `VTTerminalView` (app, `Terminal/VT/`), used by DEBUG builds started with
@@ -354,7 +354,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    follows the view's size; text cmds sends is split as `GhosttySendText` splits it (`VTTextInput`: printable runs,
    Return, Tab, Backspace, Escape and Ctrl+letters as keys, other escape sequences as they are); keys go through
    `VTKeyEncoder` with the Mac key codes of libghostty's `keycodes.zig` (`VTKey(macKeyCode:)`). OSC 52 reads are
-   answered only after the sheet's Allow (`VTHostRequests.clipboardReply`); writes go to the standard clipboard as
+   by default answered only after the sheet's Allow (`VTHostRequests.clipboardReply`); writes go to the standard clipboard as
    libghostty's `clipboard-write = allow` does; OSC 133 C to D reports the command's exit code and run time as
    `Surface.zig` does (`VTHostRequests.CommandTimer`); `screenText(ansi: true)` is the VT form above. Not yet: search, scrolling back
    (steps 6–7), and link opening, which step 7 adds with the scheme allowlist.
@@ -517,9 +517,9 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    The app's gestures are wired (`VTSelectionGesture`, `SelectionGesture.zig` with its tests, in `VTTerminalView`):
    single, double and triple clicks (cell, word, line) and their drags with the 60% cell threshold, Option for a
    rectangle, Shift-click extending after the double-click interval, the selection drawn under the text, cleared
-   by a key or input method composition that sends something; a right click selects the word for the menu; ⌘C
+   (by default) by a key or input method composition that sends something; a right click selects the word for the menu; ⌘C
    copies `selectionText`, Select All selects history and screen. While the program reports the mouse, presses,
-   releases and moves go to it (`VTSession.mouse`) and Shift selects instead. Not yet: Force Touch word
+   releases and moves go to it (`VTSession.mouse`) and Shift selects instead, unless the program gets it too. Not yet: Force Touch word
    selection. A click in the shell's command line that selects nothing moves the cursor there (`VTPromptClick`,
    `Surface.maybePromptClick`), when the shell's integration takes that (OSC 133;A;click_events or cl): fish
    gets the click, zsh and bash get left and right keys, one for each character typed in between; a wide
@@ -529,7 +529,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `right-click-action`, `click-repeat-interval`, `selection-clear-on-typing`, `selection-clear-on-copy`,
    `copy-on-select`, `selection-word-chars`, `scroll-to-bottom` (`keystroke` only, not `output`),
    `clipboard-read`, `clipboard-write`, `clipboard-trim-trailing-spaces`, `clipboard-paste-protection`,
-   `clipboard-paste-bracketed-safe` and `link-url`.
+   `clipboard-paste-bracketed-safe`, `link-osc8` and `link-url`.
 7. **Search and links** (CmdsCore model; app highlights, hover and clicks): the find bar's search over history and
    screen off the main thread (plain text, ASCII case-insensitive, hits counted and selected from the bottom and
    updated as output arrives, as libghostty reports them through `searchDidUpdate`), OSC 8 links and detected URLs
