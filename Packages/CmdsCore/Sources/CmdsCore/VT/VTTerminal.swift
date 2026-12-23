@@ -79,6 +79,8 @@ public struct VTTerminal: Sendable {
     public var cursorBlinkDefault: Bool? {
         didSet { if cursorShape == 0, cursorBlinkDefault != oldValue { cursorBlinking = cursorBlinkDefault ?? true } }
     }
+    /// `cursor-style`: what DECSCUSR's shape 0 is.
+    public var cursorStyleDefault = VTCursorStyle.block
     /// The user's colours, and those the program set in their place.
     public var defaultColors = VTUserConfig.standardColors
     public internal(set) var programColors = VTProgramColors()
@@ -643,11 +645,11 @@ public struct VTTerminal: Sendable {
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
-        let view = (isFocused: isFocused, cellSize: cellSize)
+        let view = (isFocused: isFocused, cellSize: cellSize, cursorStyle: cursorStyleDefault)
         var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
         self.screen.scrollbackLimits = screen.scrollbackLimits
-        (isFocused, cellSize) = (view.isFocused, view.cellSize)
+        (isFocused, cellSize, cursorStyleDefault) = (view.isFocused, view.cellSize, view.cursorStyle)
         // The host's settings, not the program's.
         localHostNames = hostNames
         cursorBlinkDefault = blink

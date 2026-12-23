@@ -10,9 +10,20 @@ extension VTTerminal {
             // No setting has a longer name.
             if data.count <= 2 { events.append(.reply(settingReport(data))) }
         case [UInt8(ascii: "+")]:
-            let replies = VTTerminfo.replies(to: data)
+            // All the names there are take less than 4 KB. More would be answered with up to 30 times as much.
+            let replies = data.count <= 16_384 ? VTTerminfo.replies(to: data) : []
             if !replies.isEmpty { events.append(.reply(replies)) }
         default: break
+        }
+    }
+
+    /// DECSCUSR's number for the shape when it blinks; the steady one is the next.
+    private var blinkingShape: Int {
+        if cursorShape > 0 { return (cursorShape - 1) / 2 * 2 + 1 }
+        return switch cursorStyleDefault {
+        case .underline: 3
+        case .bar: 5
+        default: 1
         }
     }
 
@@ -22,8 +33,7 @@ extension VTTerminal {
         case "m": VTSGR.parameters(of: screen.style) + "m"
         case "r": "\(screen.scrollTop + 1);\(screen.scrollBottom + 1)r"
         case "s": screen.horizontalMarginsEnabled ? "\(screen.leftMargin + 1);\(screen.rightMargin + 1)s" : nil
-        // Shape 0 is a block that blinks or not as the user set it.
-        case " q": "\(max(cursorShape - 1, 0) / 2 * 2 + (cursorBlinking ? 1 : 2)) q"
+        case " q": "\(blinkingShape + (cursorBlinking ? 0 : 1)) q"
         default: nil
         }
         return Array("\u{1B}P\(value == nil ? 0 : 1)$r\(value ?? "")\u{1B}\\".utf8)

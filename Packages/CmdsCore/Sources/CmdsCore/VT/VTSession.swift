@@ -295,6 +295,7 @@ public final class VTSession: @unchecked Sendable {
         let colors = config.drawnColors
         lock.withLock {
             terminal.cursorBlinkDefault = config.cursorBlinks
+            terminal.cursorStyleDefault = config.cursorStyle
             terminal.colorReplies = config.colorReplies
             guard terminal.defaultColors != colors || terminal.isDark != isDark else { return }
             (terminal.defaultColors, terminal.isDark) = (colors, isDark)

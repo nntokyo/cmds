@@ -140,7 +140,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      libghostty's screens. Reverse wrap (modes 45 and 1045) is ported from `Terminal.cursorLeft`, for BS and CUB.
      Modes are saved and restored (XTSAVE, XTRESTORE). The size is told when asked (`CSI 14/16/18/19 t`) and with mode
      2048 when it changes, the focus also when mode 1004 is switched on. DECRQSS and XTGETTCAP are answered
-     (`VTTerminal+DCS`). Not yet: XTVERSION, protected characters, columns moved (SL, SR, DECIC, DECDC, DECBI, DECFI), the pointer's shape (OSC 22).
+     (`VTTerminal+DCS`).
+     Not yet: XTVERSION, protected characters, columns moved (SL, SR, DECIC, DECDC, DECBI, DECFI), the pointer's shape (OSC 22).
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.

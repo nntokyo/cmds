@@ -23,6 +23,9 @@ final class VTDCSTests: XCTestCase {
         for (code, shown) in [("4:1", "4"), ("4:2", "4:2"), ("4:3", "4:3"), ("4:4", "4:4"), ("4:5", "4:5")] {
             XCTAssertEqual(setting("m", after: "\(e)[\(code)m"), valid("0;\(shown)m"))
         }
+        for code in [1, 2, 3, 5, 7, 8, 9, 53, 30, 97] { XCTAssertEqual(setting("m", after: "\(e)[\(code)m"), valid("0;\(code)m")) }
+        XCTAssertEqual(setting("m", after: "\(e)[1;44m"), valid("0;1;44m"))
+        XCTAssertEqual(setting("m", after: "\(e)[4;58;5;1m"), valid("0;4m"), "not the underline's colour")
         XCTAssertEqual(setting("m", after: "\(e)[31;42m"), valid("0;31;42m"))
         XCTAssertEqual(setting("m", after: "\(e)[37;40m"), valid("0;37;40m"))
         XCTAssertEqual(setting("m", after: "\(e)[90;107m"), valid("0;90;107m"))
@@ -54,6 +57,15 @@ final class VTDCSTests: XCTestCase {
 
     func testCursorStyle() {
         XCTAssertEqual(setting(" q"), valid("1 q"))
+        XCTAssertEqual(setting(" q", after: "\(e)[?12l"), valid("2 q"))
+        // Shape 0 is the user's, also after a reset.
+        for (style, number) in [(VTCursorStyle.block, 1), (.underline, 3), (.bar, 5)] {
+            var terminal = VTTerminal(rows: 5, columns: 20)
+            terminal.cursorStyleDefault = style
+            for input in ["", "\(e)[2 q\(e)[0 q", "\(e)c"] {
+                XCTAssertEqual(terminal.feed(Array("\(input)\(e)P$q q\(e)\\".utf8)), [.reply(Array(valid("\(number) q").utf8))])
+            }
+        }
         for shape in 1...6 { XCTAssertEqual(setting(" q", after: "\(e)[\(shape) q"), valid("\(shape) q")) }
         XCTAssertEqual(setting(" q", after: "\(e)[3 q\(e)[?12l"), valid("4 q"))
         XCTAssertEqual(setting(" q", after: "\(e)[6 q\(e)[?12h"), valid("5 q"))
@@ -62,6 +74,8 @@ final class VTDCSTests: XCTestCase {
     func testUnknownSettings() {
         for name in ["", "x", "\"p"] { XCTAssertEqual(setting(name), "\(e)P0$r\(e)\\", name) }
         XCTAssertEqual(setting("abc"), "", "too long to be one")
+        XCTAssertEqual(setting("m", after: "\(e)P$qfoo\(e)\\"), valid("0m"), "the next is answered")
+        XCTAssertEqual(reply("\(e)P$+qm\(e)\\"), "")
         XCTAssertEqual(reply("\(e)P?$qm\(e)\\\(e)P$xm\(e)\\\(e)Pqm\(e)\\\(e)P1000p\(e)\\"), "")
     }
 
@@ -70,11 +84,20 @@ final class VTDCSTests: XCTestCase {
         func answer(_ name: String, _ value: String?) -> String { "\(e)P1+r\(hex(name))\(value.map { "=" + hex($0) } ?? "")\(e)\\" }
         func ask(_ names: String) -> String { reply("\(e)P+q\(names)\(e)\\") }
         for (name, value) in [("TN", "xterm-ghostty"), ("Co", "256"), ("RGB", "8"), ("am", nil), ("colors", "256"), ("kbs", "\u{7F}"),
-                              ("bel", "\u{7}"), ("kf1", "\(e)OP"), ("Smulx", "\\E[4:%p1%dm")] {
+                              ("bel", "\u{7}"), ("kf1", "\(e)OP"), ("Smulx", "\\E[4:%p1%dm"),
+                              ("Se", "\(e)[0 q"), ("clear", "\(e)[H\(e)[2J"), ("cr", "\\r")] {
             XCTAssertEqual(ask(hex(name)), answer(name, value), name)
         }
         // Several, in small letters, unknown ones left out.
         XCTAssertEqual(ask("544e;\(hex("nothing"));;who;\(hex("am"))"), answer("TN", "xterm-ghostty") + answer("am", nil))
         XCTAssertEqual(ask(""), "")
+        var terminal = VTTerminal(rows: 5, columns: 20)
+        XCTAssertEqual(terminal.feed(Array("\(e)P+q\(e)\\".utf8)), [], "no empty reply")
+        // Every name at once; far more than that is no request.
+        let all = VTTerminfoTable.table.split(separator: "\n").map { hex(String($0.prefix { $0 != " " })) }
+        XCTAssertEqual(all.count, 273)
+        XCTAssertEqual(ask(all.joined(separator: ";")).components(separatedBy: "P1+r").count, 274)
+        XCTAssertLessThan(all.joined(separator: ";").count, 4096)
+        XCTAssertEqual(ask(String(repeating: "616D;", count: 4000)), "")
     }
 }
