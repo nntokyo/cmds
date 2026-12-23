@@ -231,6 +231,8 @@ public struct VTTerminal: Sendable {
             } else if bytes[i] >= 0xE1, parser.isAtText, case let end = VTWidth.endOfWideRun(bytes, from: i), end > i {
                 screen.printWide(UnsafeBufferPointer(rebasing: bytes[i..<end]))
                 i = end
+            } else if case let end = parser.takeGraphics(bytes, from: i), end > i {
+                i = end
             } else {
                 parser.step(bytes[i]) { action in handle(action, &events) }
                 i += 1
@@ -284,6 +286,7 @@ public struct VTTerminal: Sendable {
         case .esc(let intermediates, let final): esc(intermediates, final)
         case .osc(let bytes, let bell): osc(bytes, bell: bell, &events)
         case .dcs(_, let marker, let intermediates, let final, let data): dcs(marker, intermediates, final, data, &events)
+        case .graphics: break // read by `VTGraphicsCommand`, not carried out yet
         }
     }
 

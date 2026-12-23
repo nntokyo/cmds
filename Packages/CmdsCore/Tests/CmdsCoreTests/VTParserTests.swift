@@ -79,7 +79,7 @@ final class VTParserTests: XCTestCase {
     }
 
     func testAPCIsSwallowed() {
-        XCTAssertEqual(parse("\u{1B}_Gf=100;AAAA\u{1B}\\ok"), [.print("o"), .print("k")])
+        XCTAssertEqual(parse("\u{1B}_f=100;AAAA\u{1B}\\ok"), [.print("o"), .print("k")])
     }
 
     func testLongStringIsBounded() {
@@ -175,7 +175,7 @@ final class VTParserTests: XCTestCase {
                 case .osc(let bytes, _):
                     XCTAssertLessThanOrEqual(bytes.count, VTParser.maxStringLength)
                     XCTAssertFalse(bytes.contains { $0 < 0x20 })
-                case .print, .execute:
+                case .print, .execute, .graphics:
                     break
                 }
             }
