@@ -85,8 +85,7 @@ final class VTTerminalSurface: TerminalSurface {
         let resources = Bundle.main.resourceURL?.appendingPathComponent("ghostty").path
         var options = VTShellEnvironment.Options(
             resourcesDirectory: resources.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil },
-            executableDirectory: Bundle.main.executableURL?.deletingLastPathComponent().path,
-            termProgramVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+            executableDirectory: Bundle.main.executableURL?.deletingLastPathComponent().path)
         options.home = NSHomeDirectory()
         let built = VTShellEnvironment.build(base: base, command: shell, options: options)
         let arguments: [String]

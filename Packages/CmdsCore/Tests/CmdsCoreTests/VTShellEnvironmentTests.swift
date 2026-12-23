@@ -2,13 +2,12 @@
 import XCTest
 
 /// The shell's environment (#1047 stage 3): libghostty's termio/Exec.zig and shell_integration.zig tests, and the
-/// values scripts/vt/read-libghostty-shell-env.py read from a real pane.
+/// values scripts/vt/read-libghostty-shell-env.py read from a real pane, but for the build's suffix of the version.
 final class VTShellEnvironmentTests: XCTestCase {
     private let resources = "/App.app/Contents/Resources/ghostty"
 
     private func options() -> VTShellEnvironment.Options {
-        VTShellEnvironment.Options(resourcesDirectory: resources, executableDirectory: "/App.app/Contents/MacOS",
-                                   termProgramVersion: "1.4.1-main+b2c78c9")
+        VTShellEnvironment.Options(resourcesDirectory: resources, executableDirectory: "/App.app/Contents/MacOS")
     }
 
     func testFeatures() {
@@ -51,7 +50,7 @@ final class VTShellEnvironmentTests: XCTestCase {
         XCTAssertEqual(env["XDG_DATA_DIRS"], "/usr/local/share:/usr/share:\(resources)/..")
         XCTAssertEqual(env["MANPATH"], ":\(resources)/../man")
         XCTAssertEqual(env["TERM_PROGRAM"], "ghostty")
-        XCTAssertEqual(env["TERM_PROGRAM_VERSION"], "1.4.1-main+b2c78c9")
+        XCTAssertEqual(env["TERM_PROGRAM_VERSION"], "1.4.1")
         XCTAssertEqual(env["GHOSTTY_SHELL_FEATURES"], "cursor:blink,path,title")
         XCTAssertEqual(env["ZDOTDIR"], "\(resources)/shell-integration/zsh")
         XCTAssertNil(env["GHOSTTY_ZSH_ZDOTDIR"])

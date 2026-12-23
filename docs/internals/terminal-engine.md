@@ -114,9 +114,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      `termio/shell_integration.zig`'s feature list and its setup for zsh (ZDOTDIR), fish and elvish (XDG_DATA_DIRS),
      bash (POSIX mode reading `ENV`, `GHOSTTY_BASH_INJECT`/`RCFILE`, HISTFILE) and nushell
      (`--execute 'use ghostty *'`), command lines split as libghostty splits them; held to their tests and to the
-     values read from a pane. `term` and `termProgram` are options: which `TERM` and
-     `TERM_PROGRAM` the own engine announces is decided at switch-over (stage 5), when it is known which
-     `xterm-ghostty` capabilities it covers.
+     values read from a pane. `term` and `termProgram` are options: that the own engine announces Ghostty too is
+     looked at once more at switch-over (stage 5), when it is known which `xterm-ghostty` capabilities it covers.
    - **Session** (`VTSession`): a pty read on one queue and parsed into a `VTTerminal` on another (up to 256 KB
      wait between them, so a program that writes a lot goes on meanwhile), replies written back, and
      keys, mouse, paste, focus and raw bytes (an agent's typing, an input method's committed text) encoded for the
@@ -146,7 +145,9 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      DECSED and DECSEL leave protected characters (DECSCA, SPA); after SPA so do ED, EL and ECH.
      The pointer has the shape OSC 22 names. Visibility is reported (mode 2033), and text for a status line (DECSASD) is
      not shown. The columns are the view's: modes 3 and 40 (DECCOLM) are not known.
-     Not yet: XTVERSION.
+     Programs are told they run in Ghostty 1.4.1 (`VTTerminal.announced`), in the environment and by XTVERSION, as with
+     the default engine but for its build's suffix (`-main+…`).
+     Not yet: Kitty graphics (`APC G`), mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
