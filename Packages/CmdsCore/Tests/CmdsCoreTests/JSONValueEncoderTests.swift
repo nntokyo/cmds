@@ -97,15 +97,73 @@ final class JSONValueEncoderTests: XCTestCase {
         assertSame(usage); assertSame([usage, usage])
     }
 
-    /// Prints how long both ways take (no assertion: the machine may be busy).
-    func testTimeOfBothWays() throws {
-        let json = #"{"agent":"claude","model":"Opus","contextUsedPercent":53.25,"costUSD":117.99,"updatedAt":788000000.25,"limits":[{"id":"five_hour","usedPercent":40,"resetsAt":1793258595}]}"#
-        let list = Array(repeating: try JSONDecoder().decode(AgentUsage.self, from: Data(json.utf8)), count: 20)
-        func time(_ work: () throws -> Void) rethrows -> Double {
-            let start = clock(); for _ in 0..<50 { try work() }
-            return Double(clock() - start) / Double(CLOCKS_PER_SEC) * 1000 / 50
+    func testWorkspacesAndSchedules() throws {
+        let panes = (1...2).map { PaneInfo(id: "p\($0)", kind: .terminal, title: "é \($0)", focused: $0 == 1, attention: false) }
+        assertSame([WorkspaceInfo(id: "w1", title: "a", selected: true, attention: false, panes: panes)])
+        let draft = ScheduleDraft(name: "again", trigger: .once(at: Date(timeIntervalSinceReferenceDate: 788_000_000.123)),
+                                  action: .continueSession(ContinueSession(sessionID: "6f1c2d3e", cwd: "/tmp/app")))
+        assertSame([Schedule(id: "s00000001", draft: draft, origin: .api(pane: "p3"), createdAt: Date())])
+    }
+
+    func testEveryNumberTypeAsAField() {
+        struct Numbers: Encodable {
+            var i = Int.min, i8 = Int8.min, i16 = Int16.min, i32 = Int32.min, i64 = Int64.min
+            var u = UInt.max, u8 = UInt8.max, u16 = UInt16.max, u32 = UInt32.max, u64 = UInt64.max
+            var float: Float = 0.1, double = 0.1, yes = true
         }
-        let old = try time { _ = try throughText(list) }, new = try time { _ = try JSONValueEncoder.encode(list) }
-        print(String(format: "JSONValue of 20 agents: %.3f ms through text, %.3f ms directly", old, new))
+        assertSame(Numbers()); assertSame([Numbers()])
+        assertSame(Numbers(float: .nan)); assertSame(Numbers(double: .infinity))
+        assertSame([Int.max]); assertSame([Int16.max]); assertSame([UInt.max]); assertSame([UInt32.max])
+    }
+
+    func testSingleValueContainers() {
+        struct Single: Encodable {
+            var write: (inout SingleValueEncodingContainer) throws -> Void
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try write(&container)
+            }
+        }
+        struct Nothing: Encodable { func encode(to encoder: Encoder) {} }
+        for single in [Single { try $0.encode(true) }, .init { try $0.encode(3) }, .init { try $0.encode(UInt(4)) },
+                       .init { try $0.encode(Int16(5)) }, .init { try $0.encode(UInt32(6)) }, .init { try $0.encode("x") },
+                       .init { try $0.encodeNil() }, .init { try $0.encode([1]) }, .init { try $0.encode(Nothing()) }] {
+            assertSame(single); assertSame([single]); assertSame(["a": single])
+        }
+    }
+
+    func testContainersAskedForAgainOrLeftEmpty() {
+        struct Again: Encodable {
+            enum Keys: String, CodingKey { case a, b, c, d }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: Keys.self)
+                var first = c.nestedContainer(keyedBy: Keys.self, forKey: .a)
+                try first.encode(1, forKey: .a)
+                var second = c.nestedContainer(keyedBy: Keys.self, forKey: .a)
+                try second.encode(2, forKey: .b)
+                _ = c.nestedContainer(keyedBy: Keys.self, forKey: .b)
+                _ = c.nestedUnkeyedContainer(forKey: .c)
+                _ = c.superEncoder(forKey: .d)
+            }
+        }
+        struct List: Encodable {
+            func encode(to encoder: Encoder) throws {
+                var first = encoder.unkeyedContainer()
+                try first.encode(1)
+                var second = encoder.unkeyedContainer()
+                try second.encode(2)
+                try first.encode(3)
+                _ = second.superEncoder()
+            }
+        }
+        assertSame(Again()); assertSame(List()); assertSame(["x": List()])
+    }
+
+    func testAnErrorSaysWhere() {
+        struct Row: Encodable { var value = Double.nan }
+        XCTAssertThrowsError(try JSONValueEncoder.encode(["rows": [Row()]])) { error in
+            guard case EncodingError.invalidValue(_, let context) = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(context.codingPath.map(\.stringValue), ["rows", "Index 0", "value"])
+        }
     }
 }

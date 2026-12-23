@@ -203,9 +203,8 @@ public enum ElementPoint {
 
     /// The answer of `browser.point`: `{element, url, title, text}` (`text`: the facts, one per line).
     public static func agentResult(element: PointedElement, url: String?, title: String?) -> JSONValue {
-        let encoded = (try? JSONEncoder().encode(element)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
-        return .object([
-            "element": encoded ?? .null,
+        .object([
+            "element": (try? JSONValue.from(element)) ?? .null,
             "url": url.map(JSONValue.string) ?? .null,
             "title": title.map(JSONValue.string) ?? .null,
             "text": .string(facts(element: element, url: url, title: title, screenshot: nil).joined(separator: "\n")),

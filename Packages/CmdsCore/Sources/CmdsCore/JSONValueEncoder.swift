@@ -1,7 +1,7 @@
 import Foundation
 
 /// Turns an `Encodable` straight into a `JSONValue`, with the result of encoding it with a default `JSONEncoder` and
-/// decoding that text again (#1223: every API reply did both on the main thread). Same rules as that encoder: numbers
+/// decoding that text again (#1223: API results went both ways on the main thread). Same rules as that encoder: numbers
 /// as doubles (one that is not finite is an error), `Date` as its own `Encodable` (seconds since 2001), `Data` as
 /// Base64, `URL` as a string, a value that encodes nothing as an empty object (an error at the top).
 /// The counterpart of `JSONValueDecoder`.
@@ -97,13 +97,16 @@ public enum JSONValueEncoder {
         let codingPath: [CodingKey]
 
         private func set(_ value: JSONValue, _ key: Key) { box.object?[key.stringValue] = .value(value) }
+        /// Asked for again under the same key, a nested container goes on where it was.
         private func add(_ key: CodingKey) -> Box {
+            if case .box(let box)? = box.object?[key.stringValue] { return box }
             let new = Box()
             box.object?[key.stringValue] = .box(new)
             return new
         }
 
         mutating func encodeNil(forKey key: Key) { set(.null, key) }
+        // The numbers one by one are only a shorter way than the generic `encode` below.
         mutating func encode(_ value: Bool, forKey key: Key) { set(.bool(value), key) }
         mutating func encode(_ value: String, forKey key: Key) { set(.string(value), key) }
         mutating func encode(_ value: Double, forKey key: Key) throws { set(try number(value, codingPath + [key]), key) }
@@ -194,10 +197,12 @@ public enum JSONValueEncoder {
         mutating func encode<T: Encodable>(_ value: T) throws { box.single = try json(value, path: codingPath) ?? .object([:]) }
     }
 
+    /// The text of an index is made only when an error shows it.
     private struct NameKey: CodingKey {
-        var stringValue: String
+        private var name: String?
         var intValue: Int?
-        init(stringValue: String) { self.stringValue = stringValue }
-        init(intValue: Int) { (stringValue, self.intValue) = ("Index \(intValue)", intValue) }
+        var stringValue: String { name ?? "Index \(intValue ?? 0)" }
+        init(stringValue: String) { name = stringValue }
+        init(intValue: Int) { self.intValue = intValue }
     }
 }
