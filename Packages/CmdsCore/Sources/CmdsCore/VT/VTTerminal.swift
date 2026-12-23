@@ -205,7 +205,7 @@ public struct VTTerminal: Sendable {
                     number = min((number ?? 0) * 10 + Int(byte - UInt8(ascii: "0")), 65_535) // as `VTParser`
                 case UInt8(ascii: ";"), UInt8(ascii: "m"):
                     guard count < values.count else { return nil }
-                    if byte == UInt8(ascii: ";") || number != nil || count > 0 {
+                    if byte == UInt8(ascii: ";") || number != nil {
                         values[count] = number ?? -1
                         count += 1
                         number = nil
@@ -253,6 +253,7 @@ public struct VTTerminal: Sendable {
     }
 
     private mutating func esc(_ intermediates: [UInt8], _ final: UInt8) {
+        if intermediates == [UInt8(ascii: "#")], final == UInt8(ascii: "8") { return screen.alignmentTest() } // DECALN
         if intermediates.count == 1 {
             // SCS: ESC ( ) * + designate G0–G3.
             guard let slot = [UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: "*"), UInt8(ascii: "+")]
@@ -283,6 +284,8 @@ public struct VTTerminal: Sendable {
 
     private mutating func csi(_ params: [[Int]], _ marker: UInt8?, _ intermediates: [UInt8], _ final: UInt8,
                               _ events: inout [VTEvent]) {
+        // As libghostty's parser: a sequence with more values than this is no command, and `:` is for SGR alone.
+        if params.reduce(0, { $0 + $1.count }) > 24 || (final != UInt8(ascii: "m") && params.contains { $0.count > 1 }) { return }
         let count = VTParameters.count(params, 0)
         let selector = VTParameters.selector(params, 0)
         switch (marker, intermediates, final) {
@@ -303,11 +306,12 @@ public struct VTTerminal: Sendable {
             }
             events.append(.reply(Array("\u{1B}[\(mode);\(state)$y".utf8)))        // DECRQM, ANSI modes
         case (UInt8(ascii: "?"), [], UInt8(ascii: "n")):
-            if selector == 6 {                                                    // DECXCPR
+            if params.count != 1 { return }
+            if selector == 6 {                                                    // DECXCPR, always on page 1
                 let (row, column) = reportedCursor()
-                events.append(.reply(Array("\u{1B}[?\(row);\(column)R".utf8)))  // as xterm and libghostty
+                events.append(.reply(Array("\u{1B}[?\(row);\(column);1R".utf8)))
             }
-            if selector == 996, params.count == 1 { events.append(.reply(colorSchemeReport)) }
+            if selector == 996 { events.append(.reply(colorSchemeReport)) }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "u")):
             events.append(.reply(Array("\u{1B}[?\(keyboardFlags)u".utf8)))
         case (UInt8(ascii: ">"), [], UInt8(ascii: "m")):
@@ -317,7 +321,7 @@ public struct VTTerminal: Sendable {
         case (UInt8(ascii: ">"), [], UInt8(ascii: "n")):
             modifyOtherKeysState2 = false // XTMODKEYS off: back to "numeric except"
         case (UInt8(ascii: ">"), [], UInt8(ascii: "c")):
-            if selector == 0 { events.append(.reply(Array("\u{1B}[>1;10;0c".utf8))) } // DA2
+            events.append(.reply(Array("\u{1B}[>1;10;0c".utf8))) // DA2
         case (UInt8(ascii: ">"), [], UInt8(ascii: "u")):
             var stack = keyboardStack
             if stack.count >= Self.maxKeyboardStack { stack.removeFirst() }
@@ -345,6 +349,8 @@ public struct VTTerminal: Sendable {
                 cursorShape = selector
                 cursorBlinking = selector == 0 ? cursorBlinkDefault ?? true : selector % 2 == 1
             }
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "W")):
+            if params.count == 1, selector == 5 { screen.resetTabStops() }          // DECST8C
         case (nil, [UInt8(ascii: "!")], UInt8(ascii: "p")):
             softReset()                                                            // DECSTR
         case (nil, [], _):
@@ -354,6 +360,8 @@ public struct VTTerminal: Sendable {
         }
     }
 
+    private static func distance(_ params: [[Int]]) -> Int { params.isEmpty ? 1 : VTParameters.selector(params, 0) }
+
     private static let takesOneCount = Set("@ABCDEFGIJKLMPSTXZ`abdejk".utf8), takesZero = Set("ILMPSTZ".utf8)
 
     private mutating func plainCSI(_ params: [[Int]], _ final: UInt8, _ count: Int, _ selector: Int,
@@ -361,12 +369,17 @@ public struct VTTerminal: Sendable {
         // As libghostty reads them: these take one parameter and do nothing with more, and an explicit 0 is none for some
         // where it is 1 for the others.
         if params.count > 1, Self.takesOneCount.contains(final) { return }
-        if params.count == 1, params[0].first == 0, Self.takesZero.contains(final) { return }
+        if params.count == 1, params[0].first ?? 0 <= 0, Self.takesZero.contains(final) { return }
         switch final {
         case UInt8(ascii: "@"): screen.insertBlanks(count)
         case UInt8(ascii: "A"), UInt8(ascii: "k"): screen.cursorUp(count)
-        case UInt8(ascii: "B"), UInt8(ascii: "e"): screen.cursorDown(count)
-        case UInt8(ascii: "C"), UInt8(ascii: "a"): screen.cursorForward(count)
+        case UInt8(ascii: "B"): screen.cursorDown(count)
+        case UInt8(ascii: "C"): screen.cursorForward(count)
+        // VPR and HPR go on past the margins, but for origin mode. By 0 they only end a pending wrap.
+        case UInt8(ascii: "e"):
+            screen.moveTo(row: screen.cursorRow - originTop + Self.distance(params), column: screen.cursorColumn - originLeft)
+        case UInt8(ascii: "a"):
+            screen.moveTo(row: screen.cursorRow - originTop, column: screen.cursorColumn - originLeft + Self.distance(params))
         case UInt8(ascii: "D"), UInt8(ascii: "j"): screen.cursorBackward(count)
         case UInt8(ascii: "E"): screen.cursorDown(count); screen.carriageReturn()
         case UInt8(ascii: "F"): screen.cursorUp(count); screen.carriageReturn()
@@ -386,15 +399,21 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "Z"): screen.backTab(count)
         case UInt8(ascii: "b"): screen.repeatLast(count)
         case UInt8(ascii: "c"):
-            if selector == 0 { events.append(.reply(Array("\u{1B}[?62;22c".utf8))) } // DA1: VT220, ANSI colour
+            events.append(.reply(Array("\u{1B}[?62;22c".utf8))) // DA1: VT220, ANSI colour
         case UInt8(ascii: "d"): screen.moveTo(row: count - 1, column: screen.cursorColumn - originLeft)
         case UInt8(ascii: "g"):
+            if params.count > 1 { return }
             if selector == 0 { screen.clearTabStops(all: false) } else if selector == 3 { screen.clearTabStops(all: true) }
+        case UInt8(ascii: "W"): // CTC
+            if params.count > 1 { return }
+            if selector == 0 { screen.setTabStop() } else if selector == 2 { screen.clearTabStops(all: false) }
+            else if selector == 5 { screen.clearTabStops(all: true) }
         case UInt8(ascii: "h"), UInt8(ascii: "l"):
             for param in params { setANSIMode(param.first ?? -1, final == UInt8(ascii: "h")) }
         case UInt8(ascii: "m"):
             VTSGR.apply(params, to: &screen.style)
         case UInt8(ascii: "n"):
+            if params.count != 1 { return }
             switch selector {
             case 5: events.append(.reply(Array("\u{1B}[0n".utf8)))
             case 6:
@@ -403,17 +422,19 @@ public struct VTTerminal: Sendable {
             default: break
             }
         case UInt8(ascii: "r"):
+            if params.count > 2 { return }
             screen.setScrollRegion(top: VTParameters.count(params, 0),
                                    bottom: VTParameters.selector(params, 1, default: 0))
         // With DECLRMM on, CSI s is DECSLRM (no parameters: the whole width); else SCOSC without parameters.
         case UInt8(ascii: "s"):
+            if params.count > 2 { return }
             if screen.horizontalMarginsEnabled {
                 screen.setHorizontalMargins(left: VTParameters.count(params, 0),
                                             right: VTParameters.selector(params, 1, default: 0))
             } else if params.isEmpty {
                 screen.saveCursor()
             }
-        case UInt8(ascii: "u"): if params.isEmpty { screen.restoreCursor() }
+        case UInt8(ascii: "u"): screen.restoreCursor()
         default: break
         }
     }
@@ -454,12 +475,15 @@ public struct VTTerminal: Sendable {
         case 25: cursorVisible = on
         case 47:
             if on { keepPrimaryCursorShape() }
-            screen.switchScreen(alternate: on)
+            screen.switchScreen(alternate: on, copiesCursor: true)
         case 1047:
             if on { keepPrimaryCursorShape() }
             // Leaving clears the alternate screen first.
-            if !on, screen.onAlternateScreen { screen.clearShownScreen() }
-            screen.switchScreen(alternate: on)
+            if !on, screen.onAlternateScreen {
+                screen.clearShownScreen()
+                screen.pendingWrap = false
+            }
+            screen.switchScreen(alternate: on, copiesCursor: true)
         case 1048:
             if on { screen.saveCursor() } else { screen.restoreCursor() }
         case 1049:
@@ -469,14 +493,14 @@ public struct VTTerminal: Sendable {
                 keepPrimaryCursorShape()
                 screen.saveCursor()
                 let switches = !screen.onAlternateScreen, wraps = screen.pendingWrap
-                screen.switchScreen(alternate: true)
+                screen.switchScreen(alternate: true, copiesCursor: true)
                 screen.clearShownScreen()
                 // Clearing ends a pending wrap, but the cursor comes from the primary screen after it.
                 screen.pendingWrap = switches && wraps
             } else {
                 // 47 and 1047 take the alternate screen's shape along; blinking is one mode for both screens.
                 if screen.onAlternateScreen { cursorShape = primaryCursorShape }
-                screen.switchScreen(alternate: false)
+                screen.switchScreen(alternate: false, copiesCursor: false)
                 screen.restoreCursor()
             }
         case 9, 1000, 1001, 1002, 1003:
@@ -531,8 +555,12 @@ public struct VTTerminal: Sendable {
 
     /// DECSTR: modes back to their defaults; the screens' contents stay.
     private mutating func softReset() {
-        let (row, column) = (screen.cursorRow, screen.cursorColumn)
-        defer { screen.moveTo(row: row, column: column) } // the cursor stays where it is
+        // The cursor stays where it is, with its pending wrap.
+        let (row, column, wraps) = (screen.cursorRow, screen.cursorColumn, screen.pendingWrap)
+        defer {
+            screen.moveTo(row: row, column: column)
+            screen.pendingWrap = wraps
+        }
         cursorVisible = true
         cursorShape = 0
         cursorBlinking = cursorBlinkDefault ?? true

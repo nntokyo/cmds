@@ -122,8 +122,8 @@ public struct VTRow: Equatable, Sendable {
 }
 
 /// The terminal's screen (#1047, docs/internals/terminal-engine.md stage 2): a grid of styled cells, the cursor, the
-/// scroll region, tab stops and a bounded scrollback. Counts given to it are at least 1 (`VTTerminal` leaves out the commands an explicit `0` makes nothing of,
-/// as `VTParameters.count` reads it). Wide characters are never left half on the grid.
+/// scroll region, tab stops and a bounded scrollback. Counts given to it are at least 1:
+/// `VTTerminal` leaves out what an explicit 0 makes nothing of. Wide characters are never left half on the grid.
 public struct VTScreen: Sendable {
     public internal(set) var rows: Int
     public internal(set) var columns: Int
@@ -162,7 +162,7 @@ public struct VTScreen: Sendable {
     var viewportPin: Int?
     public internal(set) var cursorRow = 0
     public internal(set) var cursorColumn = 0
-    /// The last column was written with autowrap on: the next character wraps first (DEC's pending wrap).
+    /// The last column was written: with autowrap the next character wraps first (DEC's pending wrap).
     public internal(set) var pendingWrap = false
     public internal(set) var style = VTStyle()
     public internal(set) var scrollTop = 0
@@ -605,6 +605,9 @@ public struct VTScreen: Sendable {
         tabStops.sort()
     }
 
+    /// DECST8C: a stop every 8 columns.
+    mutating func resetTabStops() { tabStops = Array(stride(from: 8, to: columns, by: 8)) }
+
     /// TBC: 0 the stop at the cursor, 3 all of them.
     mutating func clearTabStops(all: Bool) {
         if all { tabStops.removeAll() } else { tabStops.removeAll { $0 == cursorColumn } }
@@ -612,7 +615,7 @@ public struct VTScreen: Sendable {
 
     // MARK: Erasing and editing
 
-    /// ED: 0 below, 1 above, 2 all, 3 the scrollback.
+    /// ED: 0 below, 1 above, 2 all, 3 the scrollback, 22 all into the scrollback.
     mutating func eraseDisplay(_ mode: Int) {
         switch mode {
         case 0:
@@ -622,6 +625,8 @@ public struct VTScreen: Sendable {
             eraseLine(1)
             for row in 0..<cursorRow { grid[row] = VTRow(columns: columns, style: style) }
         case 2:
+            // At a prompt (⌃L) what is on the screen goes to the history first.
+            if !onAlternateScreen, endsInPrompt { scrollAway() }
             pendingWrap = false
             for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
         case 3:
@@ -631,8 +636,30 @@ public struct VTScreen: Sendable {
             // The primary screen, kept while the alternate one is shown, follows the output again: no history.
             if onAlternateScreen { inactive.viewportRow = nil }
             normalizeViewport()
+        case 22: scrollAway()
         default: break
         }
+    }
+
+    /// The last row that is not blank belongs to a prompt or the command line in it.
+    private var endsInPrompt: Bool {
+        for row in grid.reversed() {
+            if row.prompt != .none { return true }
+            if row.cells.contains(where: { !$0.glyph.isEmpty }) { return false }
+        }
+        return false
+    }
+
+    /// Scrolls the rows up to the last that is not blank off the screen, into the history of the primary one. The cursor
+    /// goes with its row, or home when that left (`PageList.scrollClear`).
+    private mutating func scrollAway() {
+        let used = (grid.lastIndex { $0.cells.contains { !$0.glyph.isEmpty || $0.isWideTail || $0.style.background != .default } } ?? -1) + 1
+        let pruned = scrollback.pruned
+        for row in grid[..<used] where !onAlternateScreen { scrollback.append(row) }
+        removedRows += onAlternateScreen ? used : scrollback.pruned - pruned
+        grid = Array(grid[used...]) + (0..<used).map { _ in VTRow(columns: columns) }
+        (cursorRow, cursorColumn) = cursorRow < used ? (0, 0) : (cursorRow - used, cursorColumn)
+        pendingWrap = false
     }
 
     /// EL: 0 right of the cursor, 1 left, 2 all.
@@ -759,7 +786,8 @@ public struct VTScreen: Sendable {
 
     /// Shows the alternate or the primary screen. Each keeps its grid and saved cursor; the
     /// cursor position and style carry over (as in xterm). The alternate screen never feeds the scrollback.
-    mutating func switchScreen(alternate: Bool) {
+    /// `copiesCursor`: also what the shell integration said the text at the cursor is; a link always ends.
+    mutating func switchScreen(alternate: Bool, copiesCursor: Bool) {
         guard alternate != onAlternateScreen else { return }
         // Each switch clears the selection of the screen shown next, as libghostty's `switchScreen` does.
         selectionAnchor = nil
@@ -770,8 +798,9 @@ public struct VTScreen: Sendable {
                                 viewportRow: alternate ? primaryViewport : nil)
         grid = inactive.grid
         saved = inactive.saved
-        // Each screen has a cursor of its own in libghostty, and with it the semantic state.
-        (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL)
+        // Each screen has a cursor of its own in libghostty, and with it the semantic state (`cursorCopy`).
+        if !copiesCursor { (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL) }
+        link = 0
         inactive = shown
         onAlternateScreen = alternate
         viewportPin = alternate ? nil : primaryViewport.map { removedRows + $0 }
@@ -790,6 +819,21 @@ public struct VTScreen: Sendable {
     /// Blanks the shown screen (1047 leaving, 1049 entering), with the current background.
     mutating func clearShownScreen() {
         for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
+    }
+
+    /// DECALN: the screen full of E in the current colours, the margins and origin mode off, the cursor home.
+    mutating func alignmentTest() {
+        var plain = VTStyle()
+        (plain.foreground, plain.background) = (style.foreground, style.background)
+        style = plain
+        resetHorizontalMargins()
+        (scrollTop, scrollBottom, originMode) = (0, rows - 1, false)
+        moveTo(row: 0, column: 0)
+        let cell = VTCell(glyph: VTCellText("E"), style: style, width: 1, link: 0)
+        for row in 0..<rows {
+            grid[row] = VTRow(columns: columns)
+            grid[row].cells = Array(repeating: cell, count: columns)
+        }
     }
 
     // MARK: Modes and saved state

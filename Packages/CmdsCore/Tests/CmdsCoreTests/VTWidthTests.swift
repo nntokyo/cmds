@@ -136,6 +136,8 @@ final class VTWidthTests: XCTestCase {
                                       "\u{1F1EF}", "\u{1F1F5}", "\u{1F44B}", "\u{1F3FD}", "\u{1F468}", "\u{1160}"]
         for step in 0..<30_000 {
             switch rng.next() % 12 {
+            case 0: screen.newLine()
+            case 1: screen.moveTo(row: Int(rng.next() % 5), column: Int(rng.next() % 7))
             case 2: screen.setAutowrap(rng.next() % 3 != 0)
             case 3: screen.deleteCharacters(1)
             default: screen.printScalar(pool[Int(rng.next() % UInt64(pool.count))])

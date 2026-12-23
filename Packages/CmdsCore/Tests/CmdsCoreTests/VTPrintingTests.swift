@@ -67,7 +67,7 @@ final class VTPrintingTests: XCTestCase {
             0xD7B0, 0xD7CB, 0x200B, 0x200C, 0x200D, 0x200E, 0x2028, 0x2060, 0xFEFF, 0xAD, 0x20E3, 0x261D, 0x2764, 0x2695, 0x231A,
             0x2E3A, 0x1ADE, 0x3042, 0x65E5, 0x3099, 0x309B, 0xFF76, 0xFF9E, 0xFE0E, 0xFE0F, 0xFE00, 0xFFFD, 0xE000, 0x1F468, 0x1F469,
             0x1F467, 0x1F525, 0x1F44D, 0x1F3FB, 0x1F3FF, 0x1F600, 0x1F1EF, 0x1F1F5, 0x1F3F4, 0xE0067, 0xE007F, 0xE0100, 0x110BD,
-            0x110CD, 0x11A3A, 0x1CF5, 0x1D165, 0x20000, 0x10FFFD, 0x85, 0x9B,
+            0x110CD, 0x11A3A, 0x1CF5, 0x1D165, 0x6D1, 0x302E, 0x1F02C, 0x20000, 0x10FFFD, 0x85, 0x9B,
         ]
 
         private mutating func character() -> String {
@@ -78,7 +78,7 @@ final class VTPrintingTests: XCTestCase {
         mutating func text() -> String {
             var text = ""
             for _ in 0..<(4 + next(40)) {
-                switch next(20) {
+                switch next(24) {
                 case 0...7: text += character()
                 case 8: text += pick(["a", "xyz", " ", "日本"])
                 case 9: text += pick(["\u{1B}[1m", "\u{1B}[m", "\r\n", "\u{1B}[C", "\u{1B}[D", "\u{1B}[2D", "\r"])
@@ -91,7 +91,13 @@ final class VTPrintingTests: XCTestCase {
                 case 16: text += "\u{1B}[\(next(4))" + pick(["X", "P", "@", "K", "J", "L", "M", "S", "T", "I", "Z"])
                 case 17: text += pick(["\u{1B}7", "\u{1B}8", "\u{1B}(0q\u{1B}(B", "\u{1B}*0\u{1B}N"])
                 case 18: text += "\u{1B}[\(1 + next(3));\(2 + next(5))r"
-                default: text += pick(["\u{1B}[?6h", "\u{1B}[?6l", "\u{1B}[?1049h", "\u{1B}[?1049l"])
+                case 19: text += pick(["\u{1B}[?6h", "\u{1B}[?6l", "\u{1B}[?1049h", "\u{1B}[?1049l"])
+                case 20: text += "\u{1B}[?" + pick(["47", "1047", "1048"]) + pick(["h", "l"])
+                case 21: text += "\u{1B}[" + pick(["", "0", "1", "2", "5", "1;2", "2;3;4", ";", "0;2", "2;", "1;2;", ";1", "2:1", "1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1"])
+                    + pick("aedGEFABCDkjHfWgrsu`XPKJbILMSTZ@m".map(String.init))
+                case 22: text += pick(["\u{1B}#8", "\u{1B}[!p", "\u{1B}H", "\u{1B}[3g", "\u{1B}[g", "\u{1B}[?5W", "\u{1B}[?69l", "\u{1B}[20h", "\u{1B}[20l",
+                                       "\u{1B}]133;A\u{7}", "\u{1B}]133;B\u{7}", "\u{1B}]133;C\u{7}"])
+                default: text += pick(["\u{1B}[1J", "\u{1B}[2J", "\u{1B}[J", "\u{1B}[3J", "\u{1B}[22J", "\u{1B}[K", "\u{1B}[3K"])
                 }
             }
             return text

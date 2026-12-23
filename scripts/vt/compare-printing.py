@@ -3,7 +3,8 @@
 
     python3 -I scripts/vt/compare-printing.py [--count 20000] [--update]
 
-Needs libghostty-vt built from vendor/ghostty (`zig build -Demit-lib-vt` there: zig-out/lib and include). The inputs
+Needs libghostty-vt built from vendor/ghostty (`zig build -Demit-lib-vt` there: zig-out/lib and include); GHOSTTY names
+another checkout of it, as a worktree's is empty. The inputs
 come from `VTPrintingTests.testWriteInputs`: text with characters that join or are wide, cursor movement, margins, modes,
 editing, both screens. Prints the shortest inputs that differ; exits 1 when there are any. --update writes the first 400
 with libghostty's answers to Tests/CmdsCoreTests/VTPrinting/cases.txt, which the unit tests check without libghostty.
@@ -29,9 +30,11 @@ def main():
         subprocess.run(["clang", "-O1", "-I", os.path.join(GHOSTTY, "include"),
                         os.path.join(ROOT, "scripts", "vt", "print-reference.c"), os.path.join(library, "libghostty-vt.dylib"),
                         "-Wl,-rpath," + library, "-o", reference], check=True)
-        subprocess.run(["swift", "test", "--filter", "VTPrintingTests/testWriteInputs"], cwd=CORE, check=True,
-                       env={**os.environ, "VT_PRINTING": folder, "VT_PRINTING_COUNT": str(count)},
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        made = subprocess.run(["swift", "test", "--filter", "VTPrintingTests/testWriteInputs"], cwd=CORE, text=True,
+                              env={**os.environ, "VT_PRINTING": folder, "VT_PRINTING_COUNT": str(count)},
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if made.returncode != 0:
+            raise SystemExit(made.stdout[-4000:])
         with open(os.path.join(folder, "inputs"), "rb") as f:
             data = f.read()
         answers = subprocess.run([reference], input=data, capture_output=True, check=True).stdout.decode().split("\n")
@@ -49,6 +52,8 @@ def main():
     for i in sorted(differ, key=lambda i: len(inputs[i][2]))[:5]:
         rows, columns, text = inputs[i]
         print(f"{rows}x{columns} {text.decode(errors='replace')!a}\n  libghostty {answers[i]}\n  own engine {shown[i]}")
+    if update and count < 400:
+        raise SystemExit("--update needs 400 inputs")
     if update:
         path = os.path.join(CORE, "Tests", "CmdsCoreTests", "VTPrinting", "cases.txt")
         os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -3,7 +3,7 @@ import Foundation
 /// Reading CSI parameters (#1047). `VTParser` gives each parameter as its value and `:` sub-parameters, with `-1` for
 /// one that was omitted.
 enum VTParameters {
-    /// A count or position whose default is 1 (CUU, CUP, ICH, SU…): omitted and an explicit `0` both read as 1, as
+    /// A count or position whose default is 1 (CUU, CUP, ICH, ECH…): omitted and an explicit `0` both read as 1, as
     /// in DEC terminals and xterm.
     static func count(_ params: [[Int]], _ index: Int) -> Int {
         max(value(params, index) ?? 1, 1)
