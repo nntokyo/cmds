@@ -24,6 +24,10 @@ extension VTScreen {
         let selected = selectionPoints ?? []
         let viewport = onAlternateScreen ? inactive.viewportRow : viewportScreenRow
         let shownCursor: Cursor = (cursorRow, cursorColumn, pendingWrap)
+        // The images' cells; those above all rows are on their way out and stay so far above.
+        let primaryImages = onAlternateScreen ? inactive.images : images, alternateImages = onAlternateScreen ? images : inactive.images
+        let primaryCells = Self.cells(of: primaryImages, base: onAlternateScreen ? 0 : removedRows)
+        let alternateCells = Self.cells(of: alternateImages, base: onAlternateScreen ? removedRows : 0)
         let primary = onAlternateScreen ? inactive : ScreenState(grid: grid, saved: saved, cursor: shownCursor, widest: widest, semantic: semantic)
         let alternate = onAlternateScreen ? ScreenState(grid: grid, saved: saved, cursor: shownCursor, widest: widest) : inactive
 
@@ -31,10 +35,10 @@ extension VTScreen {
         // (`VTScrollback.append`): a pane made large for a moment keeps its history.
         let limit = scrollbackLimits?.rows(columns: newColumns) ?? scrollback.limit
         var first = Resizing(history: scrollback.allPacked, state: primary, rows: rows, columns: columns,
-                             points: (onAlternateScreen ? [] : selected) + (viewport.map { [($0, 0)] } ?? []))
+                             points: (onAlternateScreen ? [] : selected) + (viewport.map { [($0, 0)] } ?? []) + primaryCells.map(\.at))
         first.resize(rows: newRows, columns: newColumns, reflows: autowrap)
         if primary.semantic != .output { first.clearPrompt(shellRedrawsPrompt) }
-        var second = Resizing(history: [], state: alternate, rows: rows, columns: columns, points: onAlternateScreen ? selected : [])
+        var second = Resizing(history: [], state: alternate, rows: rows, columns: columns, points: (onAlternateScreen ? selected : []) + alternateCells.map(\.at))
         second.resize(rows: newRows, columns: newColumns, reflows: false)
         second.dropHistory()
 
@@ -54,7 +58,36 @@ extension VTScreen {
         // Margins go back to the whole screen.
         (scrollTop, scrollBottom, leftMargin, rightMargin) = (0, newRows - 1, 0, newColumns - 1)
         if !selected.isEmpty { restoreSelection(Array(shown.points.prefix(selected.count))) }
-        if viewport != nil { restoreViewport(kept.points.last ?? nil) }
+        if viewport != nil { restoreViewport(kept.points[onAlternateScreen ? 0 : selected.count]) }
+        let movedPrimary = Self.moved(primaryImages, primaryCells, Array(kept.points.suffix(primaryCells.count)),
+                                      base: onAlternateScreen ? 0 : removedRows)
+        let movedAlternate = Self.moved(alternateImages, alternateCells,
+                                        Array((onAlternateScreen ? shown : other).points.suffix(alternateCells.count)),
+                                        base: onAlternateScreen ? removedRows : 0)
+        (images, inactive.images) = onAlternateScreen ? (movedAlternate, movedPrimary) : (movedPrimary, movedAlternate)
+    }
+
+    /// The cells of a screen's images that are in its rows, counted from the oldest (`base`: its absolute number).
+    private static func cells(of images: VTImageStore, base: Int) -> [(key: VTImageStore.Key, at: Position)] {
+        images.placements.compactMap { key, placement in
+            if case .cell(let row, let column) = placement.place, row >= base { (key, (row - base, column)) } else { nil }
+        }
+    }
+
+    /// The images with those cells where the text went; one whose row is no longer kept goes.
+    private static func moved(_ images: VTImageStore, _ cells: [(key: VTImageStore.Key, at: Position)], _ points: [Position?],
+                              base: Int) -> VTImageStore {
+        guard !cells.isEmpty else { return images }
+        var images = images
+        let places = Dictionary(uniqueKeysWithValues: zip(cells.map(\.key), points))
+        images.movePlacements { key, placement, _, _ in
+            guard let point = places[key] else { return placement }
+            guard let point else { return nil }
+            var placement = placement
+            placement.place = .cell(row: base + point.row, column: point.column)
+            return placement
+        }
+        return images
     }
 
     /// A cursor in the grid with its pending wrap.

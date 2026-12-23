@@ -61,7 +61,10 @@ public struct VTTerminal: Sendable {
     /// Mode 2048: the program is told the size when it changes (`sizeReport`).
     public private(set) var reportsSize = false
     /// A cell in pixels, for the size reports; 0: not known.
-    public private(set) var cellSize = (width: 0, height: 0)
+    public private(set) var cellSize: (width: Int, height: Int) {
+        get { screen.cellSize }
+        set { screen.cellSize = newValue }
+    }
     /// Mode 1048 as last set.
     private var cursorSaved = false
     /// XTSAVE's modes. One not saved is restored to what it is at the start (12, the blinking, to off), as in libghostty.
@@ -288,7 +291,8 @@ public struct VTTerminal: Sendable {
         case .esc(let intermediates, let final): esc(intermediates, final)
         case .osc(let bytes, let bell): osc(bytes, bell: bell, &events)
         case .dcs(_, let marker, let intermediates, let final, let data): dcs(marker, intermediates, final, data, &events)
-        case .graphics: break // read by `VTGraphicsCommand`, not carried out yet
+        case .graphics(let bytes):
+            if let command = VTGraphicsCommand(bytes[...]), let reply = screen.perform(command)?.encoded { events.append(.reply(reply)) }
         }
     }
 

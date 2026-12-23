@@ -148,14 +148,20 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      Programs are told they run in Ghostty 1.4.1 (`VTTerminal.announced`), in the environment and by XTVERSION, as with
      the default engine but for its build's suffix (`-main+…`).
      **Kitty graphics** (`APC G`, `VTGraphicsCommand`): the commands (up to 65 MiB each) are read and the answers written
-     as in `graphics_command.zig`, but that the keys after an unknown long one still count; nothing carries the commands
-     out yet, so programs that ask get no answer. **Images** (`VTImageLoader`, after `graphics_image.zig`): from the
+     as in `graphics_command.zig`, but that the keys after an unknown long one still count. **Images** (`VTImageLoader`, after `graphics_image.zig`): from the
      command, several of them, a file, a temporary file (removed, if it is in a place for those and named as the protocol
      says) or shared memory (removed); RGB, RGBA and PNG, deflated or not; up to 10,000 pixels a side and 400 MiB, sent
      and decoded. Kept as RGBA with the alpha multiplied in, as the renderer draws them. PNG is read with ImageIO, which
      follows a file's colour profile (libghostty takes its colours as sRGB), after a check that all its rows are there and
      undamaged, for ImageIO shows a part as well.
-     Not yet: the rest of Kitty graphics, mode 5522.
+     **Placements** (`VTImageStore`, `VTScreen+Images`, after `graphics_storage.zig` and `graphics_exec.zig`): each screen keeps
+     320 MB of images; for more, those go first that show nowhere, then the transient, then the oldest. A placement is at an
+     absolute row (as the selection), virtual, or relative to another, with which it goes. It scrolls with the text into the
+     history; with a scroll region only when it is wholly in it, and then loses what gets past the edge. ED 2 and 22 remove the
+     images on the screen, ED 3 those that begin in the history, a resize takes them along with the text. Unlike there, one
+     whose first row has left the history (or the alternate screen) shows until its last has, and a transfer that failed ends
+     with its last part.
+     Not yet: drawing the images, animations (answered with an error), mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.

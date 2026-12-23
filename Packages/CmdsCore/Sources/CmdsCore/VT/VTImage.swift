@@ -5,13 +5,15 @@ import Foundation
 import ImageIO
 import zlib
 
-/// An image a program sent (Kitty graphics), decoded.
-struct VTImage: Equatable, Sendable {
-    var width: Int
-    var height: Int
+/// An image a program sent (Kitty graphics), decoded. It never changes: another one is another object.
+final class VTImage: Sendable {
+    let width: Int
+    let height: Int
     /// RGBA, premultiplied, row by row from the top. libghostty keeps three-byte RGB, and multiplies only
     /// when it draws.
-    var pixels: [UInt8]
+    let pixels: [UInt8]
+
+    init(width: Int, height: Int, pixels: [UInt8]) { (self.width, self.height, self.pixels) = (width, height, pixels) }
 }
 
 /// Why an image cannot be used, as the program is told.
