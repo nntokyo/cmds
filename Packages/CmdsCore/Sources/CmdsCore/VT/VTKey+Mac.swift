@@ -125,3 +125,63 @@ extension VTKey {
         0x7E: .arrowUp,
     ]
 }
+
+extension VTKey {
+    /// A modifier itself.
+    public var isModifier: Bool {
+        switch self {
+        case .capsLock, .shiftLeft, .shiftRight, .controlLeft, .controlRight, .altLeft, .altRight, .metaLeft, .metaRight: true
+        default: false
+        }
+    }
+}
+
+extension VTKeyMods {
+    /// `NSEvent.ModifierFlags.rawValue`, whose lower bits say which side a key is on (`NX_DEVICERSHIFTKEYMASK` and the like).
+    public init(macFlags flags: UInt) {
+        let bits: [(UInt, VTKeyMods)] = [(1 << 16, .capsLock), (1 << 17, .shift), (1 << 18, .ctrl), (1 << 19, .alt), (1 << 20, .command),
+                                         (0x4, .rightShift), (0x2000, .rightCtrl), (0x40, .rightAlt), (0x10, .rightCommand)]
+        self = bits.reduce(into: []) { if flags & $1.0 != 0 { $0.insert($1.1) } }
+    }
+}
+
+extension VTKeyEvent {
+    /// A modifier key's own event (`flagsChanged`), where macOS says only which modifiers are held after it: a press if this one is,
+    /// on its side. nil: not a modifier key.
+    public static func modifierKey(macKeyCode: UInt16, mods: VTKeyMods) -> VTKeyEvent? {
+        guard let key = VTKey(macKeyCode: macKeyCode) else { return nil }
+        let held: VTKeyMods
+        switch key {
+        case .capsLock: held = .capsLock
+        case .shiftLeft: held = .shift
+        case .shiftRight: held = [.shift, .rightShift]
+        case .controlLeft: held = .ctrl
+        case .controlRight: held = [.ctrl, .rightCtrl]
+        case .altLeft: held = .alt
+        case .altRight: held = [.alt, .rightAlt]
+        case .metaLeft: held = .command
+        case .metaRight: held = [.command, .rightCommand]
+        default: return nil
+        }
+        return VTKeyEvent(action: mods.isSuperset(of: held) ? .press : .release, key: key, mods: mods)
+    }
+}
+
+extension VTKeyOptions.OptionAsAlt {
+    /// Without `macos-option-as-alt`: Option types characters, except on the US layouts, where hardly anybody needs them
+    /// (`keyboard.zig`, `detectOptionAsAlt`). `layout`: the ID of the keyboard layout.
+    public static func standard(layout: String?) -> Self {
+        layout == "com.apple.keylayout.US" || layout == "com.apple.keylayout.USInternational" ? .yes : .no
+    }
+
+    /// The held Option key is Alt: the text of the key is then that without Option (`Mods.translation`).
+    public func isAlt(_ mods: VTKeyMods) -> Bool {
+        guard mods.contains(.alt) else { return false }
+        switch self {
+        case .no: return false
+        case .yes: return true
+        case .left: return !mods.contains(.rightAlt)
+        case .right: return mods.contains(.rightAlt)
+        }
+    }
+}

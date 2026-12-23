@@ -67,6 +67,7 @@ final class VTUserConfigTests: XCTestCase {
         scrollback-limit = 0x1_000
         scrollback-limit-lines = unlimited
         scrollback-limit-lines = 300
+        macos-option-as-alt = left
         """)
         var e = VTUserConfig()
         e.fonts.regular = ["One", "Two"]
@@ -97,13 +98,15 @@ final class VTUserConfigTests: XCTestCase {
         e.colorReplies = .narrow
         e.scrollback.bytes = 4096
         e.scrollback.lines = 300
+        e.optionAsAlt = .left
         XCTAssertEqual(c, e)
         // Wrong values change nothing, empty ones give the default back.
         let keys = ["font-size", "foreground", "background", "palette", "cursor-color", "cursor-text", "cursor-style",
                     "cursor-style-blink", "selection-foreground", "selection-background", "search-foreground",
                     "search-background", "search-selected-foreground", "search-selected-background", "bold-color",
                     "faint-opacity", "minimum-contrast", "window-padding-x", "window-padding-y", "window-padding-balance",
-                    "cursor-opacity", "window-padding-color", "osc-color-report-format", "scrollback-limit-bytes", "scrollback-limit-lines"]
+                    "cursor-opacity", "window-padding-color", "osc-color-report-format", "scrollback-limit-bytes", "scrollback-limit-lines",
+                    "macos-option-as-alt"]
         var changed = c
         for key in keys { changed.set(key, "wrong!") }
         changed.set("palette", "256=red")

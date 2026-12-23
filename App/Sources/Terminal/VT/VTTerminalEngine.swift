@@ -162,6 +162,7 @@ final class VTTerminalSurface: TerminalSurface {
 
     var gridSize: (rows: Int, cols: Int)? { session.gridSize }
     var cursorPosition: (row: Int, col: Int)? { session.viewportCursorPosition }
+    var outputStamp: UInt64? { session.outputStamp }
     var foregroundProcessGroupID: pid_t? { session.foregroundProcessGroupID }
     var shellPromptState: ShellPromptState? { session.shellPromptState }
     func visibleText() -> String { session.visibleText() }
