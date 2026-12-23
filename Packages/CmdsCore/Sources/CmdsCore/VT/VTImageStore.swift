@@ -219,12 +219,12 @@ struct VTImageStore: Sendable {
     }
 
     /// Of an image's placements the one meant when none is named: those the program named first, then the lowest id.
-    func first(of image: UInt32) -> Key? {
-        placements.keys.filter { $0.image == image }
+    func first(of image: UInt32, isVirtual: Bool = false) -> Key? {
+        placements.filter { $0.key.image == image && (!isVirtual || $0.value.place == .virtual) }.keys
             .min { ($0.isInternal ? 1 : 0, $0.placement) < ($1.isInternal ? 1 : 0, $1.placement) }
     }
 
-    /// The placement a relative one depends on in the end, and how far it is from it; nil: the chain has become too long. For drawing.
+    /// The placement a relative one depends on in the end, and how far it is from it; nil: the chain has become too long.
     func root(of placement: Placement) -> (key: Key, rows: Int, columns: Int)? {
         guard case .relative(var key, var rows, var columns) = placement.place else { return nil }
         for _ in 0..<Self.maxDepth {

@@ -162,7 +162,12 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      images on the screen and free all that then show nowhere, ED 3 those that begin in the history, a resize takes them along with the text. Unlike there, one
      whose first row has left the history (or the alternate screen) shows until its last has, and a transfer that failed ends
      with its last part.
-     Not yet: drawing the images, animations (answered with an error), mode 5522.
+     **Drawing** (`VTScreen+ImageDrawing`, `VTImagePlaceholder`, `VTImageTextures`, after `graphics_unicode.zig`,
+     `terminal/render.zig` and `renderer/image.zig`): each frame takes the placements in the viewport, sorted by z and id: below
+     the cells' backgrounds (z under -2^30), below the text (z under 0) or over it. Placeholders (U+10EEEE with marks) show their
+     part of a virtual placement. A terminal keeps the textures of its last frame only. Unlike there, an image's colours are
+     taken as sRGB, as all others are, and parts are not rounded to whole pixels, so they meet without a seam.
+     Not yet: animations (answered with an error), mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.

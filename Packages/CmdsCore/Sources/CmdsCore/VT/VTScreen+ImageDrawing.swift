@@ -77,7 +77,7 @@ private extension VTImageStore {
     /// The placement that placeholders with these ids show.
     func placeholderTarget(_ named: Key) -> Key? {
         if named.placement != 0 { return placements[named] == nil ? nil : named }
-        return first(of: named.image) { $0.place == .virtual }
+        return first(of: named.image, isVirtual: true)
     }
 }
 

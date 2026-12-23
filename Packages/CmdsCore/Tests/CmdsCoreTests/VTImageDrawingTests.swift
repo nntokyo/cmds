@@ -56,7 +56,7 @@ final class VTImageDrawingTests: XCTestCase {
         XCTAssertEqual(places, [[20, 20, 40, 40]])
         // Nothing of the image is left to show.
         place("i=1,p=1,x=25,C=1")
-        terminal.screen.scrollViewport(.bottom)
+        terminal.screen.scrollViewport(.active)
         XCTAssertEqual(places, [])
         // Without a cell's size nothing can be drawn.
         place("i=1,p=1,C=1")
@@ -132,7 +132,7 @@ final class VTImageDrawingTests: XCTestCase {
             ("~[38;5;42m#<0><0>#<0><1><0>", [run(0..<1, 42, 0, 0), run(1..<2, 42, 0, 1)]),
             ("~[38;5;42m#<0><0><256>", [run(0..<1, 42, 0, 0)]),
             // A mark that is no number.
-            ("#\u{301}<3>", [run(0..<1, 0, 0, 3)]),
+            ("\u{10EEEE}\u{301}<3>", [run(0..<1, 0, 0, 3)]),
             ("ab", []),
         ]
         for (text, runs) in cases {
