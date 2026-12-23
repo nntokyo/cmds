@@ -30,7 +30,7 @@ struct VTCellText: Equatable, Hashable, Sendable {
 
     var isEmpty: Bool { value == 0 }
 
-    /// A character of its own, no cluster.
+    /// Several characters, kept in the table.
     var isCluster: Bool { value & Self.clusterFlag != 0 }
 
     var text: String {
@@ -44,21 +44,24 @@ struct VTCellText: Equatable, Hashable, Sendable {
         return isCluster ? text.unicodeScalars.first : Unicode.Scalar(value)
     }
 
-    private static let clusters = Clusters()
+    private static let clusters = Clusters(limit: 1 << 16)
 
-    /// Every cluster shown so far. Never emptied, as any cell may name one; real text has some thousands. A program that
+    /// Every cluster shown so far, and what each was while it grew. Never emptied, as any cell may name one; real text has some thousands. A program that
     /// makes up ever new ones fills it, and further new clusters then show their first character only.
-    private final class Clusters: @unchecked Sendable {
-        static let limit = 1 << 16
+    final class Clusters: @unchecked Sendable {
+        private let limit: Int
         private let lock = NSLock()
         private var texts: [String] = []
         /// By scalars, not by `String`, which counts different sequences as equal.
         private var indexes: [[Unicode.Scalar]: UInt32] = [:]
 
+        init(limit: Int) { self.limit = limit }
+
+        /// Nil for a new one when the table is full.
         func index(of scalars: [Unicode.Scalar]) -> UInt32? {
             lock.withLock {
                 if let known = indexes[scalars] { return known }
-                guard texts.count < Self.limit else { return nil }
+                guard texts.count < limit else { return nil }
                 var text = ""
                 text.unicodeScalars.append(contentsOf: scalars)
                 texts.append(text)
