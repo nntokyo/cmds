@@ -61,6 +61,8 @@ public final class VTSession: @unchecked Sendable {
     private var started = false
     /// What was read last; on the read queue only.
     private var buffer = [UInt8](repeating: 0, count: 4096)
+    /// The piece read last was as large as they get; on the read queue only.
+    private var pieceIsFull = false
     /// The pty reported its end; on the read queue only.
     private var outputEnded = false
     /// Read and not parsed yet.
@@ -98,7 +100,7 @@ public final class VTSession: @unchecked Sendable {
             return (source, process)
         }
         guard let (source, process) = sources else { return }
-        source.setEventHandler { [weak self] in _ = self?.readAvailable() }
+        source.setEventHandler { [weak self] in self?.readPieces() }
         // The pty, and so its descriptor, stays open until the source has stopped watching it.
         source.setCancelHandler { _ = pty }
         process.setEventHandler { [weak self] in self?.exitTold() }
@@ -115,6 +117,19 @@ public final class VTSession: @unchecked Sendable {
 
     // MARK: Output
 
+    /// Reads on while the pieces are full, up to 64 KB: being called again for each costs more than reading it.
+    private func readPieces() {
+        for _ in 0..<64 {
+            guard readAvailable(), pieceIsFull, hasOutput(or: 0) else { return }
+        }
+    }
+
+    /// Something is there to read, or one of `events` happened (POLLHUP: nobody has the tty open any more).
+    private func hasOutput(or events: Int32) -> Bool {
+        var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
+        return poll(&pending, 1, 0) > 0 && Int32(pending.revents) & (POLLIN | events) != 0
+    }
+
     /// Reads one piece of what is there for the parser; false at the end of the output (or nothing read). On the read
     /// queue; waits there while much is still to be parsed, so a program that never stops writing does not fill the memory.
     private func readAvailable() -> Bool {
@@ -127,8 +142,9 @@ public final class VTSession: @unchecked Sendable {
             lock.withLock { source }?.cancel()
             return false
         }
+        pieceIsFull = count >= Self.fullPiece
         guard arrived.append(buffer[0..<count]) else { return true }
-        if count < Self.fullPiece {
+        if !pieceIsFull {
             // All there was: the program is not waiting for room. Parsed on this thread, without the cost of waking another.
             parseQueue.sync { parseArrived() }
         } else {
@@ -223,8 +239,7 @@ public final class VTSession: @unchecked Sendable {
         readQueue.async { [self] in
             // What it wrote before it ended is still in the pty.
             while !outputEnded {
-                var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
-                guard poll(&pending, 1, 0) > 0, pending.revents & Int16(POLLIN | POLLHUP) != 0, readAvailable() else { break }
+                guard hasOutput(or: POLLHUP), readAvailable() else { break }
             }
             parseQueue.async { [self] in tellExit(status) }
         }
