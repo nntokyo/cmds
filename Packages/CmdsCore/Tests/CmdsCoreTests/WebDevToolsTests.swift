@@ -516,9 +516,10 @@ final class StructuredDataTests: XCTestCase {
         let list = #"{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":["#
             + Array(repeating: #"{"@type":"ListItem","item":"/a"}"#, count: 5000).joined(separator: ",") + "]}"
         let blocks = Array(repeating: wide, count: 18) + [keys, list]
-        let start = Date()
+        // This thread's own time: on a busy Mac the clock on the wall counts the others' work too.
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         let items = StructuredDataAudit.items(blocks: blocks, now: today)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)
+        XCTAssertLessThan(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9, 1.0)
         XCTAssertTrue(items.allSatisfy { $0.problems.count <= 8 })
         XCTAssertEqual(items.first?.problems.count, 8, "stops at 8 findings")
         XCTAssertEqual(items.last?.problems, [.checkCut])
