@@ -143,10 +143,22 @@ final class VTFontLookTests: XCTestCase {
         }
         XCTAssertEqual(try shape(.init(), "abcd", cursor: 1).count, 3)
         XCTAssertEqual(try shape(look("font-shaping-break = no-cursor"), "abcd", cursor: 1).count, 1)
-        // Menlo's "fi" ligature.
-        XCTAssertEqual(try shape(.init(), "fi")[0].count, 1)
-        XCTAssertEqual(try shape(look("font-feature = -liga"), "fi")[0].count, 2)
-        XCTAssertEqual(try shape(look("font-feature = -liga, liga"), "fi")[0].count, 1, "the last one counts")
+    }
+
+    /// Hoefler Text joins "ff"; Core Text takes the last value of a feature.
+    func testLigatures() throws {
+        let font = CTFontCreateWithName("HoeflerText-Regular" as CFString, 26, nil)
+        try XCTSkipUnless((CTFontCopyFamilyName(font) as String) == "Hoefler Text", "Hoefler Text not installed")
+        func glyphs(_ look: VTFontLook) -> Int {
+            var families = VTFontFamilies("Hoefler Text")
+            families.look = look
+            let shaper = VTShaper(resolver: VTFontResolver(families: families, points: 13, scale: 2))
+            return shaper.runs(in: "ff".map { VTCell(text: String($0), style: VTStyle(), width: 1, link: 0) })
+                .flatMap(shaper.shape).count
+        }
+        XCTAssertEqual(glyphs(.init()), 1)
+        XCTAssertEqual(glyphs(look("font-feature = -liga")), 2)
+        XCTAssertEqual(glyphs(look("font-feature = -liga, liga")), 1)
     }
 
     func testThickening() throws {
