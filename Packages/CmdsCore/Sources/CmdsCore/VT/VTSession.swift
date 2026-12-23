@@ -360,6 +360,15 @@ public final class VTSession: @unchecked Sendable {
         }
     }
 
+    /// The view shows or is hidden.
+    public func show(_ visible: Bool) {
+        lock.withLock {
+            guard terminal.isVisible != visible else { return }
+            terminal.isVisible = visible
+            if terminal.reportsVisibility { _ = enqueueWrite(terminal.visibilityReport) }
+        }
+    }
+
     /// Bytes as they are (text an agent types, a committed input-method string); returns whether there were any.
     @discardableResult
     public func send(_ bytes: [UInt8]) -> Bool {

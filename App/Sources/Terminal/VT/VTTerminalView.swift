@@ -256,6 +256,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// Set in `becomeFirstResponder`, before the window says so.
     private var isFirstResponder = false
+    /// The program's pointer, and what a held modifier key shows instead (`VTPointerShape.whileSelecting`).
+    private var pointerShape = VTPointerShape.text
+    private var selectingPointer: VTPointerShape?
     /// What the session was last told (`tellFocus`).
     private var toldFocus = false
 
@@ -681,11 +684,16 @@ final class VTTerminalView: NSView, NSTextInputClient {
         if let window {
             // AppKit tells of the window's appearance before `window` is set.
             if updateConfiguration() || window.backingScaleFactor != scale { updateFont() }
+            session.show(isSeen)
             needsDisplay = true
         } else {
             // Rebuilding a split tree takes every pane out and back in one turn (#1171).
             DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { if let self, self.window == nil { self.freeIfUnseen() } }
+                MainActor.assumeIsolated {
+                    guard let self, self.window == nil else { return }
+                    self.session.show(false)
+                    self.freeIfUnseen()
+                }
             }
         }
     }
@@ -700,6 +708,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
         guard on, let window else { return }
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             if let self, let window = self.window, event.window === window, !self.closed {
+                let flags = event.modifierFlags
+                self.changePointer {
+                    self.selectingPointer = .whileSelecting(shift: flags.contains(.shift), option: flags.contains(.option),
+                                                            reportsMouse: self.session.reportsMouse)
+                }
                 self.refreshLinkHover(at: self.convert(window.mouseLocationOutsideOfEventStream, from: nil),
                                       flags: event.modifierFlags)
             }
@@ -708,11 +721,14 @@ final class VTTerminalView: NSView, NSTextInputClient {
         // The cursor is an outline while the window is not key. Each change draws again.
         let changes: [(NSNotification.Name, (VTTerminalView) -> Void)] = [
             (NSWindow.didBecomeKeyNotification, { $0.tellFocus(); $0.restartBlinking() }),
-            (NSWindow.didChangeOcclusionStateNotification, { $0.freeIfUnseen() }),
+            (NSWindow.didChangeOcclusionStateNotification, { $0.session.show($0.isSeen); $0.freeIfUnseen() }),
             (NSWindow.didResignKeyNotification, {
                 $0.tellFocus()
                 $0.blink(false)
                 $0.setLinkHover(nil, setCursor: false)
+                // Let go in another window, the keys are not heard of here.
+                $0.selectingPointer = nil
+                $0.window?.invalidateCursorRects(for: $0)
             }),
         ]
         keyObservers = changes.map { name, change in
@@ -727,7 +743,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     /// Tests only: the cursor the view's cursor rect shows.
-    var debugCursor: String { linkHover == nil ? "ibeam" : "hand" }
+    var debugCursor: String { (linkHover == nil ? selectingPointer ?? pointerShape : .pointer).rawValue }
     /// Tests only: modifiers pressed or let go with the pointer at `location` (the real path reads the pointer).
     func debugFlagsChanged(_ flags: NSEvent.ModifierFlags, at location: NSPoint) {
         refreshLinkHover(at: location, flags: flags)
@@ -736,8 +752,23 @@ final class VTTerminalView: NSView, NSTextInputClient {
     var debugSelection: String { session.selectionText() ?? "" }
 
     override func resetCursorRects() {
-        // libghostty's default pointer is the text one (`mouse_shape = .text`), a hand over a link.
-        addCursorRect(visibleRect, cursor: linkHover == nil ? .iBeam : .pointingHand)
+        addCursorRect(visibleRect, cursor: pointer)
+    }
+
+    /// A hand over a link, else what the held modifiers would select, else the program's.
+    private var pointer: NSCursor { linkHover == nil ? (selectingPointer ?? pointerShape).cursor : .pointingHand }
+
+    /// The program's pointer: the text one until it says something else (OSC 22) or follows the mouse.
+    func showPointer(_ shape: VTPointerShape) {
+        changePointer { pointerShape = shape }
+    }
+
+    private func changePointer(_ change: () -> Void) {
+        let before = pointer
+        change()
+        guard pointer != before, let window else { return }
+        window.invalidateCursorRects(for: self)
+        if window.isKeyWindow, isPointerTarget(convert(window.mouseLocationOutsideOfEventStream, from: nil)) { pointer.set() }
     }
 
     /// libghostty's `mouseRefreshLinks`: links are looked for with the link modifiers held, when the program does not
@@ -780,7 +811,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         }
         if changedShape {
             window?.invalidateCursorRects(for: self)
-            if setCursor, window != nil { (point == nil ? NSCursor.iBeam : NSCursor.pointingHand).set() }
+            if setCursor, window != nil { pointer.set() }
         }
     }
 
@@ -1016,6 +1047,31 @@ extension VTTerminalView: NSMenuItemValidation {
         case #selector(paste(_:)): !closed && NSPasteboard.general.string(forType: .string) != nil
         case #selector(selectAll(_:)): !closed
         default: true
+        }
+    }
+}
+
+private extension VTPointerShape {
+    /// As `GhosttySurfaceView.setCursorShape`: the arrow for what macOS has no pointer for.
+    var cursor: NSCursor {
+        switch self {
+        case .text: .iBeam
+        case .verticalText: .iBeamCursorForVerticalLayout
+        case .pointer: .pointingHand
+        case .grab: .openHand
+        case .grabbing, .move: .closedHand
+        case .crosshair, .cell: .crosshair
+        case .notAllowed, .noDrop: .operationNotAllowed
+        case .contextMenu: .contextualMenu
+        case .copy: .dragCopy
+        case .alias: .dragLink
+        case .colResize, .ewResize: .resizeLeftRight
+        case .rowResize, .nsResize: .resizeUpDown
+        case .nResize: .resizeUp
+        case .sResize: .resizeDown
+        case .eResize: .resizeRight
+        case .wResize: .resizeLeft
+        default: .arrow
         }
     }
 }

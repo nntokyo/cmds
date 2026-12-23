@@ -144,7 +144,9 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      Columns are inserted, deleted and scrolled (DECIC, DECDC, DECBI, DECFI); SL and SR are not in
      libghostty either.
      Protected characters stay when DECSED, DECSEL and, after SPA, any other sequence erases.
-     Not yet: XTVERSION, the status display (DECSASD), the pointer's shape (OSC 22).
+     The pointer has the shape OSC 22 names. Visibility is reported (mode 2033), and text for a status line (DECSASD) is
+     not shown. The columns are the view's: modes 3 and 40 (DECCOLM) are not known.
+     Not yet: XTVERSION.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.

@@ -249,6 +249,8 @@ final class VTTerminalSurface: TerminalSurface {
                 NSPasteboard.general.setString(text, forType: .string)
             case .clipboardRead(let target):
                 confirmClipboardRead(VTHostRequests.Clipboard(target: target))
+            case .pointerShape(let shape):
+                terminalView.showPointer(shape)
             }
         }
     }

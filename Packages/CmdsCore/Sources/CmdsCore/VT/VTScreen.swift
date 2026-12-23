@@ -207,6 +207,10 @@ public struct VTScreen: Sendable {
     /// Designated and invoked character sets (one state for both screens, as libghostty carries it over).
     var charset = VTCharsetState()
     public internal(set) var autowrap = true
+    /// Mode 2027: characters that belong together share a cell; else only those without a width go to the one before.
+    var joinsClusters = true
+    /// DECSASD: text is for a status line, which this terminal has not: it goes nowhere.
+    var writesStatusLine = false
     /// Modes 45 and 1045: BS and CUB go on at the end of the row above (`cursorBackward`).
     public internal(set) var reverseWrap = false
     public internal(set) var extendedReverseWrap = false
@@ -314,11 +318,14 @@ public struct VTScreen: Sendable {
     /// Prints one scalar of program output: more of the character in the cell before the cursor when it joins it, else
     /// in a cell of its own. As in libghostty the cell decides, whatever came between (`Terminal.print`).
     mutating func printScalar(_ scalar: Unicode.Scalar) {
-        guard !VTWidth.isControl(scalar) else { return }
+        guard !VTWidth.isControl(scalar), !writesStatusLine else { return }
         let mapped = charset.map(scalar)
-        if scalar.value > 0xFF, cursorColumn > 0, join(scalar) { return }
+        if joinsClusters, scalar.value > 0xFF, cursorColumn > 0, join(scalar) { return }
         let width = VTWidth.width(of: scalar)
-        guard width > 0 else { return }
+        guard width > 0 else {
+            if !joinsClusters { attach(scalar) }
+            return
+        }
         lastPrinted = scalar
         print(VTCellText(mapped), width: width)
     }
@@ -378,13 +385,25 @@ public struct VTScreen: Sendable {
         return true
     }
 
+    /// Without mode 2027: a scalar without a width goes to the character before the cursor and leaves its width.
+    private mutating func attach(_ scalar: Unicode.Scalar) {
+        var column = cursorColumn - (autowrap && pendingWrap ? 0 : 1)
+        guard column >= 0 else { return }
+        if column > 0, grid[cursorRow].cells[column].isWideTail { column -= 1 }
+        guard let cluster = ClusterEnd(grid[cursorRow].cells[column].glyph), cluster.count < VTWidth.maxScalars else { return }
+        if scalar.value == 0xFE0F || scalar.value == 0xFE0E {
+            guard let base = cluster.glyph.scalars.first, VTWidth.properties(base).kind.isPictographic else { return }
+        }
+        if let glyph = cluster.glyph.adding(scalar, quota: &clusterQuota) { grid[cursorRow].cells[column].glyph = glyph }
+    }
+
     /// Prints a run of ASCII (0x20 to 0x7E) as `printScalar` prints each of its characters, a row at a time.
     mutating func printASCII(_ bytes: UnsafeBufferPointer<UInt8>) {
         guard !insertMode, charset.isPlain else {
             for byte in bytes { printScalar(Unicode.Scalar(byte)) }
             return
         }
-        guard let last = bytes.last else { return }
+        guard let last = bytes.last, !writesStatusLine else { return }
         let cell = textCell(.empty, width: 1)
         var done = 0
         while done < bytes.count {
@@ -407,7 +426,7 @@ public struct VTScreen: Sendable {
     /// each of them, but as many at once as the row has room for. No character set changes them.
     mutating func printWide(_ bytes: UnsafeBufferPointer<UInt8>) {
         let count = bytes.count / 3
-        guard count > 0 else { return }
+        guard count > 0, !writesStatusLine else { return }
         printScalar(VTWidth.scalar(bytes, at: 0))
         var done = 1
         while done < count {
