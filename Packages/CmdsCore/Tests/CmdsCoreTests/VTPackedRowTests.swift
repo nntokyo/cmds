@@ -9,9 +9,12 @@ final class VTPackedRowTests: XCTestCase {
         terminal.feed(Data(("plain text\r\n\r\n\u{1B}[1;4:3;38;2;1;2;3;58:2::9:8:7mstyled \u{1B}[44mblue\u{1B}[m  \r\n日本語 e\u{301} "
             + "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} é ÿ\r\n\u{1B}]8;;http://a/\u{7}link\u{1B}]8;;\u{7} no link\r\n\u{1B}[41m\u{1B}[2K\u{1B}[m\r\n"
             + "\u{1B}]133;A\u{7}$ \u{1B}]133;B\u{7}typed\u{1B}]133;C\u{7}\r\n" + String(repeating: "wrapped ", count: 9)).utf8))
+        XCTAssertTrue(terminal.screen.grid.contains(where: \.continues))
         for row in terminal.screen.grid {
             let packed = VTPackedRow(row)
             XCTAssertEqual(packed.row, row)
+            // `==` leaves this one out.
+            XCTAssertEqual([packed.continues, packed.row.continues], [row.continues, row.continues])
             for made in [row, packed.row] { XCTAssertTrue(made.cells[made.used...].allSatisfy { $0 == .blank }) }
             XCTAssertEqual(row.cells.indices.map(packed.cell), row.cells)
             XCTAssertEqual([packed.wrapped ? 1 : 0, packed.prompt.rawValue], [row.wrapped ? 1 : 0, row.prompt.rawValue])
@@ -32,6 +35,7 @@ final class VTPackedRowTests: XCTestCase {
             XCTAssertEqual(row.cells.indices.map(packed.cell), row.cells)
             return packed.size - VTPackedRow.empty.size
         }
+        XCTAssertEqual(VTPackedRow.empty.size, 12 + 32 + MemoryLayout<VTPackedRow>.stride)
         let letters = String(repeating: "x", count: 100)
         XCTAssertEqual(size(letters), 100)
         XCTAssertEqual(size(String(repeating: "日", count: 50)), 400, "four bytes a cell")
@@ -40,6 +44,43 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(run, 40)
         XCTAssertEqual(size(letters + "\u{1B}[31mx"), 101 + 2 * run)
         XCTAssertEqual(size("\u{1B}[41m   \u{1B}[m"), 3 + run, "blanks with a background")
+    }
+
+    /// Rows whose cells all differ from blank ones by a link or a meaning only, and one with an edge.
+    func testRowsOfOneRun() throws {
+        func first(_ text: String, columns: Int = 40) -> VTRow {
+            var t = VTTerminal(rows: 3, columns: columns, scrollbackLimit: 10)
+            t.feed(Array(text.utf8))
+            return t.screen.grid[0]
+        }
+        let linked = first("\u{1B}]8;;http://a/\u{7}link\u{1B}]8;;\u{7}"), typed = first("\u{1B}]133;B\u{7}typed")
+        let edge = first(String(repeating: "x", count: 39) + "日")
+        XCTAssertNotEqual(linked.cells[0].link, 0)
+        XCTAssertNotEqual(typed.cells[0].semantic, .output)
+        XCTAssertTrue(edge.hasEdge && edge.wrapped)
+        for row in [linked, typed, edge] {
+            let packed = VTPackedRow(row)
+            XCTAssertEqual(packed.row, row)
+            XCTAssertEqual(row.cells.indices.map(packed.cell), row.cells)
+            XCTAssertEqual(packed.row.hasEdge, row.hasEdge)
+        }
+        var links: [Int32] = []
+        VTPackedRow(linked).forEachLink { links.append($0) }
+        XCTAssertEqual(links, [linked.cells[0].link])
+    }
+
+    /// What a reflow asks of a row.
+    func testWhetherARowFits() {
+        func rows(_ text: String, columns: Int = 10) -> [VTPackedRow] {
+            var t = VTTerminal(rows: 3, columns: columns, scrollbackLimit: 10)
+            t.feed(Array(text.utf8))
+            return t.screen.grid.map { VTPackedRow($0) }
+        }
+        XCTAssertEqual([3, 2].map(rows("abc")[0].fit), [.whole, .no])
+        XCTAssertEqual([4, 3].map(rows("日本")[0].fit), [.whole, .no])
+        let line = rows("0123456789abc")
+        XCTAssertEqual([line[0].fit(40), line[1].fit(40), line[2].fit(40)], [.no, .no, .blank], "wrapped, its rest, empty")
+        XCTAssertEqual(rows("\u{1B}]133;A\u{7}")[0].fit(1), .whole, "empty with a prompt's mark")
     }
 
     /// libghostty's limits: bytes of its pages, so rows by the width, or lines; and never more bytes than that here.
