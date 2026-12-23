@@ -101,6 +101,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
     private let lock = NSLock()
     private var wanted: Options?
+    /// Counts `releaseImages`: a frame begun before is not shown any more.
+    private var releases = 0
     private var isBusy = false
 
     // On the queue only.
@@ -118,8 +120,9 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private var failures = 0
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
 
-    /// For tests: rows that were not kept.
+    /// For tests: rows that were not kept, and images that were made.
     private(set) var rowsDrawn = 0
+    private(set) var imagesMade = 0
     func sharesFonts(with other: VTScreenRenderer) -> Bool {
         Self.queue.sync { fonts != nil && fonts?.fonts === other.fonts?.fonts }
     }
@@ -155,26 +158,30 @@ public final class VTScreenRenderer: @unchecked Sendable {
 
     /// Lets go of the images and the kept rows of a terminal nobody sees.
     public func releaseImages() {
+        lock.withLock {
+            wanted = nil
+            releases += 1
+        }
         Self.queue.async { (self.surfaces, self.last, self.drawn, self.kept) = ([], nil, nil, []) }
     }
 
     private func drawWanted() {
-        let options = lock.withLock {
+        let (options, releases) = lock.withLock {
             defer { wanted = nil }
             if wanted == nil { isBusy = false }
-            return wanted
+            return (wanted, self.releases)
         }
         guard let options else { return }
-        let state = session.drawingState
-        if let same = kept.first(where: { $0.state == state && $0.options == options }) {
+        let current = session.drawingState
+        if let same = kept.first(where: { $0.state == current && $0.options == options }) {
             last = same.image.surface
-            return show(same)
+            return show(same, releases)
         }
         do {
             guard let (image, state, buffer) = try encode(options) else { return Self.queue.async { self.drawWanted() } }
             buffer.addCompletedHandler { buffer in
                 guard buffer.status == .completed else { return Self.queue.async { self.drawAgain(options) } }
-                self.show(Kept(options: options, state: state, image: image))
+                self.show(Kept(options: options, state: state, image: image), releases)
             }
             buffer.commit()
         } catch {
@@ -182,16 +189,16 @@ public final class VTScreenRenderer: @unchecked Sendable {
         }
     }
 
-    private func show(_ made: Kept) {
+    /// Delivers an image, new or kept, and keeps it; unless `releaseImages` came meanwhile.
+    private func show(_ shown: Kept, _ releases: Int) {
         DispatchQueue.main.async {
             // Shown before the next frame starts, so frames are not made faster than they are taken.
-            MainActor.assumeIsolated { self.deliver(made.image) }
+            if self.lock.withLock({ self.releases == releases }) { MainActor.assumeIsolated { self.deliver(shown.image) } }
             Self.queue.async {
                 self.failures = 0
-                // Not when it was let go of meanwhile (`releaseImages`).
-                if self.last === made.image.surface {
-                    self.kept.removeAll { $0.state != made.state || $0.image.surface === made.image.surface }
-                    self.kept = self.kept.suffix(1) + [made]
+                if self.last === shown.image.surface {
+                    self.kept.removeAll { $0.state != shown.state || $0.image.surface === shown.image.surface }
+                    self.kept = self.kept.suffix(1) + [shown]
                 }
                 self.drawWanted()
             }
@@ -241,6 +248,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
             throw Failure()
         }
         last = target.surface
+        imagesMade += 1
         return (Image(surface: target.surface, scale: options.scale,
                       cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
                           && options.isFocused && options.composing.isEmpty,
@@ -281,6 +289,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// A surface nothing shows any more, or a new one.
     private func target(width: Int, height: Int) -> (surface: IOSurface, texture: MTLTexture)? {
         surfaces.removeAll { $0.surface.width != width || $0.surface.height != height }
+        kept.removeAll { $0.image.surface.width != width || $0.image.surface.height != height }
         if let free = surfaces.first(where: { $0.surface !== last && !$0.surface.isInUse }) {
             kept.removeAll { $0.image.surface === free.surface }
             return free

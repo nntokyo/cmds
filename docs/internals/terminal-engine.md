@@ -499,15 +499,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    with black text, reading rows, selection and hits under one hold of the lock (`VTSession.screenContents`); every
    select is reported again, as libghostty's search thread does.
 8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
-   workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (one run with
-   blinking, one without), memory per pane as the growth over N panes with an empty and with a full scrollback,
+   workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (a steady
+   and a blinking cursor by turns), memory per pane as the growth over N panes with an empty and with a full scrollback,
    and key-to-glyph latency across the same outside boundary for both (a synthesized key event to the changed pixels
    in a capture of the window). The numbers go into this document; stage 5 starts when the own engine is not worse
    on any of them.
 
    `scripts/vt/measure-engines.py` takes them, with an optimised DEBUG build. Latency ends at the image on the view's
    layer, not at the screen, so no window has to come to the front. First numbers (Apple M1, busy with other work, two runs
-   an engine, the engines alternated, median and range; own engine as of the packed history):
+   an engine, the engines alternated, median and range; own engine as of the packed history, the idle rows as of the kept images):
 
    | | libghostty | own engine |
    |---|---|---|
@@ -522,7 +522,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    | the same after 20,000 lines of 100 characters, MB | 5.4 (4.8–6.0) | 4.4 (4.1–4.7) |
 
    The last row is not quite like for like: libghostty keeps all of these lines, the own engine 10,000. libghostty makes a
-   frame every 0.6 s also while a focused cursor is steady. Open: the one in bold, the history's limit (libghostty's is 50 MB of cells), and a final run on a quiet Mac.
+   frame every 0.6 s also while a focused cursor is steady. Open: the one in bold, the history's
+   limit (libghostty's is 50 MB of cells), and a final run on a quiet Mac.
 
    Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
    (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that

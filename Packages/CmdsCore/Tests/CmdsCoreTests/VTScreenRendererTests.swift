@@ -80,15 +80,24 @@ final class VTScreenRendererTests: XCTestCase {
         }
         let on = try await blink(true), off = try await blink(false)
         XCTAssertNotEqual(on, off)
-        let shown = images.map(\.surface)
+        XCTAssertEqual(renderer.imagesMade, 2)
         for _ in 0..<3 {
             let on2 = try await blink(true), off2 = try await blink(false)
             XCTAssertEqual(on2, on)
             XCTAssertEqual(off2, off)
         }
-        XCTAssertTrue(images.allSatisfy { image in shown.contains { $0 === image.surface } })
-        XCTAssertTrue(images[2].surface === shown[0] && images[3].surface === shown[1])
-        // Everything a frame shows ends it: output, the selection, the options.
+        XCTAssertEqual(renderer.imagesMade, 2, "the six halves since were the two images again")
+        // Everything a frame shows ends it: output, a search, the selection, the size, the options.
+        let searched = expectation(description: "searched")
+        searched.assertForOverFulfill = false
+        session.onSearchUpdate = { total, _ in if total == 1 { searched.fulfill() } }
+        session.search("ex")
+        await fulfillment(of: [searched], timeout: 10)
+        let hits = try await blink(false)
+        XCTAssertNotEqual(hits, off)
+        session.endSearch()
+        let ended = try await blink(false)
+        XCTAssertEqual(ended, off)
         let changes: [() -> Void] = [
             { self.feed("x") },
             { self.session.selection = VTSelection(start: .init(row: 0, column: 0), end: .init(row: 0, column: 1)) },
@@ -97,6 +106,8 @@ final class VTScreenRendererTests: XCTestCase {
         ]
         for change in changes {
             change()
+            let made = renderer.imagesMade
+            defer { XCTAssertEqual(renderer.imagesMade, made + 2) }
             for isOn in [true, false, true] {
                 let kept = try await blink(isOn), fresh = try await draw(try XCTUnwrap(newRenderer()))
                 XCTAssertEqual(kept, fresh)
@@ -122,6 +133,17 @@ final class VTScreenRendererTests: XCTestCase {
         options.colors.palette[4] = .init(0xD0, 0xE0, 0xF0)
         let user = try await draw()
         XCTAssertEqual(program, user)
+    }
+
+    /// A terminal nobody sees any more keeps no image, not even of the frame that was on its way.
+    func testNoImageComesAfterTheRelease() async throws {
+        feed("text")
+        renderer.draw(options)
+        renderer.draw(options)
+        renderer.releaseImages()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(images.count, 0)
+        try await draw()
     }
 
     /// Padding larger than the view: nothing of the grid shows.

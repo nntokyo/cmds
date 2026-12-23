@@ -13,7 +13,7 @@ and their folders removed.
               shown a second meanwhile
   idle        CPU milliseconds a second of the app while nothing happens in its terminal, with a steady cursor and with a
               blinking one by turns in the same instance (the median of 4 turns of 5 seconds), and the images shown a
-              second (none, or the cursor did blink)
+              second (libghostty makes them for a focused steady cursor too; none in the blinking turns: it did not blink)
   latency     milliseconds from a key's `keyDown` to other pixels on the view's layer, the program being `cat`
   memory      megabytes of footprint a pane, over 8 panes: empty, and after 20,000 lines of output
 """
