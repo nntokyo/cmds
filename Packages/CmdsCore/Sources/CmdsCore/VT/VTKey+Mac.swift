@@ -127,10 +127,20 @@ extension VTKey {
 }
 
 extension VTKey {
-    /// A modifier itself.
+    /// A modifier itself; not Caps Lock, as in libghostty (`Key.modifier`).
     public var isModifier: Bool {
         switch self {
-        case .capsLock, .shiftLeft, .shiftRight, .controlLeft, .controlRight, .altLeft, .altRight, .metaLeft, .metaRight: true
+        case .shiftLeft, .shiftRight, .controlLeft, .controlRight, .altLeft, .altRight, .metaLeft, .metaRight: true
+        default: false
+        }
+    }
+
+    /// An arrow that made an input method commit its text also goes to the program, except a bare left one, which the input method
+    /// has used itself.
+    public func goesOnAfterCommit(_ mods: VTKeyMods) -> Bool {
+        switch self {
+        case .arrowUp, .arrowDown, .arrowRight: true
+        case .arrowLeft: !mods.binding.isEmpty
         default: false
         }
     }
@@ -146,24 +156,27 @@ extension VTKeyMods {
 }
 
 extension VTKeyEvent {
-    /// A modifier key's own event (`flagsChanged`), where macOS says only which modifiers are held after it: a press if this one is,
-    /// on its side. nil: not a modifier key.
-    public static func modifierKey(macKeyCode: UInt16, mods: VTKeyMods) -> VTKeyEvent? {
+    /// A modifier key's own event (`flagsChanged`; `flags` as for `VTKeyMods(macFlags:)`), where macOS says only what is held after it: a
+    /// press if this key is. libghostty takes a left one let go while the right one is held for a press. nil: not a modifier key.
+    public static func modifierKey(macKeyCode: UInt16, flags: UInt) -> VTKeyEvent? {
+        // The modifier, this key's own bit and the one of the other side.
+        let bits: (held: UInt, own: UInt, other: UInt)
         guard let key = VTKey(macKeyCode: macKeyCode) else { return nil }
-        let held: VTKeyMods
         switch key {
-        case .capsLock: held = .capsLock
-        case .shiftLeft: held = .shift
-        case .shiftRight: held = [.shift, .rightShift]
-        case .controlLeft: held = .ctrl
-        case .controlRight: held = [.ctrl, .rightCtrl]
-        case .altLeft: held = .alt
-        case .altRight: held = [.alt, .rightAlt]
-        case .metaLeft: held = .command
-        case .metaRight: held = [.command, .rightCommand]
+        case .capsLock: bits = (1 << 16, 0, 0)
+        case .shiftLeft: bits = (1 << 17, 0x2, 0x4)
+        case .shiftRight: bits = (1 << 17, 0x4, 0x2)
+        case .controlLeft: bits = (1 << 18, 0x1, 0x2000)
+        case .controlRight: bits = (1 << 18, 0x2000, 0x1)
+        case .altLeft: bits = (1 << 19, 0x20, 0x40)
+        case .altRight: bits = (1 << 19, 0x40, 0x20)
+        case .metaLeft: bits = (1 << 20, 0x8, 0x10)
+        case .metaRight: bits = (1 << 20, 0x10, 0x8)
         default: return nil
         }
-        return VTKeyEvent(action: mods.isSuperset(of: held) ? .press : .release, key: key, mods: mods)
+        // An event made by a program may say no side.
+        let isHeld = flags & bits.held != 0 && (flags & bits.own != 0 || flags & bits.other == 0)
+        return VTKeyEvent(action: isHeld ? .press : .release, key: key, mods: VTKeyMods(macFlags: flags))
     }
 }
 

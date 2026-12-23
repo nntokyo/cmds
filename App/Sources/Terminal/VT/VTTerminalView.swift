@@ -551,7 +551,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private func linkModifiers(_ event: NSEvent) -> Bool { linkModifiers(event.modifierFlags) }
 
     private func linkModifiers(_ flags: NSEvent.ModifierFlags) -> Bool {
-        var mods = Self.mods(flags).intersection([.shift, .ctrl, .alt, .command])
+        var mods = VTKeyMods(macFlags: flags.rawValue).intersection([.shift, .ctrl, .alt, .command])
         if session.reportsMouse { mods.remove(.shift) }
         return mods == [.command]
     }
@@ -871,7 +871,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     // MARK: Keys
 
-    /// As `GhosttySurfaceView.keyDown`: every key goes through the input method first.
+    /// As `GhosttySurfaceView.keyDown`: every key without a binding goes through the input method first.
     override func keyDown(with event: NSEvent) {
         guard !closed else { return }
         let key = VTKey(macKeyCode: event.keyCode) ?? .unidentified, mods = VTKeyMods(macFlags: event.modifierFlags.rawValue)
@@ -906,9 +906,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let texts = keyTexts ?? []
         keyTexts = nil
         // The key switched the input source (英数, かな).
-        if !wasComposing, inputSource != GhosttyInput.keyboardLayoutID { return }
+        if !wasComposing, inputSource != GhosttyInput.keyboardLayoutID { return heldKeys.take(key) }
 
         let composing = wasComposing || hasMarkedText()
+        // The input method has the key, unless it goes on below.
+        if composing { heldKeys.take(key) }
         if texts.isEmpty {
             // A control character while composing is the input method's.
             if !GhosttyInput.isComposingControlInput(event.characters, composing: composing) {
@@ -919,17 +921,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
         for text in texts where !GhosttyInput.isComposingControlInput(text, composing: composing) {
             if wasComposing { sendText(text) } else { send(event, typed: typed, text: text) }
         }
-        // An arrow that ended the composition also moves the cursor; the input method has used a bare left one itself.
-        if wasComposing, [.arrowDown, .arrowRight, .arrowUp].contains(key)
-            || key == .arrowLeft && !mods.isDisjoint(with: [.shift, .ctrl, .alt, .command]) {
-            send(event, typed: typed)
-        }
+        if wasComposing, key.goesOnAfterCommit(mods) { send(event, typed: typed) }
     }
 
     override func keyUp(with event: NSEvent) { send(event, typed: event) }
 
     override func flagsChanged(with event: NSEvent) {
-        guard !hasMarkedText(), let event = VTKeyEvent.modifierKey(macKeyCode: event.keyCode, mods: .init(macFlags: event.modifierFlags.rawValue))
+        guard !hasMarkedText(), let event = VTKeyEvent.modifierKey(macKeyCode: event.keyCode, flags: event.modifierFlags.rawValue)
         else { return }
         send(event)
     }
@@ -939,9 +937,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags
         // Without a time: made by AppKit (cancel as Escape).
-        guard event.type == .keyDown, event.timestamp != 0, !closed, window?.firstResponder === self,
+        guard event.type == .keyDown, event.timestamp != 0, !closed, isFocused,
               !flags.isDisjoint(with: [.command, .control]) else { return false }
-        if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return true }
+        if NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
+            heldKeys.take(VTKey(macKeyCode: event.keyCode) ?? .unidentified)
+            return true
+        }
         var key: NSEvent? = event
         if flags.contains(.control), event.charactersIgnoringModifiers == "/", flags.isDisjoint(with: [.shift, .command, .option]) {
             // ⌃/ is ⌃_, which AppKit has no key for and beeps.
@@ -949,7 +950,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
                                    windowNumber: event.windowNumber, context: nil, characters: "_", charactersIgnoringModifiers: "_",
                                    isARepeat: event.isARepeat, keyCode: event.keyCode)
         } else if !flags.contains(.command), event.charactersIgnoringModifiers != "\r" {
-            // The others come to `keyDown` on their own.
+            // The others come to `keyDown` on their own; ⌃Return would not.
             return false
         }
         guard let key else { return false }
@@ -966,7 +967,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private func optionAsAlt(_ mods: VTKeyMods) -> VTKeyOptions.OptionAsAlt {
         // The layout matters, and is looked up, only for Option.
-        mods.contains(.alt) ? configuration.optionAsAlt ?? .standard(layout: GhosttyInput.latinLayoutID) : .no
+        mods.contains(.alt) ? configuration.optionAsAlt ?? .standard(layout: GhosttyInput.layoutID) : .no
     }
 
     /// A key to the program; `typed`: the event its text was made with.

@@ -24,9 +24,26 @@ final class VTHeldKeysTests: XCTestCase {
         // The next press goes to the program, and so does its release.
         XCTAssertTrue(send(.press, .keyK))
         XCTAssertTrue(send(.release, .keyK))
+        // Two of them; a repeat that goes to the program is a press too.
+        held.take(.keyK)
+        held.take(.keyJ)
+        XCTAssertFalse(send(.release, .keyK))
+        XCTAssertFalse(send(.release, .keyJ))
+        XCTAssertTrue(send(.repeated, .keyJ))
+        XCTAssertTrue(send(.release, .keyJ))
         // A key without a code is none in particular.
         held.take(.unidentified)
         XCTAssertTrue(send(.release, .unidentified))
+    }
+
+    func testTheInputMethodHasTheKey() {
+        XCTAssertTrue(held.send(VTKeyEvent(action: .press, key: .keyK, composing: true)))
+        XCTAssertFalse(send(.release, .keyK))
+        XCTAssertEqual(releases(), [])
+        // What it commits is of no key: Shift is still held.
+        XCTAssertTrue(send(.press, .shiftLeft, .shift))
+        XCTAssertTrue(send(.press, .unidentified))
+        XCTAssertEqual(releases(), ["shift_left 1", "shift_right 0"])
     }
 
     func testAllIsReleased() {
@@ -46,6 +63,14 @@ final class VTHeldKeysTests: XCTestCase {
         XCTAssertTrue(send(.press, .keyA, .alt))
         XCTAssertTrue(send(.release, .keyA, .alt))
         XCTAssertEqual(releases(), ["alt_right 0", "alt_left 0"])
+        // The program hears of a letter by its character.
+        XCTAssertTrue(send(.press, .keyA))
+        XCTAssertTrue(held.send(VTKeyEvent(action: .release, key: .keyB, unshiftedCodepoint: 0x62)))
+        XCTAssertEqual(held.releaseAll().map(\.unshiftedCodepoint), [0x61])
+        // With what is left of the modifiers.
+        XCTAssertTrue(send(.press, .keyA, .shift))
+        XCTAssertTrue(send(.release, .shiftLeft))
+        XCTAssertEqual(releases(), ["key_a 0"])
         // Another key is still down.
         XCTAssertTrue(send(.press, .keyA))
         XCTAssertTrue(send(.release, .shiftLeft))
@@ -65,23 +90,36 @@ final class VTMacKeysTests: XCTestCase {
     }
 
     func testModifierKeys() {
-        let keys: [(UInt16, VTKey, VTKeyMods, VTKeyMods)] = [
-            (0x38, .shiftLeft, .shift, []), (0x3C, .shiftRight, .shift, .rightShift), (0x3B, .controlLeft, .ctrl, []),
-            (0x3E, .controlRight, .ctrl, .rightCtrl), (0x3A, .altLeft, .alt, []), (0x3D, .altRight, .alt, .rightAlt),
-            (0x37, .metaLeft, .command, []), (0x36, .metaRight, .command, .rightCommand), (0x39, .capsLock, .capsLock, []),
+        // The key, the modifier's flag, its own bit and the other side's.
+        let keys: [(UInt16, VTKey, UInt, UInt, UInt)] = [
+            (0x38, .shiftLeft, 1 << 17, 0x2, 0x4), (0x3C, .shiftRight, 1 << 17, 0x4, 0x2), (0x3B, .controlLeft, 1 << 18, 0x1, 0x2000),
+            (0x3E, .controlRight, 1 << 18, 0x2000, 0x1), (0x3A, .altLeft, 1 << 19, 0x20, 0x40), (0x3D, .altRight, 1 << 19, 0x40, 0x20),
+            (0x37, .metaLeft, 1 << 20, 0x8, 0x10), (0x36, .metaRight, 1 << 20, 0x10, 0x8),
         ]
-        for (code, key, mod, side) in keys {
+        for (code, key, held, own, other) in keys {
             XCTAssertTrue(key.isModifier)
-            let press = VTKeyEvent.modifierKey(macKeyCode: code, mods: mod.union(side))
-            XCTAssertEqual(press?.action, .press)
+            func action(_ flags: UInt) -> VTKeyEvent.Action? { VTKeyEvent.modifierKey(macKeyCode: code, flags: flags)?.action }
+            XCTAssertEqual(action(held | own), .press)
+            XCTAssertEqual(action(held | own | other), .press)
+            XCTAssertEqual(action(held), .press, "no side said")
+            XCTAssertEqual(action(held | other), .release, "the other one is still held")
+            XCTAssertEqual(action(0), .release)
+            let press = VTKeyEvent.modifierKey(macKeyCode: code, flags: held | own)
             XCTAssertEqual(press?.key, key)
-            XCTAssertEqual(press?.mods, mod.union(side))
-            XCTAssertEqual(VTKeyEvent.modifierKey(macKeyCode: code, mods: [])?.action, .release)
-            // Let go while the left one is still held.
-            if !side.isEmpty { XCTAssertEqual(VTKeyEvent.modifierKey(macKeyCode: code, mods: mod)?.action, .release) }
+            XCTAssertEqual(press?.mods, VTKeyMods(macFlags: held | own))
         }
-        XCTAssertNil(VTKeyEvent.modifierKey(macKeyCode: 0, mods: .shift))
+        XCTAssertEqual(VTKeyEvent.modifierKey(macKeyCode: 0x39, flags: 1 << 16)?.action, .press)
+        XCTAssertEqual(VTKeyEvent.modifierKey(macKeyCode: 0x39, flags: 0)?.action, .release)
+        XCTAssertFalse(VTKey.capsLock.isModifier)
+        XCTAssertNil(VTKeyEvent.modifierKey(macKeyCode: 0, flags: 1 << 17))
         XCTAssertFalse(VTKey.keyA.isModifier)
+    }
+
+    func testArrowsAfterACommit() {
+        for key in [VTKey.arrowUp, .arrowDown, .arrowRight] { XCTAssertTrue(key.goesOnAfterCommit([])) }
+        XCTAssertFalse(VTKey.arrowLeft.goesOnAfterCommit(.capsLock))
+        for mod in [VTKeyMods.shift, .ctrl, .alt, .command] { XCTAssertTrue(VTKey.arrowLeft.goesOnAfterCommit(mod)) }
+        XCTAssertFalse(VTKey.enter.goesOnAfterCommit([]))
     }
 
     func testOptionAsAlt() {
@@ -92,6 +130,13 @@ final class VTMacKeysTests: XCTestCase {
         let left: VTKeyMods = .alt, right: VTKeyMods = [.alt, .rightAlt]
         XCTAssertEqual([Option.no, .yes, .left, .right].map { $0.isAlt(left) }, [false, true, true, false])
         XCTAssertEqual([Option.no, .yes, .left, .right].map { $0.isAlt(right) }, [false, true, false, true])
-        XCTAssertFalse(Option.yes.isAlt(.command))
+        for option in [Option.yes, .left, .right] { XCTAssertFalse(option.isAlt([.command, .rightAlt])) }
+        for (value, option) in [("false", Option.no), ("true", .yes), ("left", .left), ("right", .right)] {
+            var config = VTUserConfig()
+            config.set("macos-option-as-alt", value)
+            XCTAssertEqual(config.optionAsAlt, option)
+            config.set("macos-option-as-alt", "")
+            XCTAssertNil(config.optionAsAlt)
+        }
     }
 }

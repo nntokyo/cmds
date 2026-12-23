@@ -69,7 +69,7 @@ enum GhosttyInput {
     static var keyboardLayoutID: String? { inputSourceID(TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()) }
 
     /// ID of the layout under it: that of an input method is the one its keys are typed with.
-    static var latinLayoutID: String? { inputSourceID(TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()) }
+    static var layoutID: String? { inputSourceID(TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()) }
 
     private static func inputSourceID(_ source: TISInputSource?) -> String? {
         guard let source, let ptr = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }

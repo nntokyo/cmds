@@ -1,5 +1,7 @@
 /// The keys a person holds down, as far as releases need them: a program that asked for releases (Kitty's keyboard protocol) gets none
-/// for a key it was not told of, and all of them when the view loses the keyboard (`Surface.zig`, `last_trigger`, `pressed_key`).
+/// for a key that did something here, and those of the key pressed last and of the held modifiers when the view loses the keyboard
+/// (`Surface.zig`, `last_trigger`, `pressed_key`). Better than there: the key pressed last stays so when another is let go, and a
+/// key that did something here is known also when its modifiers were let go first.
 public struct VTHeldKeys: Sendable {
     /// Keys whose last press did something here.
     private var taken: Set<VTKey> = []
@@ -11,12 +13,19 @@ public struct VTHeldKeys: Sendable {
     /// The press of this key did something here and was not sent.
     public mutating func take(_ key: VTKey) { taken.insert(key) }
 
-    /// An event for the program. False: the release of a key it was not told of.
+    /// An event for the program. False: the release of a key that did something here.
     public mutating func send(_ event: VTKeyEvent) -> Bool {
         guard event.action != .release else {
             // Not forgotten until the next press: macOS may send a release twice.
             if event.key != .unidentified, taken.contains(event.key) { return false }
             if let last { note(last.key == event.key ? .unidentified : last.key, event.mods, last.unshiftedCodepoint) }
+            return true
+        }
+        // Text of no key.
+        guard event.key != .unidentified else { return true }
+        // The input method has the key: the program is not told of it.
+        if event.composing {
+            taken.insert(event.key)
             return true
         }
         taken.remove(event.key)
@@ -29,7 +38,7 @@ public struct VTHeldKeys: Sendable {
             ? nil : VTKeyEvent(action: .release, key: key, mods: mods, unshiftedCodepoint: codepoint)
     }
 
-    /// The releases of all that is held: nothing is heard of them once another view has the keyboard. Of a modifier both sides.
+    /// The releases of what is held: nothing is heard of it once another view has the keyboard. Of a modifier both sides.
     public mutating func releaseAll() -> [VTKeyEvent] {
         guard var event = last else { return [] }
         last = nil
