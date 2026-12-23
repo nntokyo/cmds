@@ -22,6 +22,26 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(VTPackedRow(VTRow(columns: columns)).row, VTRow(columns: columns))
     }
 
+    /// A line of plain text, most of any history, takes its letters and little more: 12 bytes, and what its array needs.
+    func testPlainTextTakesItsLettersOnly() {
+        func size(_ text: String) -> Int {
+            var t = VTTerminal(rows: 2, columns: 120, scrollbackLimit: 10)
+            t.feed(Array(text.utf8))
+            let row = t.screen.grid[0], packed = VTPackedRow(row)
+            XCTAssertEqual(packed.row, row)
+            XCTAssertEqual(row.cells.indices.map(packed.cell), row.cells)
+            return packed.size - VTPackedRow.empty.size
+        }
+        let letters = String(repeating: "x", count: 100)
+        XCTAssertEqual(size(letters), 100)
+        XCTAssertEqual(size(String(repeating: "日", count: 50)), 400, "four bytes a cell")
+        // One colour for all of them, one letter of another: a run each time the look changes.
+        let run = size("\u{1B}[31m" + letters) - 100
+        XCTAssertEqual(run, 40)
+        XCTAssertEqual(size(letters + "\u{1B}[31mx"), 101 + 2 * run)
+        XCTAssertEqual(size("\u{1B}[41m   \u{1B}[m"), 3 + run, "blanks with a background")
+    }
+
     /// libghostty's limits: bytes of its pages, so rows by the width, or lines; and never more bytes than that here.
     func testTheHistorysLimits() {
         var limits = VTScrollbackLimits()

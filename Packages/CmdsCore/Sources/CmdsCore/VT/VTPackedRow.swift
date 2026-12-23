@@ -1,17 +1,27 @@
 import Foundation
 
 /// A history row in little memory (#1047): the blank cells at its end left out, one byte a cell while the text is
-/// Latin-1 and nothing is wide (four otherwise), and style, link and meaning once for each run of cells that share them.
+/// Latin-1 and nothing is wide (four otherwise), and style, link and meaning once for each run of cells that share them, or
+/// not at all when no cell has any.
 /// `row` gives back exactly the row it was made of.
 struct VTPackedRow: Sendable {
     private struct Header {
         var cells: UInt32
+        /// None with cells: all of them have the attributes of a blank one, as most output has.
         var runs: UInt32
-        var wrapped: Bool
-        var hasEdge: Bool
-        var continues: Bool
-        var isWide: Bool
+        /// In one byte, so the header takes 12: every row of a history has one.
+        private var flags: UInt8
         var prompt: VTRowPrompt
+
+        init(cells: Int, runs: Int, row: VTRow, isWide: Bool) {
+            (self.cells, self.runs, prompt) = (UInt32(cells), UInt32(runs), row.prompt)
+            flags = (row.wrapped ? 1 : 0) | (row.hasEdge ? 2 : 0) | (row.continues ? 4 : 0) | (isWide ? 8 : 0)
+        }
+
+        var wrapped: Bool { flags & 1 != 0 }
+        var hasEdge: Bool { flags & 2 != 0 }
+        var continues: Bool { flags & 4 != 0 }
+        var isWide: Bool { flags & 8 != 0 }
     }
 
     /// Cells in a row that differ in their text and width only.
@@ -59,7 +69,7 @@ struct VTPackedRow: Sendable {
                         wide |= cells[i].glyph.value & ~0xFF | UInt32(cells[i].width ^ 1)
                     }
                     ends[runs] = UInt32(count)
-                    runs += 1
+                    runs = runs == 0 && cells[0].sharesAttributes(with: .blank) ? 0 : runs + 1
                 }
                 return Self.packed(row, cells, count, runs: UnsafeBufferPointer(rebasing: ends[0..<runs]), isWide: wide != 0)
             }
@@ -73,9 +83,7 @@ struct VTPackedRow: Sendable {
             let out = UnsafeMutableRawPointer(buffer.baseAddress!)
             // Padding between the fields is written too.
             out.initializeMemory(as: UInt8.self, repeating: 0, count: start)
-            out.storeBytes(of: Header(cells: UInt32(count), runs: UInt32(runs.count),
-                                      wrapped: row.wrapped, hasEdge: row.hasEdge, continues: row.continues,
-                                      isWide: isWide, prompt: row.prompt), as: Header.self)
+            out.storeBytes(of: Header(cells: count, runs: runs.count, row: row, isWide: isWide), as: Header.self)
             var first = 0
             for (r, end) in runs.enumerated() {
                 (out + headerSize + r * runSize).storeBytes(of: Run(end: end, cell: cells[first]), as: Run.self)
@@ -123,15 +131,19 @@ struct VTPackedRow: Sendable {
             let text = Self.headerSize + runs * Self.runSize
             let cells = [VTCell](unsafeUninitializedCapacity: columns) { out, used in
                 var i = 0
-                for r in 0..<runs {
-                    let run = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self)
-                    var cell = run.cell
-                    while i < Int(run.end) {
+                func fill(to end: Int, like attributes: VTCell) {
+                    var cell = attributes
+                    while i < end {
                         Self.read(&cell, at: i, in: raw, text: text, isWide: header.isWide)
                         out.initializeElement(at: i, to: cell)
                         i += 1
                     }
                 }
+                for r in 0..<runs {
+                    let run = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self)
+                    fill(to: Int(run.end), like: run.cell)
+                }
+                if runs == 0 { fill(to: count, like: .blank) }
                 for i in count..<columns { out.initializeElement(at: i, to: .blank) }
                 used = columns
             }
@@ -176,9 +188,12 @@ struct VTPackedRow: Sendable {
         bytes.withUnsafeBytes { raw in
             let header = raw.loadUnaligned(as: Header.self), runs = Int(header.runs)
             guard column < Int(header.cells) else { return .blank }
-            var r = 0
-            while raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: UInt32.self) <= column { r += 1 }
-            var cell = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self).cell
+            var cell = VTCell.blank
+            if runs > 0 {
+                var r = 0
+                while raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: UInt32.self) <= column { r += 1 }
+                cell = raw.loadUnaligned(fromByteOffset: Self.headerSize + r * Self.runSize, as: Run.self).cell
+            }
             Self.read(&cell, at: column, in: raw, text: Self.headerSize + runs * Self.runSize, isWide: header.isWide)
             return cell
         }
