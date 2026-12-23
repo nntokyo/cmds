@@ -91,7 +91,8 @@ public final class VTSession: @unchecked Sendable {
         source.setEventHandler { [weak self] in _ = self?.readAvailable() }
         // The pty, and so its descriptor, stays open until the source has stopped watching it.
         source.setCancelHandler { _ = pty }
-        process.setEventHandler { [weak self] in self?.programEnded() }
+        // Told a moment before the program can be reaped, and only once: wait for it (#1213).
+        process.setEventHandler { [weak self] in self?.programEnded(wait: true) }
         source.resume()
         process.resume()
         // It may have ended before the process source was watching.
@@ -165,8 +166,8 @@ public final class VTSession: @unchecked Sendable {
     }
 
     /// The program's process ended (or a check found it ended): its output so far is read, then `onExit`.
-    private func programEnded() {
-        guard !lock.withLock({ exited }), let status = pty.exitStatus() else { return }
+    private func programEnded(wait: Bool = false) {
+        guard !lock.withLock({ exited }), let status = pty.exitStatus(wait: wait) else { return }
         // What it wrote before it ended is still in the pty.
         while !outputEnded {
             var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)

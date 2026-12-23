@@ -169,7 +169,9 @@ public final class VTPTY: @unchecked Sendable {
     static func reapWhenEnded(_ pid: pid_t) {
         let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global(qos: .utility))
         source.setEventHandler {
-            if reap(pid, block: false) != nil { source.cancel() }
+            // The exit is told a moment before the program can be reaped, and only once: wait for it (#1213).
+            _ = reap(pid, block: true)
+            source.cancel()
         }
         source.resume()
         // It may have ended before the source was watching.
