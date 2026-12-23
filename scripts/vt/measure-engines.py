@@ -11,8 +11,9 @@ and their folders removed.
   flood, log  seconds until the shell is back, and CPU seconds of the app until a second later: `seq 1 2000000`, and
               `git log -p` of 300 commits of this repository with colours, from a file; for the first also the images
               shown a second meanwhile
-  idle        CPU milliseconds a second of a terminal nothing happens in, with a blinking cursor and with a steady one,
-              and the images shown a second (none, or the cursor did blink)
+  idle        CPU milliseconds a second of the app while nothing happens in its terminal, with a steady cursor and with a
+              blinking one by turns in the same instance (the median of 4 turns of 5 seconds), and the images shown a
+              second (none, or the cursor did blink)
   latency     milliseconds from a key's `keyDown` to other pixels on the view's layer, the program being `cat`
   memory      megabytes of footprint a pane, over 8 panes: empty, and after 20,000 lines of output
 """
@@ -34,7 +35,7 @@ images = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(images)
 screens = images.screens
 rpc = screens.rpc
-PANES, IDLE = 8, 15
+PANES, TURNS, IDLE = 8, 4, 5
 
 
 libc = ctypes.CDLL(None)
@@ -88,11 +89,11 @@ def first_pane(sock):
     return panes[0]["id"]
 
 
-def measure(app, engine, only, log, blinks):
+def measure(app, engine, only, log):
     support, folder = tempfile.mkdtemp(prefix="cmds-vt-"), tempfile.mkdtemp(prefix="cmds-vt-measure-")
     config = os.path.join(folder, "config")
     with open(config, "w") as f:
-        f.write(f"cursor-style-blink = {'true' if blinks else 'false'}\nshell-integration = none\n")
+        f.write("cursor-style-blink = false\nshell-integration = none\n")
     os.environ["CONFIG"] = config
     result = {}
     try:
@@ -104,14 +105,21 @@ def measure(app, engine, only, log, blinks):
         type_line(sock, pane, "PS1='$ '; clear")
         time.sleep(1)
         if "idle" in only:
-            time.sleep(5)
-            before = cpu(pid)
-            time.sleep(IDLE)
-            name = "idle_blinking" if blinks else "idle_steady"
-            result[f"{name}_ms_per_s"] = (cpu(pid) - before) / IDLE * 1000
-            result[f"{name}_frames_per_s"] = rpc(sock, "debug.terminal_frames", {"pane": pane, "seconds": 5})["frames"] / 5
-        if blinks:
-            return result
+            used = {"steady": [], "blinking": []}
+            for turn in range(TURNS + 1):
+                for name, style in (("steady", 2), ("blinking", 1)):
+                    type_line(sock, pane, f"clear; printf '\\033[{style} q'")
+                    time.sleep(1.5)
+                    if turn == TURNS:  # looking at the images costs time: not while the CPU is measured
+                        answer = rpc(sock, "debug.terminal_frames", {"pane": pane, "seconds": 3})
+                        result[f"idle_{name}_frames_per_s"] = answer["frames"] / 3
+                        continue
+                    before = cpu(pid)
+                    time.sleep(IDLE)
+                    used[name].append((cpu(pid) - before) / IDLE * 1000)
+            for name, values in used.items():
+                result[f"idle_{name}_ms_per_s"] = statistics.median(values)
+            type_line(sock, pane, "printf '\\033[2 q'")
         if "latency" in only:
             type_line(sock, pane, "clear; cat")
             time.sleep(1)
@@ -177,9 +185,7 @@ def main():
             subprocess.run(["git", "-C", here, "log", "-p", "-300", "--color=always"], stdout=f, check=True)
         for run in range(int(options["--runs"])):
             for engine in ("ghostty", "cmds") if run % 2 == 0 else ("cmds", "ghostty"):
-                result = measure(app, engine, only, log, blinks=False)
-                if "idle" in only:
-                    result |= measure(app, engine, only, log, blinks=True)
+                result = measure(app, engine, only, log)
                 results[engine].append(result)
                 line = json.dumps({"engine": engine, "run": run, "load": os.getloadavg()[0], **result})
                 print(line, flush=True)
