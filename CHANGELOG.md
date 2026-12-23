@@ -7,16 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.169.1] - 2026-12-24
+## [0.170.0] - 2026-12-24
 
 ### Changed
 
-- Menu bar item (#1221): while agents work and the menu is closed, the arc around the number moves on by one step a
-  second. It moved about 7 times a second with cmds in front and 3 times behind other apps, and macOS draws the whole
-  item again for each step. With the menu open it turns as before, and so it
-  does while the assistant listens. Measured with optimised Debug builds on a test instance
-  with 6 working agents (medians of three 7-second runs, this Mac busy with other builds): the app's CPU 11.6 % in front
-  and 6.3 % behind → 2.4 %; 0.7 % with the arc still.
 - Socket API and MCP (#1223): a result becomes the reply's JSON value directly. It was written as JSON text and read back
   first, on the main thread. In a small optimised program, a list of 9 workspaces with 18 panes takes 0.11 ms instead of
   0.94 ms for this step; the replies are the same.
@@ -25,10 +19,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   there how long the screen has been still, the text can be typed up to 2 seconds later than before.
 - Team board (#1227): a pane's state, error and last reply are worked out again only when its screen or something else
   they depend on has changed, not every 3 seconds. The board shows the same.
-- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
-  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
-  on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
-  threshold (80%) stay as they are.
 
 ### Fixed
 
@@ -47,6 +37,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Browser panes (#1230): a page that opened itself in a new window or tab when it loaded could go on without an end. After 10
   in a row without a click or key in the page, cmds opens no more and says so in the pane; a click allows them again. Links to other apps
   (`mailto:`) that a page follows by itself count too.
+
+## [0.169.1] - 2026-12-24
+
+### Changed
+
+- Menu bar item (#1221): while agents work and the menu is closed, the arc around the number moves on by one step a
+  second. It moved about 7 times a second with cmds in front and 3 times behind other apps, and macOS draws the whole
+  item again for each step. With the menu open it turns as before, and so it
+  does while the assistant listens. Measured with optimised Debug builds on a test instance
+  with 6 working agents (medians of three 7-second runs, this Mac busy with other builds): the app's CPU 11.6 % in front
+  and 6.3 % behind → 2.4 %; 0.7 % with the arc still.
+- Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
+  Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
+  on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
+  threshold (80%) stay as they are.
+
+### Fixed
+
 - Claude accounts (#1216): a limit message left on the screen of an idle pane was taken for a new limit after 5 hours, and
   its "resets 3pm" for tomorrow's 3 pm: cmds then showed the account as limited, offered another account (or switched to
   it, with automatic switching) and held the pane's queue. A line already handled now counts again only when
