@@ -156,8 +156,8 @@ public final class VTPTY: @unchecked Sendable {
         }
     }
 
-    /// Nobody can learn how it ended any more: something else reaped it. (Not `kill(pid, 0)`: that finds no program
-    /// either while it is ending.)
+    /// It is no child of this process any more: something else reaped it, or a debugger has it for now. False while it
+    /// runs, while it is ending and once it can be reaped.
     var isLost: Bool {
         lock.withLock {
             var info = siginfo_t()

@@ -187,28 +187,32 @@ final class VTSessionTests: XCTestCase {
     }
 
     /// macOS tells the end once, maybe before the program can be reaped (#1213). Here it is told while the program
-    /// still runs, and nothing else watches it (the session is not started).
+    /// surely still runs, and nothing else watches it (the session is not started).
     func testAnEndToldTooEarlyIsNotLost() throws {
-        let session = try session("sleep 0.5; exit 3"), exited = expectation(description: "exited")
+        let session = try session("sleep 30"), exited = expectation(description: "exited")
         session.onExit = { status in
-            XCTAssertEqual(status, .exited(3))
+            XCTAssertEqual(status, .signaled(SIGTERM))
             exited.fulfill()
         }
-        session.readQueue.async { session.exitTold() }
-        wait(for: [exited], timeout: 30)
+        session.readQueue.sync { session.exitTold() }
+        session.pty.signal(SIGTERM)
+        withExtendedLifetime(session) { wait(for: [exited], timeout: 30) }
     }
 
     /// The same with output: an ending program waits until it is read, on the queue that was told.
     func testAnEndToldTooEarlyDoesNotStopTheReading() throws {
-        let session = try session("sleep 0.5; echo bye; exit 3"), exited = expectation(description: "exited")
+        let session = try session("read x; echo bye; exit 3"), exited = expectation(description: "exited")
         session.onExit = { status in
             XCTAssertEqual(status, .exited(3))
             exited.fulfill()
         }
         session.start()
-        session.readQueue.async { session.exitTold() }
-        waitForScreen(session, "bye")
+        let told = DispatchSemaphore(value: 0)
+        session.readQueue.async { told.signal(); session.exitTold() }
+        told.wait()
+        XCTAssertTrue(session.send([0x0A]))
         wait(for: [exited], timeout: 30)
+        XCTAssertTrue(session.withTerminal { $0.screen.text.contains("bye") }, "its output is shown first")
     }
 
     func testStartTwiceAndCallbacksFromAnyThread() throws {
