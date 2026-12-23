@@ -31,7 +31,7 @@ public struct VTTerminal: Sendable {
     public static let announced = (name: "ghostty", version: "1.4.1")
 
     public internal(set) var screen: VTScreen
-    private var parser = VTParser()
+    private(set) var parser = VTParser()
 
     // Modes the input encoder reads.
     public private(set) var applicationCursorKeys = false
@@ -218,7 +218,9 @@ public struct VTTerminal: Sendable {
     private mutating func feed(_ bytes: UnsafeBufferPointer<UInt8>) -> [VTEvent] {
         var events: [VTEvent] = []
         let shape = pointerShape
-        var parser = self.parser, i = 0
+        // Taken out, not copied: a string it is in the middle of (an image) would be copied with every piece that comes.
+        var parser = VTParser(), i = 0
+        swap(&parser, &self.parser)
         while i < bytes.count {
             // Runs of ASCII, most of all output, go to the screen as they are, and so do those of ideographs and kana.
             var end = i
@@ -230,6 +232,8 @@ public struct VTTerminal: Sendable {
                 i = end
             } else if bytes[i] >= 0xE1, parser.isAtText, case let end = VTWidth.endOfWideRun(bytes, from: i), end > i {
                 screen.printWide(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+                i = end
+            } else if case let end = parser.takeGraphics(bytes, from: i), end > i {
                 i = end
             } else {
                 parser.step(bytes[i]) { action in handle(action, &events) }
@@ -284,6 +288,7 @@ public struct VTTerminal: Sendable {
         case .esc(let intermediates, let final): esc(intermediates, final)
         case .osc(let bytes, let bell): osc(bytes, bell: bell, &events)
         case .dcs(_, let marker, let intermediates, let final, let data): dcs(marker, intermediates, final, data, &events)
+        case .graphics: break // read by `VTGraphicsCommand`, not carried out yet
         }
     }
 

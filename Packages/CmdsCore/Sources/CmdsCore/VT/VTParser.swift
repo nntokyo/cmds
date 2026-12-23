@@ -16,6 +16,9 @@ public enum VTAction: Equatable, Sendable {
     case osc([UInt8], bell: Bool)
     /// `ESC P … ESC \`: the CSI-like header, then the data string.
     case dcs(parameters: [[Int]], marker: UInt8?, intermediates: [UInt8], final: UInt8, data: [UInt8])
+    /// `ESC _ G … ESC \`: a command of the Kitty graphics protocol, the bytes after the G. Bytes past 7F are none of its,
+    /// and here no C1 controls either: a command with some is no command.
+    case graphics([UInt8])
 }
 
 /// The DEC/ANSI parser state machine (after Paul Williams' "A parser for DEC's ANSI-compatible video terminals"),
@@ -24,6 +27,9 @@ public enum VTAction: Equatable, Sendable {
 public struct VTParser: Sendable {
     /// Longest OSC or DCS string kept (bytes); the rest is dropped, the sequence still ends normally.
     public static let maxStringLength = 1 << 20
+    /// Longest graphics command (bytes), keys included; libghostty allows its payload as much (`Protocol.defaultMaxBytes`).
+    /// Kitty, too, takes more than the 4096 its protocol asks for. A longer one is dropped.
+    public static let maxGraphicsLength = 65 << 20
     /// Most parameters kept in one sequence (more are ignored, as xterm does).
     public static let maxParameters = 32
     /// Most `:` sub-parameters kept after a parameter (more are ignored).
@@ -37,8 +43,12 @@ public struct VTParser: Sendable {
         case oscString
         case dcsEntry, dcsParam, dcsIntermediate, dcsPassthrough, dcsIgnore
         case sosPmApcString
+        /// After `ESC _`, and in a graphics command.
+        case apcEntry, graphicsString
     }
 
+    /// `maxGraphicsLength`, less in tests.
+    var graphicsLimit = Self.maxGraphicsLength
     private var state: State = .ground
     private var intermediates: [UInt8] = []
     private var marker: UInt8?
@@ -123,6 +133,9 @@ public struct VTParser: Sendable {
             else if (0x30...0x3F).contains(byte) { state = .dcsIgnore }
             // C0, DEL and bytes past 7F are ignored here.
         case .dcsPassthrough: if byte != 0x7F { append(byte) } // DEL is ignored
+        case .apcEntry: state = byte == UInt8(ascii: "G") ? .graphicsString : .sosPmApcString
+        case .graphicsString:
+            if string.count < graphicsLimit { string.append(byte) } else { dropGraphics() }
         case .dcsIgnore, .sosPmApcString: break
         }
     }
@@ -130,9 +143,33 @@ public struct VTParser: Sendable {
     /// The next byte is text of its own: not inside a sequence, a string or a UTF-8 character.
     var isAtText: Bool { state == .ground && utf8Needed == 0 }
 
+    /// The run of a graphics command's bytes that begins at `start`, all at once: where it ends. An image is most of what a
+    /// program sends then.
+    mutating func takeGraphics(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+        guard state == .graphicsString, !stringEscape else { return start }
+        var end = start
+        while end < bytes.count, bytes[end] != 0x1B, bytes[end] != 0x18, bytes[end] != 0x1A { end += 1 }
+        if string.count + end - start <= graphicsLimit {
+            string.append(contentsOf: UnsafeBufferPointer(rebasing: bytes[start..<end]))
+        } else {
+            dropGraphics()
+        }
+        return end
+    }
+
+    /// Where the string being collected is and how much room it has (tests).
+    var stringBuffer: (address: UInt, capacity: Int) {
+        (string.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }, string.capacity)
+    }
+
+    private mutating func dropGraphics() {
+        string = []
+        state = .sosPmApcString
+    }
+
     private var isString: Bool {
         switch state {
-        case .oscString, .dcsPassthrough, .dcsIgnore, .sosPmApcString: return true
+        case .oscString, .dcsPassthrough, .dcsIgnore, .sosPmApcString, .apcEntry, .graphicsString: return true
         default: return false
         }
     }
@@ -214,7 +251,8 @@ public struct VTParser: Sendable {
         case 0x5B: state = .csiEntry          // [
         case 0x5D: state = .oscString         // ]
         case 0x50: state = .dcsEntry          // P
-        case 0x58, 0x5E, 0x5F: state = .sosPmApcString // X ^ _
+        case 0x58, 0x5E: state = .sosPmApcString // X ^
+        case 0x5F: state = .apcEntry          // _
         case 0x30...0x7E:
             emit(.esc(intermediates: intermediates, final: byte))
             state = .ground
@@ -347,12 +385,14 @@ public struct VTParser: Sendable {
     private mutating func endString(_ emit: (VTAction) -> Void, abort: Bool = false, bell: Bool = false) {
         defer {
             state = .ground
-            string.removeAll(keepingCapacity: true)
+            // An image's memory is not kept.
+            string.removeAll(keepingCapacity: string.capacity <= Self.maxStringLength)
             dcsHeader = nil
         }
         guard !abort else { return }
         switch state {
         case .oscString: emit(.osc(string, bell: bell))
+        case .graphicsString: emit(.graphics(string))
         case .dcsPassthrough:
             if let header = dcsHeader {
                 emit(.dcs(parameters: header.parameters, marker: header.marker, intermediates: header.intermediates,
