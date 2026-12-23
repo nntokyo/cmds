@@ -113,4 +113,15 @@ final class VTReportTests: XCTestCase {
         XCTAssertEqual(replies(&terminal, "\(e)[?1004l\(e)[?1004h"), "ESC[I")
         XCTAssertEqual(replies(&terminal, "\(e)c\(e)[?1004h"), "ESC[I", "a reset does not take the focus")
     }
+
+    /// XTVERSION: the same as TERM_PROGRAM and TERM_PROGRAM_VERSION.
+    func testVersion() {
+        var terminal = VTTerminal(rows: 4, columns: 10)
+        XCTAssertEqual(replies(&terminal, "\(e)[>q"), "ESCP>|ghostty 1.4.1ESC\\")
+        XCTAssertEqual(replies(&terminal, "\(e)[>0q"), "ESCP>|ghostty 1.4.1ESC\\")
+        XCTAssertEqual(replies(&terminal, "\(e)[q\(e)[?q\(e)[> q"), "")
+        let env = VTShellEnvironment.build(base: [:], command: "/bin/sh",
+                                           options: .init(resourcesDirectory: nil, executableDirectory: nil)).environment
+        XCTAssertEqual([env["TERM_PROGRAM"], env["TERM_PROGRAM_VERSION"]], ["ghostty", "1.4.1"])
+    }
 }

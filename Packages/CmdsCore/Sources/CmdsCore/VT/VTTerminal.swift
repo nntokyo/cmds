@@ -26,6 +26,10 @@ public enum VTEvent: Equatable, Sendable {
 /// A terminal (#1047, docs/internals/terminal-engine.md stage 2): `VTParser` feeding `VTScreen`, with the modes the
 /// input side reads and the replies the program asked for.
 public struct VTTerminal: Sendable {
+    /// The terminal programs are told they run in (TERM_PROGRAM, XTVERSION): the Ghostty this engine is ported from and
+    /// behaves like, for they decide by it what they use. Not the version of cmds, which would read as a much older one.
+    public static let announced = (name: "ghostty", version: "1.4.1")
+
     public internal(set) var screen: VTScreen
     private var parser = VTParser()
 
@@ -380,6 +384,8 @@ public struct VTTerminal: Sendable {
             modifyOtherKeysState2 = false // XTMODKEYS off: back to "numeric except"
         case (UInt8(ascii: ">"), [], UInt8(ascii: "c")):
             events.append(.reply(Array("\u{1B}[>1;10;0c".utf8))) // DA2
+        case (UInt8(ascii: ">"), [], UInt8(ascii: "q")):                          // XTVERSION
+            events.append(.reply(Array("\u{1B}P>|\(Self.announced.name) \(Self.announced.version)\u{1B}\\".utf8)))
         case (UInt8(ascii: ">"), [], UInt8(ascii: "u")):
             var stack = keyboardStack
             if stack.count >= Self.maxKeyboardStack { stack.removeFirst() }

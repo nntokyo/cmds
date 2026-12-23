@@ -16,8 +16,8 @@ public enum VTShellEnvironment {
         /// The folder of the app's executable (GHOSTTY_BIN_DIR, appended to PATH); nil: left out.
         public var executableDirectory: String?
         public var term = "xterm-ghostty"
-        public var termProgram = "ghostty"
-        public var termProgramVersion: String
+        public var termProgram = VTTerminal.announced.name
+        public var termProgramVersion = VTTerminal.announced.version
         /// Shell integration features on (`cursor`, `path`, `sudo`, `title`, `ssh-env`, `ssh-terminfo`).
         public var features: Set<String> = ["cursor", "path", "title"]
         public var cursorBlink = true
@@ -27,10 +27,9 @@ public enum VTShellEnvironment {
         /// process's), and without that HISTFILE is left alone.
         public var home: String?
 
-        public init(resourcesDirectory: String?, executableDirectory: String?, termProgramVersion: String) {
+        public init(resourcesDirectory: String?, executableDirectory: String?) {
             self.resourcesDirectory = resourcesDirectory
             self.executableDirectory = executableDirectory
-            self.termProgramVersion = termProgramVersion
         }
     }
 

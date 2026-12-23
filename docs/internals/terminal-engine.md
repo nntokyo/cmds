@@ -146,7 +146,9 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      DECSED and DECSEL leave protected characters (DECSCA, SPA); after SPA so do ED, EL and ECH.
      The pointer has the shape OSC 22 names. Visibility is reported (mode 2033), and text for a status line (DECSASD) is
      not shown. The columns are the view's: modes 3 and 40 (DECCOLM) are not known.
-     Not yet: XTVERSION.
+     Programs are told they run in Ghostty 1.4.1 (`VTTerminal.announced`), in the environment and by XTVERSION, as with
+     the default engine.
+     Not yet: Kitty graphics (`APC G`), mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
