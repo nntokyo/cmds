@@ -142,7 +142,7 @@ public final class VTPTY: @unchecked Sendable {
 
     /// How the program ended; nil while it runs (or, with `wait`, blocks until it ends).
     public func exitStatus(wait: Bool = false) -> ExitStatus? {
-        if wait {
+        if wait, lock.withLock({ status == nil }) {
             // Waits for the end without reaping and without the lock, so `signal` and other callers never block
             // behind it; the reaping below happens under the lock.
             var info = siginfo_t()
@@ -153,6 +153,15 @@ public final class VTPTY: @unchecked Sendable {
         return lock.withLock {
             if status == nil { status = Self.reap(pid, block: false) }
             return status
+        }
+    }
+
+    /// Nobody can learn how it ended any more: something else reaped it. (Not `kill(pid, 0)`: that finds no program
+    /// either while it is ending.)
+    var isLost: Bool {
+        lock.withLock {
+            var info = siginfo_t()
+            return status == nil && waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) < 0 && errno == ECHILD
         }
     }
 
@@ -167,15 +176,19 @@ public final class VTPTY: @unchecked Sendable {
 
     /// Reaps `pid` once it exits, without a thread waiting for it (the source keeps itself alive until then).
     static func reapWhenEnded(_ pid: pid_t) {
-        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global(qos: .utility))
+        // One after the other, and never again once reaped: the pid may be another program's by then.
+        let queue = DispatchQueue(label: "cmds.vt.pty.reap", target: .global(qos: .utility))
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
         source.setEventHandler {
-            // The exit is told a moment before the program can be reaped, and only once: wait for it (#1213).
+            guard !source.isCancelled else { return }
+            // macOS tells the end a moment before the program can be reaped, and only once, so this waits for it
+            // (#1213). The tty is closed already: the program does not wait for its output to be read.
             _ = reap(pid, block: true)
             source.cancel()
         }
         source.resume()
         // It may have ended before the source was watching.
-        if reap(pid, block: false) != nil { source.cancel() }
+        queue.async { if !source.isCancelled, reap(pid, block: false) != nil { source.cancel() } }
     }
 
     /// waitpid for an ended program: its status, or nil while it runs (or is only stopped).

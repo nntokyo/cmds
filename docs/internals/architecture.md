@@ -829,6 +829,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front | a new switch |
 | Schedules | the schedule's time (see [Schedules](#schedules)) | one run; typed once, Return once | the next time |
 | GPU frame of the own terminal engine (`VTScreenRenderer`) | a frame that could not be drawn | 5 more tries, 100 ms apart | the next change to draw |
+| End of a program, own terminal engine (`VTSession.exitTold`) | macOS told the end before the program can be reaped | no count: asked again after 5 ms, the wait doubling to 0.5 s, one pending at a time; ends when it is reaped (an ending program can only wait for its output to be read), when something else reaped it, or with the session | — |
 | Device live view | a capture that failed | 5 in a row, or the device stopped | Resume, or the file opened again |
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay: for 60 s) |

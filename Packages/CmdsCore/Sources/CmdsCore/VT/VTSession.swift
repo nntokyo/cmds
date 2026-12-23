@@ -47,7 +47,7 @@ public final class VTSession: @unchecked Sendable {
     /// When mode 2026 was last set, and whether a check for its end is on its way; on the read queue only.
     private var heldSince = DispatchTime.now()
     private var endsHold = false
-    private let readQueue = DispatchQueue(label: "cmds.vt.session.read")
+    let readQueue = DispatchQueue(label: "cmds.vt.session.read")
     private let writeQueue = DispatchQueue(label: "cmds.vt.session.write")
     /// Serial, so callbacks keep their order even when the caller's queue is concurrent.
     private let delegateQueue: DispatchQueue
@@ -91,8 +91,7 @@ public final class VTSession: @unchecked Sendable {
         source.setEventHandler { [weak self] in _ = self?.readAvailable() }
         // The pty, and so its descriptor, stays open until the source has stopped watching it.
         source.setCancelHandler { _ = pty }
-        // Told a moment before the program can be reaped, and only once: wait for it (#1213).
-        process.setEventHandler { [weak self] in self?.programEnded(wait: true) }
+        process.setEventHandler { [weak self] in self?.exitTold() }
         source.resume()
         process.resume()
         // It may have ended before the process source was watching.
@@ -165,9 +164,20 @@ public final class VTSession: @unchecked Sendable {
         }
     }
 
+    /// The process source told the end, which it does once, and maybe before the program can be reaped (#1213): a
+    /// moment before, or, when it began to watch a program already ending, as long as that program waits for its
+    /// output to be read. That is read on this queue, so this asks again and never waits.
+    func exitTold(askAgainAfter milliseconds: Int = 5) {
+        programEnded()
+        guard !lock.withLock({ exited }), !pty.isLost else { return }
+        readQueue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak self] in
+            self?.exitTold(askAgainAfter: min(milliseconds * 2, 500))
+        }
+    }
+
     /// The program's process ended (or a check found it ended): its output so far is read, then `onExit`.
-    private func programEnded(wait: Bool = false) {
-        guard !lock.withLock({ exited }), let status = pty.exitStatus(wait: wait) else { return }
+    private func programEnded() {
+        guard !lock.withLock({ exited }), let status = pty.exitStatus() else { return }
         // What it wrote before it ended is still in the pty.
         while !outputEnded {
             var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
