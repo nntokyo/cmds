@@ -5,6 +5,7 @@ struct VTImageDrawing {
     /// What is drawn over it.
     enum Layer { case belowBackgrounds, belowText, aboveText }
 
+    var id: UInt32
     var image: VTImage
     /// x, y, width and height in pixels, from the grid's top left; it may reach past the grid.
     var place: SIMD4<Float>
@@ -32,7 +33,7 @@ extension VTScreen {
                     let target = targets[named] ?? images.placeholderTarget(named)
                     targets[named] = .some(target)
                     guard let target, let placement = images.placements[target],
-                          let image = images.images[part.image]?.image else { continue }
+                          let image = images.images[part.image]?.shown else { continue }
                     let corner = corners[target] ?? (row, part.columns.lowerBound)
                     corners[target] = (min(corner.row, row), min(corner.column, part.columns.lowerBound))
                     if let drawing = placement.drawing(of: part, row: row, image, cell) { found.append((drawing, target)) }
@@ -41,7 +42,7 @@ extension VTScreen {
         }
 
         for (key, placement) in images.placements {
-            guard let image = images.images[key.image]?.image else { continue }
+            guard let image = images.images[key.image]?.shown else { continue }
             var place = placement.place, down = 0, right = 0
             if case .relative = place {
                 guard let root = images.root(of: placement), let parent = images.placements[root.key] else { continue }
@@ -60,7 +61,7 @@ extension VTScreen {
             let size = placement.size(image, cell), source = placement.source(image), offset = placement.offset(cell)
             guard size.width > 0, size.height > 0, source.width > 0, source.height > 0 else { continue }
             found.append((VTImageDrawing(
-                image: image,
+                id: key.image, image: image,
                 place: SIMD4(Float(column * cell.width + offset.x), Float(row * cell.height + offset.y),
                              Float(size.width), Float(size.height)),
                 source: SIMD4(Float(source.x), Float(source.y), Float(source.width), Float(source.height)), z: placement.z), key))
@@ -98,7 +99,7 @@ private extension VTImageStore.Placement {
         func rectangle(_ at: SIMD2<Double>, _ size: SIMD2<Double>) -> SIMD4<Float> {
             SIMD4(Float(at.x), Float(at.y), Float(size.x), Float(size.y))
         }
-        return VTImageDrawing(image: image, place: rectangle(at, to - from),
+        return VTImageDrawing(id: part.image, image: image, place: rectangle(at, to - from),
                               source: rectangle((from - corner) / scale, (to - from) / scale), z: -1)
     }
 }

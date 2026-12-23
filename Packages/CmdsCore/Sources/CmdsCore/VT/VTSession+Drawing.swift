@@ -17,6 +17,17 @@ struct VTScreenContents {
 }
 
 extension VTSession {
+    /// Lets the animations on the screen go on to now; in how long the next frame is due, nil: none is. The terminal only counts as
+    /// changed when one went on.
+    func playImages() -> DispatchTimeInterval? {
+        updateTerminalIfNeeded { terminal in
+            guard !terminal.synchronizedOutput, terminal.screen.images.plays else { return nil }
+            var screen = terminal.screen
+            let delay = screen.playImages(at: DispatchTime.now().uptimeNanoseconds / 1_000_000)
+            return (screen, delay)
+        }.map { .milliseconds(Int(clamping: $0)) }
+    }
+
     /// The viewport with its selection, search hits, the link at `pointer` underlined and the text an input method is
     /// composing at the cursor; nil while the program holds the screen (mode 2026).
     func screenContents(pointer: VTSelection.Point?, composing: String) -> VTScreenContents? {

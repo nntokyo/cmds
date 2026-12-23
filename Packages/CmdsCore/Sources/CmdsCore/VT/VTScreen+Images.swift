@@ -14,14 +14,18 @@ extension VTScreen {
         } else {
             switch command.action {
             case .query(let sent): response = query(sent, command, named)
-            case .transmit(let sent): response = transmit(sent, nil, command, named, &quiet)
-            case .transmitAndDisplay(let sent, let display): response = transmit(sent, display, command, named, &quiet)
+            case .transmit(let sent): response = transmit(sent, .image(nil), command, named, &quiet)
+            case .transmitAndDisplay(let sent, let display): response = transmit(sent, .image(display), command, named, &quiet)
             case .display(let display): response = place(display, command.imageID, named)
             case .delete(let delete):
                 images.loading = nil
                 self.delete(delete, command)
                 response = nil
-            case .loadFrame, .animate, .compose: response = named.failed("EINVAL: animations are not supported")
+            case .loadFrame(let frame):
+                // The image is looked up when it begins, so this age is never used.
+                response = transmit(frame.transmission, .frame(frame, age: 0), command, named, &quiet)
+            case .animate(let animation): response = animate(animation, named)
+            case .compose(let composition): response = compose(composition, named)
             }
         }
         guard let response, quiet != .failures, quiet == .no || !response.isOK else { return nil }
@@ -39,10 +43,10 @@ extension VTScreen {
 
     // MARK: Sending
 
-    private mutating func transmit(_ sent: VTGraphicsCommand.Transmission, _ display: VTGraphicsCommand.Display?,
+    private mutating func transmit(_ sent: VTGraphicsCommand.Transmission, _ purpose: VTImageStore.Loading.Purpose,
                                    _ command: VTGraphicsCommand, _ named: VTGraphicsResponse,
                                    _ quiet: inout VTGraphicsCommand.Quiet) -> VTGraphicsResponse? {
-        // Only data in the commands themselves goes on with what came before.
+        // Only data in the commands themselves goes on with what came before; it then does so whatever the command says it is for.
         if sent.medium != .direct { images.loading = nil }
         // Changed in place, so that the data is not copied for each part.
         if images.loading != nil {
@@ -53,6 +57,19 @@ extension VTScreen {
                 if !sent.hasMore { images.loading = nil }
                 return response
             }
+        } else if case .frame(let frame, _) = purpose {
+            var named = named
+            named.frame = frame.edited
+            switch target(named) {
+            case .failure(let error): return named.failed(error.rawValue)
+            case .success(let id):
+                named.imageID = id
+                do {
+                    images.loading = .init(loader: try VTImageLoader(sent, payload: command.payload),
+                                           stored: (id, command.imageNumber, false, false),
+                                           purpose: .frame(frame, age: images.images[id]!.age), response: named, quiet: quiet)
+                } catch { return named.failed(error) }
+            }
         } else {
             // The old image with the id goes when the new one begins, not when it is there.
             if command.imageID != 0 { remove(image: command.imageID, freesImages: true) }
@@ -61,11 +78,12 @@ extension VTScreen {
                 let loader = try VTImageLoader(sent, payload: command.payload)
                 let id = command.imageID != 0 ? command.imageID : images.newID(isImplicit: isImplicit)
                 images.loading = .init(loader: loader, stored: (id, command.imageNumber, sent.isTransient, isImplicit),
-                                       display: display, response: named, quiet: quiet)
+                                       purpose: purpose, response: named, quiet: quiet)
             } catch { return named.failed(error) }
         }
         guard !sent.hasMore, let loading = images.loading else { return nil }
         images.loading = nil
+        if case .frame(let frame, let age) = loading.purpose { return addFrame(frame, age, loading) }
         var response = loading.response
         let stored = loading.stored
         do {
@@ -76,8 +94,132 @@ extension VTScreen {
                              id: stored.id) else { return response.failed("ENOMEM: out of memory") }
         } catch { return response.failed(error) }
         response.imageID = stored.id
-        if let display = loading.display { response = place(display, stored.id, response) }
+        if case .image(let display?) = loading.purpose { response = place(display, stored.id, response) }
         return stored.isImplicit ? nil : response
+    }
+
+    // MARK: Animations
+
+    private enum TargetError: String, Error {
+        case noName = "EINVAL: image ID or number required"
+        case noImage = "ENOENT: image not found"
+    }
+
+    /// The image a command about an animation names.
+    private func target(_ named: VTGraphicsResponse) -> Result<UInt32, TargetError> {
+        guard named.imageID != 0 || named.imageNumber != 0 else { return .failure(.noName) }
+        guard let id = named.imageID != 0 ? named.imageID : images.id(number: named.imageNumber), images.images[id] != nil else {
+            return .failure(.noImage)
+        }
+        return .success(id)
+    }
+
+    /// All of a frame's data is there: a new frame, or a change of one.
+    private mutating func addFrame(_ frame: VTGraphicsCommand.FrameLoading, _ age: Int, _ loading: VTImageStore.Loading) -> VTGraphicsResponse {
+        var response = loading.response
+        let id = loading.stored.id
+        // Meanwhile it may have gone, or another have come in its place.
+        guard let stored = images.images[id], stored.age == age else { return response.failed(TargetError.noImage.rawValue) }
+        let sent: VTImage
+        do { sent = try loading.loader.image(isFrame: true) } catch { return response.failed(error) }
+        let width = stored.image.width, height = stored.image.height
+        guard sent.width <= width, sent.height <= height else { return response.failed("EINVAL: frame dimensions exceed image") }
+        func composed(on canvas: VTImage) -> VTImage {
+            canvas.with(sent, (0, 0, sent.width, sent.height), atX: Int(frame.x), y: Int(frame.y), overwrites: frame.overwrites)
+        }
+        if frame.edited > 0, let old = stored.frame(Int(frame.edited) - 1) {
+            let index = Int(frame.edited) - 1
+            if frame.gap != 0 { images.updateAnimation(id) { $0.setGap(UInt32(max(frame.gap, 0)), of: index) } }
+            images.setFrame(index, of: id, composed(on: old))
+            return response
+        }
+        response.frame = UInt32(stored.animation.count + 1)
+        guard frame.base == 0 || stored.frame(Int(frame.base) - 1) != nil else { return response.failed("EINVAL: base frame not found") }
+        // Before the pixels are made: there may be no room for them.
+        guard stored.bytes + stored.image.pixels.count <= images.limit else {
+            return response.failed("ENOSPC: animation frame storage full")
+        }
+        let canvas = stored.frame(Int(frame.base) - 1) ?? .filled(width: width, height: height, frame.background)
+        let gap = frame.gap == 0 ? VTImageAnimation.standardGap : UInt32(max(frame.gap, 0))
+        if images.bytes + canvas.pixels.count > images.limit { dropGonePlacements(always: true) }
+        guard images.addFrame(.init(image: composed(on: canvas), gap: gap), to: id) else {
+            return response.failed("ENOSPC: animation frame storage full")
+        }
+        return response
+    }
+
+    /// How an animation plays. Answered only when there is no such image; what makes no sense is left out.
+    private mutating func animate(_ command: VTGraphicsCommand.Animation, _ named: VTGraphicsResponse) -> VTGraphicsResponse? {
+        let id: UInt32
+        switch target(named) {
+        case .success(let found): id = found
+        case .failure(let error): return named.failed(error.rawValue)
+        }
+        images.updateAnimation(id) { animation in
+            if command.gap != 0, (1...animation.count).contains(Int(command.frame)) {
+                animation.setGap(UInt32(max(command.gap, 0)), of: Int(command.frame) - 1)
+            }
+            if (1...animation.count).contains(Int(command.current)), animation.playback.current != Int(command.current) - 1 {
+                (animation.playback.current, animation.playback.shownAt) = (Int(command.current) - 1, nil)
+            }
+            if let state = command.state {
+                if animation.playback.state == .stopped { animation.playback.shownAt = nil }
+                animation.playback.state = switch state {
+                case .stop: .stopped
+                case .runAndWait: .waiting
+                case .run: .running
+                }
+                animation.playback.loops = 0
+            }
+            if command.loops > 0 { animation.playback.maxLoops = command.loops - 1 }
+        }
+        return nil
+    }
+
+    /// Puts a part of one frame on another.
+    private mutating func compose(_ command: VTGraphicsCommand.Composition, _ named: VTGraphicsResponse) -> VTGraphicsResponse {
+        let id: UInt32
+        switch target(named) {
+        case .success(let found): id = found
+        case .failure(let error): return named.failed(error.rawValue)
+        }
+        var response = named
+        response.imageID = id
+        let stored = images.images[id]!, image = stored.image
+        guard command.source > 0, let source = stored.frame(Int(command.source) - 1) else {
+            return response.failed("ENOENT: source frame not found")
+        }
+        guard command.destination > 0, let destination = stored.frame(Int(command.destination) - 1) else {
+            return response.failed("ENOENT: destination frame not found")
+        }
+        let width = command.width > 0 ? Int(command.width) : image.width, height = command.height > 0 ? Int(command.height) : image.height
+        let to = (x: Int(command.x), y: Int(command.y)), from = (x: Int(command.sourceX), y: Int(command.sourceY))
+        guard to.x + width <= image.width, to.y + height <= image.height else {
+            return response.failed("EINVAL: destination rectangle out of bounds")
+        }
+        guard from.x + width <= image.width, from.y + height <= image.height else {
+            return response.failed("EINVAL: source rectangle out of bounds")
+        }
+        if command.source == command.destination, abs(from.x - to.x) < width, abs(from.y - to.y) < height {
+            return response.failed("EINVAL: source and destination rectangles overlap")
+        }
+        images.setFrame(Int(command.destination) - 1, of: id, destination.with(source, (from.x, from.y, width, height), atX: to.x, y: to.y,
+                                                                               overwrites: command.overwrites))
+        return response
+    }
+
+    /// Lets the animations in the viewport go on; in how many milliseconds the next one changes, nil: none does. Those nobody sees
+    /// wait.
+    mutating func playImages(at now: UInt64) -> UInt64? {
+        guard images.plays else { return nil }
+        var delay: UInt64?
+        for id in Set(imageDrawings().map(\.id)) {
+            guard let animation = images.images[id]?.animation else { continue }
+            let next = animation.played(at: now)
+            if next.playback != animation.playback { images.updateAnimation(id) { $0.playback = next.playback } }
+            if let due = next.delay { delay = min(delay ?? due, due) }
+        }
+        return delay
     }
 
     // MARK: Placing
@@ -171,10 +313,10 @@ extension VTScreen {
             guard last > 0, first <= last else { return }
             images.removePlacements(freesImages: frees) { key, _ in (first...last).contains(key.image) }
             if frees { for id in images.images.keys where (first...last).contains(id) { images.removeUnused(id) } }
-        case .animationFrames:
-            // An image without frames is all there is of it.
+        case .animationFrames(let frame):
+            // Without other frames the image is all there is.
             let id = command.imageID != 0 ? command.imageID : images.id(number: command.imageNumber)
-            if frees, let id { self.remove(image: id, freesImages: true) }
+            if let id, !images.removeFrame(frame, of: id), frees { self.remove(image: id, freesImages: true) }
         }
     }
 
