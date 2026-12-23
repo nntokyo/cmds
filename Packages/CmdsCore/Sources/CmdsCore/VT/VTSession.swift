@@ -47,7 +47,8 @@ public final class VTSession: @unchecked Sendable {
     /// When mode 2026 was last set, and whether a check for its end is on its way; on the read queue only.
     private var heldSince = DispatchTime.now()
     private var endsHold = false
-    private let readQueue = DispatchQueue(label: "cmds.vt.session.read")
+    /// Not private: the tests call `exitTold` on it.
+    let readQueue = DispatchQueue(label: "cmds.vt.session.read")
     private let writeQueue = DispatchQueue(label: "cmds.vt.session.write")
     /// Serial, so callbacks keep their order even when the caller's queue is concurrent.
     private let delegateQueue: DispatchQueue
@@ -91,7 +92,7 @@ public final class VTSession: @unchecked Sendable {
         source.setEventHandler { [weak self] in _ = self?.readAvailable() }
         // The pty, and so its descriptor, stays open until the source has stopped watching it.
         source.setCancelHandler { _ = pty }
-        process.setEventHandler { [weak self] in self?.programEnded() }
+        process.setEventHandler { [weak self] in self?.exitTold() }
         source.resume()
         process.resume()
         // It may have ended before the process source was watching.
@@ -161,6 +162,18 @@ public final class VTSession: @unchecked Sendable {
             }
             if isHeld { endSynchronizedOutputLater() }
             if ended { deliver { [weak self] in self?.onOutput?() } }
+        }
+    }
+
+    /// The process source told the end, which it does once, and maybe before the program can be reaped (#1213): a
+    /// moment before, or, when it began to watch a program already ending, as long as that program waits for its
+    /// output to be read. That is read on this queue, so this asks again and never waits. On the read queue only.
+    /// Nobody gets `onExit` when something else reaped the program (`VTPTY.isLost`).
+    func exitTold(askAgainAfter milliseconds: Int = 5) {
+        programEnded()
+        guard !lock.withLock({ exited }), !pty.isLost else { return }
+        readQueue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak self] in
+            self?.exitTold(askAgainAfter: min(milliseconds * 2, 500))
         }
     }
 

@@ -186,6 +186,35 @@ final class VTSessionTests: XCTestCase {
         killpg(session.pty.pid, SIGKILL)
     }
 
+    /// macOS tells the end once, maybe before the program can be reaped (#1213). Here it is told while the program
+    /// surely still runs, and nothing else watches it (the session is not started).
+    func testAnEndToldTooEarlyIsNotLost() throws {
+        let session = try session("sleep 30"), exited = expectation(description: "exited")
+        session.onExit = { status in
+            XCTAssertEqual(status, .signaled(SIGTERM))
+            exited.fulfill()
+        }
+        session.readQueue.sync { session.exitTold() }
+        session.pty.signal(SIGTERM)
+        withExtendedLifetime(session) { wait(for: [exited], timeout: 30) }
+    }
+
+    /// The same with output: an ending program waits until it is read, on the queue that was told.
+    func testAnEndToldTooEarlyDoesNotStopTheReading() throws {
+        let session = try session("read x; echo bye; exit 3"), exited = expectation(description: "exited")
+        session.onExit = { status in
+            XCTAssertEqual(status, .exited(3))
+            exited.fulfill()
+        }
+        session.start()
+        let told = DispatchSemaphore(value: 0)
+        session.readQueue.async { told.signal(); session.exitTold() }
+        told.wait()
+        XCTAssertTrue(session.send([0x0A]))
+        wait(for: [exited], timeout: 30)
+        XCTAssertTrue(session.withTerminal { $0.screen.text.contains("bye") }, "its output is shown first")
+    }
+
     func testStartTwiceAndCallbacksFromAnyThread() throws {
         let session = try session("echo once; sleep 1")
         let exited = expectation(description: "exit")
