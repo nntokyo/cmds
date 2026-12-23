@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Measures libghostty and the own engine against each other (#1047, docs/internals/terminal-engine.md, stage 4 step 8).
 
-    python3 -I scripts/vt/measure-engines.py /path/to/cmds.app OUT.jsonl [--runs 3] [--only flood,log,idle,latency,memory]
+    python3 -I scripts/vt/measure-engines.py /path/to/cmds.app OUT.jsonl [--runs 3] [--only flood,log,japanese,idle,latency,memory]
 
 APP is an optimised DEBUG build (SWIFT_OPTIMIZATION_LEVEL=-O), never the installed cmds. Each run starts it as an isolated
 background instance, one engine after the other, with CMDS_TERMINAL_MEASURE=1: both draw and blink though the window is
 behind others. One JSON line a run goes to OUT.jsonl, the medians with their ranges are printed. The instances are stopped
 and their folders removed.
 
-  flood, log  seconds until the shell is back, and CPU seconds of the app until a second later: `seq 1 2000000`, and
-              `git log -p` of 300 commits of this repository with colours, from a file; for the first also the images
-              shown a second meanwhile
+  flood, log, japanese
+              seconds until the shell is back, and CPU seconds of the app until a second later: `seq 1 2000000`, 5.5 MB of
+              `git log -p` of this repository with colours, and 5.5 MB of lines of Japanese text, from a file; for the
+              first also the images shown a second meanwhile
   idle        CPU milliseconds a second of the app while nothing happens in its terminal, with a steady cursor and with a
               blinking one by turns in the same instance (the median of 4 turns of 5 seconds), and the images shown a
               second (libghostty makes them for a focused steady cursor too; without any in the blinking turns nothing blinked, and
@@ -38,6 +39,7 @@ spec.loader.exec_module(images)
 screens = images.screens
 rpc = screens.rpc
 PANES, TURNS, IDLE = 8, 4, 5
+TEXT = 5_500_000  # bytes of the files shown
 
 
 libc = ctypes.CDLL(None)
@@ -134,11 +136,11 @@ def measure(app, engine, only, log):
             result["latency_missed"] = answer["missed"]
             rpc(sock, "pane.send_text", {"pane": pane, "text": "\n\x04"})
             time.sleep(0.5)
-        for name, command in (("flood", "seq 1 2000000"), ("log", f"cat {log}")):
+        for name, command in (("flood", "seq 1 2000000"), ("log", f"cat {log}"), ("japanese", f"cat {log}.ja")):
             if name in only:
                 for key, value in work(sock, pid, pane, command, folder).items():
                     result[f"{name}_{key}"] = value
-                if name == "log":
+                if name != "flood":
                     continue  # over too soon to count images
                 # The images are counted in a run of their own: looking costs time.
                 done = os.path.join(folder, "again")
@@ -169,9 +171,20 @@ def measure(app, engine, only, log):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def japanese():
+    """Lines of 10 to 49 characters, every third in green; the same each time."""
+    letters, lines, size, n = "日本語の表示を確かめるための文章です。端末の履歴に残る行が増えます", [], 0, 0
+    while size < TEXT:
+        text = "".join(letters[(n * 7 + i * i) % len(letters)] for i in range(10 + n * 13 % 40))
+        lines.append((f"\033[32m{text}\033[m\n" if n % 3 == 0 else text + "\n").encode())
+        size += len(lines[-1])
+        n += 1
+    return b"".join(lines)
+
+
 def main():
     args = sys.argv[1:]
-    options = {"--runs": "3", "--only": "flood,log,idle,latency,memory"}
+    options = {"--runs": "3", "--only": "flood,log,japanese,idle,latency,memory"}
     for name in options:
         if name in args:
             i = args.index(name)
@@ -189,7 +202,14 @@ def main():
     log, results = os.path.join(folder, "log"), {"ghostty": [], "cmds": []}
     try:
         with open(log, "wb") as f:
-            subprocess.run(["git", "-C", here, "log", "-p", "-300", "--color=always"], stdout=f, check=True)
+            with subprocess.Popen(["git", "-C", here, "log", "-p", "--color=always"], stdout=subprocess.PIPE) as git:
+                text = git.stdout.read(TEXT)
+                git.stdout.close()  # git ends with it
+            if len(text) < TEXT:
+                raise RuntimeError(f"git log gave {len(text)} bytes only")
+            f.write(text)
+        with open(log + ".ja", "wb") as f:
+            f.write(japanese())
         for run in range(int(options["--runs"])):
             for engine in ("ghostty", "cmds") if run % 2 == 0 else ("cmds", "ghostty"):
                 result = measure(app, engine, only, log)

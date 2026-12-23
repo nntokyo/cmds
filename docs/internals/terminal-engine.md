@@ -504,7 +504,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    with black text, reading rows, selection and hits under one hold of the lock (`VTSession.screenContents`); every
    select is reported again, as libghostty's search thread does.
 8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
-   workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (a steady
+   workloads (`seq 1 2000000`, 5.5 MB of coloured `git log`, 5.5 MB of Japanese text), idle CPU with focus and cursor blink matched (a steady
    and a blinking cursor by turns), memory per pane as the growth over N panes with an empty and with a full scrollback,
    and key-to-glyph latency across the same outside boundary for both (a synthesized key event to the changed pixels
    in a capture of the window). The numbers go into this document; stage 5 starts when the own engine is not worse
@@ -518,22 +518,27 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    |---|---|---|
    | `seq 1 2000000`, wall s | 2.80 (2.78–2.83) | 2.31 (2.31–2.32) |
    | the same, CPU s | 6.55 (6.50–6.57) | 3.40 (3.38–3.48) |
-   | coloured `git log -p`, 5.5 MB, wall s ¹ | 0.04 (0.04–0.07) | **0.06** (0.06–0.07) |
-   | the same, CPU s ¹ | 0.15 (0.13–0.23) | 0.11 (0.11–0.12) |
+   | coloured `git log -p`, 5.5 MB, wall s ¹ | 0.09 (0.09–0.10) | **0.11** (0.10–0.13) |
+   | the same, CPU s ¹ | 0.24 (0.22–0.28) | 0.22 (0.17–0.27) |
+   | lines of Japanese text, 5.5 MB, wall s ¹ | 0.09 (0.08–0.10) | **0.11** (0.10–0.12) |
+   | the same, CPU s ¹ | 0.22 (0.22–0.23) | 0.20 (0.14–0.23) |
    | idle, focused, steady cursor, CPU ms a second | 6.32 (6.27–6.37) | 2.09 (2.04–2.14) |
    | idle, focused, blinking cursor, CPU ms a second | 6.31 (6.20–6.41) | 4.14 (4.09–4.19) |
    | key to image, median ms | 23.1 (22.8–23.3) | 2.7 (2.7–3.1) |
    | a pane's memory, empty, MB ² | 5.0 (5.0–5.3) | under 1 |
    | the same after 20,000 lines of 100 characters, MB ² | 6.1 (6.1–6.3) | 5.7 (5.4–5.7) |
 
-   libghostty makes a frame every 0.6 s also while a focused cursor is steady. The own engine is behind in the number in
-   bold: some 0.02 s for 5.5 MB of coloured text.
+   libghostty makes a frame every 0.6 s also while a focused cursor is steady. The own engine is behind in the numbers in
+   bold: some 0.02 s for 5.5 MB of coloured or Japanese text.
 
-   ¹ Measured again, at a load of 36 to 46, after reading was split from parsing (`VTSession`: macOS hands a pty's output out
-   1 KB at a time, and the program waited while each piece was parsed); before it 0.13 s and 0.18 s of CPU. In the same
-   run the other rows were as far ahead as above: `seq` 2.48 s and 3.98 s of CPU against 3.52 and 7.91, key to image 2.8 ms
-   against 24.0. A piece under 1 KB is parsed on the thread that read it: handed over like the others, `seq` took 5.71 s
-   of CPU.
+   ¹ Measured again, five runs, at a load of 24 to 36, after what follows; times of a tenth of a second depend on the load
+   more than the others, so only the two engines of one run compare. Reading was split from parsing (`VTSession`: macOS
+   hands a pty's output out 1 KB at a time, and the program waited while each piece was parsed). In a run at a load of 36
+   to 46 after that the other rows were as far ahead as above: `seq` 2.48 s and 3.98 s of CPU against 3.52 and 7.91, key
+   to image 2.8 ms against 24.0. A piece under 1 KB is parsed on the thread that read it: handed over like the others,
+   `seq` took 5.71 s of CPU. Then rows were packed and moved faster, and ideographs and kana printed in runs
+   (`VTScreen.printWide`): parsing alone 57 → 48 ms for the coloured file and 215 → 53 ms for the Japanese one, which took
+   0.28 s in the app before.
 
    ² Measured again, at a load of 24 to 43, after two changes. A history row of plain text takes 44 bytes less
    (`VTPackedRow`), 0.8 MB for these 20,000. And the script lets the shown pane draw before its first figure: the images
@@ -550,7 +555,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
    (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that
    no program can use up the others' room), a history row is packed
-   (`VTPackedRow`), ASCII goes to the screen in runs, and widths below U+10000 come from a table.
+   (`VTPackedRow`), ASCII, ideographs and kana go to the screen in runs, and widths below U+20000 come from
+   a table.
 
 ## Risks
 

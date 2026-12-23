@@ -53,6 +53,30 @@ public enum VTWidth {
         return scalar.value <= 0xFF ? 1 : properties(scalar).width
     }
 
+    /// It takes two columns and never shares a cell with another such character: ideographs, kana, full-width forms.
+    static func standsAlone(_ scalar: Unicode.Scalar) -> Bool {
+        let properties = properties(scalar)
+        return properties.width == 2 && properties.kind == .other
+    }
+
+    /// Where the run of characters that stand alone, in UTF-8 of three bytes each, that begins at `start` ends.
+    static func endOfWideRun(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+        var end = start
+        // Without U+0800 to U+0FFF, where nothing is wide, and U+D000 to U+DFFF, which has the surrogates.
+        while end + 2 < bytes.count, (0xE1...0xEF).contains(bytes[end]), bytes[end] != 0xED,
+              bytes[end + 1] & 0xC0 == 0x80, bytes[end + 2] & 0xC0 == 0x80,
+              standsAlone(scalar(UnsafeBufferPointer(rebasing: bytes[end..<end + 3]), at: 0)) { end += 3 }
+        return end
+    }
+
+    /// The character number `index` of text that has three valid bytes for each.
+    @inline(__always)
+    static func scalar(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Unicode.Scalar {
+        let i = index * 3
+        let value = UInt32(bytes[i] & 0x0F) << 12 | UInt32(bytes[i + 1] & 0x3F) << 6 | UInt32(bytes[i + 2] & 0x3F)
+        return Unicode.Scalar(value) ?? "\u{FFFD}"
+    }
+
     /// C0, DEL and C1: never printed.
     static func isControl(_ scalar: Unicode.Scalar) -> Bool { scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value) }
 
