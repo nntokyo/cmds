@@ -364,7 +364,7 @@ public struct VTScreen: Sendable {
             endEdges(writing: 1)
             if start + count == columns { grid[cursorRow].hasEdge = false }
             grid[cursorRow].write(UnsafeBufferPointer(rebasing: bytes[done..<done + count]), at: start, as: cell)
-            repairWide(row: cursorRow, around: start, width: count)
+            repairWide(row: cursorRow, beside: start..<start + count)
             advance(by: count, limit: limit)
             done += count
         }
@@ -470,6 +470,14 @@ public struct VTScreen: Sendable {
         repairWide(row: row, in: max(column - 1, 0)..<min(column + width + 1, columns))
     }
 
+    /// The same after narrow characters were written in `range`: only a head before them and a tail after them can be left.
+    private mutating func repairWide(row: Int, beside range: Range<Int>) {
+        let headIsLeft = range.lowerBound > 0 && grid[row].cells[range.lowerBound - 1].width == 2
+        let tailIsLeft = range.upperBound < columns && grid[row].cells[range.upperBound].width == 0
+        if headIsLeft { grid[row].cells[range.lowerBound - 1] = blankCell() }
+        if tailIsLeft { grid[row].cells[range.upperBound] = blankCell() }
+    }
+
     private mutating func repairWide(row: Int, in range: Range<Int>) {
         for column in range {
             let width = grid[row].cells[column].width
@@ -548,10 +556,8 @@ public struct VTScreen: Sendable {
         let pruned = scrollback.pruned
         for _ in 0..<n {
             // The history packs a copy; the row's memory becomes the new row.
-            var row = grid.remove(at: scrollTop)
-            if keep { scrollback.append(row) }
-            clearRow(&row)
-            grid.insert(row, at: scrollBottom)
+            if keep { scrollback.append(grid[scrollTop]) }
+            renewRow(scrollTop, at: scrollBottom)
         }
         if keep {
             removedRows += scrollback.pruned - pruned
@@ -563,6 +569,20 @@ public struct VTScreen: Sendable {
             moveSelection(rows: scrollTop...scrollBottom, by: -n)
         } else {
             endWraps(from: scrollTop)
+        }
+    }
+
+    /// Takes the row at `top` out and puts it in at `bottom` as a new one; those between move up by one.
+    private mutating func renewRow(_ top: Int, at bottom: Int) {
+        makeBlanks()
+        let blanks = blanks, areDefault = style.background == .default
+        grid.withUnsafeMutableBufferPointer { grid in
+            precondition(top >= 0 && top <= bottom && bottom < grid.count)
+            let first = grid.baseAddress! + top
+            var row = first.move()
+            row.clear(blanks, areDefault: areDefault)
+            first.moveInitialize(from: first + 1, count: bottom - top)
+            (first + (bottom - top)).initialize(to: row)
         }
     }
 
@@ -611,11 +631,15 @@ public struct VTScreen: Sendable {
         }
     }
 
+    /// `blanks` as a new row's cells are now.
+    private mutating func makeBlanks() {
+        guard blanks.count != columns || blanks[0].style.background != style.background else { return }
+        blanks = Array(repeating: blankCell(), count: columns)
+    }
+
     /// Makes `row`, taken off the grid, a new one: scrolling needs no memory of its own.
     private mutating func clearRow(_ row: inout VTRow) {
-        if blanks.count != columns || blanks[0].style.background != style.background {
-            blanks = Array(repeating: blankCell(), count: columns)
-        }
+        makeBlanks()
         row.clear(blanks, areDefault: style.background == .default)
     }
 

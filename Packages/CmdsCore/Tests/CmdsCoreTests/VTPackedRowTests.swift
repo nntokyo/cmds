@@ -69,6 +69,34 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(links, [linked.cells[0].link])
     }
 
+    private static func row(of count: Int) -> VTRow {
+        VTRow(cells: Array(repeating: VTCell(text: "x", style: VTStyle(), width: 1, link: 0), count: count), used: count,
+              wrapped: false, hasEdge: false, continues: false, prompt: .none)
+    }
+
+    /// Each attribute by itself ends a run, whichever bytes of a cell hold it.
+    func testEveryAttributeEndsARun() {
+        var changes: [(inout VTCell) -> Void] = [
+            { $0.link = 1 }, { $0.link = 1 << 30 }, { $0.semantic = .input }, { $0.semantic = .prompt },
+            { $0.style.bold = true }, { $0.style.faint = true }, { $0.style.italic = true }, { $0.style.underline = .dashed },
+            { $0.style.blink = true }, { $0.style.inverse = true }, { $0.style.invisible = true },
+            { $0.style.strikethrough = true }, { $0.style.overline = true },
+        ]
+        for color in [VTColor.indexed(0), .indexed(255), .rgb(0, 0, 1), .rgb(1, 0, 0)] {
+            changes += [{ $0.style.foreground = color }, { $0.style.background = color }, { $0.style.underlineColor = color }]
+        }
+        let plain = VTPackedRow(Self.row(of: 9))
+        for (n, change) in changes.enumerated() {
+            for column in [0, 4, 8] {
+                var row = Self.row(of: 9)
+                change(&row.cells[column])
+                let packed = VTPackedRow(row)
+                XCTAssertEqual(packed.row, row, "\(n) at \(column)")
+                XCTAssertEqual(packed.size - plain.size, column == 4 ? 120 : 80, "\(n) at \(column)")
+            }
+        }
+    }
+
     /// What a reflow asks of a row.
     func testWhetherARowFits() {
         func rows(_ text: String, columns: Int = 10) -> [VTPackedRow] {
