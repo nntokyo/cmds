@@ -20,9 +20,10 @@ App/Sources/Assistant/AssistantController+Listening.swift	1	looks every 0.2 s fo
 App/Sources/Assistant/AssistantController+Remote.swift	1	0.2 s poll for a phone's answer; deadline moves on while a card is spoken or waits
 App/Sources/Assistant/AssistantController+Thinking.swift	1	one shot: says "checking" when Claude has not answered after 0.8 s
 App/Sources/Assistant/AssistantController.swift	1	0.5 s timer while the assistant is on (paused too); one at a time; ends in turnOff
-App/Sources/Assistant/AssistantIdleOrb.swift	1	one shot: hides the orb's panel after its 0.22 s fade
-App/Sources/Assistant/AssistantListener.swift	3	one shots after key release (0.2 s, 1 s); DEBUG: file fed in real time to its end
+App/Sources/Assistant/AssistantIdleOrb.swift	4	one shot: hides the orb's panel after its fade; 3 endless animations, drawn while the panel is shown
+App/Sources/Assistant/AssistantListener.swift	4	table: microphone; one shots after key release (0.2 s, 1 s); DEBUG: file fed to its end
 App/Sources/Assistant/AssistantNvidiaVoice.swift	1	keychain call tried again every 0.05 s, 20 times at most, off the main thread
+App/Sources/Assistant/AssistantOrbView.swift	2	endless animations of the assistant's window, drawn while it is shown; none when off
 App/Sources/Browser/BrowserPageDelegate.swift	4	one shots: sign-in and file dialog timeouts; 2 loads of a link that wants a window
 App/Sources/Browser/BrowserPane+AgentRendering.swift	2	20 s one shot, renewed only while an agent's call runs; one-shot wait to paint
 App/Sources/Browser/BrowserPane+DevTools.swift	1	one shot: 0.4 s wait for a file dialog after an agent's click
@@ -57,6 +58,7 @@ App/Sources/Files/RemoteEdits.swift	2	copy watched until the edit ends; upload 1
 App/Sources/Panes/ChatComposerView.swift	1	one shot: Stop shown again after 3 s if the agent still works
 App/Sources/Panes/ChatCopyControls.swift	1	one shot: the copy icon comes back after 1.2 s
 App/Sources/Panes/ChatTranscriptView.swift	2	1 s timer while in a window, no reads out of view; Stop check 0.2 s, 3 s at most
+App/Sources/Panes/PaneContainerView.swift	1	endless animation of the attention ring, only while seen (#1158)
 App/Sources/Panes/TerminalFind+Debug.swift	2	DEBUG only: waits for the search, 200 looks at most, then 0.3 s
 App/Sources/Panes/TerminalFind.swift	3	search debounce; pause between row slices; 0.25 s marker timer until the search ends
 App/Sources/Panes/WorkspaceContentViewController.swift	1	one shot, restarted by a resize: hidden panes sized 0.2 s after the last change
@@ -68,6 +70,8 @@ App/Sources/Schedule/ScheduleRunner+Runs.swift	1	its waits have time limits (3 s
 App/Sources/Schedule/ScheduleRunner.swift	2	one shot for the next firing; 60 s check while a schedule is enabled
 App/Sources/Schedule/SchedulesWindowController.swift	1	30 s refresh while the window is open; ends in windowWillClose
 App/Sources/Shortcuts/CommandRouter.swift	1	one shot, DEBUG menu only: a test notification after 3 s
+App/Sources/Sidebar/CompactWorkspaceCellView.swift	1	endless animation of the working dot, only while seen (#1158)
+App/Sources/Sidebar/ProgressStripView.swift	1	endless animation of an unknown progress, only while seen (#1158)
 App/Sources/Stall/ContextWatchRunner.swift	1	table: ContextWatch, checked once a minute
 App/Sources/Stall/RecoveryRunner.swift	1	table: Recovery, checked once a minute
 App/Sources/Stall/StallNoticeRunner.swift	1	60 s timer for the app's life, started once; returns at once while the notice is off

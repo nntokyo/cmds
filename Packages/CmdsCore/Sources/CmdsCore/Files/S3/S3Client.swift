@@ -150,6 +150,7 @@ public final class S3Client: @unchecked Sendable {
     public func list(prefix: String, limit: Int = 100_000) async throws -> S3ListPage {
         var all = S3ListPage()
         var token: String?
+        var pages = S3Pages()
         repeat {
             var query = [URLQueryItem(name: "list-type", value: "2"), URLQueryItem(name: "delimiter", value: "/"),
                          URLQueryItem(name: "prefix", value: prefix)]
@@ -160,7 +161,7 @@ public final class S3Client: @unchecked Sendable {
             let page = try S3ListPage.parse(data)
             all.prefixes += page.prefixes
             all.objects += page.objects.filter { $0.key != prefix }  // a "folder marker" object for the prefix itself
-            token = page.isTruncated ? page.nextContinuationToken : nil
+            token = try pages.next(after: page)
             if token != nil, all.objects.count + all.prefixes.count >= limit {
                 // Never a silently shortened folder (compare and sync would take the rest for missing).
                 if limit >= 1000 { throw S3Error.malformed("more than \(limit) items in one folder: too many to list") }
@@ -185,6 +186,7 @@ public final class S3Client: @unchecked Sendable {
     public func listAll(prefix: String) async throws -> [String] {
         var keys: [String] = []
         var token: String?
+        var pages = S3Pages()
         repeat {
             var query = [URLQueryItem(name: "list-type", value: "2"), URLQueryItem(name: "prefix", value: prefix)]
             if let token { query.append(URLQueryItem(name: "continuation-token", value: token)) }
@@ -192,7 +194,7 @@ public final class S3Client: @unchecked Sendable {
             try check(response, data)
             let page = try S3ListPage.parse(data)
             keys += page.objects.map(\.key)
-            token = page.isTruncated ? page.nextContinuationToken : nil
+            token = try pages.next(after: page)
         } while token != nil
         return keys
     }

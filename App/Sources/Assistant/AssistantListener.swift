@@ -21,6 +21,8 @@ final class AssistantListener {
         case speechDenied
         case languageUnsupported
         case noAudioFormat
+        /// Its device keeps changing or stopping (`AssistantListening.Restarts`).
+        case microphoneUnsteady
     }
 
     /// A finished utterance: its text, when its speech ended (#248: the last loud moment; nil when unknown) and how it
@@ -175,6 +177,7 @@ final class AssistantListener {
     func start(locale: Locale) async throws {
         guard !isRunning, !wanted else { return }
         wanted = true
+        restarts = .init()
         try await Self.authorize()
         guard wanted, try await startAnalyzer(locale: locale) else { return }
         try startEngine()
@@ -187,7 +190,7 @@ final class AssistantListener {
         guard isRunning, engine != nil else { return }
         guard restarts.allow(at: Date()) else {
             listenerLog.error("assistant microphone keeps changing: not restarted")
-            return
+            return stopped(Failure.microphoneUnsteady)
         }
         stopEngine()
         do {

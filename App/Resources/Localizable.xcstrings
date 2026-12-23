@@ -18043,6 +18043,17 @@
         }
       }
     },
+    "The microphone keeps stopping, so cmds no longer starts it by itself. Check the microphone, then resume.": {
+      "comment": "assistant problem (#1232)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マイクが何度も止まるため、cmds は自動で再開するのをやめました。マイクを確認してから再開してください。"
+          }
+        }
+      }
+    },
     "The microphone stopped: %@": {
       "comment": "assistant problem",
       "localizations": {
