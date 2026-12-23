@@ -62,7 +62,7 @@ public enum VTWidth {
     /// Where the run of characters that stand alone, in UTF-8 of three bytes each, that begins at `start` ends.
     static func endOfWideRun(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
         var end = start
-        // Without U+0800 to U+0FFF, where nothing is wide, and U+D000 on, which has the surrogates.
+        // Without U+0800 to U+0FFF, where nothing is wide, and U+D000 to U+DFFF, which has the surrogates.
         while end + 2 < bytes.count, (0xE1...0xEF).contains(bytes[end]), bytes[end] != 0xED,
               bytes[end + 1] & 0xC0 == 0x80, bytes[end + 2] & 0xC0 == 0x80,
               standsAlone(scalar(UnsafeBufferPointer(rebasing: bytes[end..<end + 3]), at: 0)) { end += 3 }

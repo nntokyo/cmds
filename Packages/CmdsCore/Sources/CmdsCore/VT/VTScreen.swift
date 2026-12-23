@@ -109,6 +109,12 @@ public struct VTRow: Equatable, Sendable {
         (used, wrapped, hasEdge) = (areDefault ? 0 : cells.count, false, false)
         (continues, prompt) = (false, .none)
     }
+    /// One cell, without giving up what is known of the cells after it.
+    mutating func write(_ cell: VTCell, at column: Int) {
+        let end = max(used, column + 1)
+        cells[column] = cell
+        used = end
+    }
     /// `text` from `start` on, each character in a copy of `cell`.
     mutating func write(_ text: UnsafeBufferPointer<UInt8>, at start: Int, as cell: VTCell) {
         let end = max(used, start + text.count)
@@ -386,22 +392,22 @@ public struct VTScreen: Sendable {
     }
 
     /// Prints a run of characters that `VTWidth.standsAlone` allows, in UTF-8 of three bytes each, as `printScalar` prints
-    /// each of them, but as many at once as the row has room for.
+    /// each of them, but as many at once as the row has room for. No character set changes them.
     mutating func printWide(_ bytes: UnsafeBufferPointer<UInt8>) {
         let count = bytes.count / 3
         guard count > 0 else { return }
-        // Only the first can join what is before the cursor.
         printScalar(VTWidth.scalar(bytes, at: 0))
         var done = 1
         while done < count {
             let limit = rightLimit, start = cursorColumn, room = min((limit - start) / 2, count - done)
-            // The character at a wrap, and what is rare, as always.
-            guard room > 0, !pendingWrap, !insertMode, charset.isUTF8, limit - leftMargin > 1 else {
+            // The character at a wrap, and what is rare, as always. None joins the one before it when that has a cell of its
+            // own; it has not when it joined something, or was dropped because that was full.
+            guard room > 0, !pendingWrap, !insertMode, limit - leftMargin > 1, start > 1,
+                  grid[cursorRow].cells[start - 2].glyph == VTCellText(VTWidth.scalar(bytes, at: done - 1)) else {
                 printScalar(VTWidth.scalar(bytes, at: done))
                 done += 1
                 continue
             }
-            endEdges(writing: 2)
             if start + room * 2 == columns { grid[cursorRow].hasEdge = false }
             grid[cursorRow].writeWide(UnsafeBufferPointer(rebasing: bytes[done * 3..<(done + room) * 3]), at: start,
                                       as: VTCell(glyph: .empty, style: style, width: 2, link: link, semantic: semantic))
@@ -438,9 +444,9 @@ public struct VTScreen: Sendable {
             softWrap()
         }
         endEdges(writing: width)
-        grid[cursorRow].cells[cursorColumn] = VTCell(glyph: character, style: style, width: UInt8(width), link: link, semantic: semantic)
+        grid[cursorRow].write(VTCell(glyph: character, style: style, width: UInt8(width), link: link, semantic: semantic), at: cursorColumn)
         if width == 2, cursorColumn + 1 < columns {
-            grid[cursorRow].cells[cursorColumn + 1] = VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic)
+            grid[cursorRow].write(VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic), at: cursorColumn + 1)
         }
         repairWide(row: cursorRow, around: cursorColumn, width: width)
         advance(by: width, limit: rightLimit)

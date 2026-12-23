@@ -203,8 +203,11 @@ def main():
     try:
         with open(log, "wb") as f:
             with subprocess.Popen(["git", "-C", here, "log", "-p", "--color=always"], stdout=subprocess.PIPE) as git:
-                f.write(git.stdout.read(TEXT))
+                text = git.stdout.read(TEXT)
                 git.stdout.close()  # git ends with it
+            if len(text) < TEXT:
+                raise RuntimeError(f"git log gave {len(text)} bytes only")
+            f.write(text)
         with open(log + ".ja", "wb") as f:
             f.write(japanese())
         for run in range(int(options["--runs"])):

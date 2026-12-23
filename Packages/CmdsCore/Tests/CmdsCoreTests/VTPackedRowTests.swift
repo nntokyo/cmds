@@ -210,6 +210,8 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(t.screen.grid.map(\.used), [3, 40])
         t.feed(Array("\u{1B}[41m\r\n\r\n".utf8))
         XCTAssertEqual(t.screen.grid[1].used, 50, "blanks with a background are not blank")
+        t.feed(Array("\u{1B}[m\r\n\r\n日本語é\r\n".utf8))
+        XCTAssertEqual(t.screen.grid.map(\.used), [7, 0], "characters one by one and in runs")
     }
 
     /// A selection and a scrolled viewport stay on their text in history lines that wrap anew.
@@ -335,7 +337,7 @@ final class VTPackedRowTests: XCTestCase {
     /// The same for runs of characters of two columns: at odd and even columns, at the edges, over what was there.
     func testWideRunsAreTheirCharacters() {
         let states = ["", "\u{1B}[3;5H", "\u{1B}[3;4H", "\u{1B}[6;10H", "\u{1B}[6;11H", "\u{1B}[6;11H.", "\u{1B}[?7l\u{1B}[2;8H", "\u{1B}[?7l\u{1B}[2;11H.",
-                      "\u{1B}[4h", "abcdef\u{1B}[1;2H\u{1B}[4h", "\u{1B}(0", "\u{1B}(B", "\u{1B}N", "\u{600}", "\u{1100}", "e\u{301}", "\u{1F468}\u{200D}",
+                      "\u{1B}[4h", "abcdef\u{1B}[1;2H\u{1B}[4h", "\u{1B}(0", "\u{1B}(B", "\u{1B}N", "\u{600}", String(repeating: "\u{600}", count: 65), "\u{1100}", "e\u{301}", "\u{1F468}\u{200D}",
                       "\u{1B}[?69h\u{1B}[3;8s\u{1B}[6;5H", "\u{1B}[?69h\u{1B}[3;7s\u{1B}[6;4H", "\u{1B}[?69h\u{1B}[3;8s\u{1B}[6;10H",
                       "\u{1B}[?69h\u{1B}[3;8s\u{1B}[1;1H", "\u{1B}[?69h\u{1B}[5;6s\u{1B}[2;5H", "\u{1B}[31;44m\u{1B}]8;;http://a/\u{7}",
                       "\u{1B}]133;A\u{7}\u{1B}[6;8H", "\u{1B}[2;5r\u{1B}[5;9H"]
@@ -377,7 +379,9 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(end("日本a"), 6)
         XCTAssertEqual(end("か\u{3099}"), 3, "a voiced mark of its own joins")
         XCTAssertEqual(end("日ｱ"), 3, "half-width")
-        XCTAssertEqual(end("日\u{1F600}"), 3, "four bytes")
+        XCTAssertEqual(end("日\u{E0100}"), 3, "four bytes, the last three of which are not a character")
+        XCTAssertEqual(end([0xC6, 0x97, 0xA5]), 0)
+        XCTAssertEqual(end([0xE6, 0x97, 0xA5, 0x96, 0x97, 0xA5]), 3, "strays")
         XCTAssertEqual(end("日한"), 3, "syllables join with jamo")
         XCTAssertEqual(end("é"), 0)
         XCTAssertEqual(end([0xE6, 0x97, 0xA5, 0xE6, 0x9C]), 3, "cut off")
@@ -396,13 +400,16 @@ final class VTPackedRowTests: XCTestCase {
     /// Text comes out the same wherever the reads are cut.
     func testRunsOfText() {
         let parts = ["\u{1B}[3;1H日本語日本語日本語", "\u{1B}[4h日本\u{1B}[4lか\u{3099}が、한글ｱ日\u{FE0F}", "\u{1B}[3;2Hab", "\u{1B}[?7labcdefghijklmnopqrstuvwxyz\u{1B}[?7h", "\r\nabcdefghijklmnopqrstuvwxyz",
-                     "\u{1B}[4hins\u{1B}[4l", "\u{1B}(0qqx\u{1B}(Bq\u{1B}Nq", "e\u{301}x\u{301}", "\u{1B}[?69h\u{1B}[3;8sabcdefghijk\u{1B}[?69l", "ab\u{1B}[5b"]
-        let bytes = Array(parts.joined().utf8)
+                     "\u{1B}[4hins\u{1B}[4l", "\u{1B}(0qqx\u{1B}(Bq\u{1B}Nq", "e\u{301}x\u{301}", "\u{1B}[?69h\u{1B}[3;8sabcdefghijk\u{1B}[?69l", "ab\u{1B}[5b", "\u{1B}]2;日本語\u{7}", "\u{1B}(B日本語\u{E0100}字"]
         var whole = VTTerminal(rows: 6, columns: 11, scrollbackLimit: 20), single = whole
-        whole.feed(bytes)
-        for byte in bytes { single.feed([byte]) }
-        XCTAssertEqual(whole.screen.grid, single.screen.grid)
-        XCTAssertEqual(Array(whole.screen.scrollback), Array(single.screen.scrollback))
-        XCTAssertEqual(whole.screen.cursorColumn, single.screen.cursorColumn)
+        // After each part: the next ones write over it.
+        for part in parts {
+            whole.feed(Array(part.utf8))
+            for byte in part.utf8 { single.feed([byte]) }
+            XCTAssertEqual(whole.screen.grid, single.screen.grid, part.debugDescription)
+            XCTAssertEqual(Array(whole.screen.scrollback), Array(single.screen.scrollback), part.debugDescription)
+            XCTAssertEqual([whole.screen.cursorRow, whole.screen.cursorColumn], [single.screen.cursorRow, single.screen.cursorColumn],
+                           part.debugDescription)
+        }
     }
 }
