@@ -396,12 +396,12 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    The config is read by cmds itself: `VTConfigFile` reads the files libghostty reads, those they include and the theme
    under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: fonts' family and
    size, colours with `palette-generate`, the cursor, the selection, the search, `minimum-contrast`, `window-padding-x`,
-   `-y` and `-balance` (`VTGridLayout`), `osc-color-report-format`. It is read again when the terminal settings of cmds
-   change. A program that asks (CSI ? 996 n) or wants to be told (mode 2031) learns the appearance. With three configs, the
+   `-y` and `-balance` (`VTGridLayout`), `osc-color-report-format`. It is read again when the terminal font or
+   size in cmds' Settings changes, not when a file does. A program that asks (CSI ? 996 n) or wants to be told (mode 2031) learns the appearance; from libghostty it
+   learns the dark one only when the theme is a pair. With three configs, the
    images of both engines are the same to the pixel (`CONFIG=` of the comparison script).
 
-   Not yet in the view: more than one `font-family` and those for bold and italic, `window-padding-color`,
-   `cursor-opacity`.
+   Not yet in the view: more than one `font-family` and those for bold and italic.
 
    Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
    `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock

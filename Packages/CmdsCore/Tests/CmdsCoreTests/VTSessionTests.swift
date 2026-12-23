@@ -134,7 +134,7 @@ final class VTSessionTests: XCTestCase {
 
     /// The user's config reaches the program: its colours when it asks, the appearance when it wants to be told, once.
     func testTheConfigReachesTheProgram() throws {
-        let session = try session("stty -echo raw; printf '\\033[?2031hready'; dd bs=1 count=9 2>/dev/null | od -An -tx1 | tr -d ' \\n'")
+        let session = try session("stty -echo raw; printf '\\033[?2031hready'; dd bs=1 count=10 2>/dev/null | od -An -tx1 | tr -d ' \\n'")
         defer { session.close() }
         session.start()
         waitForScreen(session, "ready")
@@ -144,8 +144,11 @@ final class VTSessionTests: XCTestCase {
         let dark = session.withTerminal(\.isDark)
         session.configure(config, isDark: !dark)
         session.configure(config, isDark: !dark)
-        // CSI ? 997 ; 1 n for dark, 2 for light.
-        waitForScreen(session, dark ? "3b326e" : "3b316e")
+        config.fontSize = 20
+        session.configure(config, isDark: !dark)
+        XCTAssertTrue(session.send(Array("x".utf8)))
+        // CSI ? 997 ; 1 n for dark, 2 for light; then the x.
+        waitForScreen(session, dark ? "3b326e78" : "3b316e78")
         XCTAssertEqual(session.withTerminal(\.colorReplies), .narrow)
         XCTAssertEqual(session.withTerminal(\.cursorBlinkDefault), false)
         XCTAssertEqual(session.withTerminal(\.isDark), !dark)

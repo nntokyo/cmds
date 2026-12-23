@@ -6,7 +6,8 @@ import Foundation
 enum VTConfiguration {
     private static var loaded: (settings: String, config: VTConfigFile.Loaded)?
 
-    /// Read once, and again when the terminal settings of cmds change, as libghostty's (`GhosttyRuntime.applySettings`).
+    /// Read once, and again when the terminal font or size in cmds' Settings changes, as libghostty's
+    /// (`GhosttyRuntime.applySettings`); a change of the files alone is not noticed.
     static func current(isDark: Bool) -> VTUserConfig {
         let settings = AppSettings.shared.ghosttyOverrides
         if loaded?.settings != settings { loaded = (settings, load()) }

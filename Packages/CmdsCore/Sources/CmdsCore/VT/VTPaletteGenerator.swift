@@ -1,7 +1,7 @@
 import Foundation
 
 /// `palette-generate` (`color.zig` `generate256Color`): the cube and the greys between the background, six colours of
-/// the palette and the foreground, in CIELAB. In 32 bits, as there, so every colour is the same.
+/// the palette and the foreground, in CIELAB. In 32 bits, as there: a component differs by 1 at most, and rarely.
 enum VTPaletteGenerator {
     typealias RGB = VTColorScheme.RGB
 
