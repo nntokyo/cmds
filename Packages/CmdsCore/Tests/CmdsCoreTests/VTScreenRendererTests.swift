@@ -66,7 +66,42 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertNotEqual(blank, hello)
         let again = try await draw()
         XCTAssertEqual(again, hello)
-        XCTAssertFalse(images[1].surface === images[2].surface, "the one shown is not drawn into")
+        feed("!")
+        try await draw()
+        XCTAssertFalse(images[2].surface === images[3].surface, "the one shown is not drawn into")
+    }
+
+    /// A blinking cursor changes between two images that are made once; whatever changes the screen makes new ones.
+    func testABlinkingCursorDrawsNothingNew() async throws {
+        feed("text\u{1B}[1 q")
+        func blink(_ on: Bool) async throws -> [UInt8] {
+            options.isBlinkOn = on
+            return try await draw()
+        }
+        let on = try await blink(true), off = try await blink(false)
+        XCTAssertNotEqual(on, off)
+        let shown = images.map(\.surface)
+        for _ in 0..<3 {
+            let on2 = try await blink(true), off2 = try await blink(false)
+            XCTAssertEqual(on2, on)
+            XCTAssertEqual(off2, off)
+        }
+        XCTAssertTrue(images.allSatisfy { image in shown.contains { $0 === image.surface } })
+        XCTAssertTrue(images[2].surface === shown[0] && images[3].surface === shown[1])
+        // Everything a frame shows ends it: output, the selection, the options.
+        let changes: [() -> Void] = [
+            { self.feed("x") },
+            { self.session.selection = VTSelection(start: .init(row: 0, column: 0), end: .init(row: 0, column: 1)) },
+            { self.session.resize(rows: 3, columns: 9) },
+            { self.options.colors.background = .init(1, 2, 3) },
+        ]
+        for change in changes {
+            change()
+            for isOn in [true, false, true] {
+                let kept = try await blink(isOn), fresh = try await draw(try XCTUnwrap(newRenderer()))
+                XCTAssertEqual(kept, fresh)
+            }
+        }
     }
 
     /// Colours the program sets look as the same ones of the user, also in rows drawn before; reset, all is as it was.
@@ -89,7 +124,6 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(program, user)
     }
 
-    /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
     /// Padding larger than the view: nothing of the grid shows.
     func testAGridOutsideTheImage() async throws {
         feed("text \u{1B}[44mblue\u{1B}[0m \u{1B}[4munder\u{1B}[0m \u{1F600}")
@@ -105,6 +139,7 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(bytes[0], bytes[surface.width / 2])
     }
 
+    /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
     func testKeptRowsAreTheRightOnes() async throws {
         let steps = ["one\r\ntwo\r\nthree\r\nfour", "\r\nfive", "\r\n\r\n", "\u{1B}[2;2H\u{1B}[41mx", "\u{1B}[L",
                      "\u{1B}[2J", "same\r\nsame\r\nsame", "\u{1B}[H\u{1B}[M",
