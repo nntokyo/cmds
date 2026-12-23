@@ -55,6 +55,9 @@ final class VTPackedRowTests: XCTestCase {
         many.feed(Data("e\u{301}\r\n".utf8))
         for a in marks { for b in marks { many.feed(Data("\rx\(a)\(b)".utf8)) } }
         XCTAssertEqual(many.screen.clusterQuota, 0)
+        var reset = many
+        reset.feed(Data("\u{1B}c".utf8))
+        XCTAssertEqual(reset.screen.clusterQuota, 0, "a reset does not give more")
         XCTAssertEqual(many.screen.grid[0].cells[0].text.unicodeScalars.count, 2)
         XCTAssertEqual(many.screen.grid[1].cells[0].text, "x", "without its marks, not without its letter")
         XCTAssertEqual(many.screen.cursorColumn, 1)

@@ -182,7 +182,7 @@ public struct VTScreen: Sendable {
     var cluster: Cluster?
     /// How many clusters no terminal showed before this one may still add (`VTCellText`). Then a mark that would make
     /// another is dropped.
-    var clusterQuota = 1 << 18
+    var clusterQuota = 1 << 16
     /// The cells of a new row as made last (`clearRow`).
     private var blanks: [VTCell] = []
 

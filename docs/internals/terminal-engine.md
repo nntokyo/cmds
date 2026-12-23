@@ -524,7 +524,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    in bold, the history's limit (libghostty's is 50 MB of cells), and a final run on a quiet Mac.
 
    Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
-   (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 262,144 new ones, so that
+   (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that
    no program can use up the others' room), a history row is packed
    (`VTPackedRow`), ASCII goes to the screen in runs, and widths below U+10000 come from a table.
 
