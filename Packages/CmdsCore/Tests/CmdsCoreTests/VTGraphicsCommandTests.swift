@@ -32,6 +32,7 @@ final class VTGraphicsCommandTests: XCTestCase {
         XCTAssertEqual(transmission("t=s")?.medium, .sharedMemory)
         XCTAssertEqual(transmission("t=d")?.medium, .direct)
         XCTAssertEqual(transmission("N=2")?.isTransient, false)
+        XCTAssertEqual(transmission("N=3")?.isTransient, true)
         for (format, expected) in [("", Command.Transmission.Format.rgba), ("f=0", .rgba), ("f=32", .rgba), ("f=24", .rgb),
                                    ("f=100", .png), ("f=16", .unknown), ("f=x", .unknown)] {
             XCTAssertEqual(transmission("a=t,\(format)".trimmingCharacters(in: [","]))?.format, expected, format)
@@ -42,7 +43,7 @@ final class VTGraphicsCommandTests: XCTestCase {
         XCTAssertEqual(transmission("a=t,t=d,m=1")?.hasMore, true)
         XCTAssertEqual(transmission("a=t,m=2")?.hasMore, true)
         XCTAssertEqual(transmission("a=t,m=0")?.hasMore, false)
-        XCTAssertEqual(transmission("a=t,t=s,m=1")?.hasMore, false)
+        for medium in ["f", "t", "s"] { XCTAssertEqual(transmission("a=t,t=\(medium),m=1")?.hasMore, false, medium) }
     }
 
     func testQuery() {
@@ -62,6 +63,7 @@ final class VTGraphicsCommandTests: XCTestCase {
         XCTAssertEqual(display("a=p"), .init())
         XCTAssertEqual(display("a=p,C=2")?.movesCursor, true)
         XCTAssertEqual(display("a=p,U=2")?.isVirtual, true)
+        XCTAssertEqual(display("a=p,U=0")?.isVirtual, false)
         XCTAssertEqual(display("a=p,z=-2000000000")?.z, -2_000_000_000)
         XCTAssertEqual(command("a=T,f=100,c=5;")?.action, .transmitAndDisplay(.init(format: .png), .init(columns: 5)))
     }
@@ -94,14 +96,15 @@ final class VTGraphicsCommandTests: XCTestCase {
         XCTAssertEqual(command("a=c,c=1,r=2,x=3,y=4,w=5,h=6,X=7,Y=8,C=2")?.action,
                        .compose(.init(destination: 1, source: 2, x: 3, y: 4, width: 5, height: 6, sourceX: 7, sourceY: 8,
                                       overwrites: true)))
-        XCTAssertEqual(command("a=c")?.action, .compose(.init()))
+        for none in ["a=c", "a=c,C=0"] { XCTAssertEqual(command(none)?.action, .compose(.init())) }
     }
 
     // MARK: Keys
 
     func testWhatIsNoCommand() {
         for bad in ["", "a", "a=t,b", "a=z", "a=1", "a=300", "a=p,i=", "a=p,i=1x", "a=p,i=-1", "a=p,i=10000000000", "a=p,i=1,z=-9999999999",
-                    "t=x", "o=x", "a=t;!!!!", "a=t;QUFBQ", "a=t;QUFB=", "a=t;QQ==QUFB", "a=t;QQ=", "!=1x"] {
+                    "t=x", "o=x", "a=t;!!!!", "a=t;QUFBQ", "a=t;QUFB=", "a=t;QQ==QUFB", "a=t;QQ=", "a=t;QUFB====", "a=t;====", "!=1x",
+                    "a=372", "a=d,d=353", "t=356", "o=378", "a=p,z=2147483648", "abcdefghijkl;QUFB", "i=1\u{A0}"] {
             XCTAssertNil(command(bad), bad)
         }
     }
@@ -113,6 +116,8 @@ final class VTGraphicsCommandTests: XCTestCase {
         XCTAssertEqual(transmission("f=24,s=10,v=20,!=1"), expected)
         XCTAssertEqual(transmission("f=24,s=10,v=20,averylongkeyindeed=1"), expected)
         XCTAssertEqual(transmission("f=24,s=10,v=2000000000000000000000000000000000000000"), .init(format: .rgb, width: 10))
+        XCTAssertEqual(transmission("s=10,v=200000000000"), .init(width: 10))
+        XCTAssertEqual(command("abcdefghijk;QUFB")?.payload, Array("AAA".utf8))
         // The last of the same keys counts.
         XCTAssertEqual(transmission("f=100,f=24,s=10,v=20"), expected)
     }
@@ -129,6 +134,7 @@ final class VTGraphicsCommandTests: XCTestCase {
     func testPayload() {
         XCTAssertEqual(command(";QUFBQQ==")?.payload, Array("AAAA".utf8))
         XCTAssertEqual(command("i=1;QUFB\r\nQUE")?.payload, Array("AAAAA".utf8))
+        XCTAssertEqual(command(";QU FB\tQU\u{0C}E")?.payload, Array("AAAAA".utf8))
         XCTAssertEqual(command("i=1;")?.payload, [])
         // Bits left over at the end do not matter.
         XCTAssertEqual(command("i=1;QUF")?.payload, Array("AA".utf8))
@@ -163,6 +169,7 @@ final class VTGraphicsCommandTests: XCTestCase {
         // Other APC, PM and SOS strings, and a command that is cut off.
         XCTAssertEqual(graphics("\(e)_ga=t\(e)\\\(e)_\(e)\\\(e)^Ga=t\(e)\\\(e)XGa=t\(e)\\x"), [.print("x")])
         XCTAssertEqual(graphics("\(e)_Ga=t\u{18}x"), [.execute(0x18), .print("x")])
+        XCTAssertEqual(graphics("\(e)_Ga\u{07}\n\u{7F}b\(e)\\"), [.graphics(Array("a\u{07}\n\u{7F}b".utf8))])
         XCTAssertEqual(graphics("\(e)_Ga=t\(e)[mx").first, .graphics(Array("a=t".utf8)))
     }
 
@@ -190,7 +197,7 @@ final class VTGraphicsCommandTests: XCTestCase {
             XCTAssertEqual(actions, [.graphics(Array(("a12\n3" + (stop.isEmpty ? "4" : "")).utf8))])
         }
         // Not elsewhere: text, another string, after the escape that may end it.
-        for start in ["", "\u{1B}_X", "\u{1B}]0;", "\u{1B}_Ga\u{1B}"] { XCTAssertEqual(take("-123", after: start).0, 1, start) }
+        for start in ["", "\u{1B}_", "\u{1B}_X", "\u{1B}]0;", "\u{1B}_Ga\u{1B}"] { XCTAssertEqual(take("-123", after: start).0, 1, start) }
     }
 
     func testATooLongOneIsDropped() {
@@ -208,5 +215,29 @@ final class VTGraphicsCommandTests: XCTestCase {
         for (first, run, last) in [(11, 0, 0), (0, 11, 0), (0, 10, 1), (11, 5, 5), (5, 6, 5)] {
             XCTAssertEqual(actions(first, run, last), [.print("x")])
         }
+    }
+
+    /// However many pieces an image comes in, what is there of it is not copied with each, and its memory goes afterwards.
+    func testMemory() {
+        let piece = [UInt8](repeating: 0x41, count: 1024), most = VTParser.maxStringLength
+        var terminal = VTTerminal(rows: 2, columns: 10), moves = 0, last: UInt = 0
+        _ = terminal.feed(Array("\u{1B}_G".utf8))
+        for _ in 0..<2048 {
+            _ = terminal.feed(piece)
+            let address = terminal.parser.stringBuffer.address
+            if address != last { (moves, last) = (moves + 1, address) }
+        }
+        XCTAssertLessThan(moves, 100)
+        XCTAssertGreaterThan(terminal.parser.stringBuffer.capacity, most)
+        _ = terminal.feed(Array("\u{1B}\\".utf8))
+        XCTAssertLessThanOrEqual(terminal.parser.stringBuffer.capacity, most)
+
+        var parser = VTParser()
+        parser.graphicsLimit = 2 * most
+        _ = parser.actions(Array("\u{1B}_G".utf8))
+        let all = [UInt8](repeating: 0x41, count: 2 * most)
+        all.withUnsafeBufferPointer { XCTAssertEqual(parser.takeGraphics($0, from: 0), all.count) }
+        XCTAssertEqual(parser.actions([0x41]), [])
+        XCTAssertLessThanOrEqual(parser.stringBuffer.capacity, most)
     }
 }

@@ -147,8 +147,9 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      not shown. The columns are the view's: modes 3 and 40 (DECCOLM) are not known.
      Programs are told they run in Ghostty 1.4.1 (`VTTerminal.announced`), in the environment and by XTVERSION, as with
      the default engine but for its build's suffix (`-main+…`).
-     **Kitty graphics** (`APC G`, `VTGraphicsCommand`): the commands and answers are read and written as in
-     `graphics_command.zig`, up to 65 MiB each; nothing carries them out yet, so programs that ask get no answer.
+     **Kitty graphics** (`APC G`, `VTGraphicsCommand`): the commands (up to 65 MiB each) are read and the answers written
+     as in `graphics_command.zig`, but that the keys after an unknown long one still count; nothing carries the commands
+     out yet, so programs that ask get no answer.
      Not yet: the rest of Kitty graphics, mode 5522.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
