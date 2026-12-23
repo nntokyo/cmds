@@ -286,6 +286,35 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(PaneQueueHold.accountLimited.rawValue, "accountLimited")
     }
 
+    func testLooksLessOftenWhileTheAgentReportsWork() {
+        func looks(_ phase: T.Phase = .waiting, _ hold: PaneQueueHold? = .busy, _ agent: AgentKind? = .claude,
+                   _ activity: AgentActivity = .busy, after seconds: TimeInterval? = 0.3) -> Bool {
+            T.looks(phase: phase, hold: hold, agent: agent, activity: activity, sinceLook: seconds)
+        }
+        XCTAssertFalse(looks())
+        XCTAssertFalse(looks(.waiting, .busy, .codex))
+        XCTAssertTrue(looks(after: T.busyLookInterval))
+        XCTAssertTrue(looks(after: nil), "never looked at")
+        XCTAssertTrue(looks(after: -5), "the clock was set back")
+        for activity in [AgentActivity.idle, .needsInput, .none] {
+            XCTAssertTrue(looks(.waiting, .busy, .claude, activity), "its work is over: at once")
+        }
+        XCTAssertTrue(looks(.typing))
+        XCTAssertTrue(looks(.confirming))
+        XCTAssertTrue(looks(.waiting, nil))
+        XCTAssertTrue(looks(.waiting, .typedInput))
+        XCTAssertTrue(looks(.waiting, .busy, .antigravity), "only its screen tells")
+        XCTAssertTrue(looks(.waiting, .busy, nil))
+        // What the rule rests on: nothing is typed into an agent that reports work, whatever its screen shows.
+        for agent in [AgentKind.claude, .codex] {
+            var o = idle()
+            (o.agent, o.screenUnchangedFor) = (agent, PaneReadiness.codexIdleTime)
+            XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .paste)
+            o.activity = .busy
+            XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .hold(.busy))
+        }
+    }
+
     func testReturnFollowsThePaste() {
         XCTAssertEqual(T.step(phase: .typing, observation: idle(), elapsed: 0.1), .wait)
         XCTAssertEqual(T.step(phase: .typing, observation: idle(), elapsed: ScheduleRunTiming.enterDelay), .enter)
