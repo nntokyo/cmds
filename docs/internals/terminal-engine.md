@@ -143,7 +143,7 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      (`VTTerminal+DCS`).
      Columns are inserted, deleted and scrolled (DECIC, DECDC, DECBI, DECFI); SL and SR are not in
      libghostty either.
-     Protected characters stay when DECSED, DECSEL and, after SPA, any other sequence erases.
+     DECSED and DECSEL leave protected characters (DECSCA, SPA); after SPA so do ED, EL and ECH.
      The pointer has the shape OSC 22 names. Visibility is reported (mode 2033), and text for a status line (DECSASD) is
      not shown. The columns are the view's: modes 3 and 40 (DECCOLM) are not known.
      Not yet: XTVERSION.

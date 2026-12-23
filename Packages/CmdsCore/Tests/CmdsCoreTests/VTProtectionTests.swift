@@ -66,6 +66,9 @@ final class VTProtectionTests: XCTestCase {
         // One cut by the start goes whole, one cut by the end stays.
         check(iso + "日本\(e)[1;2H\(e)[1X", "  本")
         check(iso + "日本\(e)[1;1H\(e)[3X", "日本")
+        // The second column came after the protection changed: the first decides.
+        check(dec + "❤" + off + "\u{FE0F}\(e)[?2K", "❤\u{FE0F}")
+        check("❤" + dec + "\u{FE0F}\(e)[?2K", "")
     }
 
     func testMovedReplacedAndErasedCells() {
@@ -74,6 +77,7 @@ final class VTProtectionTests: XCTestCase {
         // An erased cell is nobody's: what DECSEL leaves is only what is printed protected.
         XCTAssertFalse(terminal(dec + "A\(e)[2K").screen.grid[0].cells[0].isProtected)
         XCTAssertFalse(terminal(dec + "\(e)#8").screen.grid[0].cells[0].isProtected)
+        check(dec + "\(e)#8\(e)[2JA\(e)[?2K", "A")
     }
 
     /// Erased around protected cells a row keeps its marks; the mark of an empty last cell goes with that cell.
@@ -83,6 +87,12 @@ final class VTProtectionTests: XCTestCase {
         XCTAssertFalse(terminal(wrapped + "\(e)[2J", columns: 4).screen.grid[0].wrapped)
         XCTAssertFalse(terminal("ABC日\(e)[?2J", columns: 4).screen.grid[0].hasEdge)
         XCTAssertTrue(terminal(dec + "ABC日\(e)[?2J", columns: 4).screen.grid[0].hasEdge)
+        XCTAssertTrue(terminal("A" + dec + "BC日\(e)[?2J", columns: 4).screen.grid[0].hasEdge)
+        // What erases the end of the cursor's row ends its wrap also then.
+        XCTAssertFalse(terminal(wrapped + "\(e)[H\(e)[?K", columns: 4).screen.grid[0].wrapped)
+        XCTAssertEqual(terminal("\(e)]133;A\u{7}$\r\n\(e)[?1J").screen.grid[0].prompt, .prompt)
+        // A character that got too wide for the row takes its protection to the next one.
+        XCTAssertTrue(terminal(dec + "ABC❤\u{FE0F}", columns: 4).screen.grid[1].cells[0].isProtected)
     }
 
     func testSavedWithTheCursor() {
@@ -107,6 +117,7 @@ final class VTProtectionTests: XCTestCase {
         check("\(e)[?1049h" + dec + "\(e)[?1049lA\(e)[?2K", "")
         // The alternate screen is cleared around what SPA protected there.
         check("\(e)[?47h" + iso + "A\(e)[?1049h", "A")
+        check("\(e)[?47h" + dec + "A\(e)[?1049h", "")
     }
 
     func testKeptInTheHistory() throws {

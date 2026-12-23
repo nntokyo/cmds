@@ -15,7 +15,8 @@ Four rare differences are left as they are. A wide character that wraps from pas
 columns apart ends with a pending wrap in libghostty when it prints runs, not when it prints one by one, as here. libghostty
 blanks the empty cell at the end of a row that is already in the history when the wide character after it goes, which changes
 its style. And ED 22 counts here a cell a wide character had no room in before a right margin when it has a background.
-Of a character that got its second column after the protection changed, libghostty erases one half around the protected other.
+Of a character that got its second column after the protection changed, libghostty may erase one half and
+leave the other; here its first cell decides for both.
 
 Of the inputs with resizes only those both engines agree on are recorded, for two differences are wanted: libghostty keeps
 what ED 22 erased on the alternate screen in a history nobody sees and shows it again on a higher screen, and it joins the

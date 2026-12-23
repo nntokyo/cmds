@@ -100,6 +100,8 @@ final class VTModesTests: XCTestCase {
         XCTAssertEqual(scalars(1, 1), [0x78])
         XCTAssertEqual(scalars(1, 2), [0x65, 0x301])
         XCTAssertEqual(terminal.screen.grid[1].cells[0].width, 1)
+        feed("\(e)[2;5H👍\u{FE0F}")
+        XCTAssertEqual(scalars(1, 4), [0x1F44D])
         // At the edge the character is under the cursor; at the start of a row there is none.
         feed("\r\n\u{301}123456789a\u{301}")
         XCTAssertEqual(scalars(2, 9), [0x61, 0x301])
