@@ -215,6 +215,58 @@ final class VTSessionTests: XCTestCase {
         XCTAssertTrue(session.withTerminal { $0.screen.text.contains("bye") }, "its output is shown first")
     }
 
+    /// Reading runs ahead of parsing: nothing is lost or out of order, and the exit is told after the last of it.
+    func testAFloodIsWholeAndParsedBeforeTheExit() throws {
+        let session = try session("/usr/bin/seq 1 200000; printf last"), exited = expectation(description: "exited")
+        var rows: [String] = []
+        session.onExit = { _ in
+            rows = session.withTerminal { $0.screen.text }.split(separator: "\n").map(String.init)
+            exited.fulfill()
+        }
+        session.start()
+        wait(for: [exited], timeout: 60)
+        XCTAssertEqual(rows, ["199996", "199997", "199998", "199999", "200000", "last"])
+        XCTAssertEqual(session.withTerminal { $0.screen.scrollback.count }, 10_000)
+    }
+
+    /// Letting go of a session in the middle of a flood ends it: the reader does not wait for a parser that is gone.
+    func testReleasedDuringAFlood() throws {
+        weak var released: VTSession?
+        try autoreleasepool {
+            let session = try session("exec /usr/bin/yes 0123456789")
+            released = session
+            session.start()
+            waitForScreen(session, "0123456789")
+            session.close()
+        }
+        let start = Date()
+        while released != nil, Date().timeIntervalSince(start) < 20 { usleep(10_000) }
+        XCTAssertNil(released)
+    }
+
+    func testArrivedOutputKeepsItsOrderAndWaitsWhenFull() {
+        let arrived = VTArrivedOutput(), piece = 1000, pieces = 2000
+        let reader = DispatchQueue(label: "test.reader"), appended = DispatchSemaphore(value: 0)
+        var calls = 0
+        reader.async {
+            for i in 0..<pieces {
+                if arrived.append([UInt8](repeating: UInt8(i % 251), count: piece)[...]) { calls += 1 }
+            }
+            appended.signal()
+        }
+        XCTAssertEqual(appended.wait(timeout: .now() + 0.3), .timedOut, "it waits for room")
+        var parsed: [UInt8] = [], all: [UInt8] = []
+        let start = Date()
+        while all.count < piece * pieces, Date().timeIntervalSince(start) < 20 {
+            arrived.take(into: &parsed)
+            XCTAssertLessThan(parsed.count, VTArrivedOutput.limit + piece)
+            all += parsed
+        }
+        XCTAssertEqual(appended.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(all, (0..<pieces).flatMap { [UInt8](repeating: UInt8($0 % 251), count: piece) })
+        XCTAssertGreaterThan(calls, 0)
+    }
+
     func testStartTwiceAndCallbacksFromAnyThread() throws {
         let session = try session("echo once; sleep 1")
         let exited = expectation(description: "exit")
