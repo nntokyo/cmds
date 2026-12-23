@@ -308,7 +308,9 @@ final class PaneQueueTests: XCTestCase {
         // What the rule rests on: nothing is typed into an agent that reports work, whatever its screen shows.
         for agent in [AgentKind.claude, .codex] {
             var o = idle()
-            (o.agent, o.agentReported, o.activity) = (agent, true, .busy)
+            (o.agent, o.screenUnchangedFor) = (agent, PaneReadiness.codexIdleTime)
+            XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .paste)
+            o.activity = .busy
             XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .hold(.busy))
         }
     }

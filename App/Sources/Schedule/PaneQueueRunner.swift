@@ -293,9 +293,8 @@ final class PaneQueueRunner {
         let terminal = pane?.terminal
         var observation = ScheduleRunTiming.Observation()
         if let pane, let terminal {
-            guard PaneQueueTiming.looks(phase: delivery.phase, hold: item.isShellCommand ? nil : holds[tag], agent: delivery.agent,
-                                        activity: pane.agentActivity,
-                                        sinceLook: delivery.lookedAt.map(now.timeIntervalSince)) else { return }
+            guard PaneQueueTiming.looks(phase: delivery.phase, hold: holds[tag], agent: delivery.agent,
+                                        activity: pane.agentActivity, sinceLook: delivery.lookedAt.map(now.timeIntervalSince)) else { return }
             observation = pane.typingObservation(terminal, stability: &delivery.screen, checksAgentOnTerminal: delivery.phase == .waiting,
                                                  enterAt: delivery.enterAt, now: now)
             (delivery.lookedAt, delivery.agent) = (now, observation.agent)
