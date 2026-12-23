@@ -864,19 +864,20 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     override func keyDown(with event: NSEvent) {
         guard !closed else { return }
-        // Viewport keys (⌘Home/End/Page Up/Page Down, ⌘↑/↓, ⌘J) move the view and are not sent, as libghostty's
-        // default bindings; not while the input method composes.
-        if !hasMarkedText(), let binding = VTScrollKey.binding(key: VTKey(macKeyCode: event.keyCode) ?? .unidentified,
-                                                                mods: Self.mods(event.modifierFlags),
-                                                                character: event.characters?.unicodeScalars.first?.value ?? 0) {
+        // libghostty's default bindings; not while the input method composes.
+        if !hasMarkedText(), let binding = VTKeyBinding.binding(key: VTKey(macKeyCode: event.keyCode) ?? .unidentified,
+                                                                 mods: Self.mods(event.modifierFlags),
+                                                                 character: event.characters?.unicodeScalars.first?.value ?? 0) {
+            if binding == .searchSelection, let text = session.selectionText(), !text.isEmpty {
+                owner?.requestSearch(text)
+                return
+            }
             let result = session.perform(binding)
-            if result.moved { needsDisplay = true }
+            if result.changed { needsDisplay = true }
+            if case .send = binding { noteKeyInput() }
             if result.taken { return }
         }
-        lastKeyDownAt = Date()
-        lastKeyWasReturn = (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText()
-        restartBlinking()
-        owner?.viewDidReceiveKeyInput()
+        noteKeyInput(isReturn: (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText())
         // Control combinations and keys without text (arrows, function keys) are encoded from the key; the rest,
         // dead keys (no characters yet) included, goes through the input method, which commits text with
         // `insertText`.
@@ -891,6 +892,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
         interpretKeyEvents([event])
         currentKey = nil
         keyWasComposing = false
+    }
+
+    /// A person typed something for the program.
+    private func noteKeyInput(isReturn: Bool = false) {
+        (lastKeyDownAt, lastKeyWasReturn) = (Date(), isReturn)
+        restartBlinking()
+        owner?.viewDidReceiveKeyInput()
     }
 
     private func keyEvent(_ event: NSEvent, text: [UInt8]) -> VTKeyEvent {
@@ -935,9 +943,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     @objc func paste(_ sender: Any?) {
-        lastKeyDownAt = Date()
-        lastKeyWasReturn = false
-        owner?.viewDidReceiveKeyInput()
+        noteKeyInput()
         owner?.pasteClipboard()
     }
 

@@ -895,6 +895,25 @@ public struct VTScreen: Sendable {
         }
     }
 
+    /// ⌘K (`Termio.clearScreen`): the history and all of the screen go; from a running program only what is above the cursor, which
+    /// it cannot draw again. nil: the alternate screen stays as it is. True: the shell is to draw its prompt anew.
+    mutating func clearAll() -> Bool? {
+        guard !onAlternateScreen else { return nil }
+        let asksShell = cursorIsAtPrompt
+        selection = nil
+        if asksShell {
+            eraseDisplay(2)
+        } else if cursorRow > 0 {
+            grid = Array(grid[cursorRow...]) + (0..<cursorRow).map { _ in VTRow(columns: columns) }
+            removedRows += cursorRow
+            cursorRow = 0
+            clearImages()
+        }
+        // Last: a prompt's screen went to the history.
+        eraseDisplay(3)
+        return asksShell
+    }
+
     /// The last row that is not blank belongs to a prompt or the command line in it.
     private var endsInPrompt: Bool {
         for row in grid.reversed() {
