@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.169.1] - 2026-12-24
+
 ### Changed
 
 - Menu bar item (#1221): while agents work and the menu is closed, the arc around the number moves on by one step a
