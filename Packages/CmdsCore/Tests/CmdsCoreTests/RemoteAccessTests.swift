@@ -25,6 +25,14 @@ final class RemoteAPIPolicyTests: XCTestCase {
         XCTAssertEqual(read?["pane"]?.stringValue, "p7")
     }
 
+    /// #1305: only a person at the Mac answers an agent's question.
+    func testAServerCannotAnswerAQuestion() throws {
+        let send = try RemoteAPIPolicy.authorize(method: "pane.send_text", params: ["text": "1", "answer": true, "ifEmpty": true], scope: scope)
+        XCTAssertNil(send?["answer"])
+        XCTAssertEqual(send?["ifEmpty"], .bool(true))
+        XCTAssertEqual(send?["text"]?.stringValue, "1")
+    }
+
     func testRefusesOtherPanesAndWorkspaces() {
         XCTAssertThrowsError(try RemoteAPIPolicy.authorize(method: "pane.send_text", params: ["pane": "p1", "text": "rm -rf ~\n"], scope: scope)) {
             XCTAssertEqual(($0 as? RPCError)?.code, 403)

@@ -84,7 +84,7 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
 
     /// Something was printed below the box since it was drawn: a server's prompt after the agent there was killed. Claude
     /// Code indents what it shows below its box.
-    static func boxIsStale(_ rows: [String]) -> Bool {
+    public static func boxIsStale(_ rows: [String]) -> Bool {
         guard let box = AgentInputBox.claudeBox(rows) else { return false }
         return rows[(box.upperBound + 1)...].contains { $0.first.map { !$0.isWhitespace } == true }
     }

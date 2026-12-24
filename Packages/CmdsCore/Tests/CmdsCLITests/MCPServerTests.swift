@@ -601,10 +601,10 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(callTool(server, "terminal_send", #"{"pane":"p9","text":"ls","if_empty":true}"#)?["isError"], .bool(true))
         XCTAssertFalse(requests.contains { $0.method == "pane.send_text" })
         XCTAssertEqual(callTool(server, "terminal_send", #"{"pane":"p9","text":"ls","if_empty":"true"}"#)?["isError"], .bool(true))
-        XCTAssertThrowsError(try perform { throw RPCError(code: 409, message: PaneSendGate.Refusal.question.message) }) {
+        XCTAssertThrowsError(try cmds_cli.perform { throw RPCError(code: 409, message: PaneSendGate.Refusal.question.message) }) {
             XCTAssertEqual(($0 as? CLIError)?.code, .refused)
         }
-        XCTAssertThrowsError(try perform { throw RPCError(code: 409, message: "busy") }) { XCTAssertEqual(($0 as? CLIError)?.code, .failure) }
+        XCTAssertThrowsError(try cmds_cli.perform { throw RPCError(code: 409, message: "busy") }) { XCTAssertEqual(($0 as? CLIError)?.code, .failure) }
         replies["pane.read_text"] = .object(["text": "~ %", "input": .object(["state": "empty"])])
         XCTAssertEqual(text(callTool(server, "terminal_send", #"{"pane":"p9","text":"ls","if_empty":true}"#)), "Typed into p9.")
         XCTAssertEqual(requests.last?.params["ifEmpty"] ?? nil, .bool(true))
