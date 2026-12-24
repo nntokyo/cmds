@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.171.1] - 2026-12-24
+
 ### Fixed
 
 - Browser (#1270, #1273): a page an agent works on keeps drawing after you show its workspace and leave it again, during the

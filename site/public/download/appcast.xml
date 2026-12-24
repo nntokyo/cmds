@@ -7,28 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.171.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.171.0</link>
-      <sparkle:version>197</sparkle:version>
-      <sparkle:shortVersionString>0.171.0</sparkle:shortVersionString>
+      <title>cmds 0.171.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.171.1</link>
+      <sparkle:version>198</sparkle:version>
+      <sparkle:shortVersionString>0.171.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 24 Dec 2026 04:39:16 GMT</pubDate>
+      <pubDate>Thu, 24 Dec 2026 06:39:30 GMT</pubDate>
       <description><![CDATA[
-<h3>変更</h3>
+<h3>修正</h3>
 <ul>
-<li>待っている指示とスケジュール（#1264・#1267）：質問やダイアログ、入力中の文字、上限のために 15 秒以上待っているとき、ペインの画面を読む回数を 1 秒に約 3 回から 2 秒に 1 回に減らし、1 回ごとの読み取りも軽くしました。CPU の使用が下がります。エージェントの状態が変わればすぐに確かめます。それ以外では、入力がこれまでより最大 2 秒遅くなることがあります。</li>
-<li>メニューバーのアイコン（#1236）：青い数字のまわりの回転マークは、メニューを閉じている間は止まり、開いている間だけ回ります。エージェントの作業中に macOS がアイコンを毎秒描き直すことがなくなりました。数字と赤い点はこれまでどおりです。</li>
+<li>ブラウザ（#1270・#1273）：エージェントが操作しているページのワークスペースを表示してから離れても、ページが描かれ続けます。これまでは止まったままになり、ページの表示を待つ操作が時間切れになることがありました。</li>
 </ul>
-<h3>Changed</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Queue and schedules (#1264, #1267): when a question, a dialog, typed text or a limit has kept an instruction waiting for 15 seconds, cmds reads the pane's screen every 2 seconds instead of about 3 times a second, and each reading costs less. This takes less CPU. When the agent reports a change cmds looks at once; otherwise the text can be typed up to 2 seconds later than before.</li>
-<li>Menu bar item (#1236): the arc around the blue number stands still while the menu is closed and turns while it is open, so macOS no longer draws the item again every second while agents work. The numbers and the red dot are as before.</li>
+<li>Browser (#1270, #1273): a page an agent works on keeps drawing after you show its workspace and leave it again. Before, it stood still, and waiting for something on the page could time out.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.171.0/cmds-0.171.0.dmg" length="28586370" type="application/octet-stream" sparkle:edSignature="zfRU7D11fHsoIMmAKiplQQRNMy2Qra9Ko5Ke4KVORvI8jFxZdknAaDs1lES2zkpnMij7ZGCqT0yJSFtCiFsCCA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.171.1/cmds-0.171.1.dmg" length="28588036" type="application/octet-stream" sparkle:edSignature="T0iNchNODERQsRRINv+tHfEKJJ8xSKpRgrFdKjR0SvzdzD2g6hKMW1He8/+aZmdoDKQAcyJXtRtsAYIPfNHgBw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: LGYgM/1EQUJX/k4tvobRQ0H20s5wM6x6P7sr2QGC6RjKvWruCP3JJ6OI2oVwLvsKAv2V5L0tm8R9/T64LEpDAA==
-length: 2817
+edSignature: TsPZeBBlvYVB7VmLwR2z+U51yo14rV7Off5txVaKQaHmF51vKzJ+VNwdtwjHHnjlmGGGEHPBApeAklQ2dww1Dg==
+length: 1828
 -->
