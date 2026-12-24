@@ -162,7 +162,9 @@ final class VTFontLookTests: XCTestCase {
         var families = VTFontFamilies("Monaco")
         families.look = noBold
         let monaco = VTFontResolver(families: families, points: 13, scale: 2)
-        XCTAssertNotNil(monaco.faces[try XCTUnwrap(monaco.resolve(0x41, style: .boldItalic)).faceIndex].syntheticBold)
+        // First, as it adds the face.
+        let made = try XCTUnwrap(monaco.resolve(0x41, style: .boldItalic)).faceIndex
+        XCTAssertNotNil(monaco.faces[made].syntheticBold)
         // A real one is used all the same, and an unknown family keeps the settings.
         let real = VTFontResolver(families: try menlo(look("font-synthetic-style = false")), points: 13, scale: 2)
         let bold = try XCTUnwrap(real.resolve(0x41, style: .bold)).faceIndex
