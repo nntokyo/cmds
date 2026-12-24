@@ -29,7 +29,8 @@ One JSON object per line, in both directions. Lines are capped at 8 MB.
   `{}`.
 - Error codes: `-32700` / `-32600` malformed line (answered with `id: 0`), `-32601` unknown method, `-32602` invalid
   params, `403` refused (restricted sockets), `404` no such workspace/pane, `408` a page did not answer in time
-  (`browser.eval`, `browser.wait_for`), `500` anything else (e.g. a JavaScript exception in `browser.eval`).
+  (`browser.eval`, `browser.wait_for`), `409` not possible now (e.g. the page changed meanwhile), `429` too many requests at
+  once, `500` / `-32603` anything else (e.g. a JavaScript exception in `browser.eval`).
   Messages are English whatever the app's language (WebKit and system errors included).
 - Requests are handled on the main actor in arrival order; `browser.eval` / `browser.snapshot` reply when done
   without blocking other requests.

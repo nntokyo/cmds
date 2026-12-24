@@ -36,11 +36,11 @@ xcodegen generate
 xcodebuild -scheme CmdsApp -derivedDataPath build/dd DEVELOPMENT_TEAM=<your team id> build   # the Mac app
 swift test --package-path Packages/CmdsCore --filter <Test>   # rules, CLI, protocol
 scripts/ci/run-local.sh site links repeats strings secrets    # the light checks
-scripts/ci/run-local.sh                                       # every job of CI
+scripts/ci/run-local.sh                                       # every job of CI, and the secrets scan
 ```
 
 The scheme of the Mac app is `CmdsApp`, not `cmds`. The phone app is `CmdsCompanion`.
-Builds and full test runs are heavy: one at a time, and see [Machine load](docs/internals/testing.md#machine-load).
+Builds and full test runs are heavy: best one at a time; limits are in [Machine load](docs/internals/testing.md#machine-load).
 
 ## Try a change
 
@@ -84,7 +84,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 - `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, outside a release.
 - `vendor/ghostty` itself: changes go into `vendor/ghostty-patches`.
 - `Packages/CmdsSSH/Package.resolved` when only a build changed it: `git checkout -- Packages/CmdsSSH/Package.resolved`.
-- `build/dsyms` and `release/*` branches: they are kept to read the reports of old versions.
+- `build/dsyms` and `release/*` branches: keep them; reports of old versions are read with the dSYMs.
 - Secrets: none belong in the repository, in issues or in logs.
 
 ## How it is published

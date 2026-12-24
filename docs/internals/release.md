@@ -190,19 +190,21 @@ Info.plist keys are in `project.yml`).
 
 For a bug that loses data, stops cmds from starting, or puts people at risk, in this order:
 
-1. **Put the feed of the version before back at once.** Keep the signed `appcast.xml` of every release (for example in
-   `build/release/`): the feed is signed as a whole, so the old file is used as it is. Deploy the website with it, then
-   check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes). The download button and
-   the release's page on GitHub go back to the version before too.
+1. **Put the version before back on the website at once.** The feed is signed as a whole, so its old file is used as it is:
+   `git show vX.Y.Z:site/public/download/appcast.xml`. Put the pages back in the same commit
+   (`scripts/release/update-site.py` with that version's DMG), because `deploy-site.sh` deploys only a clean `master` whose
+   pages match the feed. Then check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes),
+   and mark that version as the latest release on GitHub.
 2. **Prepare a fix with a higher build number**, without the usual day of waiting for reports. Sparkle never installs a
-   lower build, so a fix is the only way to help a Mac that already has the bad version.
+   lower build, so only a fix helps a Mac that already has the bad version.
 3. **Publish the fix once the maintainer has decided so.** The checks before a release stay the same.
 
 **A Mac that has already downloaded the bad version still installs it when cmds quits**, whatever the feed says by then
 (tested once with a test feed on 2026-12-25, #1302). While a downloaded update waits, Sparkle 2.10.1 does not read the feed
-again (`SPUUpdater`, `checkForUpdatesWithDriver`), so that Mac gets the fix only from the bad version's own check, or by hand
-from the website. If the bad version may not start, say so on the release page and the website, with the download of the
-version before. Sparkle's documentation names no way to drop a downloaded update.
+again (`SPUUpdater`, `checkForUpdatesWithDriver`). Such a Mac gets the fix from the bad version's own check, or by hand from
+the website. A person can also drop the waiting update: cmds › Check for Updates… shows it, and Skip This Version cancels it
+(from Sparkle's `SPUUserDriver.h` and source, not tried yet). cmds cannot do that for them today. If the bad version may not
+start, say all this on the release page and the website, next to the download of the version before.
 
 ### Website (cmds.n-n.tokyo)
 
