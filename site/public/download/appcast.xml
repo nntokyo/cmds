@@ -7,26 +7,38 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.171.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.171.1</link>
-      <sparkle:version>198</sparkle:version>
-      <sparkle:shortVersionString>0.171.1</sparkle:shortVersionString>
+      <title>cmds 0.171.2</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.171.2</link>
+      <sparkle:version>200</sparkle:version>
+      <sparkle:shortVersionString>0.171.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 24 Dec 2026 06:39:30 GMT</pubDate>
+      <pubDate>Thu, 24 Dec 2026 13:18:41 GMT</pubDate>
       <description><![CDATA[
+<h3>変更</h3>
+<ul>
+<li>何もしていないときの負荷を減らしました（#1155）：ワークスペースの一覧を求められたときの処理が約半分の時間で済みます。</li>
+</ul>
 <h3>修正</h3>
 <ul>
-<li>ブラウザ（#1270・#1273）：エージェントが操作しているページのワークスペースを表示してから離れても、ページが描かれ続けます。これまでは止まったままになり、ページの表示を待つ操作が時間切れになることがありました。</li>
+<li>ターミナル（#1288）：Ghostty の設定で外観ごとのテーマ（<code>theme = light:名前,dark:名前</code>）を使っていると、新しい端末でコマンドが実行されず、cmds の環境変数も渡らない問題を直しました。0.169.0 からの不具合で、SSH のペインやエージェントの状態表示も動きませんでした。</li>
+<li>ブラウザ（#1274）：複数の画面サイズを並べた表示で、ウインドウが隠れているとエージェントの画面取得が終わらないことがある問題を直しました。</li>
+<li>ファイルとターミナル（#1274）：表示していないワークスペースのペインからの確認（同じ名前のファイル、クリップボードを求めるプログラム）を、メインウインドウにワークスペース名つきで表示します。これまでは、答えるまですべてのターミナルとエージェントが止まったり、見えない場所に表示されたりしました。</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Less work while nothing happens (#1155): listing the workspaces takes about half the processor time.</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Browser (#1270, #1273): a page an agent works on keeps drawing after you show its workspace and leave it again. Before, it stood still, and waiting for something on the page could time out.</li>
+<li>Terminals (#1288): with a theme for each appearance in the Ghostty config (<code>theme = light:NAME,dark:NAME</code>), a new terminal runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead; SSH panes and agents' reports did not work either.</li>
+<li>Browser (#1274): with several devices side by side, an agent's snapshot of a page whose window is covered no longer waits for ever.</li>
+<li>Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it was answered, or opened where nobody could see it.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.171.1/cmds-0.171.1.dmg" length="28588036" type="application/octet-stream" sparkle:edSignature="T0iNchNODERQsRRINv+tHfEKJJ8xSKpRgrFdKjR0SvzdzD2g6hKMW1He8/+aZmdoDKQAcyJXtRtsAYIPfNHgBw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.171.2/cmds-0.171.2.dmg" length="28863562" type="application/octet-stream" sparkle:edSignature="jyjVl4WXytj+7Waa0LAaUWOF8woevjEKOhRimtGIilxpuWPb/gRBVu1Oxzr5CSPtMKgey2FsYe+BOv1syOwSDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: TsPZeBBlvYVB7VmLwR2z+U51yo14rV7Off5txVaKQaHmF51vKzJ+VNwdtwjHHnjlmGGGEHPBApeAklQ2dww1Dg==
-length: 1828
+edSignature: cear0mL+76E/FWH+Q2o5rLDqK9+6CoA+WD23aOMI41z9XpemrkBmXscCyUHrgdqqVX5/9PZe+W3PNVtncZveBA==
+length: 3443
 -->
