@@ -54,7 +54,7 @@ q29eec7ff  p12  sales  place 2 · behind 1  Then tidy the folder
 Reasons: the agent is working; it asks for input or permission; it shows a numbered choice (a permission prompt or a
 question); its input box is not on screen (a dialog, or a screen cmds cannot read); a person is typing (a key in the last 10 seconds, or Japanese still being composed), or its input box holds typed text; no
 agent runs in the pane (a shell is never typed into: start the agent, the instruction then goes in); another program
-runs in the pane; a schedule run, account switch or resume is using the pane; the pane's agent account is at its limit
+runs in the pane; `ssh` was started in the pane after the instruction was kept (it waits until `ssh` ends); a schedule run, account switch or resume is using the pane; the pane's agent account is at its limit
 (it waits for a switch or the reset; [accounts](ai-agents.md#when-an-account-hits-its-limit)); the pane is not open.
 A Codex pane counts as at its limit while one of Codex's usage windows is used up and has not reset, or after Codex
 refused a turn at its usage limit, by the newest figures Codex wrote (without a reset time: for 2 hours, then one
@@ -72,7 +72,29 @@ was seen starting on it), `unconfirmed` (typed with Return, the agent was not se
 agent left the foreground between the paste and Return; nothing more was typed) or `cancelled`. An instruction is typed
 once and never again. `cmds queue cancel ID` takes out one that still waits.
 
-`cmds send` is unchanged: it types at once, whatever the pane is doing.
+A pane where `ssh` runs is refused at `add`: cmds cannot tell when an agent on the other side is free. (A shell command,
+`--shell`, waits until `ssh` ends.)
+
+#### `cmds send` instead of the queue
+
+`cmds send` types at once, with two exceptions. It types nothing while an input method is converting text in the pane, or while
+the agent there shows a question or a dialog. It then exits 4, and the message says why: `not typed (question): …`. A script should
+check for exit code 4 and try again later, or leave the answer to a person.
+
+| To do | Before | Now |
+|---|---|---|
+| Answer a question on screen (a person's terminal only) | `cmds send --pane p3 1` | `cmds send --pane p3 --answer 1` |
+| Send only when nobody's text is in the way | type a character and look (never do this) | `cmds send --pane p3 --if-empty --enter 'Run the tests'` |
+| See what the input holds | read the screen | `cmds read --pane p3 --json`, field `input.state` |
+
+`input.state` is `empty`, `suggestion` (the agent's pale hint in an empty box), `typed` (text not sent), `question`, `dialog` or
+`unknown`. For 1 second after a send, `--if-empty` types nothing (`unknown`): the screen may not show the sent text yet. For Claude
+Code on a server, reached with `ssh`, cmds reads the input box from the screen; when it sees no box there it says `unknown`, and
+`--if-empty` types nothing. When the agent on the server does not report to
+cmds, its questions are not recognised, so a person's plain `cmds send` still goes in there.
+
+A numbered list for Codex or Antigravity goes in with `--enter` in one send: while the list waits in their input, cmds takes it for a
+question.
 
 ### Shell commands for a terminal pane
 

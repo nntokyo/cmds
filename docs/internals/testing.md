@@ -110,8 +110,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   sheet it opens with `debug.close_confirm` (`answer`, `button` 0 = Cancel, 1 = Send). With `order` instead, it clicks that team
   map order link (`orders` lists the page's order ids); its read-only record sheet has one button (0).
   `debug.terminal_key {pane, key?, mods?, release?, reconnect?}` (#919) presses `return`, `tab` or one character in a terminal pane
-  through its view's `keyDown`, and with `reconnect` presses the SSH no-answer bar's Reconnect; returns `noAnswerBar`
-  and `watching`. A fake `ssh` first in the test instance's `PATH` (a small program in raw mode that echoes until a
+  through its view's `keyDown`, and with `reconnect` presses the SSH no-answer bar's Reconnect; returns `noAnswerBar`,
+  `watching` and `composing`; `compose` holds text as an input method does ("" ends it) and `commit` inserts it (#1305: no real
+  input method can be driven like this). A fake `ssh` first in the test instance's `PATH` (a small program in raw mode that echoes until a
   flag file exists) stands for a host that stops answering.
   `debug.vt_replay {parts, sizes}` (#1047) writes raw output files into an off-screen libghostty surface (no pane,
   no window shown), each part at its size (`sizes`: columns and rows per part), and returns the screen as the terminal
