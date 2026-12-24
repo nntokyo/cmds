@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Isolated instances (`CMDS_SUPPORT_DIR`, #1298) leave more of the cmds in use alone: they count their workspaces and
   panes for themselves, an update test puts back the time of the last update check, and choices such as the last SSH host
   are their own.
+- On a Mac under heavy load cmds is less likely to freeze for long when macOS is slow to tell how another program was started (#1291): it
+  goes on after half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
 
 ## [0.172.0] - 2026-12-25
 

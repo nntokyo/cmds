@@ -102,6 +102,7 @@ App/Sources/Workspace/AppController.swift	1	one shot, one pending: the session s
 App/Sources/Workspace/MetadataMonitor.swift	2	2 s timer for the app's life, scans every 6 s unwatched; one shot: 2nd scan after 1 s
 App/Sources/Workspace/Pane+Chat.swift	4	one shot: Return after a paste; 0.2 s looks for 10 s at most; two bounded DEBUG waits
 App/Sources/Workspace/Pane.swift	2	one shots: progress cleared 15 s after its last report; a command wait's timeout
+App/Sources/Workspace/PaneInput.swift	1	once: a DEBUG stand-in for a slow macOS (CMDS_DEBUG_SLOW_ARGUMENTS)
 App/WakeHelper/main.swift	1	one shot: the helper exits 60 s after its last connection closed
 Packages/CmdsCore/Sources/CmdsCore/Files/SSHFileConnection.swift	1	bounded: up to 20 looks, 25 ms apart, for the rest of ssh's stderr
 Packages/CmdsCore/Sources/CmdsCore/Files/TransferQueue.swift	1	one shot, one pending: transfer changes told at most every 0.1 s

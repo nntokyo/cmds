@@ -413,8 +413,7 @@ extension AppController {
         }
         // Background commands the agent started would end with it: wait for them, up to the limit or "Switch Now".
         // Time Claude Code spends busy meanwhile counts toward the limit.
-        let agent = terminal.foregroundProcessGroupID.flatMap { PaneProcessProbe.claudePID(onTerminalOf: $0) }
-        let running = agent.map { PaneProcessProbe.backgroundCommands(agentPID: $0) } ?? []
+        let running = terminal.foregroundProcessGroupID.map { PaneProcessProbe.backgroundCommands(onTerminalOf: $0) } ?? []
         change.lastBackgroundProbe = now
         if !running.isEmpty, !change.switchNow,
            now.timeIntervalSince(change.backgroundSince ?? now) < ClaudeBackgroundCommands.waitLimit {

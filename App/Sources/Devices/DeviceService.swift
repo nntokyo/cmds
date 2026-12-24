@@ -590,7 +590,9 @@ final class DeviceService {
         AppController.shared.workspaces.contains { workspace in
             workspace.orderedPanes.contains { pane in
                 guard pane.ssh == nil, !pane.isClosing, let group = pane.terminal?.foregroundProcessGroupID else { return false }
-                return FlutterRun.parse(PaneProcessProbe.arguments(group, max: 256)) != nil
+                // Late (#1291): it may be one, and its device is in use.
+                guard let arguments = PaneProcessProbe.argumentsInTime(group, max: 256) else { return true }
+                return FlutterRun.parse(arguments) != nil
             }
         }
     }
