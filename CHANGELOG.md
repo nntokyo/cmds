@@ -22,8 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
   the command ran. Before, the pane closed with the command.
-- Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier
-  takes about as long as the first. About 400 messages are drawn at a time; Show Later, and Find, go on to the newer ones.
+- Chat (#1280): cmds stops for a shorter time in long conversations. About 400 messages are drawn at a time; Show Later, and
+  Find, go on to the newer ones. In a very long conversation (over a thousand messages) it can still stop for a few seconds,
+  rarely for more than ten.
 - iPhone chat (#1281; comes with the next iPhone version, not with a Mac release): when the Mac does not answer a message within 30 seconds, the chat says so and puts the message back in
   the box, instead of waiting without an end. If the answer comes later after all, the message leaves the box again, or
   the chat says it was sent when you have changed it meanwhile.
