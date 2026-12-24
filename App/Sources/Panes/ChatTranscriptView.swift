@@ -31,10 +31,10 @@ final class ChatTranscriptView: NSView {
     var composerState: ((_ reusingScreen: Bool) -> ChatComposerView.State)?
     let composer = ChatComposerView()
 
-    static let pageSize = 200
-    /// Drawing, laying out and removing views takes longer the more there are, more than in proportion: leaving a chat with
-    /// 1,600 drawn took about 2.8 s (#1280).
-    static let maxDrawn = pageSize * 2
+    /// Made at one time; each message takes about 3 ms to make and lay out, in which the app does nothing else (#1280).
+    static let pageSize = 80
+    /// Memory, and the time it takes to remove or place them again, grow with the views drawn (#1280).
+    static let maxDrawn = 400
     /// How often the transcript is checked for new lines while the view is in a window.
     static let refreshInterval: TimeInterval = 1
 
@@ -65,8 +65,6 @@ final class ChatTranscriptView: NSView {
 
     /// Where the reader was (#695): kept by the pane while its CLI is shown, given to the next chat view.
     struct Position {
-        var firstShown: Int?
-        var endShown: Int?
         var atBottom: Bool
         /// The item at the top of the view (index in the transcript) and how far down it the view starts (a share
         /// of its height): right after another width or text size too.
@@ -87,7 +85,7 @@ final class ChatTranscriptView: NSView {
     }
 
     var position: Position {
-        Position(firstShown: firstShown, endShown: endShown, atBottom: isScrolledToBottom, anchor: topAnchor(),
+        Position(atBottom: isScrolledToBottom, anchor: topAnchor(),
                  openTools: openTools, expandedTools: expandedTools)
     }
 
@@ -624,6 +622,12 @@ final class ChatTranscriptView: NSView {
     /// The items not drawn behind "Show Later".
     var laterItems: ArraySlice<ChatTranscript.Item> { items[min(endShown ?? items.count, items.count)...] }
 
+    /// The page to draw when the view starts at `item` of `count`: a quarter of it above, the rest fills the view.
+    private func page(at item: Int, of count: Int) -> (start: Int, end: Int?) {
+        let start = max(0, min(item - Self.pageSize / 4, count - Self.pageSize))
+        return (start, start + Self.pageSize < count ? start + Self.pageSize : nil)
+    }
+
     /// Draws `item` and those around it when it is not drawn (Find going to a hit behind "Show Earlier" or "Show Later").
     func showItems(around item: Int) {
         guard let first = firstShown, items.indices.contains(item), item < first || item >= endShown ?? items.count else { return }
@@ -981,12 +985,9 @@ final class ChatTranscriptView: NSView {
         }
         let restoringNow = wasShown ? nil : restoring
         if let restoringNow, firstShown == nil {
-            // The same first item as before, and at least the anchor's (more items may have come meanwhile).
-            let wanted = [restoringNow.firstShown, restoringNow.anchor?.item].compactMap { $0 }.min()
-            if let wanted, wanted < newItems.count {
-                // At the bottom a page and a half would be left of it (below).
-                firstShown = restoringNow.atBottom ? max(wanted, newItems.count - Self.pageSize) : wanted
-                endShown = restoringNow.endShown.flatMap { $0 > wanted && $0 < newItems.count ? $0 : nil }
+            // The page around the item it was at, not everything that was drawn; at the bottom, the last page (below).
+            if !restoringNow.atBottom, let item = restoringNow.anchor?.item, item < newItems.count {
+                (firstShown, endShown) = page(at: item, of: newItems.count)
             }
         }
         // First read with a position to restore: not "at the bottom" (an empty document is), so nothing is trimmed.
@@ -1765,8 +1766,12 @@ extension ChatTranscriptView: TextSizeActions {
         let atBottom = isScrolledToBottom
         let anchor = atBottom ? nil : topAnchor()
         let all = items
-        // At the bottom only the last page is drawn again, not every item Show Earlier drew, to be trimmed (#1028).
-        if atBottom, let first = firstShown { firstShown = max(first, all.count - Self.pageSize) }
+        // Only a page is drawn again, not every item Show Earlier drew (#1028, #1280).
+        if let anchor, itemViews.count > Self.pageSize {
+            (firstShown, endShown) = page(at: anchor.item, of: all.count)
+        } else if atBottom, let first = firstShown {
+            firstShown = max(first, all.count - Self.pageSize)
+        }
         itemViews.forEach { stack.remove($0) }
         itemViews = []
         items = Array(all.prefix(firstShown ?? 0))
