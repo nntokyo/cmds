@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.172.1] - 2026-12-26
+
 ### Fixed
 
 - Chat (#1280): cmds no longer stops for seconds in long conversations, however far back you went: each message is laid out by
