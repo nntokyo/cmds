@@ -21,7 +21,9 @@ extension Pane {
     func agentInFront(_ terminal: TerminalSurface, now: Date) -> AgentKind? {
         guard ssh == nil, now.timeIntervalSince(terminalStartedAt) >= PaneReadiness.localStartDelay,
               let leader = terminal.foregroundProcessGroupID else { return nil }
-        return PaneProcessProbe.agentKind(of: PaneProcessProbe.frontProcess(ofGroup: leader))
+        let front = PaneProcessProbe.frontProcess(ofGroup: leader)
+        // Another user's process (`su`, then `claude`) cannot be read: not this pane's agent, as in `classify`.
+        return PaneProcessProbe.startDate(of: front) == nil ? nil : PaneProcessProbe.agentKind(of: front)
     }
 
     /// A Claude Code subagent of the agent here is running.

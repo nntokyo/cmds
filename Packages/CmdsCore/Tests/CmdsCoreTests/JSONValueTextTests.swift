@@ -46,6 +46,21 @@ final class JSONValueTextTests: XCTestCase {
         }
     }
 
+    /// A field added to one of these must be written as well.
+    func testEveryFieldIsWritten() throws {
+        func fields(_ message: Any) -> Set<String> { Set(Mirror(reflecting: message).children.compactMap(\.label)) }
+        func keys(_ value: JSONValue?) -> Set<String> {
+            if case .object(let object)? = value { Set(object.keys) } else { [] }
+        }
+        func written<T: Encodable>(_ message: T) throws -> JSONValue {
+            try JSONDecoder().decode(JSONValue.self, from: JSONLineBuffer.encodeLine(message))
+        }
+        let response = RPCResponse(id: 1, result: 1, error: .notFound("x")), event = RPCEvent(event: "e", params: 1)
+        XCTAssertEqual(try keys(written(response)), fields(response))
+        XCTAssertEqual(try keys(written(response)["error"]), fields(RPCError.notFound("x")))
+        XCTAssertEqual(try keys(written(event)), fields(event))
+    }
+
     func testMessages() throws {
         let nested: JSONValue = ["empty": [:], "none": .null, "list": [], "deep": [["a": [1, 2.5, true, false, .null, "x"]], []]]
         try check(RPCResponse(id: 1, result: nested))

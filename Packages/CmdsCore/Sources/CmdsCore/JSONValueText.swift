@@ -2,7 +2,7 @@ import Foundation
 
 /// A message of the socket API that writes its own JSON text. An answer listing the workspaces was built as a `JSONValue`
 /// and then encoded once more, value by value, by `JSONEncoder`, on the main thread (#1155); this writes the text in one
-/// pass. The same JSON as from that encoder without escaped slashes; only the order of an object's keys is open in both.
+/// pass. A field added to a message has to be written here too (`JSONValueTextTests` checks). The same JSON as from that encoder without escaped slashes; only the order of an object's keys is open in both.
 protocol JSONTextWritable {
     /// Throws for a number JSON has no text for (not finite), as `JSONEncoder` does.
     func write(to text: inout [UInt8]) throws
