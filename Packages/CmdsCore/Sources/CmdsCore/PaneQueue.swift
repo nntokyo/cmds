@@ -375,18 +375,18 @@ public enum PaneQueueTiming {
         }
     }
 
-    /// How often a pane is looked at while its agent reports that it works.
-    public static let busyLookInterval: TimeInterval = 2
-
-    /// Whether this tick looks at the pane (its processes and screen), `sinceLook` after the last look, which said
-    /// `hold`. A Claude Code or Codex that reports it works (`activity`, now) is never typed into, whatever its screen
-    /// shows, so then a look every `busyLookInterval` is enough (#1225); the first tick after its work looks at once.
-    /// The Antigravity CLI reports no turns: only its screen tells.
-    public static func looks(phase: Phase, hold: PaneQueueHold?, agent: AgentKind?, activity: AgentActivity,
-                             sinceLook: TimeInterval?) -> Bool {
-        guard phase == .waiting, hold == .busy, agent == .claude || agent == .codex, activity == .busy,
-              let sinceLook, sinceLook >= 0 else { return true }
-        return sinceLook >= busyLookInterval
+    /// What `hold` means for the next look at the pane (`PaneLooks`), with the `agent` seen and what it reports.
+    public static func obstacle(_ hold: PaneQueueHold, agent: AgentKind?, report: PaneLooks.Report) -> PaneLooks.Obstacle {
+        switch hold {
+        case .busy:
+            // Else a working line on screen, or a screen that has to settle. The Antigravity CLI reports no turns: only its
+            // screen tells.
+            let works = report.activity == .busy || report.subagentRunning
+            return works && (agent == .claude || agent == .codex) ? .work : .passing
+        case .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .accountLimited,
+             .agentInPane, .notOwnShell, .noShellIntegration: return .held
+        case .otherInput, .paneNotFound, .notAtPrompt: return .passing
+        }
     }
 
     /// The agents whose input box cmds reads, so it knows when to type (#919: others are refused at `add`). The

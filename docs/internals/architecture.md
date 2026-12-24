@@ -515,7 +515,7 @@ CLI `cmds-cli/ScheduleCommands.swift`. Behaviour: [guide/schedules.md](../guide/
   `confirming` → ended. A 0.3 s tick builds a `ScheduleRunTiming.Observation` of the pane (the `PaneObservation` of
   "Typing into panes by itself" above, plus the agent kind of the foreground process, the reported session id,
   account switch, queued resume, a numbered choice or a working line on screen) and does what
-  `ScheduleRunTiming.step` says. Claude Code is idle by `PaneReadiness.isAgentIdle`; Codex, which has no hooks in
+  `ScheduleRunTiming.step` says; every 2 s while the agent works or something stays in the way (`PaneLooks`, #1264). Claude Code is idle by `PaneReadiness.isAgentIdle`; Codex, which has no hooks in
   cmds, only by the stricter `PaneReadiness.isCodexIdle` (its session file matched and quiet for 90 s, the screen
   unchanged for 5 s, no `esc to interrupt` in the bottom lines). Each typing step moves the
   run on, so nothing is typed twice. Ended runs go to the history (50 per schedule, 300 in all, 90 days;
@@ -828,7 +828,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Automatic compaction (`ContextWatch`) | the context figure at the threshold, agent idle 5 minutes | 3 tries, 30 minutes apart, 2 hours after one that ran | the pane's own agent reports a figure more than 10 points below the threshold |
 | Carry on after API and network errors (`Recovery`) | the error on screen for 3 minutes | 3 lines an hour, 6 in a row | 30 minutes idle with the input box on screen and no error, or a person typing in the pane |
 | Chat table drawn for its width (`ChatTableWidth`) | the text's width, which its own height changes through a scroll bar that takes room | no limit needed: it is drawn again for a wider place only from 24 points on, more than a scroll bar takes | — |
-| Queued lines (`PaneQueue`) | the agent free | typed once; `enteredAt` is saved before Return, so a line is never typed after a restart too; confirmation gives up after 20 s | — |
+| Queued lines (`PaneQueue`) | the agent free | typed once; `enteredAt` is saved before Return, so a line is never typed after a restart too; confirmation gives up after 20 s. The screen is read every 0.3 s, every 2 s while something stays in the way (`PaneLooks`, #1264) | — |
 | Told to go on after a restart (`RestartNotes`) | cmds starts and the agent or its jobs were cut off | 3 restarts in a row (saved with the session), then a notification | the agent worked and is idle, an hour or more after it was told |
 | Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front | a new switch |
 | Shell started again under a cut-off agent (`ShellRestart`, `ShellRestartCount`) | the shell ended while its agent ran | once in 60 s (sooner: the pane closes); the agent is resumed by itself 3 times in a row, then only offered, with a notification | an hour without a restart, or a person resumes it |
