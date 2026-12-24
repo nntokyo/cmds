@@ -21,7 +21,7 @@ The two design pages are the source of truth for the overview. Details stay in `
 | `App/Sources` | The Mac app. `Workspace/AppController.swift` owns the state, on the main actor |
 | `Packages/CmdsCore` | Rules and data types shared by the Mac app, the CLI and the phone; the CLI is in `Sources/cmds-cli` |
 | `Packages/CmdsSSH` | SSH client, linked by the phone app only |
-| `iOS/Sources`, `Widget/Sources`, `Shared` | The phone app, the Mac widget, what they share |
+| `iOS/Sources`, `Widget/Sources`, `Shared` | The phone app, the Mac widget, texts shared by the Mac app and the phone app |
 | `site` | Website and update feed (`site/public` is published) |
 | `scripts/ci`, `scripts/release` | Checks and release steps |
 | `vendor/ghostty`, `vendor/ghostty-patches` | The terminal engine (submodule) and cmds' patches |
