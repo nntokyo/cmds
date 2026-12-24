@@ -230,10 +230,11 @@ final class ChatFind {
         return (item, hits[..<index].reversed().prefix { itemIndex(of: $0) == item }.count)
     }
 
-    /// Selects that hit without scrolling; none when its item is no longer drawn.
+    /// Selects that hit without scrolling; when its item is no longer drawn, the one `search` chose stays.
     func select(_ place: (item: Int, number: Int)) {
         let same = hits.indices.filter { itemIndex(of: hits[$0]) == place.item }
-        index = same.isEmpty ? nil : same[min(place.number, same.count - 1)]
+        guard !same.isEmpty else { return }
+        index = same[min(place.number, same.count - 1)]
         tint(scrolls: false)
     }
 

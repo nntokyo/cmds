@@ -1050,9 +1050,12 @@ final class ChatTranscriptView: NSView {
         }
         items = newItems
         // Followed at the bottom for long: the oldest views go, so the chat keeps about a page and a half.
-        // Not when the rest would leave the view partly empty (short rows in a tall window): Show Earlier filled it.
-        if atBottom, itemViews.count > Self.pageSize * 3 / 2, case let drop = itemViews.count - Self.pageSize,
-           stack.bounds.height - frameInDocument(itemViews[drop]).minY > scroll.contentView.bounds.height {
+        if atBottom, itemViews.count > Self.pageSize * 3 / 2 {
+            var drop = itemViews.count - Self.pageSize
+            // The rest would leave the view partly empty (short rows in a tall window), where Show Earlier filled it.
+            if stack.bounds.height - frameInDocument(itemViews[drop]).minY <= scroll.contentView.bounds.height {
+                drop = max(0, itemViews.count - Self.maxDrawn)
+            }
             itemViews[..<drop].forEach { stack.remove($0) }
             itemViews.removeFirst(drop)
             self.firstShown = firstShown + drop
@@ -1155,11 +1158,12 @@ final class ChatTranscriptView: NSView {
         return scroll.contentView.bounds.maxY >= document.frame.height - 24
     }
 
-    /// At its bottom before a new size (a split, a resize): there again once the messages are laid out for it (#1297).
+    /// At its bottom before a new size (a split, a resize, also of a chat not shown now): there again once the messages
+    /// are laid out for it (#1297).
     private var staysAtBottom = false
 
     override func setFrameSize(_ newSize: NSSize) {
-        if loaded, window != nil, newSize != frame.size, !staysAtBottom, isScrolledToBottom {
+        if loaded, newSize != frame.size, !staysAtBottom, isScrolledToBottom {
             staysAtBottom = true
             DispatchQueue.main.async { [weak self] in
                 self?.staysAtBottom = false
