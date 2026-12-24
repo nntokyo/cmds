@@ -501,16 +501,20 @@ phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Anti
   interrupted, notice, images, thinking), a newer one shows as a note. Tool results and command output are cut at
   2,000 characters, other text at 24,000; images are sent as a count only.
 - **Pages** are the Mac chat view's: 200 items, fewer when their text passes 256 KB (`SyncChat.page`).
-- **`composer {agent, state, working, question?, options?}`**: what the message box may do now, from the agent's
+- **`composer {agent, state, working, question?, options?, ownAnswer?}`**: what the message box may do now, from the agent's
   screen (`ChatSendGate`): `ready`, `question` (its numbered options), `typed`, `otherMode`, `notAtPrompt`, `working`
-  (agy while it works), `notRunning`; an unknown state reads as not at the prompt.
+  (agy while it works), `notRunning`; an unknown state reads as not at the prompt. `ownAnswer` (#1282): the number of
+  the option that takes the person's own words, only for Claude Code's selector with one question and one choice
+  (`OwnAnswer.question`); an older Mac leaves it out and the phone offers the choices only.
 - **`chatAction {id, paneID, action, text?, number?, label?, question?}`** → **`chatActionResult {id, ok, reason?}`**:
   `send` pastes `text` into the agent's input and presses Return only when the agent shows it there
   (`AppController.chatSend`, as the Mac's chat view; `unsent` when it does not, the text stays in the agent's input);
   `pick` (with `label`, required) picks option `number` only while the question on screen still reads `question` with
-  that option's `label` (`questionChanged` otherwise); `stop` presses Esc only while the agent works. Refused with `notNow` when the message
+  that option's `label` (`questionChanged` otherwise); `answer` types `text` (one line, 500 characters, `OwnAnswer`)
+  into "Type something else" while the screen asks `question`, and presses Return once the screen shows that text
+  (`AppController.chatAnswer`; `unsent` when it was typed and not sent); `stop` presses Esc only while the agent works. Refused with `notNow` when the message
   box may not do that, `noChat`, `invalid` (empty, over 16 KB, unknown action) or `rateLimited` (the `input` limits).
-- **Who acts.** A paired phone is its owner's, as its `input` already is: its sends, picks and Stop count as the
+- **Who acts.** A paired phone is its owner's, as its `input` already is: its sends, picks, answers and Stop count as the
   person's (`noteHumanInput`), not as an agent's. The guard of #858/#965 (an agent may not type into another pane that
   asks the person something) is for calls from agents' panes and does not apply. A phone could already type the same
   keys into the terminal, so this adds no new power.

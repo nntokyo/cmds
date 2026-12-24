@@ -37,10 +37,11 @@ extension ClientMessage {
         public var paneID: String
         /// `SyncChatAction` raw value, as a string so a newer phone's action reaches an older Mac (refused there).
         public var action: String
-        /// `send`: the message (at most `SyncChat.maxMessageBytes` bytes of UTF-8).
+        /// `send`: the message (at most `SyncChat.maxMessageBytes` bytes of UTF-8). `answer`: one line of at most
+        /// `OwnAnswer.limit` characters.
         public var text: String?
         /// `pick`: the option's number, its label and the question, as the phone showed them; refused unless the
-        /// question on screen is still that one.
+        /// question on screen is still that one. `answer`: the question.
         public var number: Int?
         public var label: String?
         public var question: String?
@@ -64,6 +65,8 @@ public enum SyncChatAction: String, Codable, Equatable, Sendable, CaseIterable {
     case send
     /// Picks option `number` of the agent's question.
     case pick
+    /// Answers the agent's `question` with `text` instead of an option (`SyncChatComposer.ownAnswer`, #1282).
+    case answer
     /// Esc, while the agent works on a turn.
     case stop
 }
@@ -181,6 +184,9 @@ public struct SyncChatComposer: Codable, Equatable, Sendable {
     public var working: Bool
     public var question: String?
     public var options: [Option]?
+    /// The number of the option that takes an answer in the person's own words (`answer`); absent when the question has
+    /// none, cmds cannot type there (several questions, a multiple choice, agy), or from an older Mac.
+    public var ownAnswer: Int?
 
     public struct Option: Codable, Equatable, Sendable {
         public var number: Int
@@ -192,15 +198,23 @@ public struct SyncChatComposer: Codable, Equatable, Sendable {
         }
     }
 
-    public init(agent: String, state: String, working: Bool, question: String? = nil, options: [Option]? = nil) {
+    public init(agent: String, state: String, working: Bool, question: String? = nil, options: [Option]? = nil,
+                ownAnswer: Int? = nil) {
         self.agent = agent
         self.state = state
         self.working = working
         self.question = question
         self.options = options
+        self.ownAnswer = ownAnswer
     }
 
     public var canSend: Bool { state == "ready" }
+
+    /// Proof that `question` is no longer asked: the agent is at its prompt, or asks something else. Not a state that
+    /// may pass with the question still there (the Mac's terminal scrolled back, another program in front for a moment).
+    public func isPast(question: String?) -> Bool {
+        state == "ready" || state == "question" && self.question != question
+    }
 }
 
 public enum SyncChat {

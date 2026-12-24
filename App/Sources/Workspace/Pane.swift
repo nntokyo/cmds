@@ -149,6 +149,10 @@ final class Pane {
     /// The last usage report came from a process on this pane's terminal (#865): only then may its context figure
     /// lead to an automatic compaction. Codex's figure, read by cmds from its session file, counts as its own.
     var agentReportIsOwn = false
+    /// When the person last acted in this pane's chat on the phone, as noted for the terminal (`lastKeyDownAt`, #1282).
+    var phoneChatActedAt: Date?
+    /// When the phone last picked an option of a question here.
+    var phonePickedAt: Date?
     /// The account its Claude Code's reported config directory names, kept between reports (#1165).
     var accountLookup = ClaudeAccountLookup()
     /// Automatic compaction's state for this pane (`ContextWatchRunner`).

@@ -13,8 +13,6 @@ extension AppController {
     static let teamAnswerKey = "orchestration.teamAnswer"
     static var teamAnswerEnabled: Bool { AppSettings.shared.defaults.bool(forKey: teamAnswerKey) }
 
-    /// Characters a typed answer may have.
-    static let answerTextLimit = 500
     /// Reads while waiting for a key to show (every `answerCheckInterval`, about 3 s in all).
     static let answerCheckInterval: TimeInterval = 0.15
     static let answerChecks = 20
@@ -59,19 +57,70 @@ extension AppController {
         guard let keys = first.cursorKeys(to: target), let terminal = pane.terminal else {
             throw RPCError.invalidParams("the question's cursor cannot be found")
         }
-        let fixed = Self.fixedLabels(first, own: first.ownAnswerNumber)
+        if text != nil, !Self.answering.insert(pane.id).inserted { throw RPCError.invalidParams("cmds is typing into \(pane.id)") }
+        defer { if text != nil { Self.answering.remove(pane.id) } }
+        var typed = false
+        let (now, answer) = try await typeAnswer(pane, terminal, question: wanted, first: first, target: target, keys: keys,
+                                                 text: text, typed: &typed)
+        answerLog.info("team answer to \(pane.id, privacy: .public) from \(from, privacy: .public): option \(target)")
+        return .object(["pane": .string(pane.id), "question": .string(now.question ?? now.heading),
+                        "choice": .number(Double(target)), "answer": .string(answer)])
+    }
 
+    /// Panes an answer in one's own words is being typed into: one at a time.
+    private static var answering: Set<String> = []
+
+    /// The person's own answer from the phone's chat (#1282) to the question `question`, typed into Claude Code's "Type
+    /// something else"; nil once it was sent, else why not. Not an agent's: Settings' switch for those does not apply.
+    func chatAnswer(_ pane: Pane, question: String, text: String) async -> SyncChatRefusal? {
+        guard OwnAnswer.problem(text) == nil else { return .invalid }
+        guard let terminal = pane.terminal, let screen = terminal.liveScreenText() else { return .noChat }
+        let columns = terminal.gridSize?.cols
+        guard let shown = OwnAnswer.question(onScreen: screen, columns: columns), shown.question == question else { return .questionChanged }
+        // What the phone did a moment ago (the message or answer before this question) is the same person, not somebody
+        // typing at the Mac.
+        let acted = pane.phoneChatActedAt
+        // A pick of an option may still press Return for about a second (`confirmPick`).
+        if let picked = pane.phonePickedAt, Date().timeIntervalSince(picked) < Self.pickCheckInterval * Double(Self.pickChecks + 2) { return .notNow }
+        guard let first = try? answerableQuestion(pane, question: question, typing: nil, columns: columns, person: acted),
+              let keys = first.cursorKeys(to: shown.number), Self.answering.insert(pane.id).inserted else { return .notNow }
+        defer { Self.answering.remove(pane.id) }
+        pane.notePhoneChatAction()
+        var typed = false
+        do {
+            _ = try await typeAnswer(pane, terminal, question: question, first: first, target: shown.number, keys: keys,
+                                     text: text, typed: &typed, columns: columns, person: pane.phoneChatActedAt)
+            return nil
+        } catch {
+            answerLog.info("own answer to \(pane.id, privacy: .public) not sent, typed: \(typed)")
+            if typed { return .unsent }
+            let still = terminal.liveScreenText().flatMap { OwnAnswer.question(onScreen: $0, columns: columns) }?.question == question
+            return still ? .notNow : .questionChanged
+        }
+    }
+
+    /// Moves the cursor to option `target`, types `text` there, and presses Return only when the screen shows it.
+    /// `typed`: the text went to the terminal (it may still be there after an error). `person`: when the person this is for
+    /// acted: not somebody else typing.
+    private func typeAnswer(_ pane: Pane, _ terminal: TerminalSurface, question wanted: String, first: ClaudeQuestionScreen,
+                            target: Int, keys: String, text: String?, typed: inout Bool, columns: Int? = nil,
+                            person: Date? = nil) async throws -> (now: ClaudeQuestionScreen, answer: String) {
+        let fixed = Self.fixedLabels(first, own: first.ownAnswerNumber)
         if !keys.isEmpty { terminal.typeText(keys) }
         // On "Type something else" Claude Code takes text at once ("enter to submit"), before any is typed.
         let own = target == first.ownAnswerNumber
-        var now = try await waitForQuestion(pane, question: wanted, fixed: fixed, of: first, typing: own) { screen in
-            screen.options.first(where: \.selected)?.number == target
+        // Either hint until the cursor is there: the agent may draw the move later than the first look.
+        var now = try await waitForQuestion(pane, question: wanted, fixed: fixed, of: first, typing: nil, columns: columns,
+                                            person: person) { screen in
+            screen.options.first(where: \.selected)?.number == target && screen.editingOwnAnswer == own
         }
         var answer = now.options.first { $0.number == target }?.label ?? ""
         if let text {
+            typed = true
             terminal.typeText(text)
             do {
-                now = try await waitForQuestion(pane, question: wanted, fixed: fixed, of: first, typing: true) { screen in
+                now = try await waitForQuestion(pane, question: wanted, fixed: fixed, of: first, typing: true, columns: columns,
+                                                person: person) { screen in
                     screen.editingOwnAnswer && screen.options.first(where: \.selected).map {
                         $0.number == target && Self.sameWords($0.label, text)
                     } == true
@@ -82,21 +131,21 @@ extension AppController {
             answer = text
         }
         // The last look before Return: still the same question, the cursor on the answer, nobody else typing.
-        let last = try answerableQuestion(pane, question: wanted, typing: text != nil)
+        let last = try answerableQuestion(pane, question: wanted, typing: text != nil, columns: columns, person: person)
         guard Self.fixedLabels(last, own: first.ownAnswerNumber) == fixed,
               let selected = last.options.first(where: \.selected), selected.number == target,
               text.map({ Self.sameWords(selected.label, $0) }) ?? true else {
             throw RPCError.invalidParams("\(pane.id)'s question changed; nothing was answered")
         }
         terminal.typeText("\r")
-        answerLog.info("team answer to \(pane.id, privacy: .public) from \(from, privacy: .public): option \(target)")
-        return .object(["pane": .string(pane.id), "question": .string(now.question ?? now.heading),
-                        "choice": .number(Double(target)), "answer": .string(answer)])
+        return (now, answer)
     }
 
     /// Claude Code in the foreground, asking `question` as a question (never a permission prompt), with nothing else
-    /// typing into the pane. `typing`: the cursor is on the own answer, which takes text ("enter to submit").
-    private func answerableQuestion(_ pane: Pane, question: String, typing: Bool = false) throws -> ClaudeQuestionScreen {
+    /// typing into the pane. `typing`: the cursor is on the own answer, which takes text ("enter to submit"); nil: either.
+    /// `columns`: the terminal's width when `question` was read with it. `person`: see `typeAnswer`.
+    private func answerableQuestion(_ pane: Pane, question: String, typing: Bool? = false, columns: Int? = nil,
+                                    person: Date? = nil) throws -> ClaudeQuestionScreen {
         guard let terminal = pane.terminal else { throw RPCError.invalidParams("the pane has no terminal") }
         let now = Date()
         let (foreground, group) = pane.inputForeground(terminal, now: now)
@@ -105,21 +154,21 @@ extension AppController {
         }
         if pane.isSwitchingAccount { throw RPCError.invalidParams("an account switch is moving \(pane.id)'s session") }
         if terminal.isComposing
-            || terminal.lastKeyDownAt.map({ now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet }) == true {
+            || terminal.lastKeyDownAt.map({ $0 != person && now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet }) == true {
             throw RPCError.invalidParams("someone is typing in \(pane.id)")
         }
         if scheduleRunner.active.contains(where: { $0.record.pane == pane.id }) || paneQueue.isTyping(in: pane) {
             throw RPCError.invalidParams("cmds is typing into \(pane.id)")
         }
         guard let text = terminal.liveScreenText() else { throw RPCError.invalidParams("\(pane.id)'s screen cannot be read") }
-        guard AskDetector.kind(.claude, screen: text) == .question, let screen = ClaudeQuestionScreen.parse(text) else {
+        guard AskDetector.kind(.claude, screen: text) == .question, let screen = ClaudeQuestionScreen.parse(text, columns: columns) else {
             throw RPCError.invalidParams("\(pane.id) does not show a question (a permission prompt is the user's to answer)")
         }
         // The question itself (its heading only when it has no text): headings are short and repeat.
         guard (screen.question ?? screen.heading) == question else {
             throw RPCError.invalidParams("\(pane.id) asks something else now")
         }
-        guard !screen.severalQuestions, !screen.multipleChoice, screen.editingOwnAnswer == typing else {
+        guard !screen.severalQuestions, !screen.multipleChoice, typing == nil || screen.editingOwnAnswer == typing else {
             throw RPCError.invalidParams("\(pane.id)'s question changed; answer it at the pane")
         }
         return screen
@@ -127,10 +176,11 @@ extension AppController {
 
     /// Reads the screen until `done`; throws when the question changes or the time is up.
     private func waitForQuestion(_ pane: Pane, question: String, fixed: [String], of first: ClaudeQuestionScreen,
-                                 typing: Bool = false, done: (ClaudeQuestionScreen) -> Bool) async throws -> ClaudeQuestionScreen {
+                                 typing: Bool?, columns: Int? = nil, person: Date? = nil,
+                                 done: (ClaudeQuestionScreen) -> Bool) async throws -> ClaudeQuestionScreen {
         for _ in 0..<Self.answerChecks {
             try await Task.sleep(nanoseconds: UInt64(Self.answerCheckInterval * 1_000_000_000))
-            let screen = try answerableQuestion(pane, question: question, typing: typing)
+            let screen = try answerableQuestion(pane, question: question, typing: typing, columns: columns, person: person)
             guard Self.fixedLabels(screen, own: first.ownAnswerNumber) == fixed, screen.heading == first.heading else {
                 throw RPCError.invalidParams("\(pane.id)'s question changed; nothing was answered")
             }
@@ -147,16 +197,12 @@ extension AppController {
 
     /// A typed answer: one line of text, no control characters.
     static func checkAnswerText(_ text: String) throws {
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, text.count <= answerTextLimit else {
-            throw RPCError.invalidParams("text must be 1 to \(answerTextLimit) characters")
-        }
-        let bad: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator]
-        guard !text.unicodeScalars.contains(where: { bad.contains($0.properties.generalCategory) }) else {
-            throw RPCError.invalidParams("text must be one line without control characters")
-        }
-        // A trailing backslash makes Claude Code's input take Return as a new line.
-        guard !text.trimmingCharacters(in: .whitespaces).hasSuffix("\\") else {
-            throw RPCError.invalidParams("text must not end with a backslash")
+        switch OwnAnswer.problem(text) {
+        case nil: return
+        case .empty, .tooLong: throw RPCError.invalidParams("text must be 1 to \(OwnAnswer.limit) characters")
+        case .control: throw RPCError.invalidParams("text must be one line without control characters")
+        case .backslash: throw RPCError.invalidParams("text must not end with a backslash")
+        case .misread: throw RPCError.invalidParams("text reads like a permission prompt or a check box; the user answers this one at the pane")
         }
     }
 

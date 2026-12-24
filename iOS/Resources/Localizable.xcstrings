@@ -702,6 +702,39 @@
         }
       }
     },
+    "An answer cannot end with a backslash." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答の最後にバックスラッシュは使えません。"
+          }
+        }
+      }
+    },
+    "An answer has at most %lld characters." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答は %lld 文字までです。"
+          }
+        }
+      }
+    },
+    "An answer is one line of plain text (no line breaks or joined emoji)." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答は 1 行の文字だけです（改行や、組み合わせた絵文字は使えません）。"
+          }
+        }
+      }
+    },
     "Another request came first." : {
       "localizations" : {
         "ja" : {
@@ -1003,6 +1036,39 @@
         }
       }
     },
+    "Copy Answer" : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答をコピー"
+          }
+        }
+      }
+    },
+    "Lines added: %lld, removed: %lld" : {
+      "comment" : "iPhone chat, VoiceOver: an edit",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加 %1$lld 行、削除 %2$lld 行"
+          }
+        }
+      }
+    },
+    "No result" : {
+      "comment" : "iPhone chat, VoiceOver: a tool's status",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果なし"
+          }
+        }
+      }
+    },
     "Not connected to the Mac" : {
       "comment" : "phone chat (#1028)",
       "localizations" : {
@@ -1024,6 +1090,28 @@
         }
       }
     },
+    "Reply from the agent" : {
+      "comment" : "iPhone chat, VoiceOver: a group; the time follows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントの返事"
+          }
+        }
+      }
+    },
+    "Running" : {
+      "comment" : "iPhone chat, VoiceOver: a tool's status",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行中"
+          }
+        }
+      }
+    },
     "Scrolls to the newest message." : {
       "comment" : "phone chat (#1028): Latest button hint",
       "localizations" : {
@@ -1031,6 +1119,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "いちばん新しいメッセージまで移動します。"
+          }
+        }
+      }
+    },
+    "Send Answer" : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答を送信"
+          }
+        }
+      }
+    },
+    "Output shortened" : {
+      "comment" : "iPhone chat, VoiceOver: a tool's result without its middle",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出力は一部省略"
           }
         }
       }
@@ -1053,6 +1163,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac の返事の前に接続が切れたため、行われていないかもしれません。もう一度行う前にチャットを確かめてください。"
+          }
+        }
+      }
+    },
+    "The Mac cannot type this answer safely, as it reads like a permission question. Switch to Terminal for it." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この回答は許可の確認と見分けがつかないため、Mac が安全に入力できません。ターミナルに切り替えて答えてください。"
+          }
+        }
+      }
+    },
+    "The Mac has answered now: your earlier answer was sent." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac から返事が届きました。先ほどの回答は送られています。"
           }
         }
       }
@@ -1086,6 +1218,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac から返事がないため、送られていないかもしれません。もう一度送る前にチャットを確かめてください（メッセージは入力欄に戻しました）。"
+          }
+        }
+      }
+    },
+    "The Mac has not answered, so your answer may not have been sent. Check the chat before sending it again (it is back in its box)." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac から返事がないため、回答が送られていない可能性があります。もう一度送る前にチャットを確かめてください（回答は回答欄に戻しました）。"
+          }
+        }
+      }
+    },
+    "The question was answered or changed in the meantime. Your answer was not sent." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その間に質問が回答されたか、変わりました。あなたの回答は送られていません。"
           }
         }
       }
@@ -4913,6 +5067,17 @@
         }
       }
     },
+    "Your message" : {
+      "comment" : "iPhone chat, VoiceOver: a group; the time follows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたのメッセージ"
+          }
+        }
+      }
+    },
     "“%@” presented a different identity than when you paired, so nothing was sent. If you reset its sync identity, pair again. Otherwise something else may be answering for it." : {
       "localizations" : {
         "ja" : {
@@ -5117,6 +5282,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "… %@ 文字は保持していません（長い出力は最初と最後だけを保持します）…"
+          }
+        }
+      }
+    },
+    "Your answer is typed under the agent's question but was not sent. Switch to Terminal to send it." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答はエージェントの質問の欄に入力されましたが、送られていません。ターミナルに切り替えて送ってください。"
+          }
+        }
+      }
+    },
+    "Your own answer" : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の言葉で答える"
           }
         }
       }

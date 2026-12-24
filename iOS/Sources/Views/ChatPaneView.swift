@@ -41,7 +41,7 @@ struct ChatPaneView: View {
                         if let chat {
                             // By index in the conversation, so rows keep their identity when an earlier page goes in front.
                             ForEach(Array(zip(chat.start..., chat.items)), id: \.0) { index, item in
-                                ChatItemRow(item: item).id(index)
+                                ChatItemRow(item: item, working: item.result == nil && chat.composer?.working == true).id(index)
                             }
                         }
                         // In view (laid out by the lazy stack) while the reader is at the end (#1028).
@@ -89,13 +89,17 @@ struct ChatPaneView: View {
         .onChange(of: client.status.isLive) { _, live in if live { client.openChat(pane.id) } }
         .alert(noticeText ?? "", isPresented: Binding(get: { client.chats.notices[pane.id] != nil },
                                                       set: { if !$0 { client.chats.notices[pane.id] = nil } })) {
+            if case .answerTooLate(let text)? = client.chats.notices[pane.id] {
+                Button("Copy Answer") { UIPasteboard.general.string = text }
+            }
             Button("OK", role: .cancel) {}
         }
     }
 
     @ViewBuilder private func questionContent(_ state: SyncChatComposer, _ options: [SyncChatComposer.Option]) -> some View {
         if let question = state.question { Text(question).font(.subheadline.bold()) }
-        ForEach(options, id: \.number) { option in
+        // The option for an own answer is the field below (from a Mac that types it, #1282).
+        ForEach(options.filter { $0.number != state.ownAnswer }, id: \.number) { option in
             Button {
                 client.pickChat(option, question: state.question, in: pane.id)
                 atBottom = true
@@ -110,6 +114,51 @@ struct ChatPaneView: View {
             .buttonStyle(.bordered)
             .disabled(waiting)
             .accessibilityIdentifier("chat.option.\(option.number)")
+        }
+        if state.ownAnswer != nil { ownAnswer(to: state.question) }
+    }
+
+    /// An answer in the person's own words, in a box of its own: a message half written is never sent as one.
+    @ViewBuilder private func ownAnswer(to question: String?) -> some View {
+        let box = ChatStore.answerBox(pane.id, question: question)
+        let text = client.chats.drafts[box] ?? ""
+        let problem = OwnAnswer.problem(text)
+        // Above the field, so it is in sight where the question's area ends.
+        if let note = problemText(problem) { Text(note).font(.footnote).foregroundStyle(.red) }
+        HStack(spacing: 8) {
+            TextField("Your own answer", text: Binding(get: { client.chats.drafts[box] ?? "" }, set: { client.chats.drafts[box] = $0 }))
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.send)
+                .onSubmit { sendAnswer(box, question: question) }
+                .accessibilityHint(Text(problemText(problem) ?? ""))
+                .accessibilityIdentifier("chat.answer")
+            Button {
+                sendAnswer(box, question: question)
+            } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.title2)
+            }
+            .disabled(waiting || problem != nil)
+            .accessibilityLabel(Text("Send Answer"))
+            .accessibilityIdentifier("chat.answer.send")
+        }
+        // Another question gets a new field: what is still being typed does not go into it.
+        .id(box)
+    }
+
+    private func sendAnswer(_ box: String, question: String?) {
+        guard !waiting, let text = client.chats.drafts[box], OwnAnswer.problem(text) == nil else { return }
+        client.chats.drafts[box] = nil
+        client.answerChat(text, question: question, in: pane.id)
+        atBottom = true
+    }
+
+    private func problemText(_ problem: OwnAnswer.Problem?) -> String? {
+        switch problem {
+        case nil, .empty?: nil
+        case .tooLong?: String(localized: "An answer has at most \(OwnAnswer.limit) characters.")
+        case .control?: String(localized: "An answer is one line of plain text (no line breaks or joined emoji).")
+        case .backslash?: String(localized: "An answer cannot end with a backslash.")
+        case .misread?: String(localized: "The Mac cannot type this answer safely, as it reads like a permission question. Switch to Terminal for it.")
         }
     }
 
@@ -215,13 +264,21 @@ struct ChatPaneView: View {
             String(localized: "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again (a message is back in the box).")
         case .connectionLost(false)?:
             String(localized: "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again.")
-        case .noAnswer(_, true)?:
+        case .noAnswer(_, true, answer: true)?:
+            String(localized: "The Mac has not answered, so your answer may not have been sent. Check the chat before sending it again (it is back in its box).")
+        case .noAnswer(_, true, _)?:
             String(localized: "The Mac has not answered, so it may not have been sent. Check the chat before sending it again (the message is back in the box).")
-        case .noAnswer(_, false)?:
+        case .noAnswer(_, false, _)?:
             String(localized: "The Mac has not answered, so it may not have been done. Check the chat before trying again.")
+        case .answerTooLate?:
+            String(localized: "The question was answered or changed in the meantime. Your answer was not sent.")
+        case .refused(.unsent, answer: true)?:
+            String(localized: "Your answer is typed under the agent's question but was not sent. Switch to Terminal to send it.")
+        case .sentAfterAll(answer: true)?:
+            String(localized: "The Mac has answered now: your earlier answer was sent.")
         case .sentAfterAll?:
             String(localized: "The Mac has answered now: your earlier message was sent. Check the chat before you send what is in the box.")
-        case .refused(let refusal)?: refusalText(refusal)
+        case .refused(let refusal, _)?: refusalText(refusal)
         }
     }
 
@@ -240,6 +297,8 @@ struct ChatPaneView: View {
 /// One item of a chat.
 struct ChatItemRow: View {
     let item: SyncChatItem
+    /// The agent works now: a tool without a result is running.
+    var working = false
 
     /// A tool result or command output with the Mac's "characters left out" lines (`OutputCut`, #1028) in the
     /// reader's language.
@@ -249,6 +308,32 @@ struct ChatItemRow: View {
             return String(localized: "… \(count) characters not kept: the chat keeps the start and end of long output …",
                           comment: "iPhone chat (#1028): in place of the middle of a long tool or command output; %@ is how many characters")
         }
+    }
+
+    /// What VoiceOver says for a row (#1283): `name`, how a tool stands (before its command, which may be long), that a
+    /// result is shortened, and when it was.
+    static func spoken(_ item: SyncChatItem, _ name: String?, working: Bool = false, now: Date = Date()) -> String {
+        var parts = [name ?? ""]
+        if item.kind == "tool" {
+            parts.append(item.failed == true ? String(localized: "Failed", comment: "iPhone chat, VoiceOver: a tool's status")
+                : item.result == nil && working ? String(localized: "Running", comment: "iPhone chat, VoiceOver: a tool's status")
+                // The agent ended before it, or waits for a permission.
+                : item.result == nil ? String(localized: "No result", comment: "iPhone chat, VoiceOver: a tool's status")
+                : String(localized: "Done", comment: "iPhone chat, VoiceOver: a tool's status"))
+            if item.failed != true, let added = item.added, let removed = item.removed { // a failed change changed nothing
+                parts.append(String(localized: "Lines added: \(added), removed: \(removed)", comment: "iPhone chat, VoiceOver: an edit"))
+            }
+        }
+        let long = item.kind == "tool" ? item.result : item.kind == "command" ? item.text : nil
+        if let long, OutputCut.omitted(in: long) > 0 {
+            parts.append(String(localized: "Output shortened", comment: "iPhone chat, VoiceOver: a tool's result without its middle"))
+        }
+        if item.kind == "tool" { parts.append(item.summary ?? "") }
+        if let time = item.time {
+            let today = Calendar.current.isDate(time, inSameDayAs: now)
+            parts.append(time.formatted(date: today ? .omitted : .abbreviated, time: .shortened))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     var body: some View {
@@ -262,9 +347,14 @@ struct ChatItemRow: View {
                 }
                 .padding(10)
                 .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+                // A group, so its text is still read (and selected) by itself.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Self.spoken(item, String(localized: "Your message", comment: "iPhone chat, VoiceOver: a group; the time follows")))
             }
         case "reply":
             ChatReplyText(text: item.text ?? "")
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Self.spoken(item, String(localized: "Reply from the agent", comment: "iPhone chat, VoiceOver: a group; the time follows")))
         case "tool":
             DisclosureGroup {
                 if let result = item.result {
@@ -277,12 +367,14 @@ struct ChatItemRow: View {
                         .foregroundStyle(item.failed == true ? .red : .secondary)
                     Text(item.name ?? "").bold()
                     Text(item.summary ?? "").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                    if let added = item.added, let removed = item.removed {
+                    if item.failed != true, let added = item.added, let removed = item.removed {
                         Text("+\(added)").foregroundStyle(.green)
                         Text("−\(removed)").foregroundStyle(.red)
                     }
                 }
                 .font(.caption.monospaced())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.spoken(item, item.name, working: working))
             }
         case "command":
             DisclosureGroup {
@@ -290,6 +382,7 @@ struct ChatItemRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
                 Text(item.name ?? "").font(.caption.monospaced().bold())
+                    .accessibilityLabel(Self.spoken(item, item.name))
             }
         case "thinking":
             DisclosureGroup {
@@ -307,6 +400,8 @@ struct ChatItemRow: View {
             Label("Stopped", systemImage: "stop.circle").font(.caption).foregroundStyle(.secondary)
         case "images":
             Label("\(item.images ?? 0) images", systemImage: "photo").font(.caption).foregroundStyle(.secondary)
+                .accessibilityLabel(Self.spoken(item, String(localized: "Your message", comment: "iPhone chat, VoiceOver: a group; the time follows"))
+                    + ", " + String(localized: "\(item.images ?? 0) images"))
         default:
             Text(item.text ?? "").font(.caption).foregroundStyle(.secondary)
         }
