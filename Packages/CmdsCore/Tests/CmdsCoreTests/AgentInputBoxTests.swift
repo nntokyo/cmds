@@ -21,6 +21,24 @@ final class AgentInputBoxTests: XCTestCase {
         XCTAssertFalse(AgentInputBox.hasTypedText(rows: claude(["❯"]), runs: runs(claude(["❯"]), [:])))
     }
 
+    /// `isRule` leaves most rows before its regular expression (#1267): the answers are those of the whole check.
+    func testRowsThatAreRules() {
+        let whole = { (row: String) -> Bool in
+            var trimmed = row.trimmingCharacters(in: .whitespaces)
+            if let note = trimmed.range(of: #" [↑↓] \d+ more "#, options: .regularExpression) { trimmed.removeSubrange(note) }
+            return trimmed.count >= AgentInputBox.minRuleLength && trimmed.allSatisfy { AgentInputBox.ruleCharacters.contains($0) }
+        }
+        let rules = [rule, "  " + rule + "  ", "\t" + rule, "\u{00A0}" + rule, "\u{3000}" + rule, String(repeating: "━", count: 60),
+                     String(repeating: "─", count: 10),
+                     "──── ↑ 9 more " + rule, "  ──── ↓ 1 more " + rule]
+        let others = ["", "   ", "\t", "text", "  text " + rule, "- " + rule, "│ " + rule, "⏺ 完了", "日本語 " + rule, String(repeating: "─", count: 9),
+                      " ↑ 2 more " + rule, "↑ 2 more " + rule, "─── my session " + rule, rule + " text", "\n" + rule,
+                      "a\u{301}" + rule, "─\u{301}" + rule]
+        for row in rules { XCTAssertTrue(AgentInputBox.isRule(row), row) }
+        for row in others { XCTAssertFalse(AgentInputBox.isRule(row), row) }
+        for row in rules + others { XCTAssertEqual(AgentInputBox.isRule(row), whole(row), row) }
+    }
+
     /// Claude Code shows a named session's name in the rule above the box, cut to one rule character per side when
     /// long (#659): still the box. The bottom rule stays plain.
     func testSessionNameInTheTopRule() {

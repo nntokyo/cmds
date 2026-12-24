@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   queued instruction also when another program is in front). The same for a schedule while the agent reports work, and for
   both while a subagent runs. When the agent reports a change cmds looks at once; otherwise the text can be typed up to 2
   seconds later than before.
+- Reading a pane's screen (#1267) costs less: the check for a line break in each row looks at the bytes instead of running
+  a general text search, and the search for the agent's input box passes over most rows without a regular expression. The
+  text read and the box found are the same.
 
 ### Added
 

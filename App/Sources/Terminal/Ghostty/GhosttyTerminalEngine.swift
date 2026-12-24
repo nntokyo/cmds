@@ -344,7 +344,8 @@ final class GhosttyTerminalSurface: TerminalSurface {
     /// separately; `rectangle` also stops a wide char that wrapped onto the next row from being pulled into this one.
     private func readRow(_ surface: ghostty_surface_t, _ tag: ghostty_point_tag_e, _ row: Int, cols: Int) -> String? {
         guard let text = read(surface, Self.rowSelection(tag, row, cols: cols))?.text else { return nil }
-        return text.contains("\n") ? text.replacingOccurrences(of: "\n", with: " ") : text
+        // The bytes, not `contains("\n")`: that ran a general string search over every row of every screen read (#1267).
+        return text.utf8.contains(UInt8(ascii: "\n")) ? text.replacingOccurrences(of: "\n", with: " ") : text
     }
 
     /// `readRow` as VT text: the row's text with the SGR sequences of its styles (`ghostty_surface_read_text_vt`).
