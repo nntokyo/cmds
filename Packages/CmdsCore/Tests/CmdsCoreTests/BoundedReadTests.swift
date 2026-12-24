@@ -40,4 +40,29 @@ final class BoundedReadTests: XCTestCase {
         XCTAssertNil(read(9) { XCTFail("a fourth thread"); return 9 })
         for _ in 0..<3 { release.signal() }
     }
+
+    /// A key that answered at once is asked on the caller's thread for a while: only that is remembered, not its answer.
+    func testAPromptKeyIsAskedDirectly() {
+        let read = BoundedRead<Int, (Int, Bool)>(label: "test", limit: 5, trust: 0.3)
+        func ask(_ value: Int, slow: Bool = false) -> (Int, Bool)? {
+            read(1) {
+                if slow { Thread.sleep(forTimeInterval: 0.02) }
+                return (value, Thread.isMainThread)
+            }
+        }
+        XCTAssertEqual(ask(1)?.1, false)
+        // Prompt answers follow each other within `trust`, unless the Mac is very busy.
+        var direct = false
+        for value in 2..<200 where !direct {
+            let answer = ask(value)
+            XCTAssertEqual(answer?.0, value)
+            direct = answer?.1 == true
+        }
+        XCTAssertTrue(direct)
+        // A slow answer takes the trust away, and so does time.
+        _ = ask(0, slow: true)
+        XCTAssertEqual(ask(0)?.1, false)
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(ask(0)?.1, false)
+    }
 }

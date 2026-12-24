@@ -5,6 +5,8 @@ import Foundation
 /// question goes on by itself, and until it has its answer the same key is late at once, so one slow program costs
 /// `limit` once and not at every look. While one is late, others get a tenth of `limit`: a look at many programs of a
 /// Mac short of memory ends soon too. At most `maxPending` questions stay open.
+/// Handing a question to another thread costs more than most answers, so a key that answered at once within the last
+/// `trust` seconds is asked directly: what macOS just read is still in memory. Only that is remembered, never an answer.
 public final class BoundedRead<Key: Hashable & Sendable, Value: Sendable>: @unchecked Sendable {
     public let limit: TimeInterval
     private let maxPending: Int
@@ -13,9 +15,14 @@ public final class BoundedRead<Key: Hashable & Sendable, Value: Sendable>: @unch
     private var pending: Set<Key> = []
     /// Those of `pending` the caller gave up on.
     private var late: Set<Key> = []
+    private let trust: TimeInterval
+    /// When a key last answered at once (`promptly`).
+    private var prompt: [Key: TimeInterval] = [:]
+    private static var promptly: TimeInterval { 0.005 }
 
-    public init(label: String, limit: TimeInterval, maxPending: Int = 8) {
+    public init(label: String, limit: TimeInterval, maxPending: Int = 8, trust: TimeInterval = 2) {
         self.limit = limit
+        self.trust = trust
         self.maxPending = maxPending
         queue = DispatchQueue(label: label, qos: .userInteractive, attributes: .concurrent)
     }
@@ -27,6 +34,12 @@ public final class BoundedRead<Key: Hashable & Sendable, Value: Sendable>: @unch
 
     /// `read`'s answer, or nil when it is late.
     public func callAsFunction(_ key: Key, _ read: @escaping @Sendable () -> Value) -> Value? {
+        let start = ProcessInfo.processInfo.systemUptime
+        if lock.withLock({ prompt[key].map { start - $0 < trust } ?? false }) {
+            let value = read()
+            note(key, since: start)
+            return value
+        }
         let patience = lock.withLock { () -> TimeInterval? in
             guard !pending.contains(key), pending.count < maxPending else { return nil }
             pending.insert(key)
@@ -35,7 +48,9 @@ public final class BoundedRead<Key: Hashable & Sendable, Value: Sendable>: @unch
         guard let patience else { return nil }
         let box = Box()
         queue.async { [self] in
+            let start = ProcessInfo.processInfo.systemUptime
             box.value = read()
+            note(key, since: start)
             lock.withLock {
                 pending.remove(key)
                 late.remove(key)
@@ -46,5 +61,13 @@ public final class BoundedRead<Key: Hashable & Sendable, Value: Sendable>: @unch
         if box.done.wait(timeout: .now() + patience) == .success { return box.value }
         lock.withLock { if pending.contains(key) { late.insert(key) } }
         return nil
+    }
+
+    private func note(_ key: Key, since start: TimeInterval) {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.withLock {
+            prompt[key] = now - start < Self.promptly ? now : nil
+            if prompt.count > 256 { prompt = prompt.filter { now - $0.value < trust } }
+        }
     }
 }
