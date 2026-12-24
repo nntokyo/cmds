@@ -95,7 +95,8 @@ struct ChatPaneView: View {
 
     @ViewBuilder private func questionContent(_ state: SyncChatComposer, _ options: [SyncChatComposer.Option]) -> some View {
         if let question = state.question { Text(question).font(.subheadline.bold()) }
-        ForEach(options, id: \.number) { option in
+        // The option for an own answer is the field below (from a Mac that types it, #1282).
+        ForEach(options.filter { $0.number != state.ownAnswer }, id: \.number) { option in
             Button {
                 client.pickChat(option, question: state.question, in: pane.id)
                 atBottom = true
@@ -110,6 +111,46 @@ struct ChatPaneView: View {
             .buttonStyle(.bordered)
             .disabled(waiting)
             .accessibilityIdentifier("chat.option.\(option.number)")
+        }
+        if state.ownAnswer != nil { ownAnswer(to: state.question) }
+    }
+
+    /// An answer in the person's own words, in a box of its own: a message half written is never sent as one.
+    @ViewBuilder private func ownAnswer(to question: String?) -> some View {
+        let box = ChatStore.answerBox(pane.id, question: question)
+        let text = client.chats.drafts[box] ?? ""
+        let problem = OwnAnswer.problem(text)
+        HStack(spacing: 8) {
+            TextField("Your own answer", text: Binding(get: { client.chats.drafts[box] ?? "" }, set: { client.chats.drafts[box] = $0 }))
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.send)
+                .onSubmit { sendAnswer(box, question: question) }
+                .accessibilityIdentifier("chat.answer")
+            Button {
+                sendAnswer(box, question: question)
+            } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.title2)
+            }
+            .disabled(waiting || problem != nil)
+            .accessibilityLabel(Text("Send Answer"))
+            .accessibilityIdentifier("chat.answer.send")
+        }
+        if let note = problemText(problem) { Text(note).font(.footnote).foregroundStyle(.red) }
+    }
+
+    private func sendAnswer(_ box: String, question: String?) {
+        guard !waiting, let text = client.chats.drafts[box], OwnAnswer.problem(text) == nil else { return }
+        client.chats.drafts[box] = nil
+        client.answerChat(text, question: question, in: pane.id)
+        atBottom = true
+    }
+
+    private func problemText(_ problem: OwnAnswer.Problem?) -> String? {
+        switch problem {
+        case nil, .empty?: nil
+        case .tooLong?: String(localized: "An answer has at most \(OwnAnswer.limit) characters.")
+        case .control?: String(localized: "An answer is one line of plain text (no line breaks or joined emoji).")
+        case .backslash?: String(localized: "An answer cannot end with a backslash.")
         }
     }
 

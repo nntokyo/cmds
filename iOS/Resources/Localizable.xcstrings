@@ -702,6 +702,39 @@
         }
       }
     },
+    "An answer cannot end with a backslash." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答の最後にバックスラッシュは使えません。"
+          }
+        }
+      }
+    },
+    "An answer has at most %lld characters." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答は %lld 文字までです。"
+          }
+        }
+      }
+    },
+    "An answer is one line of plain text (no line breaks or joined emoji)." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答は 1 行の文字だけです（改行や、組み合わせた絵文字は使えません）。"
+          }
+        }
+      }
+    },
     "Another request came first." : {
       "localizations" : {
         "ja" : {
@@ -1031,6 +1064,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "いちばん新しいメッセージまで移動します。"
+          }
+        }
+      }
+    },
+    "Send Answer" : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答を送信"
           }
         }
       }
@@ -5117,6 +5161,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "… %@ 文字は保持していません（長い出力は最初と最後だけを保持します）…"
+          }
+        }
+      }
+    },
+    "Your own answer" : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の言葉で答える"
           }
         }
       }

@@ -198,6 +198,13 @@ extension SyncServer {
             case .changed: answer(false, .questionChanged)
             case .cannotDrive: answer(false, .notNow)
             }
+        case .answer?:
+            guard let text = action.text, let question = action.question, OwnAnswer.problem(text) == nil else { return answer(false, .invalid) }
+            guard spendInput(text.utf8.count, from: client) else { return answer(false, .rateLimited) }
+            Task { @MainActor in
+                let refusal = await controller.chatAnswer(pane, question: question, text: text)
+                answer(refusal == nil, refusal)
+            }
         case .stop?:
             guard pane.chatAgentWorking else { return answer(false, .notNow) }
             guard spendInput(1, from: client) else { return answer(false, .rateLimited) }
@@ -210,6 +217,14 @@ extension SyncServer {
 }
 
 extension Pane {
+    /// The option of `question` that takes the person's own words (`AppController.chatAnswer`), for Claude Code's selector.
+    private func ownAnswerNumber(of question: AgentPromptOptions) -> Int? {
+        guard chatSource?.agent == .claude, let screen = terminal?.liveScreenText(),
+              let own = OwnAnswer.question(onScreen: screen, columns: terminal?.gridSize?.cols),
+              own.question == question.question else { return nil }
+        return own.number
+    }
+
     /// The chat's message box for the phone (`chatComposerState` as codes).
     var syncChatComposer: SyncChatComposer? {
         guard let source = chatSource else { return nil }
@@ -223,7 +238,8 @@ extension Pane {
             return SyncChatComposer(agent: agent, state: "ready", working: working)
         case .question(let question):
             return SyncChatComposer(agent: agent, state: "question", working: working, question: question.question,
-                                    options: question.options.map { .init(number: $0.number, label: $0.label) })
+                                    options: question.options.map { .init(number: $0.number, label: $0.label) },
+                                    ownAnswer: ownAnswerNumber(of: question))
         case .typed:
             return SyncChatComposer(agent: agent, state: "typed", working: working)
         case .otherMode:

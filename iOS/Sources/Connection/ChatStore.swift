@@ -24,8 +24,10 @@ final class ChatStore {
     struct Pending: Equatable {
         var action: SyncChatAction
         var paneID: String
-        /// `send`: the message, put back into the pane's box if it did not reach the agent.
+        /// `send`, `answer`: the text, put back into its box if it did not reach the agent.
         var text: String?
+        /// The box the text came from (a key of `drafts`).
+        var box: String
         /// The same message, sent before and given up, has arrived meanwhile: a refusal of this one is no matter.
         var sentBefore = false
     }
@@ -57,10 +59,16 @@ final class ChatStore {
     @ObservationIgnored var lastFilePiece: ContinuousClock.Instant?
     /// Per pane, so a result never lands in another pane's chat (#1028).
     var notices: [String: Notice] = [:]
-    /// Each pane's message box: kept while the person looks at the terminal or another pane (#1028).
+    /// Each pane's message box, by pane, and the boxes for an own answer to a question (`answerBox`): kept while the
+    /// person looks at the terminal or another pane (#1028).
     var drafts: [String: String] = [:]
     /// Panes shown as a chat rather than the terminal (the pane's Chat / Terminal choice).
     var showsChat: Set<String> = []
+
+    /// The box for an own answer to `question` (#1282): apart from the message box, and from another question's.
+    static func answerBox(_ paneID: String, question: String?) -> String { paneID + "\u{1F}" + (question ?? "") }
+    /// The pane a box of `drafts` is in.
+    private static func pane(ofBox box: String) -> String { String(box.prefix { $0 != "\u{1F}" }) }
 
     func open(_ paneID: String) -> ClientMessage? {
         followed = paneID
@@ -85,7 +93,8 @@ final class ChatStore {
     func action(_ action: SyncChatAction, paneID: String, text: String? = nil,
                 option: SyncChatComposer.Option? = nil, question: String? = nil) -> ClientMessage {
         let id = UUID().uuidString
-        pending[id] = Pending(action: action, paneID: paneID, text: text)
+        pending[id] = Pending(action: action, paneID: paneID, text: text,
+                              box: action == .answer ? Self.answerBox(paneID, question: question) : paneID)
         Task { [weak self] in
             var deadline = ContinuousClock.now + Self.answerTime
             while true {
@@ -128,35 +137,45 @@ final class ChatStore {
         }
         chat.total = message.total
         chats[message.paneID] = chat
+        if message.composer != nil { dropAnswers(in: message.paneID, composer: chat.composer) }
+    }
+
+    /// Own answers typed for a question that is no longer asked go, unless their fate is still open.
+    private func dropAnswers(in paneID: String, composer: SyncChatComposer?) {
+        let now = composer?.ownAnswer == nil ? nil : Self.answerBox(paneID, question: composer?.question)
+        let open = Set((Array(pending.values) + Array(givenUp.values)).map(\.box))
+        drafts = drafts.filter { box, _ in
+            box == paneID || Self.pane(ofBox: box) != paneID || box == now || open.contains(box)
+        }
     }
 
     /// No answer came: the box is free again and says so, with the message back in it.
     private func giveUp(_ id: String) {
         guard var sent = pending.removeValue(forKey: id) else { return }
-        notices[sent.paneID] = .noAnswer(id: id, putBack: sent.text != nil)
+        notices[sent.paneID] = .noAnswer(id: id, putBack: isBack(sent))
         // The same text typed again meanwhile is the person's next message: a late answer leaves it there.
-        if let text = sent.text, !putBack(text, in: sent.paneID) { sent.text = nil }
+        if let text = sent.text, !putBack(text, in: sent.box) { sent.text = nil }
         givenUp[id] = sent
     }
 
     func receive(_ result: ServerMessage.ChatActionResult) {
         if let late = givenUp.removeValue(forKey: result.id), result.ok || result.refusal == .unsent {
             // It did arrive: its text leaves the box again (other text stays), and nothing is left to tell.
-            let draft = drafts[late.paneID] ?? ""
+            let draft = drafts[late.box] ?? ""
             var rest = draft
             if let text = late.text {
                 if draft == text {
                     rest = ""
-                } else if draft.hasPrefix(text + "\n") {
+                } else if draft.hasPrefix(text + "\n") || late.action == .answer && draft.hasPrefix(text + " ") {
                     rest = String(draft.dropFirst(text.count + 1))
                 } else if draft.hasSuffix("\n" + text) {
                     rest = String(draft.dropLast(text.count + 1))
                 }
-                drafts[late.paneID] = rest
+                drafts[late.box] = rest
             }
             // Sent again meanwhile: once is enough, so that one no longer comes back to the box.
-            if late.action == .send, let text = late.text {
-                for (id, again) in pending where again.paneID == late.paneID && again.text == text {
+            if let text = late.text {
+                for (id, again) in pending where again.box == late.box && again.text == text {
                     pending[id]?.text = nil
                     pending[id]?.sentBefore = true
                 }
@@ -179,7 +198,7 @@ final class ChatStore {
         if sent.sentBefore, result.refusal != .unsent { return }
         notices[sent.paneID] = .refused(result.refusal ?? .other)
         // Text that never reached the agent's input goes back to its pane's box; text left unsent there stays there.
-        if result.refusal != .unsent, let text = sent.text { putBack(text, in: sent.paneID) }
+        if result.refusal != .unsent, let text = sent.text { putBack(text, in: sent.box) }
     }
 
     /// Tells `notice`; an alert on screen goes first, as one that is up may keep its old words.
@@ -197,11 +216,19 @@ final class ChatStore {
 
     /// In front of what was typed since (nothing is written over). False when the box has just that text already.
     @discardableResult
-    private func putBack(_ text: String, in paneID: String) -> Bool {
-        let draft = drafts[paneID] ?? ""
+    private func putBack(_ text: String, in box: String) -> Bool {
+        let draft = drafts[box] ?? ""
         if draft == text { return false }
-        drafts[paneID] = draft.isEmpty ? text : text + "\n" + draft
+        // An own answer is one line.
+        drafts[box] = draft.isEmpty ? text : text + (box == Self.pane(ofBox: box) ? "\n" : " ") + draft
         return true
+    }
+
+    /// The text of `sent` is seen in its box again: an own answer only while its question is asked.
+    private func isBack(_ sent: Pending) -> Bool {
+        guard sent.text != nil, sent.action == .answer else { return sent.text != nil }
+        guard let composer = chats[sent.paneID]?.composer, composer.ownAnswer != nil else { return false }
+        return Self.answerBox(sent.paneID, question: composer.question) == sent.box
     }
 
     /// The Mac answered a request with an error (errors carry no request id): Show Earlier may be asked again
@@ -214,8 +241,8 @@ final class ChatStore {
     /// Actions not answered may or may not have been done: their panes say so, and a message goes back to its box.
     func reconnected() -> ClientMessage? {
         for sent in pending.values {
-            notices[sent.paneID] = .connectionLost(putBack: sent.text != nil)
-            if let text = sent.text { putBack(text, in: sent.paneID) }
+            notices[sent.paneID] = .connectionLost(putBack: isBack(sent))
+            if let text = sent.text { putBack(text, in: sent.box) }
         }
         pending.removeAll()
         givenUp.removeAll()  // the Mac answers on the connection the action came on
@@ -225,7 +252,7 @@ final class ChatStore {
 
     func retain(paneIDs: Set<String>) {
         chats = chats.filter { paneIDs.contains($0.key) }
-        drafts = drafts.filter { paneIDs.contains($0.key) }
+        drafts = drafts.filter { paneIDs.contains(Self.pane(ofBox: $0.key)) }
         notices = notices.filter { paneIDs.contains($0.key) }
         showsChat = showsChat.intersection(paneIDs)
         pending = pending.filter { paneIDs.contains($0.value.paneID) }

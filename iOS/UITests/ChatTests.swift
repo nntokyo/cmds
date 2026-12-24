@@ -161,6 +161,43 @@ final class ChatTests: XCTestCase {
         return (app, field, alert)
     }
 
+    /// A question that takes an own answer has a field for it, apart from the message box, and exactly that text goes (#1282).
+    func testOwnAnswerToAQuestion() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+        app.launchArguments = ["-mock", "-mockOwnAnswer", "-noNotify", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        let toggle = app.segmentedControls["pane.chatToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.buttons["Chat"].tap()
+        let message = app.descendants(matching: .any).matching(identifier: "chat.message").firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        message.tap()
+        message.typeText("push it")
+        app.buttons["chat.send"].tap()
+
+        let answer = app.textFields["chat.answer"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), "no field for an own answer")
+        XCTAssertTrue(app.buttons["chat.option.2"].exists)
+        XCTAssertFalse(app.buttons["chat.option.3"].exists, "Type something else is still a button")
+        let send = app.buttons["chat.answer.send"]
+        XCTAssertFalse(send.isEnabled, "an empty answer can be sent")
+        message.tap()
+        message.typeText("for later")
+        answer.tap()
+        answer.typeText("release/2.1 please")
+        send.tap()
+        XCTAssertTrue(app.staticTexts["Your answer: release/2.1 please"].waitForExistence(timeout: 10), "not the text typed")
+        XCTAssertFalse(answer.exists, "the question is still open")
+        XCTAssertEqual(message.value as? String, "for later", "the message box took part in the answer")
+    }
+
     /// Reading earlier messages is not pulled back to the end; Latest goes there (#1028).
     func testLatestAfterScrollingBack() throws {
         #if !targetEnvironment(simulator)

@@ -18,6 +18,18 @@ final class SyncChatTests: XCTestCase {
         XCTAssertEqual(try codec.decodeServerMessage(codec.encode(result)), result)
     }
 
+    /// An own answer (#1282): the option's number reaches the phone; a Mac that does not know it leaves it out.
+    func testOwnAnswerRoundTrip() throws {
+        let codec = SyncCodec()
+        let action = ClientMessage.chatAction(.init(id: "a", paneID: "p1", action: .answer, text: "teal", question: "Color?"))
+        XCTAssertEqual(try codec.decodeClientMessage(codec.encode(action)), action)
+        let composer = SyncChatComposer(agent: "claude", state: "question", working: false, question: "Color?",
+                                        options: [.init(number: 1, label: "Red")], ownAnswer: 2)
+        XCTAssertEqual(try JSONDecoder().decode(SyncChatComposer.self, from: JSONEncoder().encode(composer)), composer)
+        let older = Data(#"{"agent":"claude","state":"question","working":false,"question":"Color?"}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(SyncChatComposer.self, from: older).ownAnswer)
+    }
+
     /// Errors name the refused request (#1001); an error without the field (older Macs) still reads.
     func testErrorNamesItsRequest() throws {
         let codec = SyncCodec()

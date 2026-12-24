@@ -61,6 +61,12 @@ struct MockChat {
             guard composer.canSend, let text = action.text, !text.isEmpty else { return (result(false, .notNow), nil) }
             items.append(.init(kind: "prompt", text: text))
             items.append(.init(kind: "tool", name: "Bash", summary: "git push origin feature/auth-tokens"))
+            if ProcessInfo.processInfo.arguments.contains("-mockOwnAnswer") {
+                composer = .init(agent: "claude", state: "question", working: false, question: "Which branch?",
+                                 options: [.init(number: 1, label: "main"), .init(number: 2, label: "develop"),
+                                           .init(number: 3, label: "Type something else")], ownAnswer: 3)
+                return (result(true), page())
+            }
             composer = .init(agent: "claude", state: "question", working: false,
                              question: "Do you want to proceed?",
                              options: [.init(number: 1, label: "Yes"),
@@ -75,6 +81,11 @@ struct MockChat {
             }
             items.append(.init(kind: "reply", text: number == 3 ? "OK, I won't push. What should I do instead?"
                                                                 : "Pushed `feature/auth-tokens`."))
+            composer = .init(agent: "claude", state: "ready", working: false)
+        case .answer?:
+            guard composer.state == "question", composer.ownAnswer != nil, composer.question == action.question,
+                  let text = action.text, OwnAnswer.problem(text) == nil else { return (result(false, .questionChanged), nil) }
+            items.append(.init(kind: "reply", text: "Your answer: \(text)"))
             composer = .init(agent: "claude", state: "ready", working: false)
         case .stop?:
             guard composer.working else { return (result(false, .notNow), nil) }

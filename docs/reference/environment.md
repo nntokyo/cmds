@@ -91,6 +91,7 @@ libghostty binding action after 3 s, `CMDS_HARNESS_DUMP=<path>` writes the curso
 | `-mockJapanese` | With `-mock`: the dotfiles pane shows rows with Japanese (wide) characters, a small table and the cursor after Japanese text, to check the layout on the cell grid (#115). |
 | `-mockLongChat` | With `-mock`: the Claude pane's chat is longer than one page, so Show Earlier loads pages (used by `ChatTests`, #997). |
 | `-mockSilentChat` | With `-mock`: the Mac answers a chat message only after 20 s, and the phone waits 2 s instead of 30 (used by `ChatTests`, #1281). |
+| `-mockOwnAnswer` | With `-mock`: a chat message is answered with a question that also takes an own answer (used by `ChatTests`, #1282). |
 | `-mockSlowFiles` | With `-mock`: preview panes' files take 2.5 s to arrive (the demo Mac, like a Mac, sends one file at a time; used by `PreviewFileTests`, #1007). |
 | `-mockAccounts` | With `-mock`: the agent pane runs under the Claude account "work", which is at a limit for 2 h 10 min (the workspace row shows `@work` and when it resets, #112). |
 | `-mockNoHistoryStream` | With `-mock`: the demo Mac answers like cmds 0.3.0, without streaming the rows that scroll off a screen (`scrollbackStream`). |
