@@ -22,6 +22,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let sizeStepper = NSStepper()
     private let sizeUnit = NSTextField(labelWithString: String(localized: "pt", comment: "font size unit (points)"))
     private let sidebarControl = NSSegmentedControl()
+    private let appearanceControl = NSSegmentedControl()
     private let browserZoomPopup = NSPopUpButton()
     private let previewZoomPopup = NSPopUpButton()
     private let subagentsPopup = NSPopUpButton()
@@ -189,6 +190,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let sizeRow = NSStackView(views: [customSizeCheckbox, sizeField, sizeStepper, sizeUnit])
         sizeRow.spacing = 6
 
+        appearanceControl.segmentCount = WindowAppearance.allCases.count
+        for (index, appearance) in WindowAppearance.allCases.enumerated() {
+            appearanceControl.setLabel(appearance.title, forSegment: index)
+        }
+        appearanceControl.trackingMode = .selectOne
+        appearanceControl.target = self
+        appearanceControl.action = #selector(appearanceChanged)
+        appearanceControl.setAccessibilityLabel(String(localized: "Main window", comment: "Settings › General (#1106): its look, light or dark"))
+
         sidebarControl.segmentCount = SidebarTextSize.allCases.count
         for (index, size) in SidebarTextSize.allCases.enumerated() {
             sidebarControl.setLabel(size.title, forSegment: index)
@@ -342,6 +352,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         // One tab per area, as in other Mac apps' Settings: the window stays short enough for small screens and each
         // setting is where its name says (#107).
         let general: [[NSView]] = [
+            [Self.label(String(localized: "Main window:", comment: "Settings › General (#1106): its look, light or dark")), appearanceControl],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "The sidebar, the panes' frames, files and chats. A terminal's colors come from your Ghostty config; other windows follow the system.", comment: "Settings › General (#1106)"))],
             [Self.header(String(localized: "Terminal")), NSGridCell.emptyContentView],
             [Self.label(String(localized: "Font:")), fontPopup],
             [Self.label(String(localized: "Size:")), sizeRow],
@@ -857,6 +869,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         for control in [sizeField, sizeStepper] as [NSControl] { control.isEnabled = custom != nil }
         sizeField.toolTip = custom == nil
             ? String(localized: "Size from your Ghostty config: \(AppSettings.format(size)) pt") : nil
+        appearanceControl.selectedSegment = WindowAppearance.allCases.firstIndex(of: settings.windowAppearance) ?? 2
         sidebarControl.selectedSegment = SidebarTextSize.allCases.firstIndex(of: settings.sidebarTextSize) ?? 1
         select(settings.browserZoom, in: browserZoomPopup)
         select(settings.previewZoom, in: previewZoomPopup)
@@ -965,6 +978,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @objc private func stepperChanged() {
         sizeField.doubleValue = sizeStepper.doubleValue
         settings.terminalFontSize = sizeStepper.doubleValue
+    }
+
+    @objc private func appearanceChanged() {
+        let cases = WindowAppearance.allCases
+        guard cases.indices.contains(appearanceControl.selectedSegment) else { return }
+        settings.windowAppearance = cases[appearanceControl.selectedSegment]
     }
 
     @objc private func sidebarChanged() {

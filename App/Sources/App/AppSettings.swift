@@ -130,6 +130,7 @@ final class AppSettings: NSObject {
     static let passwordNeverKey = "BrowserPasswordNeverSites"
     static let scheduleKeepAwakeKey = "ScheduleKeepAwake"
     static let chatZoomKey = "ChatTextZoom"
+    static let windowAppearanceKey = "MainWindowAppearance"
     static let deviceEnergySaverKey = "DeviceEnergySaver"
     static let localModelServerKey = "LocalModelServer"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
@@ -137,7 +138,7 @@ final class AppSettings: NSObject {
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
-                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, deviceEnergySaverKey,
+                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, windowAppearanceKey, deviceEnergySaverKey,
                                localModelServerKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys + [SkillCatalog.choicesKey]
 
@@ -213,6 +214,12 @@ final class AppSettings: NSObject {
             return min(max(value, Self.fontSizeRange.lowerBound), Self.fontSizeRange.upperBound)
         }
         set { set(newValue, forKey: Self.terminalFontSizeKey) }
+    }
+
+    /// The main window's look; dark unless chosen otherwise.
+    var windowAppearance: WindowAppearance {
+        get { defaults.string(forKey: Self.windowAppearanceKey).flatMap(WindowAppearance.init(rawValue:)) ?? .dark }
+        set { set(newValue == .dark ? nil : newValue.rawValue, forKey: Self.windowAppearanceKey) }
     }
 
     var sidebarTextSize: SidebarTextSize {

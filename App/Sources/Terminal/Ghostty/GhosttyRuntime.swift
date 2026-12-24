@@ -69,13 +69,16 @@ final class GhosttyRuntime {
         }
         self.app = app
         ghostty_app_set_focus(app, NSApp?.isActive ?? false)
-        // The main window is always dark: surfaces start with the dark theme of `theme = light:…,dark:…`, also those
-        // made for a workspace that is not shown yet (#1198).
-        ghostty_app_set_color_scheme(app, GHOSTTY_COLOR_SCHEME_DARK)
+        // Surfaces start with the main window's side of `theme = light:…,dark:…`, also those made for a workspace that is
+        // not shown yet (#1198).
+        applyColorScheme()
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { GhosttyRuntime.shared.applySettings() }
+            MainActor.assumeIsolated {
+                GhosttyRuntime.shared.applyColorScheme()
+                GhosttyRuntime.shared.applySettings()
+            }
         })
         observers.append(center.addObserver(
             forName: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil, queue: .main
@@ -134,6 +137,12 @@ final class GhosttyRuntime {
             }
         }
         return cfg
+    }
+
+    /// The app's colour scheme as the main window's (Settings › General, #1106).
+    private func applyColorScheme() {
+        guard let app else { return }
+        ghostty_app_set_color_scheme(app, WindowAppearance.mainWindowIsDark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
 
     /// Rebuilds the config when the terminal settings changed and hands it to libghostty, which updates every

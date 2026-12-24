@@ -150,8 +150,7 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
     init(pane: BrowserPane) {
         self.pane = pane
         super.init(frame: .zero)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.1, alpha: 1).cgColor
+        LayerColors.set(self, background: ChromeColors.console)
 
         let title = NSTextField(labelWithString: String(localized: "Console"))
         title.font = .systemFont(ofSize: 11, weight: .semibold)
@@ -401,7 +400,7 @@ private final class ConsoleResizeHandle: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(calibratedWhite: 0.25, alpha: 1).setFill()
+        ChromeColors.drawerLine.setFill()
         NSRect(x: 0, y: bounds.midY - 0.5, width: bounds.width, height: 1).fill()
     }
 

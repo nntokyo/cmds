@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Settings › General › Main window (#1106): the main window can be light, or follow the system. It stays dark unless you choose
+  otherwise.
+
 ### Fixed
 
 - Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for

@@ -844,7 +844,7 @@ extension APIServer {
             // Tests only (#1129): the main window drawn off screen as it is, written to `png` (nothing on the screen
             // changes), to check the whole window with the app in Light and in Dark. Terminals (Metal) and the
             // sidebar's material come out empty; `background` (hex, "1e1e1e", "#1E1E1E" or "0x1e1e1e") is drawn
-            // under it.
+            // under it. `look` (`light` / `dark` / `system`): with the window in that appearance (Settings › General, #1106).
             guard let path = try params.string("png"), let view = controller.window?.contentView else {
                 throw RPCError.invalidParams("png must be a file path")
             }
@@ -857,6 +857,10 @@ extension APIServer {
                     throw RPCError.invalidParams("background must be a hex colour such as 1e1e1e")
                 }
                 hex = value
+            }
+            if let look = try params.string("look") {
+                guard let look = WindowAppearance(rawValue: look) else { throw RPCError.invalidParams("look must be light, dark or system") }
+                view.window?.appearance = look.appearance
             }
             view.layoutSubtreeIfNeeded()
             guard let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {

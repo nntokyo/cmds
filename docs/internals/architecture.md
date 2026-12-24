@@ -161,7 +161,7 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   (`setBoundsSize`) so it fits the pane: the page's CSS viewport is the device's and `devicePixelRatio` stays the
   Mac's. (Fitting with page zoom instead was tried: WebKit then rounds the layout width, 1918 for 1920, and scales
   `devicePixelRatio`.) `prefers-color-scheme` follows the web view's `appearance` (aqua / darkAqua; the system choice
-  is `NSApp.effectiveAppearance`, as the main window is always dark); the user agent is `customUserAgent`, and a
+  is `NSApp.effectiveAppearance`, as the main window has its own setting, `WindowAppearance`); the user agent is `customUserAgent`, and a
   change reloads the page. WKWebView has no public setting for reduced motion, the pixel ratio, touch or
   `<meta viewport>`. The breakpoint indicator runs `Breakpoints.pageScript` in the `.defaultClient` content world
   (the page cannot see it) after loads, resizes and changes, and `Breakpoints.thresholds` turns the media queries of

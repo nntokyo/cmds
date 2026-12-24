@@ -50,7 +50,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private var configuration = VTUserConfig()
     /// `configuration.drawnColors`.
     private var colors = VTUserConfig().drawnColors
-    private var isDark = true
+    private var isDark = WindowAppearance.mainWindowIsDark
     private var settingsObserver: NSObjectProtocol?
     /// Runs while a blinking cursor is shown and the view is focused.
     private var blinkTimer: Timer?
@@ -151,7 +151,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     /// The user's config for the window's appearance; whether it is another one than before. Until the view is in a
-    /// window it is dark, as cmds' main window (#1198).
+    /// window, as the main window (#1198).
     @discardableResult
     private func updateConfiguration() -> Bool {
         if window != nil { isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
