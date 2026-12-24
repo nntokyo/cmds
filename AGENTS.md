@@ -19,7 +19,7 @@ The two design pages are the source of truth for the overview. Details stay in `
 | Path | What |
 |---|---|
 | `App/Sources` | The Mac app. `Workspace/AppController.swift` owns the state, on the main actor |
-| `Packages/CmdsCore` | Rules and data types shared by the Mac app, the CLI and the phone; the CLI is in `Sources/cmds-cli` |
+| `Packages/CmdsCore` | Rules and data types shared by the Mac app, the CLI, the widget and the phone; the CLI is in `Sources/cmds-cli` |
 | `Packages/CmdsSSH` | SSH client, linked by the phone app only |
 | `iOS/Sources`, `Widget/Sources`, `Shared` | The phone app, the Mac widget, texts shared by the Mac app and the phone app |
 | `site` | Website and update feed (`site/public` is published) |
@@ -65,7 +65,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
    elsewhere or have a time limit.
 3. **Everything that repeats must have an end.** For a new timer, retry, watch or reload, answer the four questions of
    [Loops, repeats and limits](docs/internals/architecture.md#loops-repeats-and-limits), and add a row there and in
-   `scripts/ci/repeats.tsv`. `scripts/ci/repeats_check.py` compares them with the code.
+   `scripts/ci/repeats.tsv`. `scripts/ci/repeats_check.py` compares only that file with the code.
 4. **Text that cmds types by itself goes through `PaneReadiness`.** Type only at an empty prompt or into an idle agent. Never
    make cmds answer an agent's permission question.
 5. **The app and its clients may differ in version.** New fields of a file or message are optional; new functions of the

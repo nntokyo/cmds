@@ -28,7 +28,7 @@ One JSON object per line, in both directions. Lines are capped at 8 MB.
 - Responses carry the request `id` and either `result` or `error {code, message}`. Methods without a result return
   `{}`.
 - Error codes: `-32700` / `-32600` malformed line (answered with `id: 0`), `-32601` unknown method, `-32602` invalid
-  params, `403` not allowed: on this socket, for this pane, or by the person, `404` no such workspace/pane, `408` a page did not answer in time
+  params, `403` not allowed: on this socket, for this pane, or by the person, `404` the workspace, pane, file, schedule or other thing named does not exist, `408` a page did not answer in time
   (`browser.eval`, `browser.wait_for`), `409` not possible now (e.g. the page changed meanwhile), `429` too many requests at
   once, `500` / `-32603` anything else (e.g. a JavaScript exception in `browser.eval`).
   Messages are English whatever the app's language (WebKit and system errors included).
