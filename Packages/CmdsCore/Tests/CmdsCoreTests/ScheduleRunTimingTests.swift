@@ -117,6 +117,12 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertTrue(spell.due(at: start + 2.1))
     }
 
+    func testLateLooksOfOneActionAreCountedTogether() {
+        var budget = T.LateBudget()
+        XCTAssertEqual((0..<5).map { _ in budget.spend() }, [true, true, true, false, false])
+        XCTAssertEqual(budget.left, 0)
+    }
+
     func testNothingIsTypedOnALateLookHoweverLong() {
         // The rest of the look says "ready": only one of its questions was late.
         for seconds in [0, T.lateWait - 1, T.lateWait, 10 * T.lateWait] {

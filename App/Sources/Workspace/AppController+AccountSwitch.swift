@@ -358,7 +358,8 @@ extension AppController {
         change.lastLookAt = now
         pane.accountSwitch = change
         guard !pane.isClosing, let terminal = pane.terminal, let group = terminal.foregroundProcessGroupID else { return }
-        let (foreground, agentThere, late) = PaneProcessProbe.shellIsBack(group)
+        let (foreground, agentThere, late) = PaneProcessProbe.shellIsBack(
+            group, asksForAgent: change.agentSeen && pane.resumeOffer == nil)
         _ = change.late.update(late: late, at: now)
         pane.accountSwitch = change
         // Not known now (#1312): the question, and since when Claude Code has been quiet, stay as last seen.

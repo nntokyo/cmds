@@ -192,6 +192,20 @@ public enum ScheduleRunTiming {
         }
     }
 
+    /// The late looks one action waits out in all (a team answer, #1312), `PaneLooks.interval` each.
+    public struct LateBudget: Equatable, Sendable {
+        public private(set) var left: Int
+
+        public init(looks: Int = 3) { left = looks }
+
+        /// Notes a late look; false when it was one too many: stop.
+        public mutating func spend() -> Bool {
+            guard left > 0 else { return false }
+            left -= 1
+            return true
+        }
+    }
+
     /// What the run expects of its pane.
     public struct Expectation: Equatable, Sendable {
         /// The agent the prompt is for; nil = Claude Code, Codex or the Antigravity CLI (`sendText`).
