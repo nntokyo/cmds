@@ -433,26 +433,6 @@ final class WorkspaceContentViewController: NSViewController {
     private var offscreenResizeTimer: Timer?
     private static let offscreenResizeDelay: TimeInterval = 0.2
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        // The terminals beside a page an agent worked on were left out while they were in its window (#1274).
-        OffscreenRenderHost.onRelease = { [weak self] in
-            self?.offscreenSizedInputs = nil
-            self?.sizeOffscreenPanesSoon()
-        }
-        OffscreenRenderHost.sizeWhenShown = { [weak self] in self?.sizeWhenShown(of: $0) }
-    }
-
-    /// The single view's size for `root`, the views of one hidden workspace as `makeWorkspaceView` made them; nil for
-    /// anything else (a pane alone, tiles) and for a tiled workspace, whose size depends on the grid.
-    private func sizeWhenShown(of root: NSView) -> NSSize? {
-        guard root is SplitContainerView || root is TabGroupView, host.bounds.width > 0, host.bounds.height > 0,
-              let workspace = controller.workspaces.first(where: { workspace in
-                  workspace.panes.values.contains { $0.container.isDescendant(of: root) }
-              }), !(controller.isTiling && controller.tiledWorkspaces.contains { $0 === workspace }) else { return nil }
-        return NSSize(width: host.bounds.width, height: singleViewHeight(of: workspace))
-    }
-
     override func viewDidLayout() {
         super.viewDidLayout()
         if host.bounds.size != offscreenSizedFor { sizeOffscreenPanesAfterResize() }

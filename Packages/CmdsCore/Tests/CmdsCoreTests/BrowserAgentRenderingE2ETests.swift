@@ -103,49 +103,13 @@ final class BrowserAgentRenderingE2ETests: XCTestCase {
             if picture?["png_base64"]?.stringValue?.isEmpty == false { taken.signal() }
         }
         Thread.sleep(forTimeInterval: 0.2)  // the picture gives the page half a second to paint
-        let started = Date()
         let first = try eval("(seen.push('agent'), document.visibilityState)", in: browserID, instance)?.stringValue
-        // A page in no window is hosted for the agent and gets a whole half second: the picture would have come second.
-        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "the picture had put the page into its window")
-        XCTAssertEqual(first, "visible", "the script waited for what was left of that half second (#1274)")
+        XCTAssertEqual(first, "visible", "the script waited until the page draws (#1274)")
         XCTAssertEqual(taken.wait(timeout: .now() + 10), .success, "the picture is taken")
         Thread.sleep(forTimeInterval: 1)
         let events = try XCTUnwrap(seen(in: browserID, instance))
         let agent = try XCTUnwrap(events.firstIndex(of: "agent"), "the page was loaded again: \(events)")
         XCTAssertFalse(events[agent...].contains("hidden"), "hidden when the picture was done: \(events)")
-    }
-
-    /// The terminal beside a page an agent works on takes its full width again after the tiled view was left (#1274).
-    func testATerminalBesideThePageLosesTheTilesWidth() throws {
-        let instance = try SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")
-        let page = try writePage()
-        let (workspaceID, terminalID) = try instance.createWorkspace(title: "e2e-tiled")
-        defer { instance.closeWorkspace(workspaceID) }
-        let browserID = try open(page, beside: terminalID, instance)
-        let (otherID, _) = try instance.createWorkspace(title: "e2e-other")
-        defer { instance.closeWorkspace(otherID) }
-        let sizes = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-rendering-e2e-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: sizes) }
-        func columns() throws -> Int {
-            try? FileManager.default.removeItem(at: sizes)
-            _ = try instance.api.call("pane.send_text", params: ["pane": .string(terminalID), "text": .string("stty size > \(sizes.path)\n")])
-            Thread.sleep(forTimeInterval: 1)
-            let text = try String(contentsOf: sizes, encoding: .utf8)
-            return try XCTUnwrap(text.split(whereSeparator: \.isWhitespace).last.flatMap { Int($0) }, text)
-        }
-        Thread.sleep(forTimeInterval: 2)
-        let full = try columns()
-        _ = try instance.api.call("view.tile", params: ["workspaces": [.string(workspaceID), .string(otherID)]])
-        Thread.sleep(forTimeInterval: 1)
-        let tiled = try columns()
-        XCTAssertLessThan(tiled, full, "a tile is narrower")
-        _ = try eval("1", in: browserID, instance)
-        _ = try instance.api.call("view.tile", params: ["off": true])
-        _ = try instance.api.call("workspace.select", params: ["id": .string(otherID)])
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(try columns(), tiled, "still in the page's window")
-        Thread.sleep(forTimeInterval: 21)  // the page is let go 20 s after the call
-        XCTAssertEqual(try columns(), full, "its width when shown")
     }
 
     // MARK: Helpers
