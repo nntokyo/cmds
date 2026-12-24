@@ -72,8 +72,22 @@ was seen starting on it), `unconfirmed` (typed with Return, the agent was not se
 agent left the foreground between the paste and Return; nothing more was typed) or `cancelled`. An instruction is typed
 once and never again. `cmds queue cancel ID` takes out one that still waits.
 
-`cmds send` types at once. It refuses while an input method is converting text in the pane, and while the agent there shows a
-question or a dialog; `cmds send --if-empty` also refuses when the input holds text or somebody typed in the last 10 seconds.
+A pane where `ssh` runs is refused at `add`: cmds cannot tell when an agent on the other side is free.
+
+#### `cmds send` instead of the queue
+
+`cmds send` types at once. It types nothing and exits 4 while an input method is converting text in the pane, and while the agent
+there shows a question or a dialog.
+
+| To do | Before | Now |
+|---|---|---|
+| Answer a question on screen for a person | `cmds send --pane p3 1` | `cmds send --pane p3 --answer 1` |
+| Send only when nobody's text is in the way | type a character and look (never do this) | `cmds send --pane p3 --if-empty --enter 'Run the tests'` |
+| See what the input holds | read the screen | `cmds read --pane p3 --json`, field `input.state` |
+
+`input.state` is `empty`, `suggestion` (the agent's pale hint in an empty box), `typed`, `question`, `dialog` or `unknown`. For Claude
+Code on a server, reached with `ssh`, cmds reads the input box from the screen; when it sees no box there it says `unknown`, and
+`--if-empty` types nothing. A question on a server is not recognised, so a plain `cmds send` still goes in there.
 
 ### Shell commands for a terminal pane
 

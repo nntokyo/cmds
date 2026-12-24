@@ -85,6 +85,8 @@ final class PaneQueueRunner {
         if !shell, let kind = Self.unreadableAgent(in: pane) {
             throw RPCError.invalidParams(PaneQueue.Problem.unsupportedAgent(kind).message)
         }
+        // Nothing is ever typed while ssh runs in front, and an agent on a server can stay open for days (#1305).
+        if Self.runsRemoteShell(pane) { throw RPCError.invalidParams(PaneQueue.Problem.remoteProgram.message) }
         if !shell, PaneQueueTiming.opensAntigravityList(text), Self.runsAntigravity(pane) {
             throw RPCError.invalidParams(PaneQueue.Problem.antigravityCommand.message)
         }
@@ -112,6 +114,11 @@ final class PaneQueueRunner {
         }
         if PaneProcessProbe.otherAgentName(of: PaneProcessProbe.frontProcess(ofGroup: group)) != nil { return .other }
         return nil
+    }
+
+    /// `ssh` is in front in `pane`.
+    static func runsRemoteShell(_ pane: Pane) -> Bool {
+        pane.terminal?.foregroundProcessGroupID.map { PaneProcessProbe.isRemoteShell(PaneProcessProbe.frontProcess(ofGroup: $0)) } ?? false
     }
 
     /// The interactive Antigravity CLI is in front in `pane` (else what its agent last reported, when that cannot be read).
@@ -309,7 +316,8 @@ final class PaneQueueRunner {
         }
         switch PaneQueueTiming.step(phase: delivery.phase, observation: observation, elapsed: now.timeIntervalSince(delivery.since),
                                     shell: item.isShellCommand) {
-        case .hold(let hold):
+        case .hold(let seen):
+            let hold = seen == .otherProgram && pane.map(Self.runsRemoteShell) == true ? .remoteProgram : seen
             holds[tag] = hold
             delivery.looks.looked(at: now, report: report, saw: PaneQueueTiming.obstacle(hold, agent: observation.agent, report: report))
         case .wait:

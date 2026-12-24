@@ -36,6 +36,13 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// An agent on the other side of an `ssh` in the pane that reports nothing to cmds: only the screen tells. The input box
+    /// of Claude Code (or Antigravity) is proof enough; anything else is `unknown` (a list on a server is not a question).
+    public static func readRemote(rows: [String], runs: [[StyleRun]]? = nil) -> PaneInputState {
+        let state = read(agent: .claude, rows: rows, runs: runs)
+        return state.takesText || state == .typed ? state : .unknown
+    }
+
     /// Whether the empty box shows any text at all.
     private static func showsSuggestion(_ rows: [String], agent: AgentKind) -> Bool {
         let box: Range<Int>
@@ -53,27 +60,33 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
 /// Whether text sent from outside (`cmds send`, MCP `terminal_send`) may go into a pane now (#1305). It stays out of a
 /// person's way by default and only where typing would surely do harm; `ifEmpty` asks for more.
 public enum PaneSendGate {
-    public enum Refusal: Equatable, Sendable {
+    public enum Refusal: String, Equatable, Sendable, CaseIterable {
         /// An input method holds text that is not on the screen yet.
-        case composing
+        case composing = "converting"
         /// `ifEmpty`: a person pressed a key a moment ago.
-        case personTyping
+        case personTyping = "person-typing"
         /// The agent asks something, or shows a dialog: text would answer or close it.
         case question, dialog
         /// `ifEmpty`: the input is not empty, or cannot be read.
-        case notEmpty, unreadable
+        case notEmpty = "not-empty", unreadable = "unknown"
 
-        public var message: String {
+        /// "not typed (question): …": the word in brackets is for scripts and stays the same.
+        public var message: String { "\(PaneSendGate.messageStart)\(rawValue)): \(reason)" }
+
+        private var reason: String {
             switch self {
-            case .composing: return "someone is typing in this pane (an input method is converting); nothing was typed"
-            case .personTyping: return "someone typed in this pane a moment ago; nothing was typed"
-            case .question: return "the pane shows a question; nothing was typed. To answer it, a person can send with --answer"
-            case .dialog: return "the agent in this pane shows a dialog or menu instead of its input box; nothing was typed. To act on it, a person can send with --answer"
-            case .notEmpty: return "the pane's input holds text that was not sent; nothing was typed"
-            case .unreadable: return "cmds cannot tell whether this pane's input is empty; nothing was typed"
+            case .composing: return "an input method is converting text in this pane"
+            case .personTyping: return "someone typed in this pane in the last 10 seconds"
+            case .question: return "the pane shows a question that a person answers; a person can send the answer with --answer"
+            case .dialog: return "the agent in this pane shows a dialog or a menu instead of its input box; a person can send to it with --answer"
+            case .notEmpty: return "the input holds text that was not sent"
+            case .unreadable: return "cmds cannot tell whether the input is empty"
             }
         }
     }
+
+    /// How every refusal's message starts; `cmds send` exits 4 for it.
+    public static let messageStart = "not typed ("
 
     /// - Parameter answer: the sender means to answer the question or act on the dialog.
     public static func refusal(state: PaneInputState, composing: Bool, personTyping: Bool, ifEmpty: Bool, answer: Bool) -> Refusal? {

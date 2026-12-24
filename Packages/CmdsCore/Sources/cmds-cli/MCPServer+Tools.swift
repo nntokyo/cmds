@@ -273,7 +273,7 @@ extension MCPServer {
                 "lines": .object(["type": "integer", "description": .string("Return the last N lines including scrollback (at most \(maxReadLines)) instead of the visible screen.")]),
              ], required: ["pane"]),
         Tool(name: "terminal_send",
-             description: "Type text into a terminal pane opened from your terminal (terminal_split or `cmds split`), e.g. a command, an answer to a prompt, or \"\\u0003\" for Ctrl-C. Other panes, and your own, are refused.",
+             description: "Type text into a terminal pane opened from your terminal (terminal_split or `cmds split`), e.g. a command, an answer to a prompt, or \"\\u0003\" for Ctrl-C. Other panes, and your own, are refused. Nothing is typed, and the error starts with \"not typed\", while a person is converting text there with an input method, or an agent there shows a question or a dialog (leave that to the person).",
              properties: [
                 "pane": string("Pane id returned by terminal_split or `cmds split`."),
                 "text": string("Text to type. Control characters are typed as is. Leave it out with enter: true to press Return alone."),

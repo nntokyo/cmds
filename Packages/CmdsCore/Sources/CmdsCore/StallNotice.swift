@@ -136,7 +136,7 @@ public enum StallNotice {
             case .agentNotRunning: self = .noAgent
             case .agentInPane: self = .busy
             case .notAtPrompt, .notOwnShell, .noShellIntegration: self = .otherProgram
-            case .otherProgram: self = .otherProgram
+            case .otherProgram, .remoteProgram: self = .otherProgram
             case .otherInput: self = .otherInput
             case .accountLimited: self = .limit
             case .paneNotFound: self = .paneClosed

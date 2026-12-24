@@ -45,9 +45,12 @@ extension Pane {
         let styled = live == screen ? terminal.visibleStyledRows() : nil
         let atPrompt = foreground == .shell && live == screen
             ? PaneReadiness.isAtEmptyPrompt(screen: screen, cursor: terminal.cursorPosition) : nil
-        let state = PaneInputState.read(agent: agent, rows: styled?.map(\.text) ?? live.components(separatedBy: "\n"),
-                                        runs: styled?.map(\.runs), atEmptyPrompt: atPrompt)
-        return (state, typing)
+        let rows = styled?.map(\.text) ?? live.components(separatedBy: "\n"), runs = styled?.map(\.runs)
+        // Claude Code on a server, reached with a plain `ssh` or not reporting to cmds.
+        if agent == nil, ssh != nil || group.map(PaneProcessProbe.isRemoteShell) == true {
+            return (PaneInputState.readRemote(rows: rows, runs: runs), typing)
+        }
+        return (PaneInputState.read(agent: agent, rows: rows, runs: runs, atEmptyPrompt: atPrompt), typing)
     }
 
     /// A Claude Code subagent of the agent here is running.
@@ -102,6 +105,9 @@ enum PaneProcessProbe {
     }
 
     /// `classify` for the typing rules: `.unknown` when the process cannot be read.
+    /// A client whose program runs on another machine: cmds sees neither the shell nor the agent there.
+    static func isRemoteShell(_ pid: pid_t) -> Bool { name(of: pid).map { ["ssh", "mosh-client"].contains($0) } ?? false }
+
     static func foreground(of pid: pid_t) -> PaneForeground {
         switch classify(pid: pid) {
         case .shell?: return .shell

@@ -46,6 +46,23 @@ final class PaneInputStateTests: XCTestCase {
         XCTAssertEqual(PaneInputState.read(agent: nil, rows: ["1. one", "2. two"]), .unknown)
     }
 
+    /// Claude Code behind a plain `ssh`: its box is read; whatever else is on screen is not guessed at.
+    func testAnAgentOnAServer() {
+        XCTAssertEqual(PaneInputState.readRemote(rows: claude(["❯ "])), .empty)
+        XCTAssertEqual(PaneInputState.readRemote(rows: claude(["❯ 途中"])), .typed)
+        XCTAssertEqual(PaneInputState.readRemote(rows: ["user@server:~$ "]), .unknown)
+        XCTAssertEqual(PaneInputState.readRemote(rows: ["Pick one:", "> 1. Red", "  2. Blue"]), .unknown)
+        XCTAssertEqual(PaneInputState.readRemote(rows: []), .unknown)
+    }
+
+    /// Scripts read the word in brackets, and `cmds send` its exit code from the start of the message.
+    func testRefusalsNameTheirReason() {
+        XCTAssertEqual(PaneSendGate.Refusal.allCases.map(\.rawValue), ["converting", "person-typing", "question", "dialog", "not-empty", "unknown"])
+        for refusal in PaneSendGate.Refusal.allCases {
+            XCTAssertTrue(refusal.message.hasPrefix("not typed (\(refusal.rawValue)): "), refusal.message)
+        }
+    }
+
     private func refusal(_ state: PaneInputState, composing: Bool = false, typing: Bool = false, ifEmpty: Bool = false,
                          answer: Bool = false) -> PaneSendGate.Refusal? {
         PaneSendGate.refusal(state: state, composing: composing, personTyping: typing, ifEmpty: ifEmpty, answer: answer)

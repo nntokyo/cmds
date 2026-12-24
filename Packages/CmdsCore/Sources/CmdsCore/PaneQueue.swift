@@ -124,6 +124,8 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         /// Text for the Antigravity CLI that starts with `/`, `@` or `!` (#841): agy opens its command list, file picker or
         /// shell mode there, and Return could pick an entry of it instead of sending the text.
         case antigravityCommand
+        /// `ssh` runs in front (#1305): cmds sees neither the agent nor the shell on the other side.
+        case remoteProgram
         /// A shell command must be one line (#841).
         case shellLineBreak
         case shellTooLong
@@ -143,6 +145,9 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             case .antigravityCommand:
                 return "the Antigravity CLI takes text starting with /, @ or ! as a command, a file or a shell command, "
                     + "and Return could pick from its list instead; start the instruction with a word"
+            case .remoteProgram:
+                return "ssh runs in this pane, so cmds cannot tell when the agent or shell on the other side is free: the instruction "
+                    + "would never be typed, and it is not kept. cmds send --if-empty types it at once if the input there is empty"
             case .shellLineBreak: return "a shell command is one line (no line breaks or tabs)"
             case .shellTooLong: return "a shell command is at most \(PaneQueue.maxShellCommandLength) characters"
             }
@@ -287,6 +292,8 @@ public enum PaneQueueHold: String, Codable, Sendable {
     case agentNotRunning
     /// Another program is in the foreground, or cmds cannot tell which agent runs.
     case otherProgram
+    /// `ssh` came to the front after the instruction was kept (#1305): it goes in only once ssh ends here.
+    case remoteProgram
     /// A schedule run uses the pane, an account switch is in progress or a resume is queued.
     case otherInput
     /// The pane's Claude account (or Codex account, #919) is at its limit and no switch is moving it: the agent could
@@ -312,6 +319,7 @@ public enum PaneQueueHold: String, Codable, Sendable {
         case .typedInput: return "a person is typing, or its input box holds typed text"
         case .agentNotRunning: return "no agent runs in the pane"
         case .otherProgram: return "another program runs in the pane"
+        case .remoteProgram: return "ssh runs in the pane: the instruction does not reach the other side, it waits until ssh ends"
         case .otherInput: return "a schedule run, account switch or resume is using the pane"
         case .accountLimited: return "the pane's agent account is at its limit (it waits for a switch or the reset)"
         case .paneNotFound: return "the pane is not open"
@@ -383,8 +391,8 @@ public enum PaneQueueTiming {
             // screen tells.
             let works = report.activity == .busy || report.subagentRunning
             return works && (agent == .claude || agent == .codex) ? .work : .passing
-        case .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .accountLimited,
-             .agentInPane, .notOwnShell, .noShellIntegration: return .held
+        case .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .remoteProgram,
+             .accountLimited, .agentInPane, .notOwnShell, .noShellIntegration: return .held
         case .otherInput, .paneNotFound, .notAtPrompt: return .passing
         }
     }

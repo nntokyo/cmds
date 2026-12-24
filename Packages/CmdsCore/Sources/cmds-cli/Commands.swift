@@ -472,10 +472,14 @@ extension CLI {
                 details: """
                     Words are joined with spaces; `-` reads the text from stdin. --enter (-e) appends a newline (Return).
                     --if-empty types only into an empty input nobody has typed in for 10 seconds, so the text never joins
-                    what a person is writing; else it types nothing and exits 1. `cmds queue add` waits for that instead.
+                    what a person is writing; else it types nothing. `cmds queue add` waits for that instead.
                     Without it the text goes in at once, but never while an input method is converting text in the pane, nor
                     while the agent there shows a question or a dialog. --answer: the text is meant for that question or
                     dialog (not for agents: a permission question is the person's).
+                    Exit code 4: nothing was typed, for one of these reasons; the message starts with "not typed (WORD)", where
+                    WORD is converting, person-typing, question, dialog, not-empty or unknown.
+                    Before:  cmds send --pane p3 1            (answered a question on screen)
+                    Now:     cmds send --pane p3 --answer 1
                     """,
                 options: ["pane"], flags: ["enter", "if-empty", "answer"], aliases: ["e": "enter"]) { ctx in
             guard !ctx.args.positionals.isEmpty else { throw CLIError.usage("usage: cmds send [--pane P] [--enter] [--if-empty] [--answer] <text…|->") }

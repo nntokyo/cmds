@@ -528,7 +528,7 @@ final class AppController {
             let declared = caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
             let agentCaller = openedBy ?? peer.flatMap { agentPane(runningProcess: $0)?.id } ?? declared
             if let from = agentCaller, target.id != from {
-                throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
+                throw RPCError(code: 409, message: PaneSendGate.Refusal.question.message)
             }
         }
         if let gate {
