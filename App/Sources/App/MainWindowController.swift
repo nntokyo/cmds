@@ -21,6 +21,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// Sidebar width before switching to the compact rail, restored when leaving it.
     private var expandedSidebarWidth: CGFloat = 220
     private var subscription: AnyCancellable?
+    /// Follows Settings › General › Main window.
+    private var appearanceObserver: NSObjectProtocol?
     private var usageSubscription: AnyCancellable?
     private var mouseMonitor: Any?
     /// The focused pane's command buttons in the title bar (#953).
@@ -69,8 +71,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                               backing: .buffered, defer: false)
         window.title = "cmds"
         window.titlebarAppearsTransparent = true
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1)
+        window.appearance = AppSettings.shared.windowAppearance.appearance
+        window.backgroundColor = ChromeColors.window
         window.contentViewController = splitViewController
         window.minSize = NSSize(width: 640, height: 400)
         window.tabbingMode = .disallowed
@@ -80,6 +82,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         controller.window = window
+        appearanceObserver = NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil,
+                                                                    queue: .main) { [weak window] _ in
+            MainActor.assumeIsolated {
+                let wanted = AppSettings.shared.windowAppearance.appearance
+                // Only when it changed: setting it draws the whole window again.
+                if let window, window.appearance?.name != wanted?.name { window.appearance = wanted }
+            }
+        }
 
         subscription = controller.changes.sink { [weak self] change in self?.refresh(change) }
         // Usage samples only touch the usage labels and the footer, never a full sidebar reload.

@@ -5,7 +5,8 @@ import CmdsCore
 /// Markdown, tool calls folded to one line (click to see the result), commands and notes, and below them the message
 /// box (`ChatComposerView`). Shown over the pane's terminal (`AppController.setChatShown`); the agent keeps running in
 /// the terminal below and gets what is sent here as typed input. The transcript is read and followed on a background
-/// queue; the most recent `pageSize` items are shown, "Show Earlier" adds more.
+/// queue; the most recent `pageSize` items are shown, "Show Earlier" adds more. At most
+/// `maxDrawn` are drawn at once: past that the newest ones make way, behind "Show Later" (#1280).
 @MainActor
 final class ChatTranscriptView: NSView {
     private(set) var path: String
@@ -31,6 +32,9 @@ final class ChatTranscriptView: NSView {
     let composer = ChatComposerView()
 
     static let pageSize = 200
+    /// Drawing, laying out and removing views takes longer the more there are, more than in proportion: leaving a chat with
+    /// 1,600 drawn took about 2.8 s (#1280).
+    static let maxDrawn = pageSize * 2
     /// How often the transcript is checked for new lines while the view is in a window.
     static let refreshInterval: TimeInterval = 1
 
@@ -38,6 +42,7 @@ final class ChatTranscriptView: NSView {
     private let scroll = NSScrollView()
     private let stack = NSStackView()
     private let earlier = NSButton()
+    private let later = NSButton()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let queue = DispatchQueue(label: "tokyo.n-n.cmds.chat-transcript", qos: .utility)
     /// Used on `queue` only.
@@ -47,9 +52,11 @@ final class ChatTranscriptView: NSView {
     private var items: [ChatTranscript.Item] = []
     /// When each item was written (#701).
     private var times: [Date?] = []
-    /// Views of `items[firstShown...]`, in order.
+    /// Views of `items[firstShown..<endShown]`, in order.
     private var itemViews: [NSView] = []
     private var firstShown: Int?
+    /// The first item behind "Show Later"; nil: shown to the newest, and new ones are added.
+    private var endShown: Int?
     /// Tool calls opened by the person (by id), kept open when the call's view is rebuilt.
     /// Tool calls shown open (kept across refreshes; copied into `debug.chat`'s snapshot).
     var openTools: Set<String> = []
@@ -59,6 +66,7 @@ final class ChatTranscriptView: NSView {
     /// Where the reader was (#695): kept by the pane while its CLI is shown, given to the next chat view.
     struct Position {
         var firstShown: Int?
+        var endShown: Int?
         var atBottom: Bool
         /// The item at the top of the view (index in the transcript) and how far down it the view starts (a share
         /// of its height): right after another width or text size too.
@@ -79,7 +87,7 @@ final class ChatTranscriptView: NSView {
     }
 
     var position: Position {
-        Position(firstShown: firstShown, atBottom: isScrolledToBottom, anchor: topAnchor(),
+        Position(firstShown: firstShown, endShown: endShown, atBottom: isScrolledToBottom, anchor: topAnchor(),
                  openTools: openTools, expandedTools: expandedTools)
     }
 
@@ -150,6 +158,7 @@ final class ChatTranscriptView: NSView {
         times = []
         transcriptTurn = TranscriptTurn()
         firstShown = nil
+        endShown = nil
         openTools = []
         expandedTools = []
         restoring = nil
@@ -443,7 +452,12 @@ final class ChatTranscriptView: NSView {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, y - visible * 0.9)))
         case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)):
             let target = min(bottom, y + visible * 0.9)
-            if target >= bottom { jumpToNewest(); return true }
+            if target >= bottom, endShown == nil { jumpToNewest(); return true }
+            if y >= bottom - 1 {
+                let end = endShown
+                showLater()
+                return endShown == end ? true : scrollTranscript(selector)  // on into the page just shown
+            }
             scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
         case #selector(NSResponder.scrollToBeginningOfDocument(_:)):
             scroll.contentView.scroll(to: .zero)
@@ -459,6 +473,7 @@ final class ChatTranscriptView: NSView {
 
     @objc private func jumpToNewest() {
         hasNew = false
+        showNewestPage()
         scrollToBottom()
         updateJumpButton()
     }
@@ -487,6 +502,11 @@ final class ChatTranscriptView: NSView {
         earlier.controlSize = .small
         earlier.target = self
         earlier.action = #selector(showEarlier)
+        later.title = String(localized: "Show Later", comment: "chat view (#1280): show newer messages again, after going far back")
+        later.bezelStyle = .accessoryBarAction
+        later.controlSize = .small
+        later.target = self
+        later.action = #selector(showLater)
         emptyLabel.stringValue = String(localized: "Nothing in this conversation yet.", comment: "chat view (#593): empty transcript")
         emptyLabel.textColor = .secondaryLabelColor
         NSLayoutConstraint.activate([
@@ -607,18 +627,48 @@ final class ChatTranscriptView: NSView {
     /// The items not drawn yet, behind "Show Earlier" (ChatFind counts their hits, #1028).
     var earlierItems: ArraySlice<ChatTranscript.Item> { items[..<(firstShown ?? 0)] }
 
-    /// Shows earlier items until `item` is drawn (Find going to a hit behind "Show Earlier").
-    func showEarlierItems(through item: Int) {
-        guard let first = firstShown, first > item, first > 0 else { return }
-        // Page by page as Show Earlier does, Find searching once at the end.
-        searchesAfterEarlier = false
-        while let first = firstShown, first > item, first > 0 { showEarlier() }
-        searchesAfterEarlier = true
+    /// The items not drawn behind "Show Later".
+    var laterItems: ArraySlice<ChatTranscript.Item> { items[min(endShown ?? items.count, items.count)...] }
+
+    /// Draws `item` and those around it when it is not drawn (Find going to a hit behind "Show Earlier" or "Show Later").
+    func showItems(around item: Int) {
+        guard let first = firstShown, items.indices.contains(item), item < first || item >= endShown ?? items.count else { return }
+        let start = max(0, min(item - Self.pageSize / 2, items.count - Self.pageSize))
+        draw(from: start, to: start + Self.pageSize)
         if find.isOpen { find.search(keepPosition: true) }
     }
 
-    /// Off while `showEarlierItems` draws several pages.
-    private var searchesAfterEarlier = true
+    /// The last page again when the newest items are behind "Show Later".
+    func showNewestPage() {
+        guard endShown != nil else { return }
+        draw(from: max(0, items.count - Self.pageSize), to: nil)
+        if find.isOpen { find.search(keepPosition: true) }
+    }
+
+    /// Only `items[start..<end]`, all made again; the caller scrolls.
+    private func draw(from start: Int, to end: Int?) {
+        let all = items, searches = searchesOnShow, hadKeys = hasKeyFocus
+        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews = []
+        firstShown = start
+        endShown = end.flatMap { $0 < all.count ? $0 : nil }
+        items = Array(all.prefix(start))
+        redrawing = true
+        searchesOnShow = false
+        show(all)
+        searchesOnShow = searches
+        redrawing = false
+        layoutSubtreeIfNeeded()
+        if hadKeys { keepKeys() }
+    }
+
+    /// The view with the keys (a selected text, Show Later) may be among those just removed: the message box gets them.
+    private func keepKeys() {
+        if !hasKeyFocus { focusMessageBox() }
+    }
+
+    /// Off while `draw` shows a page: its caller searches.
+    private var searchesOnShow = true
 
     /// The shown texts in reading order (ChatFind): replies, prompts, notes, commands, opened tool output.
     func findableFields() -> [NSTextField] {
@@ -904,16 +954,19 @@ final class ChatTranscriptView: NSView {
         guard let first = firstShown else { return nil }
         layoutSubtreeIfNeeded()
         let top = scroll.contentView.bounds.minY
-        guard let index = itemViews.firstIndex(where: { $0.frame.maxY > top }) else { return nil }
-        let view = itemViews[index]
-        return (first + index, view.frame.height > 0 ? (top - view.frame.minY) / view.frame.height : 0)
+        guard let index = itemViews.firstIndex(where: { frameInDocument($0).maxY > top }) else { return nil }
+        let frame = frameInDocument(itemViews[index])
+        return (first + index, frame.height > 0 ? (top - frame.minY) / frame.height : 0)
     }
+
+    /// An item's frame as the scroll position counts, from the top: the stack's own coordinates go up from its bottom.
+    private func frameInDocument(_ view: NSView) -> NSRect { stack.convert(view.frame, to: scroll.documentView) }
 
     private func scroll(toAnchor anchor: (item: Int, share: CGFloat)) {
         guard let first = firstShown, anchor.item >= first, anchor.item - first < itemViews.count else { return }
         layoutSubtreeIfNeeded()
-        let view = itemViews[anchor.item - first]
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + anchor.share * view.frame.height)))
+        let frame = frameInDocument(itemViews[anchor.item - first])
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, frame.minY + anchor.share * frame.height)))
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
@@ -936,7 +989,11 @@ final class ChatTranscriptView: NSView {
         if let restoringNow, firstShown == nil {
             // The same first item as before, and at least the anchor's (more items may have come meanwhile).
             let wanted = [restoringNow.firstShown, restoringNow.anchor?.item].compactMap { $0 }.min()
-            if let wanted, wanted < newItems.count { firstShown = wanted }
+            if let wanted, wanted < newItems.count {
+                // At the bottom a page and a half would be left of it (below).
+                firstShown = restoringNow.atBottom ? max(wanted, newItems.count - Self.pageSize) : wanted
+                endShown = restoringNow.endShown.flatMap { $0 > wanted && $0 < newItems.count ? $0 : nil }
+            }
         }
         // First read with a position to restore: not "at the bottom" (an empty document is), so nothing is trimmed.
         let atBottom = restoringNow.map(\.atBottom) ?? isScrolledToBottom
@@ -950,6 +1007,8 @@ final class ChatTranscriptView: NSView {
             itemViews = []
             items = []
             firstShown = max(0, newItems.count - Self.pageSize)
+            endShown = nil
+            find.forgetHidden()
             show(newItems)
             return
         }
@@ -957,11 +1016,14 @@ final class ChatTranscriptView: NSView {
             items = newItems
             loaded = true
             updateChrome()
-            if find.isOpen { find.search(keepPosition: true) }
+            if find.isOpen, searchesOnShow { find.search(keepPosition: true) }
             return
         }
-        let shown = Array(newItems[firstShown...])
-        let old = items.count > firstShown ? Array(items[firstShown...]) : []
+        // Read further up while many items came: the newest wait behind "Show Later".
+        let most = firstShown + max(Self.maxDrawn, itemViews.count)
+        if !atBottom, endShown == nil, newItems.count > most { endShown = most }
+        let shown = Array(newItems[firstShown..<min(endShown ?? newItems.count, newItems.count)])
+        let old = Array(items.dropFirst(firstShown).prefix(itemViews.count))
         for (index, item) in shown.enumerated() {
             if index < old.count {
                 guard old[index] != item else { continue }
@@ -971,7 +1033,7 @@ final class ChatTranscriptView: NSView {
                 itemViews[index] = view
             } else {
                 let view = makeView(item, at: firstShown + index)
-                place(view, at: emptyLabel.superview == nil ? nil : stack.arrangedSubviews.firstIndex(of: emptyLabel))
+                place(view, at: stack.arrangedSubviews.firstIndex { $0 === emptyLabel || $0 === later })
                 itemViews.append(view)
             }
         }
@@ -991,7 +1053,7 @@ final class ChatTranscriptView: NSView {
             scrollToBottom()
         }
         // After the scroll: the search scrolls to its selected hit.
-        if find.isOpen { find.search(keepPosition: wasShown) }
+        if find.isOpen, searchesOnShow { find.search(keepPosition: wasShown) }
         if !newItems.isEmpty { wasShown = true }
     }
 
@@ -1019,6 +1081,9 @@ final class ChatTranscriptView: NSView {
         let hasEarlier = (firstShown ?? 0) > 0
         if hasEarlier, earlier.superview == nil { stack.insertArrangedSubview(earlier, at: 0) }
         if !hasEarlier { earlier.removeFromSuperview() }
+        let hasLater = endShown != nil
+        if hasLater, later.superview == nil { stack.addArrangedSubview(later) }
+        if !hasLater { later.removeFromSuperview() }
         // Not before the first read (a session just switched to is not empty yet).
         let empty = loaded && items.isEmpty
         if empty, emptyLabel.superview == nil { stack.addArrangedSubview(emptyLabel) }
@@ -1028,23 +1093,52 @@ final class ChatTranscriptView: NSView {
     @objc private func showEarlier() {
         guard let first = firstShown, first > 0 else { return }
         let newFirst = max(0, first - Self.pageSize)
+        let hadKeys = hasKeyFocus, anchor = topAnchor()
+        // The newest drawn ones make way: those below what is on screen.
+        let bottom = scroll.contentView.bounds.maxY
+        let below = itemViews.reversed().prefix { frameInDocument($0).minY >= bottom }.count
+        let over = min(itemViews.count + (first - newFirst) - Self.maxDrawn, below)
+        if over > 0 {
+            itemViews.suffix(over).forEach { $0.removeFromSuperview() }
+            itemViews.removeLast(over)
+            endShown = first + itemViews.count
+        }
         let added = (newFirst..<first).map { makeView(items[$0], at: $0) }
         let insertAt = stack.arrangedSubviews.firstIndex(of: earlier).map { $0 + 1 } ?? 0
         for (offset, view) in added.enumerated() { place(view, at: insertAt + offset) }
         itemViews.insert(contentsOf: added, at: 0)
         firstShown = newFirst
-        // The reading position stays: the document grows above it.
-        let before = scroll.documentView?.frame.height ?? 0
-        let offset = scroll.contentView.bounds.origin.y
         updateChrome()
-        layoutSubtreeIfNeeded()
-        let grown = (scroll.documentView?.frame.height ?? 0) - before
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: offset + grown))
-        if find.isOpen, searchesAfterEarlier { find.search(keepPosition: true) }
-        scroll.reflectScrolledClipView(scroll.contentView)
+        // The reading position stays: the document grows above it.
+        if let anchor { scroll(toAnchor: anchor) }
+        if hadKeys { keepKeys() }
+        if find.isOpen { find.search(keepPosition: true) }
     }
 
+    /// The next page below, the oldest drawn ones making way; the reading position stays.
+    @objc private func showLater() {
+        guard let first = firstShown, let end = endShown else { return }
+        let hadKeys = hasKeyFocus, anchor = topAnchor()
+        let newEnd = min(items.count, end + Self.pageSize)
+        let over = max(0, min(itemViews.count + (newEnd - end) - Self.maxDrawn, anchor.map { $0.item - first } ?? 0))
+        itemViews.prefix(over).forEach { $0.removeFromSuperview() }
+        itemViews.removeFirst(over)
+        firstShown = first + over
+        let insertAt = stack.arrangedSubviews.firstIndex(of: later) ?? stack.arrangedSubviews.count
+        let added = (end..<newEnd).map { makeView(items[$0], at: $0) }
+        for (offset, view) in added.enumerated() { place(view, at: insertAt + offset) }
+        itemViews.append(contentsOf: added)
+        endShown = newEnd < items.count ? newEnd : nil
+        updateChrome()
+        if let anchor { scroll(toAnchor: anchor) }
+        updateJumpButton()
+        if hadKeys { keepKeys() }
+        if find.isOpen { find.search(keepPosition: true) }
+    }
+
+    /// At the end of the conversation, with its newest item drawn.
     private var isScrolledToBottom: Bool {
+        guard endShown == nil else { return false }
         guard let document = scroll.documentView else { return true }
         return scroll.contentView.bounds.maxY >= document.frame.height - 24
     }
@@ -1272,7 +1366,7 @@ final class ChatTranscriptView: NSView {
         style.headIndent = textStart
         style.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
         style.defaultTabInterval = 0
-        let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? .systemGreen : .secondaryLabelColor
+        let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? ChromeColors.good : .secondaryLabelColor
         // Copied as Markdown: "  - [x] " for a checked box one level in.
         // Four spaces a level: a child of "- " and of "1." alike (CommonMark wants the parent's text column).
         let nesting = String(repeating: "    ", count: item.level)
@@ -1282,7 +1376,7 @@ final class ChatTranscriptView: NSView {
                                              attributes: [.font: body, .foregroundColor: markerColor, copyAs: typed])
         if item.marker != nil, let checked = item.checked { // "1. [x] …": the box after the number
             line.append(NSAttributedString(string: checked ? "☑ " : "☐ ", attributes: [
-                .font: body, .foregroundColor: checked ? NSColor.systemGreen : NSColor.secondaryLabelColor,
+                .font: body, .foregroundColor: checked ? ChromeColors.good : NSColor.secondaryLabelColor,
                 copyAs: checked ? "[x] " : "[ ] ",
             ]))
         }
@@ -1458,7 +1552,7 @@ final class ChatTranscriptView: NSView {
 
     /// `debug.chat`: what is shown.
     func debugState() -> JSONValue {
-        let kinds: [JSONValue] = items[(firstShown ?? 0)...].map { item in
+        let kinds: [JSONValue] = items.dropFirst(firstShown ?? 0).prefix(itemViews.count).map { item in
             switch item {
             case .prompt: .string("prompt")
             case .reply: .string("reply")
@@ -1474,6 +1568,7 @@ final class ChatTranscriptView: NSView {
         return .object(["loaded": .bool(loaded), "items": .number(Double(items.count)),
                         "firstShown": .number(Double(firstShown ?? 0)), "kinds": .array(kinds),
                         "views": .number(Double(itemViews.count)), "earlier": .bool(earlier.superview != nil),
+                        "later": .bool(later.superview != nil),
                         "openTools": .array(openTools.sorted().map(JSONValue.string)),
                         "expandedTools": .array(expandedTools.sorted().map(JSONValue.string)),
                         "scrollY": .number(Double(scroll.contentView.bounds.minY)),
@@ -1507,6 +1602,7 @@ final class ChatTranscriptView: NSView {
     }
 
     func debugShowEarlier() { showEarlier() }
+    func debugShowLater() { showLater() }
 
     /// A right-click in the middle of the `shown`th shown message, as `menu(for:)` gets it: the menu's titles, and
     /// with `pick` that item chosen and what it put on `ChatCopyControls.board`.

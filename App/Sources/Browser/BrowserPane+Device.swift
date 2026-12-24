@@ -74,8 +74,8 @@ extension BrowserPane {
         scheduleBreakpointRefresh()
     }
 
-    /// The page's `prefers-color-scheme` follows the web view's appearance; `system` is the Mac's setting (the main
-    /// window itself is always dark).
+    /// The page's `prefers-color-scheme` follows the web view's appearance; `system` is the Mac's setting (not the
+    /// main window's, which has its own setting).
     func applyColorScheme() {
         let dark: Bool
         switch emulation.scheme {
@@ -361,8 +361,7 @@ final class ViewportHostView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0.11, alpha: 1).cgColor
+        LayerColors.set(self, background: ChromeColors.viewport)
     }
 
     @available(*, unavailable)

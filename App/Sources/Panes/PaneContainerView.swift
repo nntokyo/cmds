@@ -224,7 +224,7 @@ final class AttentionRingView: NSView {
             layer.shadowOpacity = 0
         case .focused:
             layer.borderWidth = 1
-            // Resolved for the view's appearance (the always-dark window), not the app's (#1129).
+            // Resolved for the view's appearance (the main window's), not the app's (#1129).
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 layer.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.45).cgColor
             }

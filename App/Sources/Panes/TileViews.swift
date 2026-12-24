@@ -54,8 +54,7 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
     init(workspaceID: String, content: NSView) {
         self.workspaceID = workspaceID
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1).cgColor
+        LayerColors.set(self, background: ChromeColors.window)
         for view in [header, body, subagentStrip] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -215,11 +214,8 @@ private final class TileHeaderView: NSView {
         titleLabel.textColor = active ? .labelColor : .secondaryLabelColor
         let color = AgentActivityStyle.dotColor(for: workspace)
         dot.isHidden = color == nil
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            dot.layer?.backgroundColor = color?.cgColor
-            layer?.backgroundColor = (active ? NSColor.controlAccentColor.withAlphaComponent(0.22)
-                                             : NSColor(calibratedWhite: 0.14, alpha: 1)).cgColor
-        }
+        if let color { LayerColors.set(dot, background: color) }
+        LayerColors.set(self, background: active ? .controlAccentColor.dynamicAlpha(0.22) : ChromeColors.tileHeader)
         let badge = AgentActivityStyle.badge(for: workspace)
         stateLabel.isHidden = badge == nil
         stateLabel.stringValue = badge?.text ?? ""

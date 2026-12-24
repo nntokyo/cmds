@@ -95,7 +95,7 @@ final class ToolCallRow: NSStackView {
         if let diff = call.diff, !call.failed { // a failed change changed nothing
             let added = diff.added, removed = diff.removed
             let font = NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .medium)
-            if added > 0 { title.append(NSAttributedString(string: "  +\(added)", attributes: [.font: font, .foregroundColor: NSColor.systemGreen])) }
+            if added > 0 { title.append(NSAttributedString(string: "  +\(added)", attributes: [.font: font, .foregroundColor: ChromeColors.good])) }
             if removed > 0 { title.append(NSAttributedString(string: " −\(removed)", attributes: [.font: font, .foregroundColor: NSColor.systemRed])) }
         }
         button.attributedTitle = title

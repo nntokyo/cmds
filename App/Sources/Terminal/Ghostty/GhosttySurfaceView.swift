@@ -13,6 +13,8 @@ final class GhosttySurfaceView: NSView {
     weak var owner: GhosttyTerminalSurface?
     /// Launched with `waitAfterCommand`: libghostty keeps the surface when the command exits.
     private(set) var waitsAfterCommand = false
+    /// libghostty also keeps the surface of every command (GhosttyRuntime.updateConfig).
+    private(set) var staysAfterCommand = false
 
     /// Cell size in points (libghostty reports pixels via CELL_SIZE).
     private(set) var cellSize: CGSize = .zero
@@ -74,6 +76,7 @@ final class GhosttySurfaceView: NSView {
         cfg.scale_factor = Double(contentScale)
         cfg.font_size = 0  // inherit from config
         waitsAfterCommand = config.waitAfterCommand
+        staysAfterCommand = config.waitAfterCommand || config.command?.isEmpty == false
         cfg.wait_after_command = config.waitAfterCommand
         cfg.context = GHOSTTY_SURFACE_CONTEXT_SPLIT
 
@@ -190,10 +193,14 @@ final class GhosttySurfaceView: NSView {
         updateColorScheme()
     }
 
+    /// What the surface was last told; a surface starts with the main window's.
+    private var schemeIsDark = WindowAppearance.mainWindowIsDark
+
     private func updateColorScheme() {
         // Out of a window a view has the system's appearance, not the window's.
         guard let surface, window != nil else { return }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        schemeIsDark = dark
         ghostty_surface_set_color_scheme(surface, dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
 
@@ -319,7 +326,7 @@ final class GhosttySurfaceView: NSView {
                           cellWidth: size?.cell_width_px ?? 0, cellHeight: size?.cell_height_px ?? 0,
                           columns: size?.columns ?? 0, rows: size?.rows ?? 0,
                           scale: layer?.contentsScale ?? 0,
-                          dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+                          dark: schemeIsDark)
     }
 
     override func layout() {

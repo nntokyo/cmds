@@ -257,6 +257,17 @@
         }
       }
     },
+    "About %lld more in messages not shown now; going past the oldest or newest match shows them": {
+      "comment": "chat view (#1280): find bar count tooltip; hits in messages behind Show Earlier and Show Later",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いま表示していないメッセージに約 %lld 件。いちばん古い、または新しい一致からさらに進むと表示します"
+          }
+        }
+      }
+    },
     "Copy From Here to the End": {
       "comment": "chat view (#1028): copies this message and all after it as Markdown",
       "localizations": {
@@ -15419,6 +15430,17 @@
         }
       }
     },
+    "Show Later": {
+      "comment": "chat view (#1280): show newer messages again, after going far back",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以降を表示"
+          }
+        }
+      }
+    },
     "Show Folder Tree": {
       "localizations": {
         "ja": {
@@ -20167,6 +20189,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ペインを表示"
+          }
+        }
+      }
+    },
+    "Main window": {
+      "comment": "Settings › General (#1106): its look, light or dark",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインウインドウ"
+          }
+        }
+      }
+    },
+    "Main window:": {
+      "comment": "Settings › General (#1106): its look, light or dark",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインウインドウ："
+          }
+        }
+      }
+    },
+    "The sidebar, the panes' frames, files and chats. A terminal's colors come from your Ghostty config; web pages and other windows follow the system.": {
+      "comment": "Settings › General (#1106)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイドバー、ペインの枠、ファイル、チャットの見た目です。端末の色は Ghostty の設定によります。ウェブページとほかのウインドウはシステムに従います。"
           }
         }
       }
