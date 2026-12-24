@@ -73,7 +73,7 @@ final class GhosttyRuntime {
         // made for a workspace that is not shown yet (#1198).
         ghostty_app_set_color_scheme(app, GHOSTTY_COLOR_SCHEME_DARK)
         // The app's own config takes that side too. Left on the light one, libghostty builds each new surface's config
-        // from the files again, and the command and the variables the surface was given are lost (#1288).
+        // from the settings it has read again, and the command and the variables the surface was given are lost (#1288).
         ghostty_app_update_config(app, cfg)
 
         let center = NotificationCenter.default
