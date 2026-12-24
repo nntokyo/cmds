@@ -7,11 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat (#1280): cmds no longer stops for seconds in long conversations, however far back you went: each message is laid out by
+  itself, 60 are made at a time and up to 180 kept, also when you come back to a chat, change its text size or many messages come at once.
+  Page Up at the oldest message shown goes on into the earlier ones.
+- Chat (#1297): a chat at its newest message stays there when its pane is split or resized.
+
+## [0.172.0] - 2026-12-25
+
 ### Added
 
-- iPhone chat (#1282): a question of Claude Code that takes an answer in your own words has a field for it under its choices.
-  The Mac needs this version too.
-- iPhone chat (#1283): VoiceOver says whether a tool is running, done or failed, how many lines an edit changed, that a result
+- iPhone chat (#1282; the field comes with the next iPhone version): a question of Claude Code that takes an answer in your own words has a field for it under its choices.
+  The Mac needs this version for it.
+- iPhone chat (#1283; comes with the next iPhone version, not with a Mac release): VoiceOver says whether a tool is running, done or failed, how many lines an edit changed, that a result
   is shortened, and when a message was written.
 - Settings › General › Main window (#1106): the main window can be light, or follow the system. It stays dark unless you choose
   otherwise. Terminals take their side of `theme = light:NAME,dark:NAME` with it.
@@ -23,9 +32,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the first 20 seconds counted.
 - Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
   the command ran. Before, the pane closed with the command.
-- Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier
-  takes about as long as the first. About 400 messages are drawn at a time; Show Later, and Find, go on to the newer ones.
-- iPhone chat (#1281): when the Mac does not answer a message within 30 seconds, the chat says so and puts the message back in
+- Chat (#1280): cmds stops for a shorter time in long conversations. About 400 messages are drawn at a time; Show Later, and
+  Find, go on to the newer ones. In a very long conversation (over a thousand messages) it can still stop for a few seconds,
+  rarely for more than ten.
+- iPhone chat (#1281; comes with the next iPhone version, not with a Mac release): when the Mac does not answer a message within 30 seconds, the chat says so and puts the message back in
   the box, instead of waiting without an end. If the answer comes later after all, the message leaves the box again, or
   the chat says it was sent when you have changed it meanwhile.
 
