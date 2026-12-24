@@ -99,7 +99,9 @@ final class VTFontChoiceTests: XCTestCase {
         XCTAssertEqual(CTFontGetSize(r.faces[0].font), 26)
         // Skia has no italic face: with axes set it is the regular one with these, not one made slanted.
         let italic = resolver(fonts("font-family = Skia", "font-variation-italic = wght=2", "font-variation-italic = wdth=1.2"))
-        let face = italic.faces[try XCTUnwrap(italic.resolve(0x41, style: .italic)).faceIndex].font
+        // First, as it adds the face.
+        let index = try XCTUnwrap(italic.resolve(0x41, style: .italic)).faceIndex
+        let face = italic.faces[index].font
         XCTAssertEqual(CTFontGetMatrix(face).c, 0)
         let axes = try XCTUnwrap(CTFontCopyVariation(face) as? [NSNumber: NSNumber])
         XCTAssertEqual(try XCTUnwrap(axes[0x7767_6874]).doubleValue, 2, accuracy: 0.01)
