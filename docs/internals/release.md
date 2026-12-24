@@ -223,25 +223,41 @@ skipped version are in the `tokyo.n-n.cmds` defaults, which the cmds in use shar
 
 For a bug that loses data, stops cmds from starting, or puts people at risk, in this order:
 
-1. **Put the version before back on the website at once.** The feed is signed as a whole, so its old file is used as it is:
-   `git show vX.Y.Z:site/public/download/appcast.xml`. Put the pages back in the same commit
+1. **Put the previous version back on the website at once.** The feed is signed as a whole, so use its old file unchanged:
+   `git show vX.Y.Z:site/public/download/appcast.xml > site/public/download/appcast.xml`. Put the pages back in the same commit
    (`scripts/release/update-site.py` with that version's DMG and `--date` with the day of its release), because
-   `deploy-site.sh` deploys only a clean `master` whose pages match the feed. Then check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes),
-   and mark that version as the latest release on GitHub.
-2. **Prepare a fix with a higher build number** (`make-appcast.sh --critical`), without the usual day of waiting for reports. Sparkle never installs a
-   lower build, so only a fix helps a Mac that already has the bad version.
-3. **Publish the fix once the maintainer has decided so.** The checks before a release stay the same.
+   `deploy-site.sh` deploys only a clean `master` whose pages match the feed. Deploy with `scripts/ci/deploy-site.sh`.
+   Then check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes), and mark
+   that version as the latest release on GitHub.
+2. **Prepare a fix with a higher build number** (`make-appcast.sh --critical`), without the usual day of waiting for
+   reports. Sparkle never installs a lower build, so only a fix helps a Mac that already has the bad version.
+3. **Publish the fix when the maintainer has decided to.** The checks before a release stay the same.
 
 Groups that have not got the bad version yet then no longer get it. **A Mac that has already downloaded it still installs it when
 cmds quits**, whatever the feed says by then: while a downloaded update waits, Sparkle 2.10.1 does not read the feed again.
 **Nothing on our side can cancel it.** The person can: cmds › Check for Updates… shows the waiting version, and Skip This Version
-drops it. The fix still reaches that Mac, because only the skipped version is left out. A critical update cannot be skipped, so a bad
-critical update can only be replaced by the next fix.
+drops it. The fix still reaches that Mac, because only the skipped version is left out. For a critical update the window has no
+Skip This Version, and closing the window does not stop the installation when cmds quits (from Sparkle's source, not tried): a
+bad critical update can only be replaced by the next fix.
 
-After the bad version is installed, a Mac gets the fix from that version's own check, or by hand from the website. If the bad
-version may not start, say so on the release page and the website, next to the download of the version before.
+After the bad version is installed, a Mac gets the fix when that version checks for updates itself, or when the person installs
+it by hand from the website. If the bad version may not start, say so on the release page and the website, next to the download
+of the previous version.
 
-TESTED
+Tested on 2026-12-25 with a test feed (#1302), 0.171.2 installed and 0.172.0 as the new version:
+
+| Situation | Result |
+|---|---|
+| 1 hour after `pubDate` | group 0 gets it, groups 1 and 6 do not |
+| 5 hours after | groups 0 and 1 get it, groups 2 and 6 do not |
+| check by hand, last group, 1 hour after | gets it |
+| critical update, last group | gets it |
+| downloaded, then the feed goes back, then cmds quits | the new version is installed |
+| not downloaded yet, the feed goes back | does not get it |
+| downloaded, then skipped, then cmds quits | the old version stays |
+| afterwards a fix with a higher build | is downloaded and installed |
+
+The skip was the answer the button gives to Sparkle, sent by a test program; nobody clicked the button in the window.
 
 ### Website (cmds.n-n.tokyo)
 
