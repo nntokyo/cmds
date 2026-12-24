@@ -4,8 +4,8 @@ import ObjectiveC
 import WebKit
 
 /// While an agent works on a browser pane (`readyBrowser`: eval, click, fill, wait_for, the page tree, snapshots,
-/// source, SEO; and navigate), the page keeps rendering although the pane is not on screen. Otherwise WebKit treats a page in a covered
-/// window, a background workspace or a sleeping Mac's display as hidden: `document.visibilityState` is "hidden",
+/// source, SEO; and navigate), the page keeps rendering although the pane is not on screen. Otherwise WebKit treats a
+/// page in a covered window, a background workspace or a sleeping Mac's display as hidden: `document.visibilityState` is "hidden",
 /// `requestAnimationFrame` stops and timers slow down, and pages such as X render nothing, so posting failed and agents
 /// switched the shown workspace to get it drawn. For `AgentRendering.linger` after the last such call:
 /// - the web view, and in the responsive view every frame, ignores its window being covered (WebKit's
