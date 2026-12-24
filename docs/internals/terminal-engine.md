@@ -624,6 +624,33 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    were counted only at the end, and so as if they belonged to the 8 panes. Before all of it: 4.7 MB (4.6–5.3) against 6.1
    (5.8–6.1). The own engine drops the images of a hidden pane, so its empty panes come out below 0.
 
+   **Five pairs on a quiet Mac (2026-12-24): the condition for stage 5 is not met.** Same Apple M1 and script, the order
+   alternated. A pair counted by load alone, whatever its result: under 20 for a minute before it and never above 30 during
+   it (the peaks were 15 to 20; one pair reached 36 and was measured again). The own engine counts as not worse where the
+   ranges overlap. Median and range:
+
+   | | libghostty | own engine | |
+   |---|---|---|---|
+   | `seq 1 2000000`, wall s | 2.50 (2.48–5.67) | 2.40 (2.39–2.46) | ahead |
+   | the same, CPU s ³ | 3.23 (2.99–4.72) | 4.49 (4.33–4.68) | overlap |
+   | coloured `git log -p`, 5.5 MB, wall s | 0.042 (0.035–0.045) | **0.058** (0.050–0.073) | behind |
+   | the same, CPU s | 0.17 (0.15–0.24) | 0.11 (0.09–0.26) | overlap |
+   | lines of Japanese text, 5.5 MB, wall s | 0.063 (0.061–0.075) | **0.096** (0.082–0.104) | behind |
+   | the same, CPU s | 0.16 (0.14–0.19) | 0.18 (0.13–0.25) | overlap |
+   | idle, steady cursor, CPU ms a second ⁴ | 3.0 (2.2–6.1) | 2.5 (2.4–3.5) | overlap |
+   | idle, blinking cursor, CPU ms a second ⁴ | 6.6 (one reading) | 4.9 (4.8–5.4) | not compared |
+   | key to image, median ms | 22.4 (20.3–22.9) | 3.1 (3.0–3.2) | ahead |
+   | a pane's memory, empty, MB | 4.7 (3.9–10.6) | under 1 | ahead |
+   | the same after 20,000 lines of 100 characters, MB | 5.7 (5.0–11.7) | 4.6 (4.3–4.6) | ahead |
+
+   Behind in two rows, by about 0.02 s (coloured) and 0.03 s (Japanese) for 5.5 MB.
+
+   ³ An overlap by the rule only: the own engine used more CPU in four of the five pairs, and the ranges meet through one
+   run of libghostty. The first table has it the other way round (6.55 against 3.40). The cause is not known.
+
+   ⁴ In four of the five runs of libghostty its terminal made no images while idle, with either cursor, so it had no focus
+   and did less than a focused one; the own engine blinked in all five.
+
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is
    raised to a page of some hundred), and rows where every cell has another style than the one before take more room
