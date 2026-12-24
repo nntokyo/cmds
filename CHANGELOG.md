@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - iPhone chat (#1282): a question of Claude Code that takes an answer in your own words has a field for it under its choices.
   The Mac needs this version too.
+- iPhone chat (#1283): VoiceOver says whether a tool is running, done or failed, how many lines an edit changed, that a result
+  is shortened, and when a message was written.
 - Settings › General › Main window (#1106): the main window can be light, or follow the system. It stays dark unless you choose
   otherwise. Terminals take their side of `theme = light:NAME,dark:NAME` with it.
 

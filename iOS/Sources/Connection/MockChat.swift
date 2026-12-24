@@ -2,7 +2,8 @@ import CmdsCore
 import Foundation
 
 /// The demo Mac's chat of its Claude Code pane (`p-agent`, `SyncFeature.chat`): a short conversation, a send that
-/// gets an answer, a question answered with its buttons, and Stop; with `-mockLongChat`, pages for Show Earlier.
+/// gets an answer, a question answered with its buttons, and Stop; with `-mockLongChat`, pages for Show Earlier;
+/// with `-mockToolStates`, tools that run, failed and have a shortened result.
 struct MockChat {
     static let paneID = "p-agent"
     private(set) var items: [SyncChatItem] = [
@@ -28,6 +29,16 @@ struct MockChat {
 
     /// `-mockLongChat`: a conversation longer than one page, so Show Earlier has pages to load (#997).
     init() {
+        if ProcessInfo.processInfo.arguments.contains("-mockToolStates") {
+            let time = Calendar.current.date(bySettingHour: 14, minute: 5, second: 0, of: Date())
+            let long = OutputCut.keepingEnds(String(repeating: "one line of a long log\n", count: 2000), SyncChat.resultLimit)
+            items = [.init(kind: "prompt", text: "Run the checks.", time: time),
+                     .init(kind: "tool", name: "Edit", summary: "auth.ts", result: "Updated", added: 18, removed: 2, time: time),
+                     .init(kind: "tool", name: "Bash", summary: "npm test", result: "1 failed", failed: true),
+                     .init(kind: "tool", name: "Bash", summary: "cat build.log", result: long),
+                     .init(kind: "reply", text: "One test fails.", time: time),
+                     .init(kind: "tool", name: "Bash", summary: "npm run lint")]
+        }
         guard ProcessInfo.processInfo.arguments.contains("-mockLongChat") else { return }
         let earlier = (1...(SyncChat.pageSize * 2 + 30)).map { n in
             n % 2 == 1 ? SyncChatItem(kind: "prompt", text: "Earlier message \(n / 2 + 1)")

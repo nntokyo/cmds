@@ -161,6 +161,35 @@ final class ChatTests: XCTestCase {
         return (app, field, alert)
     }
 
+    /// What VoiceOver reads of each row, in both languages (#1283).
+    func testVoiceOverReadsStatesAndTimes() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        for (language, locale, chat, expected) in [
+            ("en", "en_US", "Chat", ["Your message, 2:05", "Edit, auth.ts, Done, Lines added: 18, removed: 2, 2:05", "Bash, npm test, Failed",
+                                     "Bash, cat build.log, Done, Shortened", "Reply from the agent, 2:05", "Bash, npm run lint, Running"]),
+            ("ja", "ja_JP", "チャット", ["あなたのメッセージ, 14:05", "Edit, auth.ts, 完了, 追加 18 行、削除 2 行, 14:05", "Bash, npm test, 失敗",
+                                      "Bash, cat build.log, 完了, 短縮", "エージェントの返事, 14:05", "Bash, npm run lint, 実行中"]),
+        ] {
+            let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+            app.launchArguments = ["-mock", "-mockToolStates", "-noNotify", "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+            app.launch()
+            defer { app.terminate() }
+            let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+            XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+            workspace.tap()
+            let toggle = app.segmentedControls["pane.chatToggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+            toggle.buttons[chat].tap()
+            for label in expected {
+                let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+                XCTAssertTrue(row.waitForExistence(timeout: 5), "\(language): nothing reads “\(label)”")
+            }
+            XCTAssertTrue(app.staticTexts["One test fails."].exists, "the reply's text is not read by itself")
+        }
+    }
+
     /// A question that takes an own answer has a field for it, apart from the message box, and exactly that text goes (#1282).
     func testOwnAnswerToAQuestion() throws {
         #if !targetEnvironment(simulator)

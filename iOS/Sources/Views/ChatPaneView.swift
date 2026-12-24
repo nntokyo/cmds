@@ -308,6 +308,28 @@ struct ChatItemRow: View {
         }
     }
 
+    /// What VoiceOver says for a row (#1283): `parts`, how a tool stands, that a result is shortened, and when it was.
+    static func spoken(_ item: SyncChatItem, _ parts: String?..., now: Date = Date()) -> String {
+        var parts = parts.compactMap { $0 }.filter { !$0.isEmpty }
+        if item.kind == "tool" {
+            parts.append(item.failed == true ? String(localized: "Failed", comment: "iPhone chat, VoiceOver: a tool's status")
+                : item.result == nil ? String(localized: "Running", comment: "iPhone chat, VoiceOver: a tool's status")
+                : String(localized: "Done", comment: "iPhone chat, VoiceOver: a tool's status"))
+            if let added = item.added, let removed = item.removed {
+                parts.append(String(localized: "Lines added: \(added), removed: \(removed)", comment: "iPhone chat, VoiceOver: an edit"))
+            }
+        }
+        let long = item.kind == "tool" ? item.result : item.kind == "command" ? item.text : nil
+        if let long, OutputCut.omitted(in: long) > 0 {
+            parts.append(String(localized: "Shortened", comment: "iPhone chat, VoiceOver: a tool's result without its middle"))
+        }
+        if let time = item.time {
+            let today = Calendar.current.isDate(time, inSameDayAs: now)
+            parts.append(time.formatted(date: today ? .omitted : .abbreviated, time: .shortened))
+        }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         switch item.kind {
         case "prompt":
@@ -319,9 +341,14 @@ struct ChatItemRow: View {
                 }
                 .padding(10)
                 .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+                // A group, so its text is still read (and selected) by itself.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Self.spoken(item, String(localized: "Your message", comment: "iPhone chat, VoiceOver: a group; the time follows")))
             }
         case "reply":
             ChatReplyText(text: item.text ?? "")
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Self.spoken(item, String(localized: "Reply from the agent", comment: "iPhone chat, VoiceOver: a group; the time follows")))
         case "tool":
             DisclosureGroup {
                 if let result = item.result {
@@ -340,6 +367,8 @@ struct ChatItemRow: View {
                     }
                 }
                 .font(.caption.monospaced())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.spoken(item, item.name, item.summary))
             }
         case "command":
             DisclosureGroup {
@@ -347,6 +376,7 @@ struct ChatItemRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
                 Text(item.name ?? "").font(.caption.monospaced().bold())
+                    .accessibilityLabel(Self.spoken(item, item.name))
             }
         case "thinking":
             DisclosureGroup {

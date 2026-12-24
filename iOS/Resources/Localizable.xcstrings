@@ -1047,6 +1047,17 @@
         }
       }
     },
+    "Lines added: %lld, removed: %lld" : {
+      "comment" : "iPhone chat, VoiceOver: an edit",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加 %1$lld 行、削除 %2$lld 行"
+          }
+        }
+      }
+    },
     "Not connected to the Mac" : {
       "comment" : "phone chat (#1028)",
       "localizations" : {
@@ -1064,6 +1075,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完了"
+          }
+        }
+      }
+    },
+    "Reply from the agent" : {
+      "comment" : "iPhone chat, VoiceOver: a group; the time follows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントの返事"
+          }
+        }
+      }
+    },
+    "Running" : {
+      "comment" : "iPhone chat, VoiceOver: a tool's status",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行中"
           }
         }
       }
@@ -1086,6 +1119,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回答を送信"
+          }
+        }
+      }
+    },
+    "Shortened" : {
+      "comment" : "iPhone chat, VoiceOver: a tool's result without its middle",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短縮"
           }
         }
       }
@@ -5008,6 +5052,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "警告"
+          }
+        }
+      }
+    },
+    "Your message" : {
+      "comment" : "iPhone chat, VoiceOver: a group; the time follows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたのメッセージ"
           }
         }
       }
