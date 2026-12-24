@@ -21,8 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a Mac under heavy load cmds is less likely to freeze for long when macOS is slow to tell how another program was started (#1291): it
   goes on after half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
 - Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
-  however long, cmds offers and fills no saved password in that pane and a page's passkey request is refused. Before, only
-  the first 20 seconds counted.
+  however long, cmds does not offer to save a password in that pane, the key button fills no saved one, and a page's passkey
+  request is refused. Before, only the first 20 seconds counted.
 
 ## [0.172.0] - 2026-12-25
 
