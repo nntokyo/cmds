@@ -9,7 +9,8 @@ final class ChatFindTextTests: XCTestCase {
                        "a reply as drawn: no marks, no link address")
         XCTAssertEqual(ChatFindText.text(of: .reply(text: "a\n```swift\nlet x\n```\nb")), "a\nlet x\nb", "the lines around code are not drawn (#1280)")
         XCTAssertEqual(ChatFindText.text(of: .reply(text: "```python\ndef __init__(self):\n    [a](b)\n```")), "def __init__(self):\n    [a](b)", "code as it is")
-        XCTAssertEqual(ChatFindText.text(of: .reply(text: "# One **two**\n\n- `x`\n")), "One two\nx", "blocks without their marks")
+        XCTAssertEqual(ChatFindText.text(of: .reply(text: "# One **two**\n\n- `x`\n")), "One two\n\nx\n",
+                       "blocks without their marks; an empty line is drawn as one")
         let long = (1...100).map { "out \($0)" }.joined(separator: "\n")
         let drawn = ChatFindText.text(of: .command(name: "! seq", output: long))
         XCTAssertTrue(drawn.hasSuffix("out 40\n"), "only the lines drawn before Show All")
