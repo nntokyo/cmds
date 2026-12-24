@@ -38,6 +38,7 @@ final class JSONValueTextTests: XCTestCase {
             let line = try JSONLineBuffer.encodeLine(RPCResponse(id: 1, result: .number(number)))
             let back = try XCTUnwrap(JSONDecoder().decode(RPCResponse.self, from: line).result?.doubleValue)
             XCTAssertEqual(back.bitPattern, number.bitPattern, "\(number)")
+            try check(RPCResponse(id: 1, result: .number(number)))  // as long as JSONEncoder's: no ".0"
         }
         XCTAssertEqual(String(decoding: try JSONLineBuffer.encodeLine(RPCResponse(id: 7, result: 42)), as: UTF8.self),
                        "{\"id\":7,\"result\":42}\n")

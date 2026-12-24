@@ -56,8 +56,6 @@ extension AppController {
             guard let preset = DevicePreset.named(size) else { throw RPCError.invalidParams("unknown size \(size)") }
             request.targets = [.init(preset: preset)]
         }
-        browser.loadIfPending()  // restored and not shown since: the phone is the first to look at it
-        await browser.waitForPendingLoad()
         let images = try await browser.snapshot(request)
         guard let first = images.first else { throw RPCError(code: 500, message: "no picture of the page") }
         return images.count == 1 ? first.png : try Self.sideBySide(images.map(\.png))

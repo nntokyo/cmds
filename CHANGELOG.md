@@ -9,14 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Less work while nothing happens (#1155): listing the workspaces for scripts, agents and the phone looks at each pane's
-  program once and writes its answer in one pass. A browser pane restored at launch loads its page when it is first shown,
-  or when an agent or the iPhone asks for it; before, the front tab of every workspace loaded at launch.
+- Less work while nothing happens (#1155): listing the workspaces looks at each pane's program once, and answers to scripts
+  and agents are written in one pass: about half the processor time for each listing.
 
 ### Fixed
 
-- Browser panes (#1155): a page whose workspace or tab is not shown could keep cmds waking up for every frame of the screen,
-  after the window or its panes had changed size.
 - Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for
   the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it
   was answered or, beside a page an agent works on, opened where nobody could see it.

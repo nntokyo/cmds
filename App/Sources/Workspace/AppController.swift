@@ -1034,6 +1034,8 @@ final class AppController {
         var leafIndex = 0
         var accounts: [Int: ClaudeAccount] = [:]
         var profiles: [Int: String] = [:]
+        // Panes that will be background tabs: browsers among them load their page only when first shown.
+        var background: Set<Int> = []
         func build(_ node: SessionState.Node, in workspace: Workspace) -> SplitNode {
             if case .split = node {} else { leafIndex += 1 }
             switch node {
@@ -1043,11 +1045,9 @@ final class AppController {
                                                   account: account, profile: profiles[leafIndex - 1]).id)
             case .browser(let url, let emulation, let responsive):
                 // Checked again: a hand-edited session.json must not reach WebKit with odd values.
-                // The page loads when the pane is first shown or an agent or the phone asks for it. In a workspace
-                // or tab nobody opens, it costs no process and no work (#1155).
                 let pane = makePane(kind: .browser, in: workspace, cwd: nil, command: nil, url: url,
                                     emulation: (try? emulation?.validated()) ?? nil,
-                                    deferLoad: responsive == nil,
+                                    deferLoad: background.contains(leafIndex - 1) && responsive == nil,
                                     profile: profiles[leafIndex - 1])
                 if let responsive = (try? responsive?.validated()) ?? nil { pane.browser?.setResponsive(responsive) }
                 return SplitNode(paneID: pane.id)
@@ -1094,6 +1094,10 @@ final class AppController {
             profiles = Dictionary((saved.paneProfiles ?? []).compactMap { entry in
                 ((try? BrowserProfile.validated(entry.profile)) ?? nil).map { (entry.paneIndex, $0) }
             }) { first, _ in first }
+            background = Set((saved.tabGroups ?? []).flatMap { group -> [Int] in
+                group.paneIndices.enumerated().filter { $0.offset != group.selected }.map(\.element)
+            })
+            if let focused = saved.focusedPaneIndex { background.remove(focused) }
             var root = build(saved.layout, in: workspace)
             let ids = root.paneIDs
             // Tab groups: indices of distinct panes, each pane in one group at most (a hand-edited file may say more).
@@ -1221,7 +1225,7 @@ final class AppController {
                 }
             }
             if deferLoad, let url, !url.isEmpty {
-                browser.deferLoad(url)  // restored: loads when first shown
+                browser.deferLoad(url)  // a background tab: loads when first shown
             } else if let url, !url.isEmpty, (try? browser.navigate(to: url)) != nil {} else { browser.showStartPage() }
         case .preview:
             let preview = PreviewPane(path: file?.path ?? NSHomeDirectory(), format: file?.format)

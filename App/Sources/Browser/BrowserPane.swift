@@ -15,8 +15,6 @@ final class BrowserPane: NSView {
     private(set) var webView: WKWebView
     /// Rendering kept on while an agent works on the pane (BrowserPane+AgentRendering).
     let agentRendering = AgentRendering()
-    /// See `settleHiddenPage`.
-    var hiddenPageTimer: Timer?
     /// Saved passwords of the page (BrowserPane+Passwords, #503).
     let passwords = PanePasswords()
     let passwordButton = BrowserPane.toolbarButton("key", label: String(localized: "Fill Saved Password"))
@@ -209,7 +207,6 @@ final class BrowserPane: NSView {
         LayerColors.set(self, background: .windowBackgroundColor)
         pageDelegate.pane = self
         pageDelegate.attach(webView)
-        agentRendering.onEnd = { [weak self] in self?.settleHiddenPage() }
         buildLayout()
         observe()
         observeZoomSetting()
@@ -513,9 +510,7 @@ final class BrowserPane: NSView {
     }
 
     func tearDown() {
-        agentRendering.onEnd = nil
         agentRendering.end()  // out of the off-screen window
-        hiddenPageTimer?.invalidate()
         forgetPasskeyRequests()
         responsiveView?.close()  // frees the extra frames' WebContent processes
         responsiveView = nil
@@ -776,7 +771,6 @@ final class BrowserPane: NSView {
             webView.observe(\.isLoading) { [weak self] webView, _ in
                 MainActor.assumeIsolated {
                     guard !webView.isLoading else { return }
-                    self?.settleHiddenPage()
                     self?.checkSharedSignIn()
                     self?.scheduleBreakpointRefresh()
                     self?.refreshFavicon()
@@ -806,11 +800,6 @@ final class BrowserPane: NSView {
         onStateChange?()
     }
 
-    override func layout() {
-        super.layout()
-        settleHiddenPage()  // given another size while hidden
-    }
-
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil {
@@ -820,7 +809,6 @@ final class BrowserPane: NSView {
         } else {
             if hiddenSince == nil { hiddenSince = Date() }
             agentRendering.webViewLeftWindow()
-            settleHiddenPage()
         }
         guard watch != nil else { return }
         updateWatcher()  // only while on screen; a hidden workspace's panes have no window
