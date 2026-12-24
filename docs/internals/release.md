@@ -200,24 +200,32 @@ one more group gets the version every 4 hours after `pubDate`.
 
 - A Mac looks once a day, so the last ones get it up to about 2 days after the release. Normally the next version waits until then.
 - cmds › Check for Updates… gives the version to everyone at once, whatever the group.
-- `make-appcast.sh --critical` writes `sparkle:criticalUpdate` instead: everyone gets the version at the next check. It is for
-  a fix of a serious bug and for an urgent security fix only. Its window has no Skip This Version and no Install on Quit.
+- `make-appcast.sh --critical "REASON"` writes `sparkle:criticalUpdate` instead: everyone gets the version at the next check. It
+  is only for the fix when a published version does not start, loses data or has a security hole. Its window has no Skip This
+  Version and no Install on Quit, so nobody can cancel a wrong one. **Before it is published**, with test copies of both the last
+  good version and the bad one: update to the fix, start it, and see the workspaces come back. The maintainer decides on every
+  release.
 - Without an interval, or without a date Sparkle can read, Sparkle gives the version to everyone at once and says nothing.
   `make-appcast.sh` therefore does not write such a feed, and `site_check.py` stops the deploy. Feeds up to build 202 have no
   interval and stay allowed, for the way back.
+- `deploy-site.sh` refuses a new version whose `pubDate` is more than an hour old, because several groups would get it at once.
+  Then put the old feed back (`git checkout vX.Y.Z -- site/public/download/appcast.xml`, the version before) and run
+  `make-appcast.sh` again.
 
 **What to look at 1, 4, 8 and 24 hours after the release:**
 
-1. A test copy of the version before (isolated, see the end-to-end test above) finds the new version by hand, installs it when
-   it quits, and starts again with its workspaces.
+1. A test copy of the version before (isolated, see the end-to-end test above, with `CMDS_UPDATE_FEED_URL` set to the live feed)
+   finds the new version, installs it when it quits, and starts again with its workspaces. Note the `SU*` defaults first and put
+   them back afterwards (see below).
 2. New GitHub issues, and comments on open ones, about starting, updating, lost data or freezing.
 3. The download count of the DMG (`gh api repos/nntokyo/cmds/releases/tags/vX.Y.Z --jq '.assets[] | [.name, .download_count]'`).
-   It should rise from look to look; if it stands still, check the feed and the download link.
+   In the first hours few Macs are due. If the count still stands after 8 hours, check the feed and the download link.
 
 If one of them shows a serious bug, go to the next section at once.
 
 To test the groups, use a test feed and `APPCAST_PUBDATE`. The group (`SUUpdateGroupIdentifier`, modulo 7), the last check and a
-skipped version are in the `tokyo.n-n.cmds` defaults, which the cmds in use shares: note them first and put them back afterwards.
+skipped version are in the `tokyo.n-n.cmds` defaults, which the cmds in use shares (Sparkle also draws a new group after each
+phased download): note them first and put them back afterwards.
 
 ### Way back after a serious bug
 
@@ -229,7 +237,7 @@ For a bug that loses data, stops cmds from starting, or puts people at risk, in 
    `deploy-site.sh` deploys only a clean `master` whose pages match the feed. Deploy with `scripts/ci/deploy-site.sh`.
    Then check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes), and mark
    that version as the latest release on GitHub.
-2. **Prepare a fix with a higher build number** (`make-appcast.sh --critical`), without the usual day of waiting for
+2. **Prepare a fix with a higher build number** (`make-appcast.sh --critical "REASON"`), without the usual day of waiting for
    reports. Sparkle never installs a lower build, so only a fix helps a Mac that already has the bad version.
 3. **Publish the fix when the maintainer has decided to.** The checks before a release stay the same.
 

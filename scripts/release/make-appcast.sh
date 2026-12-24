@@ -1,11 +1,12 @@
 #!/bin/sh
 # Writes the Sparkle appcast for a Mac release (docs/internals/release.md#automatic-updates):
 #
-#   scripts/release/make-appcast.sh [--critical] build/release/cmds-X.Y.Z.dmg [notes.html]
+#   scripts/release/make-appcast.sh [--critical "REASON"] build/release/cmds-X.Y.Z.dmg [notes.html]
 #
 # A version goes out in Sparkle's 7 groups, one more every 4 hours from pubDate on (sparkle:phasedRolloutInterval, #1302),
-# so write the feed right before the deploy. --critical (a fix for a serious bug or a security hole) gives it to everyone at
-# once, and people cannot skip it. A feed that says neither is not written.
+# so write the feed right before the deploy. --critical gives it to everyone at once, and people cannot skip it: only for a
+# fix when a published version does not start, loses data or has a security hole; the reason must be given, and it is
+# printed, not published. A feed that says neither is not written.
 # Checks the app inside the DMG (valid signature, notarized), reads its version, build number and minimum macOS,
 # signs the DMG with the EdDSA key ($SPARKLE_KEY_FILE, default ~/.keys/cmds-sparkle-ed25519; the same key is in the
 # login keychain under the account "cmds") and writes site/public/download/appcast.xml with one item that downloads
@@ -19,15 +20,31 @@
 set -eu
 
 abs() { case "$1" in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$PWD" "$1" ;; esac; }
+usage='usage: make-appcast.sh [--critical "REASON"] <dmg|zip> [notes.html]'
 critical=
-[ "${1:-}" = --critical ] && { critical=1; shift; }
-[ -z "${APPCAST_PUBDATE:-}" ] || [ -n "${APPCAST_OUT:-}" ] || { echo "APPCAST_PUBDATE is for tests: it needs APPCAST_OUT" >&2; exit 2; }
-archive=$(abs "${1:?usage: make-appcast.sh [--critical] <dmg|zip> [notes.html]}")
+if [ "${1:-}" = --critical ]; then
+  critical=${2:-}
+  case "$critical" in
+    *.dmg|*.zip|-*) critical= ;;
+  esac
+  [ "${#critical}" -ge 10 ] || { echo "--critical needs its reason in words: which published version, what is wrong" >&2; echo "$usage" >&2; exit 2; }
+  shift 2
+fi
+[ $# -ge 1 ] && [ $# -le 2 ] || { echo "$usage" >&2; exit 2; }
+case "$1" in -*) echo "$usage" >&2; exit 2 ;; esac
+case "${2:-}" in -*) echo "$usage" >&2; exit 2 ;; esac
+archive=$(abs "$1")
 notes=${2:+$(abs "$2")}
 key=$(abs "${SPARKLE_KEY_FILE:-$HOME/.keys/cmds-sparkle-ed25519}")
 out=${APPCAST_OUT:+$(abs "$APPCAST_OUT")}
 cd "$(dirname "$0")/../.."
 out=${out:-$PWD/site/public/download/appcast.xml}
+if [ -n "${APPCAST_PUBDATE:-}" ]; then
+  case "$out" in
+    */site/public/download/appcast.xml) echo "APPCAST_PUBDATE is for tests, not for the website's feed" >&2; exit 2 ;;
+  esac
+  [ ! "$out" -ef site/public/download/appcast.xml ] || { echo "APPCAST_PUBDATE is for tests, not for the website's feed" >&2; exit 2; }
+fi
 
 bin=$(find build -path '*SourcePackages/artifacts/sparkle/Sparkle/bin' -type d 2>/dev/null | head -1)
 [ -n "$bin" ] || { echo "Sparkle tools not found: build the app once (xcodebuild -scheme CmdsApp ...)" >&2; exit 1; }
@@ -137,4 +154,4 @@ mv "$out.tmp" "$out.tmp.xml"
 grep -q 'sparkle-signatures:' "$out.tmp.xml" || { rm -f "$out.tmp.xml"; echo "the feed was not signed" >&2; exit 1; }
 python3 -I scripts/ci/site_check.py --rollout "$out.tmp.xml" || { echo "the feed was not written" >&2; exit 1; }
 mv "$out.tmp.xml" "$out"
-echo "$out: cmds $version ($build), $length bytes, $url, $([ -n "$critical" ] && echo 'critical: everyone at once' || echo 'in 7 groups, 4 hours apart')"
+echo "$out: cmds $version ($build), $length bytes, $url, $([ -n "$critical" ] && echo "critical, everyone at once: $critical" || echo 'in 7 groups, 4 hours apart')"

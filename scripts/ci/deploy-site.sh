@@ -45,6 +45,11 @@ else
   python3 -I scripts/ci/site_check.py --release --dmg-cache build/ci-dmg --built-dmg-dir build/release \
     --write-download-files site/public/download
 fi
+# A version that is not on the website yet needs a fresh pubDate: its groups are counted from it (#1302).
+live=$(mktemp)
+trap 'rm -f "$live"' EXIT
+curl -fsS https://cmds.n-n.tokyo/download/appcast.xml -o "$live" || { echo "cannot read the feed on the website" >&2; exit 1; }
+python3 -I scripts/ci/site_check.py --rollout site/public/download/appcast.xml --live-feed "$live"
 rm -f site/public/download/*.dmg
 [ -n "$dry" ] && { echo "dry run: not deployed"; exit 0; }
 (cd site && firebase deploy --only hosting:cmds --project startup-project-4f8f8 --non-interactive)
