@@ -910,7 +910,8 @@ Switching to the next account in order that has not hit its limit, in that pane 
    running, and the screen has not changed for 2 s. Never mid-turn.
 2. Sends Ctrl-C twice in quick succession, as Claude Code asks to quit (a draft typed in its prompt is cleared by the
    first one), again if needed; after three tries without effect it gives up and says so. When macOS does
-   not tell for a minute whether Claude Code quit, cmds says that instead: look at the pane, then switch again.
+   not tell whether Claude Code quit, cmds says that instead, after ten minutes at most (one minute after the third
+   try): look at the pane, then switch again.
 3. Once the shell is back, types `cd '<dir>' && env CLAUDE_CONFIG_DIR='<next folder>' claude --resume <id>`
    (`env -u CLAUDE_CONFIG_DIR claude …` for `~/.claude`) the way
    [resuming](#resuming-sessions) does (at an empty shell prompt, once). The conversation continues under the next
