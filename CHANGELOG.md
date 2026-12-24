@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- iPhone chat (#1281): when the Mac does not answer a message within 30 seconds, the chat says so and puts the message back in
+  the box, instead of waiting without an end. If the answer comes later after all, the message leaves the box again, or
+  the chat says it was sent when you have changed it meanwhile.
+
 ## [0.171.2] - 2026-12-24
 
 ### Changed
@@ -16,9 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- iPhone chat (#1281): when the Mac does not answer a message within 30 seconds, the chat says so and puts the message back in
-  the box, instead of waiting without an end. If the answer comes later after all, the message leaves the box again, or
-  the chat says it was sent when you have changed it meanwhile.
 - Terminals (#1288): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), a new terminal
   runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead: SSH panes, commands given to
   `cmds new` and agents' reports to their pane did not work.
