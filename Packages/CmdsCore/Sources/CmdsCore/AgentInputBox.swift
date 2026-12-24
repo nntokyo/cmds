@@ -177,8 +177,15 @@ public enum AgentInputBox {
 
     /// A row of rule characters; Claude Code's may carry a scroll note when its input holds more lines than it shows
     /// (`─── ↑ 2 more ────`, `─── ↓ 1 more ───`).
+    ///
+    /// Asked for every row of a screen from the bottom up, on timers, so the rows that cannot be one (most of them) are
+    /// left before the trimming and the regular expression (#1267): those that are blank or begin with an ASCII
+    /// character, then those that begin with anything but a rule character (the note begins with a space, so it is
+    /// never first).
     static func isRule(_ row: String) -> Bool {
+        guard let byte = row.utf8.first(where: { $0 != UInt8(ascii: " ") && $0 != UInt8(ascii: "\t") }), byte >= 0x80 else { return false }
         var trimmed = row.trimmingCharacters(in: .whitespaces)
+        guard let first = trimmed.first, ruleCharacters.contains(first) else { return false }
         if let note = trimmed.range(of: #" [↑↓] \d+ more "#, options: .regularExpression) { trimmed.removeSubrange(note) }
         return trimmed.count >= minRuleLength && trimmed.allSatisfy { ruleCharacters.contains($0) }
     }
