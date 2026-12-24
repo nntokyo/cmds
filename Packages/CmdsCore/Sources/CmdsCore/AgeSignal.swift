@@ -12,7 +12,7 @@ public enum AgeGroup: String, CaseIterable, Equatable, Sendable {
     public static let gates = (13, 16, 18)
 
     /// The group of an answered range: the youngest one it can mean, as an answer may span more than one gate. nil for
-    /// a range without bounds, which says nothing.
+    /// a range without bounds, which says nothing. A region may use other gates than the app's: the bounds still tell.
     public init?(lowerBound: Int?, upperBound: Int?) {
         guard lowerBound != nil || upperBound != nil else { return nil }
         switch lowerBound ?? 0 {
@@ -22,8 +22,6 @@ public enum AgeGroup: String, CaseIterable, Equatable, Sendable {
         default: self = .adult
         }
     }
-
-    public var isMinor: Bool { self != .adult }
 }
 
 /// Whether the system wants this person asked, looked up at every launch.
@@ -42,7 +40,7 @@ public enum AgeSignalAnswer: Equatable, Sendable {
     case declined
 }
 
-/// All that is kept between launches: when the person last answered, and that they declined where it is not required.
+/// All that is kept of the question between launches: when the person last shared a range, and that they declined where it is not required.
 public struct AgeSignalRecord: Codable, Equatable, Sendable {
     public var answeredAt: Date?
     public var declinedWhereNotRequired = false
@@ -73,7 +71,7 @@ public struct AgeSignalRecord: Codable, Equatable, Sendable {
             self = AgeSignalRecord(answeredAt: now)
         case .declined:
             // Nothing newer is known than before: the old answer does not count any longer.
-            self = AgeSignalRecord(declinedWhereNotRequired: need == .applies)
+            self = AgeSignalRecord(declinedWhereNotRequired: declinedWhereNotRequired || need == .applies)
         }
     }
 }
@@ -82,7 +80,7 @@ public struct AgeSignalRecord: Codable, Equatable, Sendable {
 /// the whole app is not among it: the system then does not open the app, and tells only a server of the developer's.
 public struct ParentalConsent: Codable, Equatable, Sendable {
     public enum State: String, Codable, Sendable {
-        /// Asked, or still to be asked: no answer yet.
+        /// The question is out: no answer yet.
         case pending
         case approved
         case refused
@@ -91,13 +89,19 @@ public struct ParentalConsent: Codable, Equatable, Sendable {
     }
 
     /// The change's text as the parent saw it; an answer to another change does not count.
-    public var change: String
+    public let change: String
+    public private(set) var askedAt: Date
     public private(set) var state = State.pending
 
-    public init(change: String) { self.change = change }
+    public init(change: String, askedAt: Date) {
+        self.change = change
+        self.askedAt = askedAt
+    }
 
-    public mutating func take(approved: Bool, change: String) {
-        guard change == self.change else { return }
+    /// A question without an answer for this long is asked again: it may never have reached the parent.
+    public static let questionLasts: TimeInterval = 30 * 24 * 3600
+
+    public mutating func take(approved: Bool) {
         if approved {
             state = .approved
         } else {
@@ -105,9 +109,41 @@ public struct ParentalConsent: Codable, Equatable, Sendable {
         }
     }
 
+    /// Whether a parent is to be asked about `change`: once, unless the question seems lost.
+    public static func asks(_ consent: ParentalConsent?, change: String, now: Date) -> Bool {
+        guard let consent, consent.change == change else { return true }
+        return consent.state == .pending && (now < consent.askedAt || now.timeIntervalSince(consent.askedAt) >= questionLasts)
+    }
+
     /// Whether what the change brought may be used: always where no consent is required, else only once approved.
     public static func allows(_ consent: ParentalConsent?, change: String, required: Bool) -> Bool {
         !required || (consent?.change == change && consent?.state == .approved)
+    }
+}
+
+/// What is kept between launches, in the app's preferences.
+public struct AgeSignalStore {
+    static let ageKey = "ageSignal", consentKey = "parentalConsent"
+    private let defaults: UserDefaults
+
+    public init(_ defaults: UserDefaults) { self.defaults = defaults }
+
+    public var age: AgeSignalRecord {
+        get { read(Self.ageKey) ?? AgeSignalRecord() }
+        nonmutating set { write(newValue, Self.ageKey) }
+    }
+
+    public var consent: ParentalConsent? {
+        get { read(Self.consentKey) }
+        nonmutating set { write(newValue, Self.consentKey) }
+    }
+
+    private func read<Value: Decodable>(_ key: String) -> Value? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    private func write(_ value: some Encodable, _ key: String) {
+        defaults.set(try? JSONEncoder().encode(value), forKey: key)
     }
 }
 
@@ -119,21 +155,18 @@ public protocol AgeSignalSource {
     func ask() async throws -> AgeSignalAnswer
 }
 
-/// Asks at most once a launch, beside everything else: nothing waits for it, and an error only means that the next
-/// launch tries again.
+/// Asks at most once a launch. An error only means that the next launch tries again.
 @MainActor
 public final class AgeSignalCheck {
     private let source: any AgeSignalSource
-    private let load: () -> AgeSignalRecord
-    private let save: (AgeSignalRecord) -> Void
+    private let store: AgeSignalStore
     private var started = false
     /// The group of this launch's answer, in memory only. The app does the same for every group.
     public private(set) var group: AgeGroup?
 
-    public init(source: any AgeSignalSource, load: @escaping () -> AgeSignalRecord, save: @escaping (AgeSignalRecord) -> Void) {
+    public init(source: any AgeSignalSource, store: AgeSignalStore) {
         self.source = source
-        self.load = load
-        self.save = save
+        self.store = store
     }
 
     /// For each launch; later calls do nothing.
@@ -141,67 +174,99 @@ public final class AgeSignalCheck {
         guard !started else { return }
         started = true
         guard let need = try? await source.need() else { return }
-        var record = load()
+        var record = store.age
         guard record.asks(need, now: now()), let answer = try? await source.ask() else { return }
         record.take(answer, need: need, now: now())
-        save(record)
+        store.age = record
         if case .shared(let group) = answer { self.group = group }
     }
+}
+
+/// What came of asking a parent.
+public enum ParentalConsentQuestion: Equatable, Sendable {
+    case sent
+    /// Answered at once, on this phone.
+    case answered(approved: Bool)
+    case notSent
 }
 
 /// The system's side of a parent's consent; the iPhone app's is `SystemParentalConsent`.
 @MainActor
 public protocol ParentalConsentSource {
-    /// Whether a significant change needs a parent's consent for this person.
+    /// Whether a significant change needs a parent's consent for this person; throws when that is not known.
     func isRequired() async throws -> Bool
-    /// Sends the question to the parent; returns before they answer.
-    func ask(change: String) async throws
+    func ask(change: String) async throws -> ParentalConsentQuestion
     /// The answers as they come, also to questions of earlier launches.
     func answers() -> AsyncStream<(approved: Bool, change: String)>
 }
 
-/// Asks a parent once about the version's significant change and keeps what they answer.
+/// Asks a parent about the version's significant change and keeps what they answer.
 @MainActor
 public final class ParentalConsentCheck {
     /// The change in the words the parent reads; nil: this version has none, and nothing is asked or held back.
     private let change: String?
     private let source: any ParentalConsentSource
-    private let load: () -> ParentalConsent?
-    private let save: (ParentalConsent) -> Void
-    private var started = false
+    private let store: AgeSignalStore
+    private var asked = false, listening = false
     /// nil: not known (not looked up yet, or the system could not tell).
     private var required: Bool?
 
-    public init(change: String?, source: any ParentalConsentSource, load: @escaping () -> ParentalConsent?,
-                save: @escaping (ParentalConsent) -> Void) {
+    public init(change: String?, source: any ParentalConsentSource, store: AgeSignalStore) {
         self.change = change
         self.source = source
-        self.load = load
-        self.save = save
+        self.store = store
     }
 
     /// Whether the version's significant change may be used now. Not while it is unknown whether a parent has to agree.
     public var allowsChange: Bool {
         guard let change else { return true }
-        return ParentalConsent.allows(load(), change: change, required: required ?? true)
+        return ParentalConsent.allows(store.consent, change: change, required: required ?? true)
     }
 
-    /// For each launch; runs on to take the answers. Later calls do nothing.
-    public func run() async {
-        guard let change, !started else { return }
-        started = true
-        // Before asking, so an answer cannot be missed.
+    /// Takes the answers from now on, as long as the app runs. Later calls do nothing.
+    public func listen() {
+        guard let change, !listening else { return }
+        listening = true
         let answers = source.answers()
-        required = try? await source.isRequired()
-        // Kept once the question is out: when it could not be sent, the next launch asks.
-        if required == true, load()?.change != change, (try? await source.ask(change: change)) != nil {
-            save(ParentalConsent(change: change))
+        Task {
+            for await answer in answers where answer.change == change { self.take(approved: answer.approved, change: change) }
         }
-        for await answer in answers {
-            var consent = load().flatMap { $0.change == change ? $0 : nil } ?? ParentalConsent(change: change)
-            guard answer.change == change else { continue }
-            consent.take(approved: answer.approved, change: answer.change)
-            save(consent)
+    }
+
+    /// Asks where it is required, for each launch; later calls do nothing.
+    public func ask(now: () -> Date = Date.init) async {
+        guard let change, !asked else { return }
+        asked = true
+        required = try? await source.isRequired()
+        let before = store.consent
+        guard required == true, ParentalConsent.asks(before, change: change, now: now()),
+              let question = try? await source.ask(change: change) else { return }
+        switch question {
+        case .notSent: break
+        case .answered(let approved): take(approved: approved, change: change)
+        // Not over an answer that came meanwhile.
+        case .sent: if store.consent == before { store.consent = ParentalConsent(change: change, askedAt: now()) }
+        }
+    }
+
+    private func take(approved: Bool, change: String) {
+        var consent = store.consent.flatMap { $0.change == change ? $0 : nil } ?? ParentalConsent(change: change, askedAt: Date())
+        consent.take(approved: approved)
+        store.consent = consent
+    }
+}
+
+/// Both at a launch, beside everything else: nothing waits for them, and they outlive the view that starts them.
+@MainActor
+public enum AgeSignalLaunch {
+    @discardableResult
+    public static func start(age: AgeSignalCheck, consent: ParentalConsentCheck) -> Task<Void, Never> {
+        // First, and not after the questions: they can stay open for long.
+        consent.listen()
+        // One question after the other.
+        return Task {
+            await age.run()
+            await consent.ask()
         }
     }
 }

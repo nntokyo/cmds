@@ -16,7 +16,9 @@ final class AgeSignalTests: XCTestCase {
         XCTAssertEqual(AgeGroup(lowerBound: 16, upperBound: 17), .from16To17)
         XCTAssertEqual(AgeGroup(lowerBound: 18, upperBound: nil), .adult)
         XCTAssertEqual(AgeGroup(lowerBound: 40, upperBound: nil), .adult)
-        XCTAssertEqual(AgeGroup.allCases.filter(\.isMinor), [.under13, .from13To15, .from16To17])
+        XCTAssertEqual(AgeGroup(lowerBound: 12, upperBound: 12), .under13)
+        XCTAssertEqual(AgeGroup(lowerBound: 17, upperBound: 17), .from16To17)
+        XCTAssertTrue(AgeGroup.gates == (13, 16, 18), "what the system is asked with")
     }
 
     func testAWideRangeCountsAsItsYoungestGroup() {
@@ -48,7 +50,10 @@ final class AgeSignalTests: XCTestCase {
         record.take(.declined, need: .applies, now: start)
         XCTAssertFalse(record.asks(.applies, now: start + 1000 * day))
         XCTAssertTrue(record.asks(.required, now: start + 1), "it is required now")
+        record.take(.declined, need: .required, now: start)
+        XCTAssertFalse(record.asks(.applies, now: start + day), "still declined where it is not required")
         record.take(.shared(.adult), need: .required, now: start)
+        XCTAssertFalse(record.asks(.applies, now: start + 30 * day - 1))
         XCTAssertTrue(record.asks(.applies, now: start + 30 * day), "an answer replaces the refusal")
     }
 
@@ -57,41 +62,84 @@ final class AgeSignalTests: XCTestCase {
         XCTAssertFalse(AgeSignalRecord(answeredAt: .distantPast).asks(.none, now: start))
     }
 
-    /// Neither the range nor the group is on disk: only when, and that someone declined.
-    func testTheAgeIsNotKept() throws {
-        var records: [Data] = []
-        for group in AgeGroup.allCases {
-            var record = AgeSignalRecord()
-            record.take(.shared(group), need: .required, now: start)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .sortedKeys
-            records.append(try encoder.encode(record))
+    // MARK: Stand-ins for the system
+
+    /// Holds calls back until it is opened.
+    @MainActor
+    private final class Gate {
+        private var open = true
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        func close() { open = false }
+        func pass() async { if !open { await withCheckedContinuation { waiting.append($0) } } }
+        func release() {
+            open = true
+            waiting.forEach { $0.resume() }
+            waiting = []
         }
-        XCTAssertEqual(Set(records).count, 1, "the same whatever the age")
-        let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: records[0]) as? [String: Any]).keys
-        XCTAssertEqual(Set(keys), ["answeredAt", "declinedWhereNotRequired"])
-        XCTAssertEqual(try JSONDecoder().decode(AgeSignalRecord.self, from: records[0]), AgeSignalRecord(answeredAt: start))
     }
 
-    // MARK: A launch
+    private struct Failure: Error {}
 
     private final class Fake: AgeSignalSource {
         var needs: Result<AgeSignalNeed, Error> = .success(.required)
         var answer: Result<AgeSignalAnswer, Error> = .success(.shared(.adult))
         var asked = 0
-        func need() async throws -> AgeSignalNeed { try needs.get() }
+        let gate = Gate()
+        func need() async throws -> AgeSignalNeed {
+            await gate.pass()
+            return try needs.get()
+        }
         func ask() async throws -> AgeSignalAnswer {
             asked += 1
             return try answer.get()
         }
     }
 
-    private struct Failure: Error {}
+    private final class FakeParent: ParentalConsentSource {
+        var required: Result<Bool, Error> = .success(true)
+        var question: Result<ParentalConsentQuestion, Error> = .success(.sent)
+        /// Sent while the question is still on screen.
+        var answersWhileAsked: [Bool] = []
+        var asked: [String] = []
+        let gate = Gate()
+        private var streams: [AsyncStream<(approved: Bool, change: String)>.Continuation] = []
+        func isRequired() async throws -> Bool {
+            await gate.pass()
+            return try required.get()
+        }
+        func ask(change: String) async throws -> ParentalConsentQuestion {
+            asked.append(change)
+            answersWhileAsked.forEach { answer($0, change) }
+            for _ in 0..<20 { await Task.yield() }
+            return try question.get()
+        }
+        func answers() -> AsyncStream<(approved: Bool, change: String)> { AsyncStream { streams.append($0) } }
+        /// Stays open, like the system's.
+        func answer(_ approved: Bool, _ change: String) { streams.forEach { $0.yield((approved, change)) } }
+    }
 
-    private var stored = AgeSignalRecord()
+    private var suite = ""
+    private var defaults: UserDefaults!
+    private var store: AgeSignalStore { AgeSignalStore(defaults) }
 
+    override func setUp() async throws {
+        suite = "AgeSignalTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
+
+    /// Lets the main actor's other tasks run until `done`, a few seconds at most.
+    private func settle(_ what: String, _ done: () -> Bool) async {
+        for _ in 0..<2000 where !done() { try? await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertTrue(done(), what)
+    }
+
+    // MARK: A launch
+
+    @discardableResult
     private func launch(_ fake: Fake, at now: Date) async -> AgeSignalCheck {
-        let check = AgeSignalCheck(source: fake, load: { self.stored }, save: { self.stored = $0 })
+        let check = AgeSignalCheck(source: fake, store: store)
         await check.run(now: { now })
         await check.run(now: { now })
         return check
@@ -105,144 +153,239 @@ final class AgeSignalTests: XCTestCase {
             XCTAssertEqual(fake.asked, launches)
             XCTAssertNil(check.group)
         }
-        for group in AgeGroup.allCases {
-            stored = AgeSignalRecord()
-            fake.answer = .success(.shared(group))
-            let check = await launch(fake, at: start)
-            XCTAssertEqual(check.group, group)
-        }
+        fake.answer = .success(.shared(.from13To15))
+        let first = await launch(fake, at: start)
+        XCTAssertEqual(first.group, .from13To15)
         let asked = fake.asked
-        let check = await launch(fake, at: start + day)
+        let second = await launch(fake, at: start + day)
         XCTAssertEqual(fake.asked, asked, "answered yesterday")
-        XCTAssertNil(check.group, "the group does not outlive its launch")
-        _ = await launch(fake, at: start + 30 * day)
+        XCTAssertNil(second.group, "the group does not outlive its launch")
+        await launch(fake, at: start + 30 * day)
         XCTAssertEqual(fake.asked, asked + 1)
+    }
+
+    func testTwoStartsAtOnceAskOnce() async {
+        let fake = Fake()
+        fake.gate.close()
+        let check = AgeSignalCheck(source: fake, store: store)
+        let starts = (0..<2).map { _ in Task { await check.run() } }
+        await Task.yield()
+        fake.gate.release()
+        for start in starts { await start.value }
+        XCTAssertEqual(fake.asked, 1)
+    }
+
+    func testOnlyWhoNeedsItIsAsked() async {
+        let fake = Fake()
+        fake.needs = .success(.none)
+        await launch(fake, at: start)
+        XCTAssertEqual(fake.asked, 0)
+        XCTAssertNil(defaults.persistentDomain(forName: suite), "nothing kept")
+        fake.needs = .success(.applies)
+        fake.answer = .success(.declined)
+        await launch(fake, at: start)
+        await launch(fake, at: start + 100 * day)
+        XCTAssertEqual(fake.asked, 1, "declined where it is not required")
+        fake.needs = .success(.required)
+        await launch(fake, at: start + 100 * day)
+        XCTAssertEqual(fake.asked, 2)
     }
 
     func testAnErrorIsNoAnswer() async {
         let fake = Fake()
         fake.needs = .failure(Failure())
-        _ = await launch(fake, at: start)
+        await launch(fake, at: start)
         XCTAssertEqual(fake.asked, 0, "not known whether it is needed")
         fake.needs = .success(.required)
         fake.answer = .failure(Failure())
-        _ = await launch(fake, at: start)
-        XCTAssertEqual(fake.asked, 1)
-        XCTAssertEqual(stored, AgeSignalRecord(), "nothing kept: the next launch asks")
-        _ = await launch(fake, at: start)
-        XCTAssertEqual(fake.asked, 2)
-        // An error after an answer that is due again keeps the old date, which is still due.
-        stored = AgeSignalRecord(answeredAt: start)
-        _ = await launch(fake, at: start + 31 * day)
-        XCTAssertEqual(stored, AgeSignalRecord(answeredAt: start))
+        await launch(fake, at: start)
+        await launch(fake, at: start)
+        XCTAssertEqual(fake.asked, 2, "the next launch asks")
+        XCTAssertEqual(store.age, AgeSignalRecord())
+        store.age = AgeSignalRecord(answeredAt: start)
+        await launch(fake, at: start + 31 * day)
+        XCTAssertEqual(store.age, AgeSignalRecord(answeredAt: start), "still due")
+    }
+
+    /// The 30 days count from the answer, not from the moment the question came up.
+    func testTheAnswerIsDatedWhenItComes() async {
+        var times = [start, start + 600]
+        let check = AgeSignalCheck(source: Fake(), store: store)
+        await check.run(now: { times.count > 1 ? times.removeFirst() : times[0] })
+        XCTAssertEqual(store.age.answeredAt, start + 600)
+    }
+
+    // MARK: What is kept
+
+    /// Neither the range nor the group is on disk after a launch: only when, and that someone declined.
+    func testTheAgeIsNotKept() async throws {
+        var kept: Set<Data> = []
+        for group in AgeGroup.allCases {
+            defaults.removePersistentDomain(forName: suite)
+            let fake = Fake()
+            fake.answer = .success(.shared(group))
+            let check = await launch(fake, at: start)
+            XCTAssertEqual(check.group, group)
+            let domain = try XCTUnwrap(defaults.persistentDomain(forName: suite))
+            XCTAssertEqual(Array(domain.keys), [AgeSignalStore.ageKey])
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(domain[AgeSignalStore.ageKey] as? Data)) as? [String: Any])
+            XCTAssertEqual(Set(object.keys), ["answeredAt", "declinedWhereNotRequired"])
+            kept.insert(try JSONSerialization.data(withJSONObject: object, options: .sortedKeys))
+        }
+        XCTAssertEqual(kept.count, 1, "the same whatever the age")
+    }
+
+    /// What an installed version wrote is still read: otherwise an update asks everybody again.
+    func testWhatIsKeptStaysReadable() {
+        defaults.set(Data(#"{"answeredAt":1000,"declinedWhereNotRequired":false}"#.utf8), forKey: "ageSignal")
+        XCTAssertEqual(store.age, AgeSignalRecord(answeredAt: Date(timeIntervalSinceReferenceDate: 1000)))
+        defaults.set(Data(#"{"declinedWhereNotRequired":true}"#.utf8), forKey: "ageSignal")
+        XCTAssertEqual(store.age, AgeSignalRecord(declinedWhereNotRequired: true))
+        for state in ["pending", "approved", "refused", "withdrawn"] {
+            defaults.set(Data(#"{"change":"new","askedAt":1000,"state":"\#(state)"}"#.utf8), forKey: "parentalConsent")
+            XCTAssertEqual(store.consent?.state.rawValue, state)
+            XCTAssertEqual(store.consent?.change, "new")
+        }
+        for key in ["ageSignal", "parentalConsent"] { defaults.set(Data("damaged".utf8), forKey: key) }
+        XCTAssertEqual(store.age, AgeSignalRecord())
+        XCTAssertNil(store.consent)
     }
 
     // MARK: A parent's consent
 
-    func testOnlyAnApprovedChangeIsUsedWhereConsentIsRequired() {
-        func allows(_ consent: ParentalConsent?, required: Bool = true) -> Bool {
-            ParentalConsent.allows(consent, change: "new", required: required)
+    func testAParentsAnswers() {
+        var consent = ParentalConsent(change: "new", askedAt: start)
+        func allows(_ required: Bool = true) -> Bool { ParentalConsent.allows(consent, change: "new", required: required) }
+        for (approved, state) in [(nil, .pending), (false, .refused), (true, .approved), (false, .withdrawn), (false, .withdrawn),
+                                  (true, .approved)] as [(Bool?, ParentalConsent.State)] {
+            if let approved { consent.take(approved: approved) }
+            XCTAssertEqual(consent.state, state)
+            XCTAssertEqual(allows(), state == .approved)
+            XCTAssertTrue(allows(false), "nobody has to be asked")
+            XCTAssertEqual(ParentalConsent.asks(consent, change: "new", now: start + 30 * day), state == .pending, "\(state): decided")
         }
-        var consent = ParentalConsent(change: "new")
-        XCTAssertFalse(allows(nil), "not asked yet")
-        XCTAssertEqual(consent.state, .pending)
-        XCTAssertFalse(allows(consent))
-        consent.take(approved: false, change: "new")
-        XCTAssertEqual(consent.state, .refused)
-        XCTAssertFalse(allows(consent))
-        consent.take(approved: true, change: "new")
-        XCTAssertEqual(consent.state, .approved, "a parent may change their mind")
-        XCTAssertTrue(allows(consent))
-        consent.take(approved: false, change: "new")
-        XCTAssertEqual(consent.state, .withdrawn)
-        XCTAssertFalse(allows(consent))
-        consent.take(approved: false, change: "new")
-        XCTAssertEqual(consent.state, .withdrawn)
-        for state in [nil, consent] { XCTAssertTrue(allows(state, required: false), "nobody has to be asked") }
-    }
-
-    func testAnAnswerToAnotherChangeDoesNotCount() throws {
-        var consent = ParentalConsent(change: "new")
-        consent.take(approved: true, change: "old")
-        XCTAssertEqual(consent.state, .pending)
-        consent.take(approved: true, change: "new")
         XCTAssertFalse(ParentalConsent.allows(consent, change: "newer", required: true), "each change is asked for")
-        XCTAssertEqual(try JSONDecoder().decode(ParentalConsent.self, from: JSONEncoder().encode(consent)), consent)
+        XCTAssertFalse(ParentalConsent.allows(nil, change: "new", required: true))
+        let pending = ParentalConsent(change: "new", askedAt: start)
+        XCTAssertFalse(ParentalConsent.asks(pending, change: "new", now: start + 30 * day - 1))
+        XCTAssertTrue(ParentalConsent.asks(pending, change: "newer", now: start))
+        XCTAssertTrue(ParentalConsent.asks(nil, change: "new", now: start))
     }
 
-    private final class FakeParent: ParentalConsentSource {
-        var required: Result<Bool, Error> = .success(true)
-        var sends = true
-        var replies: [(approved: Bool, change: String)] = []
-        var asked: [String] = []
-        func isRequired() async throws -> Bool { try required.get() }
-        func ask(change: String) async throws {
-            asked.append(change)
-            if !sends { throw Failure() }
-        }
-        func answers() -> AsyncStream<(approved: Bool, change: String)> {
-            AsyncStream { stream in
-                replies.forEach { stream.yield($0) }
-                stream.finish()
-            }
-        }
+    private func consentCheck(_ parent: FakeParent, change: String? = "new") -> ParentalConsentCheck {
+        let check = ParentalConsentCheck(change: change, source: parent, store: store)
+        check.listen()
+        check.listen()
+        return check
     }
 
-    private var consent: ParentalConsent?
-
-    private func launch(_ parent: FakeParent, change: String? = "new") async -> Bool {
-        let check = ParentalConsentCheck(change: change, source: parent, load: { self.consent }, save: { self.consent = $0 })
-        if change != nil { XCTAssertFalse(check.allowsChange && consent?.state != .approved, "not known yet") }
-        await check.run()
-        await check.run()
-        return check.allowsChange
-    }
-
-    func testAParentIsAskedOnceAndTheAnswerCounts() async {
+    func testAParentIsAskedOnceAndTheAnswersCountWhileTheAppRuns() async {
         let parent = FakeParent()
-        var allowed = await launch(parent)
-        XCTAssertFalse(allowed)
-        XCTAssertEqual(consent?.state, .pending)
-        allowed = await launch(parent)
-        XCTAssertFalse(allowed)
-        XCTAssertEqual(parent.asked, ["new"], "pending: not asked again")
+        let check = consentCheck(parent)
+        XCTAssertFalse(check.allowsChange, "not known yet")
+        await check.ask()
+        await check.ask()
+        XCTAssertEqual(store.consent?.state, .pending)
+        parent.answer(true, "old")
         for (approved, state) in [(false, ParentalConsent.State.refused), (true, .approved), (false, .withdrawn)] {
-            parent.replies = [(approved, "old"), (approved, "new")]
-            allowed = await launch(parent)
-            XCTAssertEqual(consent?.state, state)
-            XCTAssertEqual(allowed, approved)
+            parent.answer(approved, "new")
+            await settle("\(state)") { self.store.consent?.state == state }
+            XCTAssertEqual(check.allowsChange, approved)
         }
-        XCTAssertEqual(parent.asked, ["new"], "refused or withdrawn: the parent has decided")
-        parent.replies = []
-        allowed = await launch(parent, change: "newer")
-        XCTAssertFalse(allowed)
+        await consentCheck(parent).ask()
+        XCTAssertEqual(parent.asked, ["new"], "the parent has decided")
+        await consentCheck(parent, change: "newer").ask()
         XCTAssertEqual(parent.asked, ["new", "newer"])
+        XCTAssertEqual(store.consent?.change, "newer")
     }
 
-    func testAQuestionThatCouldNotBeSentIsAskedAtTheNextLaunch() async {
+    func testAnAnswerThatComesWhileAskingIsKept() async {
         let parent = FakeParent()
-        parent.sends = false
-        var allowed = await launch(parent)
-        XCTAssertFalse(allowed)
-        XCTAssertNil(consent)
-        parent.sends = true
-        allowed = await launch(parent)
-        XCTAssertEqual(parent.asked.count, 2)
-        XCTAssertEqual(consent?.state, .pending)
+        parent.answersWhileAsked = [true]
+        let check = consentCheck(parent)
+        await check.ask()
+        await settle("approved") { self.store.consent?.state == .approved }
+        XCTAssertTrue(check.allowsChange)
+    }
+
+    func testAnAnswerOnThisPhoneCountsAtOnce() async {
+        for approved in [true, false] {
+            store.consent = nil
+            let parent = FakeParent()
+            parent.question = .success(.answered(approved: approved))
+            let check = consentCheck(parent)
+            await check.ask()
+            XCTAssertEqual(store.consent?.state, approved ? .approved : .refused)
+            XCTAssertEqual(check.allowsChange, approved)
+        }
+    }
+
+    func testAQuestionThatWasNotSentIsAskedAtTheNextLaunch() async {
+        let parent = FakeParent()
+        for question in [Result<ParentalConsentQuestion, Error>.success(.notSent), .failure(Failure())] {
+            parent.question = question
+            let check = consentCheck(parent)
+            await check.ask()
+            parent.answer(true, "old")
+            for _ in 0..<20 { await Task.yield() }
+            XCTAssertNil(store.consent)
+            XCTAssertFalse(check.allowsChange)
+        }
+        parent.question = .success(.sent)
+        await consentCheck(parent).ask()
+        XCTAssertEqual(parent.asked.count, 3)
+        XCTAssertEqual(store.consent?.state, .pending)
     }
 
     func testNoParentIsAskedWithoutNeed() async {
         let parent = FakeParent()
         parent.required = .success(false)
-        var allowed = await launch(parent)
-        XCTAssertTrue(allowed, "an adult, or a place without the rule")
+        var check = consentCheck(parent)
+        await check.ask()
+        XCTAssertTrue(check.allowsChange, "an adult, or a place without the rule")
         parent.required = .failure(Failure())
-        allowed = await launch(parent)
-        XCTAssertFalse(allowed, "not known: the change waits")
-        parent.required = .success(true)
-        allowed = await launch(parent, change: nil)
-        XCTAssertTrue(allowed, "a version without a significant change")
+        check = consentCheck(parent)
+        await check.ask()
+        XCTAssertFalse(check.allowsChange, "not known: the change waits")
+        var approved = ParentalConsent(change: "new", askedAt: start)
+        approved.take(approved: true)
+        store.consent = approved
+        XCTAssertTrue(check.allowsChange, "approved before")
+        check = consentCheck(parent, change: nil)
+        await check.ask()
+        XCTAssertTrue(check.allowsChange, "a version without a significant change")
         XCTAssertEqual(parent.asked, [])
-        XCTAssertNil(consent)
+    }
+
+    // MARK: Both
+
+    /// A system that never answers the one question does not keep a parent's answer from being taken.
+    func testAnOpenAgeQuestionDoesNotHoldUpAParentsAnswer() async {
+        var approved = ParentalConsent(change: "new", askedAt: start)
+        approved.take(approved: true)
+        store.consent = approved
+        let fake = Fake(), parent = FakeParent()
+        fake.gate.close()
+        let consent = ParentalConsentCheck(change: "new", source: parent, store: store)
+        let task = AgeSignalLaunch.start(age: AgeSignalCheck(source: fake, store: store), consent: consent)
+        parent.answer(false, "new")
+        await settle("withdrawn") { self.store.consent?.state == .withdrawn }
+        XCTAssertFalse(consent.allowsChange)
+        XCTAssertEqual(fake.asked, 0)
+        fake.gate.release()
+        await task.value
+        XCTAssertEqual(fake.asked, 1)
+    }
+
+    func testAParentIsAskedAfterTheAgeQuestion() async {
+        let fake = Fake(), parent = FakeParent()
+        fake.gate.close()
+        let task = AgeSignalLaunch.start(age: AgeSignalCheck(source: fake, store: store),
+                                         consent: ParentalConsentCheck(change: "new", source: parent, store: store))
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(parent.asked, [], "one question at a time")
+        fake.gate.release()
+        await task.value
+        XCTAssertEqual(parent.asked, ["new"])
     }
 }

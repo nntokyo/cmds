@@ -1,44 +1,53 @@
 import CmdsCore
 import DeclaredAgeRange
 import Foundation
+import Observation
 import PermissionKit
 import UIKit
 
-/// The system's declared age range and a parent's consent, asked for at launch where they are required (#1263,
+/// The system's declared age range and a parent's consent, asked for at launch where the system wants it (#1263,
 /// docs/internals/age-signal.md). The rules are in CmdsCore's `AgeSignal`.
 @MainActor
-enum AgeSignals {
-    /// What a parent would read about this version's significant change; nil: it has none. A version that sets it uses
-    /// what changed only while `consent.allowsChange`.
+@Observable
+final class AgeSignals {
+    static let shared = AgeSignals()
+
+    /// What a parent would read about this version's significant change; nil: it has none. Read the design page before
+    /// setting it.
     static let significantChange: String? = nil
 
-    static let age = AgeSignalCheck(source: SystemAgeSignal(), load: { load("ageSignal") ?? AgeSignalRecord() },
-                                    save: { save($0, "ageSignal") })
-    static let consent = ParentalConsentCheck(change: significantChange, source: SystemParentalConsent(),
-                                              load: { load("parentalConsent") }, save: { save($0, "parentalConsent") })
+    /// A question of the system is over the app's root: a sheet of the app's own waits until it is gone, as UIKit drops
+    /// one that is presented meanwhile.
+    private(set) var questionShown = false
+
+    @ObservationIgnored private lazy var age = AgeSignalCheck(source: SystemAgeSignal(), store: AgeSignalStore(.standard))
+    @ObservationIgnored private(set) lazy var consent = ParentalConsentCheck(
+        change: Self.significantChange, source: SystemParentalConsent(), store: AgeSignalStore(.standard))
 
     /// Beside the launch: nothing waits for it.
-    static func run() async {
-        await age.run()
-        await consent.run()
-    }
-
-    private static func load<Value: Decodable>(_ key: String) -> Value? {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
-    }
-
-    private static func save(_ value: some Encodable, _ key: String) {
-        UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
-    }
+    func start() { AgeSignalLaunch.start(age: age, consent: consent) }
 
     struct Unavailable: Error {}
 
-    /// What the system's sheets are shown over: the front view controller of the app's window.
-    static func presenter() throws -> UIViewController {
-        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
-        guard var top = windows.first?.rootViewController else { throw Unavailable() }
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        return top
+    /// Shows a question of the system once the app shows no sheet, or after a minute over the one that is open.
+    func present<Answer>(_ question: (UIViewController) async throws -> Answer) async throws -> Answer {
+        for _ in 0..<120 {
+            if let root = Self.root, root.presentedViewController == nil, root.transitionCoordinator == nil {
+                questionShown = true
+                defer { questionShown = false }
+                return try await question(root)
+            }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        guard var top = Self.root else { throw Unavailable() }
+        while let next = top.presentedViewController { top = next }
+        guard top.transitionCoordinator == nil, !top.isBeingPresented, !top.isBeingDismissed else { throw Unavailable() }
+        return try await question(top)
+    }
+
+    private static var root: UIViewController? {
+        UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?.keyWindow?.rootViewController
     }
 }
 
@@ -56,24 +65,48 @@ private struct SystemAgeSignal: AgeSignalSource {
     func ask() async throws -> AgeSignalAnswer {
         guard #available(iOS 26.2, *) else { throw AgeSignals.Unavailable() }
         let gates = AgeGroup.gates
-        switch try await AgeRangeService.shared.requestAgeRange(ageGates: gates.0, gates.1, gates.2, in: AgeSignals.presenter()) {
-        case .declinedSharing: return .declined
-        case .sharing(let range): return .shared(AgeGroup(lowerBound: range.lowerBound, upperBound: range.upperBound))
-        @unknown default: throw AgeSignals.Unavailable()
+        do {
+            let response = try await AgeSignals.shared.present {
+                try await AgeRangeService.shared.requestAgeRange(ageGates: gates.0, gates.1, gates.2, in: $0)
+            }
+            switch response {
+            case .declinedSharing: return .declined
+            case .sharing(let range): return .shared(AgeGroup(lowerBound: range.lowerBound, upperBound: range.upperBound))
+            @unknown default: throw AgeSignals.Unavailable()
+            }
+        } catch AgeRangeService.Error.notAvailable {
+            // By Apple's documentation also what a person who decides not to share causes.
+            return .declined
         }
     }
 }
 
 private struct SystemParentalConsent: ParentalConsentSource {
     func isRequired() async throws -> Bool {
-        guard #available(iOS 26.4, *) else { return false }
-        return try await AgeRangeService.shared.requiredRegulatoryFeatures.contains(.significantAppChangeRequiresParentalConsent)
+        if #available(iOS 26.4, *) {
+            return try await AgeRangeService.shared.requiredRegulatoryFeatures.contains(.significantAppChangeRequiresParentalConsent)
+        }
+        // Only whether age features apply is known there, not whether a parent has to agree.
+        if #available(iOS 26.2, *), try await AgeRangeService.shared.isEligibleForAgeFeatures { throw AgeSignals.Unavailable() }
+        return false
     }
 
-    func ask(change: String) async throws {
+    func ask(change: String) async throws -> ParentalConsentQuestion {
         guard #available(iOS 26.2, *) else { throw AgeSignals.Unavailable() }
         let question = PermissionQuestion(significantAppUpdateTopic: SignificantAppUpdateTopic(description: change))
-        try await AskCenter.shared.ask(question, in: AgeSignals.presenter())
+        return try await AgeSignals.shared.present { controller in
+            guard #available(iOS 27.0, *) else {
+                // Does not say whether the question went out: taken as sent, and asked again after a while.
+                try await AskCenter.shared.ask(question, in: controller)
+                return .sent
+            }
+            switch try await AskCenter.shared.askSignificantChangePermission(for: question, permissionFlow: .askToApprove, in: controller) {
+            case .askToApprove(let didSend): return didSend ? .sent : .notSent
+            case .approveInPerson(let approved): return .answered(approved: approved)
+            case .cancel: return .notSent
+            @unknown default: return .notSent
+            }
+        }
     }
 
     func answers() -> AsyncStream<(approved: Bool, change: String)> {

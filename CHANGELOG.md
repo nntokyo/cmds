@@ -15,8 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- iPhone app (#1263; comes with the next iPhone version, not with a Mac release): where the system says it is required, the
-  app asks for your age range at launch. It is neither stored nor sent, and nothing in the app changes with the answer.
+- iPhone app (#1263; comes with the next iPhone version, not with a Mac release): where the system says it is required (on
+  iOS 26.2 and 26.3: where it says that age features apply), the app asks for your age range at launch. It is neither
+  stored nor sent, and nothing in the app changes with the answer.
 
 ## [0.170.0] - 2026-12-24
 

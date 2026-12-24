@@ -33,7 +33,7 @@ struct CompanionApp: App {
                         client.connect(to: last)
                     }
                 }
-                .task { if !Self.isMock { await AgeSignals.run() } }
+                .onAppear { if !Self.isMock { AgeSignals.shared.start() } }
         }
         .onChange(of: scenePhase) { _, phase in
             client.isAppActive = phase == .active
