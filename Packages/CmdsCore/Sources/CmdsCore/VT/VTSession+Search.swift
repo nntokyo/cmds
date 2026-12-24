@@ -50,6 +50,8 @@ extension VTSession {
         searchRunner.select(next ? .next : .previous, in: self)
     }
 
+    public var isSearching: Bool { searchRunner.isSearching }
+
     /// Ends the search (its hits are gone; `onSearchUpdate` reports nil, nil).
     public func endSearch() {
         searchRunner.search("", in: self)
@@ -141,6 +143,8 @@ final class VTSearchRunner: @unchecked Sendable {
     private var notified: (total: Int?, selected: Int?, match: VTSearchMatch?) = (nil, nil, nil)
     /// The next figures are reported even when they equal the last ones (a new needle).
     private var notifyAlways = false
+
+    var isSearching: Bool { lock.withLock { !needle.isEmpty } }
 
     var onUpdate: ((Int?, Int?) -> Void)? {
         get { lock.withLock { _onUpdate } }

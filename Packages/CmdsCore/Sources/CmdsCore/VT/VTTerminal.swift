@@ -712,7 +712,7 @@ public struct VTTerminal: Sendable {
     }
 
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
-    private mutating func reset() {
+    mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
         let view = (isFocused: isFocused, isVisible: isVisible, cellSize: cellSize, cursorStyle: cursorStyleDefault)
         var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)

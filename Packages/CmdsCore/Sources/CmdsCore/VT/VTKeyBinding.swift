@@ -1,66 +1,187 @@
 import Foundation
 
-/// The keys a pane on the own engine (#1047) takes itself instead of sending them as they are: libghostty's default macOS key
-/// bindings (`Config.zig`, `Keybinds.init`) for scrolling, editing, selecting, clearing and searching. Some are "performable" there: when
-/// there is nothing to do, as for ⇧← without a selection, the key goes on to the program.
+/// What a key bound in `VTKeybinds` does: the actions of libghostty (`Binding.zig`, `Action`) that do something in a pane of cmds.
 public enum VTKeyBinding: Equatable, Sendable {
-    /// ⌘Home: the oldest history row at the top (`scroll_to_top`).
+    /// `scroll_to_top`: the oldest history row at the top.
     case top
-    /// ⌘End: follow the output (`scroll_to_bottom`).
+    /// `scroll_to_bottom`: follow the output.
     case bottom
-    /// ⌘Page Up / ⌘Page Down: a screen's rows up or down (`scroll_page_up`, `scroll_page_down`).
-    case page(up: Bool)
-    /// ⌘↑ / ⌘↓ and ⇧⌘↑ / ⇧⌘↓: the previous or next prompt of the shell integration (`jump_to_prompt`).
+    /// `scroll_page_up`, `scroll_page_down`, `scroll_page_fractional`: so many screens down, whole rows.
+    case pages(Double)
+    /// `scroll_page_lines`
+    case rows(Int)
+    /// `scroll_to_row`, from the oldest.
+    case row(Int)
+    /// `jump_to_prompt`: so many prompts of the shell integration on.
     case prompt(Int)
-    /// ⌘J: the selection's top row at the top (`scroll_to_selection`).
+    /// `scroll_to_selection`: the selection's top row at the top.
     case selection
-    /// Bytes for the program, whatever keyboard mode it set: ⌘← and ⌘→ the start and end of the line (⌃A, ⌃E), ⌘⌫ deletes it (⌃U),
-    /// ⌥← and ⌥→ a word back or on (ESC b, ESC f).
+    /// `text`, `csi`, `esc`: bytes for the program, whatever keyboard mode it set.
     case send([UInt8])
-    /// ⌘K: clears the screen and the history (`clear_screen`), not on the alternate screen.
+    /// `clear_screen`: the screen and the history, not on the alternate screen.
     case clear
-    /// ⇧ with an arrow, Page Up, Page Down, Home or End moves the end of the selection (`adjust_selection`), if there is one.
+    /// `reset`: as RIS.
+    case reset
+    /// `adjust_selection`: moves the end of the selection, if there is one.
     case adjust(VTSelection.Adjustment)
-    /// ⌘E: searches the selected text (`search_selection`), if there is any.
+    /// `select_all`
+    case selectAll
+    /// `ignore`: neither cmds nor the program gets the key.
+    case ignore
+    /// `end_key_sequence`: the keys of the sequence before this one go to the program.
+    case endSequence
+    /// Only in a config: the key is bound to nothing.
+    case unbind
+    /// An action cmds does not have here (tabs, windows, splits, writing the screen to a file).
+    case unsupported
+    // The rest is the view's.
+    /// `copy_to_clipboard`, in every format as plain text.
+    case copy
+    /// `paste_from_clipboard`
+    case paste
+    /// `increase_font_size`, `decrease_font_size`: by so many points.
+    case changeTextSize(Double)
+    /// `set_font_size`; `reset_font_size`: nil.
+    case setTextSize(Double?)
+    /// `start_search`: the find bar.
+    case search
+    /// `search_selection`: the find bar with the selected text, if there is any.
     case searchSelection
+    /// `navigate_search`
+    case navigateSearch(next: Bool)
 
-    /// The binding of a key, nil for every other key. `mods` as the key event has them (lock keys and sides are
-    /// ignored, as libghostty's binding lookup ignores them); `character`: the key's character with its modifiers
-    /// (`NSEvent.characters`): letters are bound by it, the others by their physical key. With ⌘ held macOS
-    /// gives the Latin letter on non-Latin layouts and the QWERTY one on "Dvorak - QWERTY ⌘", as libghostty matches
-    /// the event's text first.
-    public static func binding(key: VTKey, mods: VTKeyMods, character: UInt32) -> VTKeyBinding? {
-        let mods = mods.intersection([.shift, .ctrl, .alt, .command])
-        switch (key, mods) {
-        case (.home, [.command]): return .top
-        case (.end, [.command]): return .bottom
-        case (.pageUp, [.command]): return .page(up: true)
-        case (.pageDown, [.command]): return .page(up: false)
-        case (.arrowUp, [.command]), (.arrowUp, [.command, .shift]): return .prompt(-1)
-        case (.arrowDown, [.command]), (.arrowDown, [.command, .shift]): return .prompt(1)
-        case (.arrowLeft, [.command]): return .send([0x01])
-        case (.arrowRight, [.command]): return .send([0x05])
-        case (.backspace, [.command]): return .send([0x15])
-        case (.arrowLeft, [.alt]): return .send(Array("\u{1B}b".utf8))
-        case (.arrowRight, [.alt]): return .send(Array("\u{1B}f".utf8))
-        case (.arrowLeft, [.shift]): return .adjust(.left)
-        case (.arrowRight, [.shift]): return .adjust(.right)
-        case (.arrowUp, [.shift]): return .adjust(.up)
-        case (.arrowDown, [.shift]): return .adjust(.down)
-        case (.pageUp, [.shift]): return .adjust(.pageUp)
-        case (.pageDown, [.shift]): return .adjust(.pageDown)
-        case (.home, [.shift]): return .adjust(.home)
-        case (.end, [.shift]): return .adjust(.end)
-        default: break
+    /// `name` or `name:parameter`; nil: there is no such action, or not with this parameter.
+    init?(ghostty action: Substring) {
+        let colon = action.firstIndex(of: ":"), name = action[..<(colon ?? action.endIndex)]
+        let parameter = colon.map { action[action.index(after: $0)...] }
+        if let found = Self.plain[name] {
+            guard parameter == nil else { return nil }
+            self = found
+            return
         }
-        guard mods == [.command] else { return nil }
-        // Capital with Caps Lock.
-        switch Unicode.Scalar(character) {
-        case "j", "J": return .selection
-        case "k", "K": return .clear
-        case "e", "E": return .searchSelection
-        default: return nil
+        func number() -> Double? { parameter.flatMap { Double($0) }.flatMap { $0.isFinite ? $0 : nil } }
+        switch name {
+        case "text":
+            guard let parameter else { return nil }
+            // As there a wrong text is found out when the key is pressed, which then does nothing.
+            self = Self.unescaped(parameter).map { .send($0) } ?? .unsupported
+        case "csi", "esc":
+            guard let parameter else { return nil }
+            self = .send(Array("\u{1B}\(name == "csi" ? "[" : "")\(parameter)".utf8))
+        case "copy_to_clipboard":
+            guard ["plain", "vt", "html", "mixed"].contains(parameter ?? "mixed") else { return nil }
+            self = .copy
+        case "increase_font_size", "decrease_font_size":
+            guard let points = number() else { return nil }
+            let change = min(max(points, 0), 255)
+            self = .changeTextSize(name == "increase_font_size" ? change : -change)
+        case "set_font_size":
+            guard let points = number() else { return nil }
+            self = .setTextSize(points)
+        case "scroll_page_fractional":
+            guard let pages = number() else { return nil }
+            self = .pages(pages)
+        case "scroll_page_lines", "jump_to_prompt":
+            guard let count = parameter.flatMap({ Int16($0) }) else { return nil }
+            self = name == "jump_to_prompt" ? .prompt(Int(count)) : .rows(Int(count))
+        case "scroll_to_row":
+            guard let row = parameter.flatMap({ UInt32($0) }) else { return nil }
+            self = .row(Int(row))
+        case "navigate_search":
+            guard let next = ["next": true, "previous": false][parameter] else { return nil }
+            self = .navigateSearch(next: next)
+        case "adjust_selection":
+            guard let parameter, let adjustment = Self.adjustments[parameter] else { return nil }
+            self = .adjust(adjustment)
+        default:
+            guard Self.isOther(name, parameter) else { return nil }
+            self = .unsupported
         }
+    }
+
+    private static let plain: [Substring: VTKeyBinding] = [
+        "scroll_to_top": .top, "scroll_to_bottom": .bottom, "scroll_page_up": .pages(-1), "scroll_page_down": .pages(1),
+        "scroll_to_selection": .selection, "clear_screen": .clear, "reset": .reset, "select_all": .selectAll,
+        "paste_from_clipboard": .paste, "reset_font_size": .setTextSize(nil), "start_search": .search,
+        "search_selection": .searchSelection, "ignore": .ignore, "unbind": .unbind,
+        "end_key_sequence": .endSequence,
+    ]
+
+    private static let adjustments: [Substring: VTSelection.Adjustment] = [
+        "left": .left, "right": .right, "up": .up, "down": .down, "page_up": .pageUp, "page_down": .pageDown, "home": .home,
+        "end": .end, "beginning_of_line": .beginningOfLine, "end_of_line": .endOfLine,
+    ]
+
+    /// Those a config may have as well: their keys do not go to the program either.
+    private static func isOther(_ name: Substring, _ parameter: Substring?) -> Bool {
+        if others.contains(name) { return parameter == nil }
+        if titles.contains(name) { return parameter != nil }
+        if let (values, isOptional) = choices[name] { return parameter.map { values.contains($0) } ?? isOptional }
+        guard let parameter else { return false }
+        let parts = parameter.split(separator: ",", omittingEmptySubsequences: false)
+        switch name {
+        case "goto_tab": return UInt(parameter) != nil
+        case "move_tab": return Int(parameter) != nil
+        case "resize_split": return parts.count == 2 && ["up", "down", "left", "right"].contains(parts[0]) && UInt16(parts[1]) != nil
+        case "write_scrollback_file", "write_screen_file", "write_selection_file":
+            return ["copy", "paste", "open"].contains(parts[0]) && parts.count <= 2 && (parts.count == 1 || ["plain", "vt", "html"].contains(parts[1]))
+        default: return false
+        }
+    }
+
+    private static let others: Set<Substring> = [
+        "paste_from_selection", "copy_url_to_clipboard", "copy_title_to_clipboard", "end_search", "new_window", "new_tab",
+        "previous_tab", "next_tab", "last_tab", "move_tab_to_new_window", "toggle_tab_overview", "prompt_surface_title",
+        "prompt_tab_title", "prompt_window_title", "toggle_split_zoom", "toggle_readonly", "equalize_splits", "reset_window_size",
+        "show_gtk_inspector", "show_on_screen_keyboard", "reload_config", "close_surface", "close_window", "close_all_windows",
+        "toggle_maximize", "toggle_fullscreen", "toggle_window_decorations", "toggle_window_float_on_top", "toggle_secure_input",
+        "toggle_mouse_reporting", "toggle_command_palette", "toggle_quick_terminal", "toggle_visibility", "toggle_background_opacity",
+        "check_for_updates", "undo", "redo", "deactivate_key_table", "deactivate_all_key_tables", "quit",
+    ]
+
+    /// With any text.
+    private static let titles: Set<Substring> = [
+        "search", "set_surface_title", "set_tab_title", "set_window_title", "activate_key_table", "activate_key_table_once",
+    ]
+
+    private static let choices: [Substring: (values: Set<Substring>, isOptional: Bool)] = [
+        "new_split": (["right", "down", "left", "up", "auto"], true),
+        "goto_split": (["previous", "next", "up", "left", "down", "right", "top", "bottom"], false),
+        "goto_window": (["previous", "next"], false), "inspector": (["toggle", "show", "hide"], false),
+        "open_config": (["os_open", "new_window"], true), "close_tab": (["this", "other", "right"], true),
+    ]
+
+    /// The escapes of a string of Zig: `\n`, `\r`, `\t`, `\\`, `\'`, `\"`, `\xNN` (a byte) and `\u{N}` (a character).
+    static func unescaped(_ text: Substring) -> [UInt8]? {
+        var bytes: [UInt8] = [], rest = Array(text.utf8)[...]
+        while let byte = rest.popFirst() {
+            guard byte == UInt8(ascii: "\\") else {
+                bytes.append(byte)
+                continue
+            }
+            switch rest.popFirst() {
+            case UInt8(ascii: "n"): bytes.append(0x0A)
+            case UInt8(ascii: "r"): bytes.append(0x0D)
+            case UInt8(ascii: "t"): bytes.append(0x09)
+            case let same? where [UInt8(ascii: "\\"), UInt8(ascii: "'"), UInt8(ascii: "\"")].contains(same): bytes.append(same)
+            case UInt8(ascii: "x"):
+                let digits = rest.prefix(2)
+                guard digits.count == 2, let value = hex(digits) else { return nil }
+                bytes.append(UInt8(value))
+                rest = rest.dropFirst(2)
+            case UInt8(ascii: "u"):
+                guard rest.first == UInt8(ascii: "{"), let end = rest.firstIndex(of: UInt8(ascii: "}")),
+                      let scalar = hex(rest[(rest.startIndex + 1)..<end]).flatMap(Unicode.Scalar.init) else { return nil }
+                bytes += Array(String(Character(scalar)).utf8)
+                rest = rest[(end + 1)...]
+            default: return nil
+            }
+        }
+        return bytes
+    }
+
+    private static func hex(_ digits: ArraySlice<UInt8>) -> UInt32? {
+        digits.first == UInt8(ascii: "+") ? nil : UInt32(String(decoding: digits, as: UTF8.self), radix: 16)
     }
 }
 
@@ -75,7 +196,9 @@ extension VTSession {
             switch key {
             case .top: scroll = .top
             case .bottom: scroll = .active
-            case .page(let up): scroll = .deltaRow(up ? -terminal.screen.rows : terminal.screen.rows)
+            case .pages(let pages): scroll = .deltaRow(Int(max(min(pages * Double(terminal.screen.rows), 1e9), -1e9)))
+            case .rows(let rows): scroll = .deltaRow(rows)
+            case .row(let row): scroll = .row(row)
             case .prompt(let delta): scroll = .deltaPrompt(delta)
             case .selection:
                 guard let selection = terminal.screen.selection else { return (false, false) }
@@ -97,7 +220,17 @@ extension VTSession {
                 if row < top { terminal.screen.scrollViewport(.row(row)) }
                 if row >= top + rows { terminal.screen.scrollViewport(.row(row - rows + 1)) }
                 return (true, true)
-            case .searchSelection: return (false, false) // the view's
+            case .reset:
+                terminal.reset()
+                return (true, true)
+            case .selectAll:
+                guard let all = terminal.screen.selectAll() else { return (false, false) }
+                terminal.screen.selection = all
+                return (true, true)
+            case .ignore: return (true, false)
+            case .copy, .paste, .changeTextSize, .setTextSize, .search, .searchSelection, .navigateSearch, .endSequence, .unbind,
+                 .unsupported:
+                return (false, false)
             }
             let before = (terminal.screen.viewportTop, terminal.screen.viewportIsActive)
             terminal.screen.scrollViewport(scroll)
@@ -105,7 +238,7 @@ extension VTSession {
         }
         send(toSend)
         // The hits of the find bar are elsewhere now.
-        if key == .clear { searchRunner.screenChanged(self) }
+        if key == .clear || key == .reset { searchRunner.screenChanged(self) }
         return (taken, changed, !toSend.isEmpty)
     }
 }

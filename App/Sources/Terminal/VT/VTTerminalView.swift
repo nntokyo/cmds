@@ -68,6 +68,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// The texts the input method makes of the key `keyDown` is handling; nil: of none.
     private var keyTexts: [String]?
     private var heldKeys = VTHeldKeys()
+    private var keySequence = VTKeySequence()
     /// The grid and cell size last sent to the session.
     private var sentSize: (rows: Int, columns: Int, width: Int, height: Int)?
     private var confirmation: NSAlert?
@@ -875,22 +876,6 @@ final class VTTerminalView: NSView, NSTextInputClient {
     override func keyDown(with event: NSEvent) {
         guard !closed else { return }
         let key = VTKey(macKeyCode: event.keyCode) ?? .unidentified, mods = VTKeyMods(macFlags: event.modifierFlags.rawValue)
-        // libghostty's default bindings; not while the input method composes.
-        if !hasMarkedText(), let binding = VTKeyBinding.binding(key: key, mods: mods,
-                                                                 character: event.characters?.unicodeScalars.first?.value ?? 0) {
-            if binding == .searchSelection, let text = session.selectionText(), !text.isEmpty {
-                heldKeys.take(key)
-                owner?.requestSearch(text)
-                return
-            }
-            let result = session.perform(binding)
-            if result.changed { needsDisplay = true }
-            if result.sent { noteKeyInput() }
-            if result.taken { return heldKeys.take(key) }
-        }
-        noteKeyInput(isReturn: (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText()
-            && mods.isDisjoint(with: [.command, .ctrl, .alt]))
-
         // With Option as Alt the key's text is that without Option. The event itself where nothing changes: some input methods need it.
         var typed = event
         if optionAsAlt(mods).isAlt(mods) {
@@ -900,6 +885,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
                                      charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "", isARepeat: event.isARepeat,
                                      keyCode: event.keyCode) ?? event
         }
+        // Not while the input method composes.
+        if !hasMarkedText(), performBinding(of: event, typed: typed) { return heldKeys.take(key) }
+        noteKeyInput(isReturn: (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText()
+            && mods.isDisjoint(with: [.command, .ctrl, .alt]))
+
         let wasComposing = hasMarkedText(), inputSource = wasComposing ? nil : GhosttyInput.keyboardLayoutID
         keyTexts = []
         interpretKeyEvents([typed])
@@ -922,6 +912,49 @@ final class VTTerminalView: NSView, NSTextInputClient {
             if wasComposing { sendText(text) } else { send(event, typed: typed, text: text) }
         }
         if wasComposing, key.goesOnAfterCommit(mods) { send(event, typed: typed) }
+    }
+
+    /// Does what the user's config or libghostty's defaults have this key for. False: the program is to get it.
+    private func performBinding(of event: NSEvent, typed: NSEvent) -> Bool {
+        let key = keyEvent(event, typed: typed, text: typed.ghosttyCharacters)
+        var isTaken = false, before: [VTKeyEvent] = []
+        switch keySequence.press(key, configuration.keybinds) {
+        case .waits, .ignored: return true
+        // A sequence that came to nothing was typing.
+        case .none: before = keySequence.end()
+        case .binding(let binding):
+            // Each of them, also after one that had nothing to do.
+            let performed = binding.actions.map { perform($0) }.contains(true)
+            (isTaken, before) = keySequence.end(binding, performed: performed)
+        }
+        // Now, though such a key may be up again: then the program gets no release of it, as from libghostty.
+        for held in before { send(held) }
+        return isTaken
+    }
+
+    /// False: there was nothing to do.
+    private func perform(_ action: VTKeyBinding) -> Bool {
+        switch action {
+        case .copy:
+            guard let text = session.selectionText(), !text.isEmpty else { return false }
+            copy(nil)
+        case .paste:
+            guard owner?.pasteClipboard() == true else { return false }
+            noteKeyInput()
+        case .changeTextSize(let points): setTextSize(fontPoints + points)
+        case .setTextSize(let points): setTextSize(points)
+        case .search: owner?.requestSearch(nil)
+        case .searchSelection:
+            guard let text = session.selectionText(), !text.isEmpty else { return false }
+            owner?.requestSearch(text)
+        case .navigateSearch(let next): return owner?.navigateRunningSearch(next: next) ?? false
+        default:
+            let result = session.perform(action)
+            if result.changed { needsDisplay = true }
+            if result.sent { noteKeyInput() }
+            return result.taken
+        }
+        return true
     }
 
     override func keyUp(with event: NSEvent) { send(event, typed: event) }
@@ -972,13 +1005,17 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// A key to the program; `typed`: the event its text was made with.
     private func send(_ event: NSEvent, typed: NSEvent, text: String? = nil, composing: Bool = false) {
-        send(VTKeyEvent(action: event.type == .keyUp ? .release : event.isARepeat ? .repeated : .press,
-                        key: VTKey(macKeyCode: event.keyCode) ?? .unidentified, mods: .init(macFlags: event.modifierFlags.rawValue),
-                        // Control and Command never make text.
-                        consumedMods: .init(macFlags: typed.modifierFlags.subtracting([.control, .command]).rawValue), composing: composing,
-                        text: Array((GhosttyInput.keyEventText(text) ?? "").utf8),
-                        // Without any modifier, Shift included (`charactersIgnoringModifiers` keeps it: "@" for Shift+2).
-                        unshiftedCodepoint: event.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0))
+        send(keyEvent(event, typed: typed, text: text, composing: composing))
+    }
+
+    private func keyEvent(_ event: NSEvent, typed: NSEvent, text: String?, composing: Bool = false) -> VTKeyEvent {
+        VTKeyEvent(action: event.type == .keyUp ? .release : event.isARepeat ? .repeated : .press,
+                   key: VTKey(macKeyCode: event.keyCode) ?? .unidentified, mods: .init(macFlags: event.modifierFlags.rawValue),
+                   // Control and Command never make text.
+                   consumedMods: .init(macFlags: typed.modifierFlags.subtracting([.control, .command]).rawValue), composing: composing,
+                   text: Array((GhosttyInput.keyEventText(text) ?? "").utf8),
+                   // Without any modifier, Shift included (`charactersIgnoringModifiers` keeps it: "@" for Shift+2).
+                   unshiftedCodepoint: event.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0)
     }
 
     /// Text without a key: what an input method commits, dictation, the character palette.
@@ -1008,11 +1045,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
     // MARK: Text size
 
     // View › Bigger, Smaller, Actual Size: of this pane only (Settings has that of all).
-    @objc func cmdsTextBigger(_ sender: Any?) { setTextSize(min(fontPoints + 1, 255)) }
-    @objc func cmdsTextSmaller(_ sender: Any?) { setTextSize(max(fontPoints - 1, 1)) }
+    @objc func cmdsTextBigger(_ sender: Any?) { setTextSize(fontPoints + 1) }
+    @objc func cmdsTextSmaller(_ sender: Any?) { setTextSize(fontPoints - 1) }
     @objc func cmdsTextActualSize(_ sender: Any?) { setTextSize(nil) }
 
     private func setTextSize(_ points: Double?) {
+        let points = points.map { min(max($0, 1), 255) }
         guard !closed, points != ownPoints else { return }
         ownPoints = points
         updateFont()
