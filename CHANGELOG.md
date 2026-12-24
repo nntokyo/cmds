@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.171.0] - 2026-12-24
+
 ### Changed
 
 - Menu bar item (#1236): the arc around the blue number stands still while the menu is closed and turns as before while it

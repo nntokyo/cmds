@@ -7,52 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.170.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.170.0</link>
-      <sparkle:version>196</sparkle:version>
-      <sparkle:shortVersionString>0.170.0</sparkle:shortVersionString>
+      <title>cmds 0.171.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.171.0</link>
+      <sparkle:version>197</sparkle:version>
+      <sparkle:shortVersionString>0.171.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 23 Dec 2026 17:19:32 GMT</pubDate>
+      <pubDate>Thu, 24 Dec 2026 04:39:16 GMT</pubDate>
       <description><![CDATA[
-<h3>修正</h3>
-<ul>
-<li>Claude のアカウント（#1216）：止まっているペインの画面に残った古い上限の表示を、5 時間後に新しい上限と読み違えることがありました。すると、そのアカウントが上限に達した表示になり、別のアカウントへの切り替えを勧め（自動切り替えがオンなら切り替え）、ペインの指示の列も止まっていました。一度扱った表示は、その上限が終わり、Claude Code がもう一度表示したときだけ新しい上限と数えます。再開した会話に出る古い表示も同じです。</li>
-<li>再開「常に」（#1217）：エージェントのシェルが何度も切れるとき、自動で再開するのは続けて 3 回までです。その後は再開のボタンだけを出し、通知します。</li>
-<li>プレビュー（#1209）：ファイルがあっても読めないとき、1 秒ごとに読み直し続けていました。</li>
-<li>サブエージェントのカードとタイトルバーのボタン（#1219）：幅が決まる前に記録されるレイアウトの警告を減らしました。</li>
-<li>ブラウザペイン（#1230）：読み込むたびに自分を新しいウィンドウやタブで開くページが、際限なく開き続けることがありました。クリックやキー操作なしに続けて 10 個開くと、それ以上は開かず、ペインに知らせます。ページをクリックすると、また開けます。メールなど、ほかのアプリを開くリンクをページが自分でたどる場合も数えます。</li>
-<li>アシスタント（#1232）：何度も止まるマイクを際限なく再開したり、何も言わずに止まったままになったりすることがありました。10 秒に 5 回、または 1 分未満の間隔で続けて 10 回再開すると、一時停止し、設定 › アシスタントに理由を出します。始められなかったマイクの後も「再開」が効くようになりました。</li>
-<li>S3（#1232）：サーバーが一覧の同じページを繰り返し返すとき、読み続けずにエラーで終わります。</li>
-<li>終わらない待ち（#1229）：GIF への変換に失敗したときや、使っていないシミュレータを止められないときに、待ちややり直しが続くことがなくなりました。</li>
-</ul>
 <h3>変更</h3>
 <ul>
-<li>メニューバーのアイコン（#1221）：エージェントが動いている間の回転マークは、メニューを閉じているとき、1 秒に 1 目盛りずつ進むようになりました。描き直しが減り、CPU の使用が下がります。メニューを開くと、これまでどおり速く回ります。</li>
-<li>「自動で圧縮する」（#1211）：Claude Code と Codex は自分で圧縮するため、ふだんは要らないことを設定画面に書き、それぞれの説明へのリンクを付けました。既定はオフのままで、オンにしている方はオンのままです。</li>
-<li>CPU の使用を削減（#1223・#1225・#1227）：エージェントの一覧やチームボードの読み取り、指示の列の確認を軽くしました。列の指示は、エージェントの作業が終わってから入力されるまで、これまでより最大 2 秒遅くなることがあります。</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li>Claude accounts (#1216): a limit message left on the screen of an idle pane could be taken for a new limit after 5 hours. cmds then showed the account as limited, offered another account (or switched to it, with automatic switching) and held the pane's queue. A message already handled counts again only when its limit is over and Claude Code shows it once more. The same for old messages a resumed session shows again.</li>
-<li>Resume Always (#1217): an agent whose shell is cut off again and again is resumed by itself 3 times in a row, then only offered, with a notification.</li>
-<li>Previews (#1209): a file that is there but cannot be read was loaded again every second.</li>
-<li>Subagent cards and the title bar's buttons (#1219) log fewer layout warnings while they have no width.</li>
-<li>Browser panes (#1230): a page that opened itself in a new window or tab when it loaded could go on without an end. After 10 in a row without a click or key in the page, cmds opens no more and says so in the pane; a click allows them again. Links to other apps, such as mail, that a page follows by itself count too.</li>
-<li>Assistant (#1232): a microphone that kept stopping was started again without an end, or was left off without a word. After 5 restarts in 10 seconds, or 10 in a row less than a minute apart, the assistant pauses and Settings › Assistant says why. Resume now works after a microphone that could not be started.</li>
-<li>S3 (#1232): listing a bucket ends with an error when the server repeats a page of its list.</li>
-<li>Waits without an end (#1229): a GIF conversion that failed, or an idle simulator that cannot be shut down, no longer keeps cmds waiting or trying.</li>
+<li>待っている指示とスケジュール（#1264・#1267）：質問やダイアログ、入力中の文字、上限のために 15 秒以上待っているとき、ペインの画面を読む回数を 1 秒に約 3 回から 2 秒に 1 回に減らし、1 回ごとの読み取りも軽くしました。CPU の使用が下がります。エージェントの状態が変わればすぐに確かめます。それ以外では、入力がこれまでより最大 2 秒遅くなることがあります。</li>
+<li>メニューバーのアイコン（#1236）：青い数字のまわりの回転マークは、メニューを閉じている間は止まり、開いている間だけ回ります。エージェントの作業中に macOS がアイコンを毎秒描き直すことがなくなりました。数字と赤い点はこれまでどおりです。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Menu bar item (#1221): while agents work and the menu is closed, the arc moves on by one step a second. It is drawn less often, which takes less CPU. With the menu open it turns as fast as before.</li>
-<li>Compact automatically (#1211): the setting says that you normally do not need it, as Claude Code and Codex compact by themselves, and links to their pages. It stays off by default; if you turned it on, it stays on.</li>
-<li>Less CPU (#1223, #1225, #1227): lists for agents, the team board and the check of queued instructions take less work. A queued instruction can be typed up to 2 seconds later than before once the agent has finished.</li>
+<li>Queue and schedules (#1264, #1267): when a question, a dialog, typed text or a limit has kept an instruction waiting for 15 seconds, cmds reads the pane's screen every 2 seconds instead of about 3 times a second, and each reading costs less. This takes less CPU. When the agent reports a change cmds looks at once; otherwise the text can be typed up to 2 seconds later than before.</li>
+<li>Menu bar item (#1236): the arc around the blue number stands still while the menu is closed and turns while it is open, so macOS no longer draws the item again every second while agents work. The numbers and the red dot are as before.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.170.0/cmds-0.170.0.dmg" length="28182682" type="application/octet-stream" sparkle:edSignature="cjFVkLwsgW8/tbaLQhYA4EPSeeTd7r++GyGOwRQ0ISHVtoPgtMh5DjbIztdwJLjgrXJhkNTn3gdsCyf5fKbrAA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.171.0/cmds-0.171.0.dmg" length="28586370" type="application/octet-stream" sparkle:edSignature="zfRU7D11fHsoIMmAKiplQQRNMy2Qra9Ko5Ke4KVORvI8jFxZdknAaDs1lES2zkpnMij7ZGCqT0yJSFtCiFsCCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: uVpT0pnXVcxJvmDPXhypvNg1du8MG19nDfVh40G7ieLFBYfLFztiWEGxqVM5WeCo6wG0Gik7ykhnCTbSbLG9DQ==
-length: 7129
+edSignature: LGYgM/1EQUJX/k4tvobRQ0H20s5wM6x6P7sr2QGC6RjKvWruCP3JJ6OI2oVwLvsKAv2V5L0tm8R9/T64LEpDAA==
+length: 2817
 -->
