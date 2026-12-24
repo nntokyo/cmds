@@ -65,8 +65,7 @@ final class WorkspaceContentViewController: NSViewController {
         }
         view.onPerform = { [weak self] info in self?.performDrop(info) ?? false }
         view.onEndLiveResize = { [weak self] in self?.sizeOffscreenPanesAfterResize() }
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1).cgColor
+        LayerColors.set(view, background: ChromeColors.window)
         host.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(host)
         singleSubagentStrip.translatesAutoresizingMaskIntoConstraints = false

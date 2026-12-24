@@ -89,12 +89,14 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"` or a fraction such as `"0.3"`
   shows its first or last rows, and `snapshot: true` adds `png_base64`, the tab drawn off screen without the toolbar
   (also with the screen locked; transparent background, so composite it on a dark or light colour to view it).
-  `debug.window_png {png, background?}` (#1129) draws the main window as it is into the file `png` (an absolute path;
+  `debug.window_png {png, background?, look?}` (#1129) draws the main window as it is into the file `png` (an absolute path;
   nothing on the screen changes; terminals and the sidebar's material may come out empty, so `background`, a hex
   colour such as `1e1e1e`, `#1E1E1E` or `0x1e1e1e`, default `1e1e1e`, goes under it) and gives `{width, height}`
-  (points), `{pixels_wide, pixels_high}` (the PNG) and `app_dark` (the app's own appearance). Check the whole window
+  (points), `{pixels_wide, pixels_high}` (the PNG) and `app_dark` (the app's own appearance). `look` (`light`, `dark`,
+  `system`) chooses that in Settings › General (#1106); the window follows a moment later, so its picture takes a second
+  call. Check the whole window
   in both appearances with two instances: one started with `--args -NSRequiresAquaSystemAppearance YES` (the app in
-  Light; the window itself is always dark, so a colour fixed for the app's appearance shows up there) and one without,
+  Light; the window itself stays dark, so a colour fixed for the app's appearance shows up there) and one without,
   which is Dark only while macOS is in Dark mode (`app_dark` says which you got).
   `debug.settings_resize {size?: [width, height]}` resizes the hidden Settings window to that content size and
   remembers it like the end of a drag (`SettingsWindowContentSize` in the instance's defaults; delete the suite

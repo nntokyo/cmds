@@ -41,6 +41,7 @@ final class GhosttyRuntime {
             return
         }
         config = cfg
+        waitingConfig = Self.makeConfig(overrides: overrides, waits: true)
         appliedOverrides = overrides
 
         var runtime = ghostty_runtime_config_s(
@@ -69,17 +70,21 @@ final class GhosttyRuntime {
         }
         self.app = app
         ghostty_app_set_focus(app, NSApp?.isActive ?? false)
-        // The main window is always dark: surfaces start with the dark theme of `theme = light:…,dark:…`, also those
-        // made for a workspace that is not shown yet (#1198).
-        ghostty_app_set_color_scheme(app, GHOSTTY_COLOR_SCHEME_DARK)
-        // The app's own config takes that side too. Left on the light one, libghostty builds each new surface's config
-        // from the settings it has read again, and the command and the variables the surface was given are lost (#1288).
-        ghostty_app_update_config(app, cfg)
+        // Surfaces start with the main window's side of `theme = light:…,dark:…`, also those made for a workspace that is
+        // not shown yet (#1198).
+        applyColorScheme()
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { GhosttyRuntime.shared.applySettings() }
+            MainActor.assumeIsolated {
+                GhosttyRuntime.shared.applyColorScheme()
+                GhosttyRuntime.shared.applySettings()
+            }
         })
+        // Main window "System": the Mac was switched between Light and Dark.
+        appearanceObservation = NSApp?.observe(\.effectiveAppearance) { _, _ in
+            MainActor.assumeIsolated { GhosttyRuntime.shared.applyColorScheme() }
+        }
         observers.append(center.addObserver(
             forName: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil, queue: .main
         ) { _ in
@@ -113,10 +118,11 @@ final class GhosttyRuntime {
     /// Default config + the user's ghostty config files (and their config-file includes), then the overrides from
     /// cmds › Settings… (font family/size) on top. libghostty loads config only from files, so the overrides go
     /// through a temporary file that is removed right after loading.
-    private static func makeConfig(overrides: String) -> ghostty_config_t? {
+    private static func makeConfig(overrides: String, waits: Bool = false) -> ghostty_config_t? {
         guard let cfg = ghostty_config_new() else { return nil }
         ghostty_config_load_default_files(cfg)
         ghostty_config_load_recursive_files(cfg)
+        let overrides = waits ? overrides + "\nwait-after-command = true\n" : overrides
         if !overrides.isEmpty {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("cmds-ghostty-overrides-\(getpid())-\(UUID().uuidString).conf")
@@ -139,16 +145,55 @@ final class GhosttyRuntime {
         return cfg
     }
 
+    private var appearanceObservation: NSKeyValueObservation?
+
+    /// The side of `theme = light:…,dark:…` the app is on.
+    private var appIsDark: Bool?
+
+    /// The app's colour scheme as the main window's (Settings › General, #1106).
+    private func applyColorScheme() {
+        let dark = WindowAppearance.mainWindowIsDark
+        guard let app, let config, appIsDark != dark else { return }
+        appIsDark = dark
+        ghostty_app_set_color_scheme(app, dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
+        // The app's own config takes that side too. Left on the other one, libghostty builds each new surface's config
+        // from the files again, and the command and the variables the surface was given are lost (#1288).
+        handOut(config, to: app)
+    }
+
+    /// Gives `config` to the app and every surface; libghostty clones what it keeps.
+    private func handOut(_ config: ghostty_config_t, to app: ghostty_app_t) {
+        ghostty_app_update_config(app, config)
+        for address in liveViews {
+            guard let pointer = UnsafeRawPointer(bitPattern: address) else { continue }
+            let view = Unmanaged<GhosttySurfaceView>.fromOpaque(pointer).takeUnretainedValue()
+            if view.staysAfterCommand { updateConfig(of: view) }
+        }
+    }
+
     /// Rebuilds the config when the terminal settings changed and hands it to libghostty, which updates every
     /// surface. Panes zoomed with ⌘+/⌘− keep their size; ⌘0 then returns to the new size.
     func applySettings() {
         let overrides = AppSettings.shared.ghosttyOverrides
         guard let app, overrides != appliedOverrides, let cfg = Self.makeConfig(overrides: overrides) else { return }
         appliedOverrides = overrides
-        ghostty_app_update_config(app, cfg) // libghostty clones what it keeps
         configGeneration += 1
-        if let old = config { ghostty_config_free(old) }
-        config = cfg
+        let old = [config, waitingConfig]
+        (config, waitingConfig) = (cfg, Self.makeConfig(overrides: overrides, waits: true))
+        handOut(cfg, to: app)
+        old.forEach { if let old = $0 { ghostty_config_free(old) } }
+    }
+
+    /// `config` for surfaces that stay when their command ends: libghostty sets that at the start of a surface and
+    /// forgets it with the next config, and the pane would close with the command's last output. Made together with
+    /// `config`, from the same state of the user's files.
+    private var waitingConfig: ghostty_config_t?
+
+    /// Hands `view`'s surface the current config again.
+    private func updateConfig(of view: GhosttySurfaceView) {
+        guard let surface = view.surface else { return }
+        guard let config = view.staysAfterCommand ? waitingConfig : config else { return }
+        ghostty_surface_update_config(surface, config)
     }
 
     private var cachedDefaultFontSize: Double?
@@ -255,6 +300,13 @@ final class GhosttyRuntime {
             let title = n.title.map { String(cString: $0) } ?? ""
             let body = n.body.map { String(cString: $0) } ?? ""
             view.owner?.handleNotification(title: title, body: body)
+            return true
+
+        case GHOSTTY_ACTION_RELOAD_CONFIG:
+            // Soft: the surface learned the window's appearance and takes its side of `theme = light:…,dark:…` from the
+            // config again (#1198, #1106).
+            guard action.action.reload_config.soft else { return false }
+            shared.updateConfig(of: view)
             return true
 
         case GHOSTTY_ACTION_MOUSE_SHAPE:

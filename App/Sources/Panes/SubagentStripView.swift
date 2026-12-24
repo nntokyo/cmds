@@ -17,8 +17,7 @@ final class SubagentStripView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.11, alpha: 1).cgColor
+        LayerColors.set(self, background: ChromeColors.strip)
         moreLabel.font = .systemFont(ofSize: 11, weight: .medium)
         moreLabel.textColor = .secondaryLabelColor
         addSubview(moreLabel)
@@ -103,7 +102,7 @@ private final class SubagentCardView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerRadius = 5
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.17, alpha: 1).cgColor
+        LayerColors.set(self, background: ChromeColors.card)
         spinner.style = .spinning
         spinner.controlSize = .mini
         spinner.isIndeterminate = true

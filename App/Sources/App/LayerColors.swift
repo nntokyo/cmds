@@ -3,7 +3,7 @@ import ObjectiveC
 
 /// Layer colours that follow the view's appearance. A `CGColor` made from a dynamic `NSColor` (`textBackgroundColor`,
 /// `separatorColor`…) is fixed for the appearance current when it is made: set in `init`, before the view is in the
-/// main window (always dark), it took the app's appearance, so with macOS in Light mode files and preview panes got
+/// main window (dark unless chosen otherwise, #1106), it took the app's appearance, so with macOS in Light mode files and preview panes got
 /// white bars under white text. `LayerColors.set` resolves the colours with the view's own appearance and again
 /// whenever it changes (moved into a window, Light/Dark switched), and once more after the view is placed.
 @MainActor
@@ -53,7 +53,7 @@ enum LayerColors {
 extension NSColor {
     /// The colour with `alpha`, resolved for the appearance it is drawn in. `withAlphaComponent` on a dynamic colour
     /// (`labelColor`…) fixes it for the appearance current when it is called: set in `init` or while a row is filled
-    /// in, with macOS in Light mode it stayed black on the always-dark main window (the sidebar's pane titles, #1129).
+    /// in, with macOS in Light mode it stayed black on the dark main window (the sidebar's pane titles, #1129).
     func dynamicAlpha(_ alpha: CGFloat) -> NSColor {
         NSColor(name: nil) { [self] appearance in
             var resolved: NSColor = self

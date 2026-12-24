@@ -14,6 +14,7 @@ extension BrowserPane {
             return
         }
         pendingURL = url
+        showsStartPage = false
         requestedURL = url
         stateDidChange()
     }

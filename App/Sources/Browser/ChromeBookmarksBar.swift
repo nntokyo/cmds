@@ -377,7 +377,7 @@ final class ChromeBookmarksBarView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(calibratedWhite: 0.22, alpha: 1).setFill()
+        ChromeColors.line.setFill()
         NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
     }
 

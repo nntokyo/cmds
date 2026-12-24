@@ -15,6 +15,8 @@ final class BrowserPane: NSView {
     private(set) var webView: WKWebView
     /// Rendering kept on while an agent works on the pane (BrowserPane+AgentRendering).
     let agentRendering = AgentRendering()
+    var showsStartPage = false
+    private var startPageIsDark = true
     /// Saved passwords of the page (BrowserPane+Passwords, #503).
     let passwords = PanePasswords()
     let passwordButton = BrowserPane.toolbarButton("key", label: String(localized: "Fill Saved Password"))
@@ -234,6 +236,7 @@ final class BrowserPane: NSView {
             return false
         }
         pendingURL = nil
+        showsStartPage = false
         suspendedTitle = nil
         lastUsed = Date()
         requestedURL = url
@@ -244,12 +247,28 @@ final class BrowserPane: NSView {
         return true
     }
 
+    /// In the main window's look, not the Mac's as web pages (#1106).
     func showStartPage() {
+        showsStartPage = true
+        startPageIsDark = WindowAppearance.mainWindowIsDark
         webView.loadHTMLString("""
-            <html><body style="background:#1c1c1e;color:#8e8e93;font:14px -apple-system;display:flex;\
+            <html><body style="\(startPageIsDark ? "background:#1c1c1e;color:#8e8e93" : "background:#f5f5f7;color:#6e6e73");font:14px -apple-system;display:flex;\
             align-items:center;justify-content:center;height:90vh">\(String(localized: "Type a URL or search term (⌘L)"))</body></html>
             """, baseURL: nil)
         addressField.stringValue = ""
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateStartPageLook()
+    }
+
+    /// Only the start page itself: not a page loading, waiting to be loaded or failed.
+    func updateStartPageLook() {
+        guard showsStartPage, window != nil, startPageIsDark != WindowAppearance.mainWindowIsDark, addressField.stringValue.isEmpty,
+              pendingURL == nil, loadFailure == nil, !webView.isLoading,
+              webView.url == nil || webView.url?.absoluteString == "about:blank" else { return }
+        showStartPage()
     }
 
     func reload() {
@@ -774,6 +793,7 @@ final class BrowserPane: NSView {
                     self?.checkSharedSignIn()
                     self?.scheduleBreakpointRefresh()
                     self?.refreshFavicon()
+                    self?.updateStartPageLook()  // chosen again while it loaded
                 }
             },
             NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -806,6 +826,7 @@ final class BrowserPane: NSView {
             hiddenSince = nil
             lastUsed = Date()
             loadIfPending()
+            updateStartPageLook()
         } else {
             if hiddenSince == nil { hiddenSince = Date() }
             agentRendering.webViewLeftWindow()

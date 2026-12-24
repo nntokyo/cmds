@@ -20193,6 +20193,39 @@
         }
       }
     },
+    "Main window": {
+      "comment": "Settings › General (#1106): its look, light or dark",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインウインドウ"
+          }
+        }
+      }
+    },
+    "Main window:": {
+      "comment": "Settings › General (#1106): its look, light or dark",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインウインドウ："
+          }
+        }
+      }
+    },
+    "The sidebar, the panes' frames, files and chats. A terminal's colors come from your Ghostty config; web pages and other windows follow the system.": {
+      "comment": "Settings › General (#1106)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイドバー、ペインの枠、ファイル、チャットの見た目です。端末の色は Ghostty の設定によります。ウェブページとほかのウインドウはシステムに従います。"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {
