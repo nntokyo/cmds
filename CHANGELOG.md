@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Terminals (#1106): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
+- Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
   the command ran. Before, the pane closed with the command.
 
 ## [0.171.2] - 2026-12-24
