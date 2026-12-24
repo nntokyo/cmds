@@ -429,7 +429,7 @@ extension AppController {
     /// `debug.chat {pane, show?, click_tool?, earlier?, snapshot?, dark?}` (DEBUG builds): shows or hides the chat
     /// view, opens a tool call as a click does, shows earlier items, and returns what the view shows after it read the
     /// transcript. `snapshot`: a copy of the view drawn off screen (700×900, `dark`: in the dark appearance) as PNG.
-    func debugChat(paneID: String?, show: Bool?, clickTool: String?, earlier: Bool, type: String?, send: Bool,
+    func debugChat(paneID: String?, show: Bool?, clickTool: String?, earlier: Bool, later: Bool = false, type: String?, send: Bool,
                    pick: Int?, stop: Bool, snapshot: Bool, dark: Bool,
                    pasteFiles: [String]? = nil, pastePNG: String? = nil,
                    width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false, textSize: String? = nil,
@@ -472,6 +472,7 @@ extension AppController {
         if stop { view.composer.debugStop() }
         await withCheckedContinuation { continuation in view.refresh { continuation.resume() } }
         if earlier { view.debugShowEarlier() }
+        if later { view.debugShowLater() }
         let textSizeTaken = textSize.map { view.debugTextSize($0) }
         for key in (keys ?? "").split(separator: " ") {
             view.debugPressKey(String(key))

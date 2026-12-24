@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier
+  takes about as long as the first. At most 400 messages are drawn at a time; Show Later, and Find, go on to the newer ones.
 - Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for
   the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it
   was answered or, beside a page an agent works on, opened where nobody could see it.

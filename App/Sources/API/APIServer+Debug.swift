@@ -482,6 +482,7 @@ extension APIServer {
             let type = try params.string("type"), send = try params.bool("send") ?? false
             let pick = try params.int("pick"), stop = try params.bool("stop") ?? false
             let clickTool = try params.string("click_tool"), earlier = try params.bool("earlier") ?? false
+            let later = try params.bool("later") ?? false // Show Later (#1280)
             let snapshot = try params.bool("snapshot") ?? false, dark = try params.bool("dark") ?? false
             // Snapshot options: `width` (pt, default 700), `top` (scrolled to the top, not the bottom), `copy`
             // (each text's selection copied through its field editor, as ⌘C does, onto a private pasteboard).
@@ -507,7 +508,7 @@ extension APIServer {
             let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
             Task { @MainActor in
                 await respond(id, to: connection) {
-                    try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier,
+                    try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier, later: later,
                                                         type: type, send: send, pick: pick, stop: stop,
                                                         snapshot: snapshot, dark: dark,
                                                         pasteFiles: pasteFiles, pastePNG: pastePNG,

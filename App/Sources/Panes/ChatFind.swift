@@ -5,7 +5,8 @@ import CmdsCore
 /// the texts shown (replies, prompts, notes, opened tool output). Hits are tinted, the selected one stronger and
 /// scrolled to; Return / ⌘G go up to older text, ⇧Return / ⇧⌘G down, Esc closes. The count is "3/12" from the bottom,
 /// as in the terminal. Closed tool calls are not searched (their output is not shown). Items behind "Show Earlier" are
-/// counted too ("+5" after the count, #1028): going up past the oldest shown hit shows them.
+/// counted too ("+5" after the count, #1028), and those behind "Show Later" (#1280): going past the oldest or newest shown
+/// hit shows them.
 @MainActor
 final class ChatFind {
     private weak var view: ChatTranscriptView?
@@ -34,12 +35,19 @@ final class ChatFind {
     private var invalid = false
     /// Items behind "Show Earlier" with hits, newest first (their hits estimated from their text, `ChatFindText`).
     private var earlier: [(item: Int, hits: Int)] = []
-    private var earlierHits: Int { earlier.reduce(0) { $0 + $1.hits } }
-    /// The last count of `earlier` and what it was made for: the shown text is searched again each second while the
-    /// agent writes, the items behind "Show Earlier" do not change meanwhile.
-    private var earlierCache: (key: EarlierKey, result: [(item: Int, hits: Int)])?
-    private struct EarlierKey: Equatable {
-        let path: String, needle: String, matchCase: Bool, regex: Bool, count: Int
+    /// The same behind "Show Later", oldest first.
+    private var later: [(item: Int, hits: Int)] = []
+    private var hiddenHits: Int { (earlier + later).reduce(0) { $0 + $1.hits } }
+    /// The last counts of `earlier` and `later` and what they were made for: the shown text is searched again each second
+    /// while the agent writes, the items behind "Show Earlier" do not change meanwhile.
+    private var earlierCache: HiddenCount?
+    private var laterCache: HiddenCount?
+    private struct HiddenCount {
+        let key: HiddenKey
+        let result: [(item: Int, hits: Int)]
+    }
+    private struct HiddenKey: Equatable {
+        let path: String, needle: String, matchCase: Bool, regex: Bool, start: Int, count: Int
         let last: ChatTranscript.Item?
     }
 
@@ -86,7 +94,9 @@ final class ChatFind {
         hits = []
         index = nil
         earlier = []
+        later = []
         earlierCache = nil
+        laterCache = nil
         searchedText = [:]
         bar?.removeFromSuperview()
         bar = nil
@@ -98,7 +108,16 @@ final class ChatFind {
         guard isOpen else { return }
         if hits.isEmpty || hits.contains(where: { !isCurrent($0) }) { search(keepPosition: true) }
         // Up from the oldest shown hit: the newest hit behind "Show Earlier" (its item drawn), not a wrap to the newest.
-        if next, index == 0 || hits.isEmpty, revealEarlier() { return }
+        if next, index == 0 || hits.isEmpty, reveal(earlier: true) { return }
+        // Down from the newest shown one: the same behind "Show Later".
+        if !next, index == hits.count - 1 || hits.isEmpty, reveal(earlier: false) { return }
+        // Up from the oldest hit of all goes round to the newest of all.
+        if next, index == 0, !later.isEmpty, let view {
+            view.showNewestPage()
+            guard !hits.isEmpty else { return updateCount() }
+            index = hits.count - 1
+            return tint()
+        }
         guard !hits.isEmpty else { return NSSound.beep() }
         let current = index ?? hits.count
         index = next ? (current - 1 + hits.count) % hits.count : (current + 1) % hits.count
@@ -116,6 +135,7 @@ final class ChatFind {
         index = nil
         invalid = false
         earlier = []
+        later = []
         searchedText = [:]
         guard let view, let bar, !bar.field.stringValue.isEmpty else {
             apply([:])
@@ -162,23 +182,23 @@ final class ChatFind {
         }
         hits = found.flatMap { $0 }.reversed()
         if total < Self.maxHits {
-            let items = view.earlierItems
-            let key = EarlierKey(path: view.path, needle: needle, matchCase: bar.matchCase, regex: expression != nil,
-                                 count: items.count, last: items.last)
             // Counted up to the whole cap once, then cut to what the shown hits leave (they change while the agent writes).
-            let all: [(item: Int, hits: Int)]
-            if let earlierCache, earlierCache.key == key {
-                all = earlierCache.result
-            } else {
-                all = ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase, expression: expression, limit: Self.maxHits)
-                earlierCache = (key, all)
-            }
             var left = Self.maxHits - total
-            earlier = all.compactMap { entry in
-                guard left > 0 else { return nil }
-                defer { left -= min(left, entry.hits) }
-                return (entry.item, min(left, entry.hits))
+            func count(_ items: ArraySlice<ChatTranscript.Item>, _ cache: inout HiddenCount?) -> [(item: Int, hits: Int)] {
+                let key = HiddenKey(path: view.path, needle: needle, matchCase: bar.matchCase, regex: expression != nil,
+                                    start: items.startIndex, count: items.count, last: items.last)
+                if cache?.key != key {
+                    cache = HiddenCount(key: key, result: ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase,
+                                                                            expression: expression, limit: Self.maxHits))
+                }
+                return (cache?.result ?? []).compactMap { entry in
+                    guard left > 0 else { return nil }
+                    defer { left -= min(left, entry.hits) }
+                    return (entry.item, min(left, entry.hits))
+                }
             }
+            later = count(view.laterItems, &laterCache).reversed()
+            earlier = count(view.earlierItems, &earlierCache)
         }
         if hits.isEmpty {
             index = nil
@@ -193,30 +213,24 @@ final class ChatFind {
         tint(scrolls: !keepPosition)
     }
 
-    /// Draws items behind "Show Earlier" up to the newest one with hits and selects the hit just above the one that
-    /// was the oldest shown; false when there is none (or its text, drawn, has no hit after all).
-    private func revealEarlier() -> Bool {
+    /// Draws the nearest items with hits behind "Show Earlier" (or "Show Later") and selects the hit nearest to the ones
+    /// shown until now; false when there is none (or their text, drawn, has no hit after all).
+    private func reveal(earlier up: Bool) -> Bool {
         guard let view else { return false }
-        let oldest = hits.first.flatMap { hit in hit.field.map { (ObjectIdentifier($0), hit.range.location) } }
         // Counts are estimates: after two items drawn without a hit, no more pages for this press.
-        var misses = 0
-        while let target = earlier.first, misses < 2 {
-            let before = hits.count
-            view.showEarlierItems(through: target.item)  // searches again, keeping the position
-            if hits.count > before {
-                let kept = oldest.flatMap { oldest in
-                    hits.firstIndex { $0.field.map(ObjectIdentifier.init) == oldest.0 && $0.range.location == oldest.1 }
-                }
-                index = max(0, (kept ?? hits.count) - 1)
-                tint()
-                return true
-            }
-            // The drawn text had no hit (counts are estimates): the next item behind it, if any.
-            guard earlier.first?.item != target.item else { break }
-            misses += 1
+        for target in (up ? earlier : later).prefix(2) {
+            view.showItems(around: target.item)  // searches again
+            let found = up ? hits.lastIndex { itemIndex(of: $0).map { $0 <= target.item } ?? false }
+                           : hits.firstIndex { itemIndex(of: $0).map { $0 >= target.item } ?? false }
+            guard let found else { continue }
+            index = found
+            tint()
+            return true
         }
         return false
     }
+
+    private func itemIndex(of hit: Hit) -> Int? { hit.field.flatMap { view?.itemIndex(of: $0) } }
 
     /// The field's text without find tints: the kept original while it shows our tinted text, else what it shows (it
     /// was drawn again since: a table at a new width, Show All).
@@ -289,17 +303,18 @@ final class ChatFind {
     var countText: String {
         guard let bar, !bar.field.stringValue.isEmpty else { return "" }
         if invalid { return String(localized: "Invalid") }
-        let more = earlierHits > 0 ? " +\(earlierHits)" : ""
+        let more = hiddenHits > 0 ? " +\(hiddenHits)" : ""
         guard let index else { return "0" + more }
         return "\(hits.count - index)/\(hits.count)" + more
     }
 
     private func updateCount() {
         bar?.countLabel.stringValue = countText
-        bar?.countLabel.toolTip = earlierHits > 0
-            ? String(localized: "About \(earlierHits) more in earlier messages; Return or ⌘G at the oldest match shows them",
+        bar?.countLabel.toolTip = hiddenHits == 0 ? nil : later.isEmpty
+            ? String(localized: "About \(hiddenHits) more in earlier messages; Return or ⌘G at the oldest match shows them",
                      comment: "chat view (#1028): find bar count tooltip; hits in messages behind Show Earlier")
-            : nil
+            : String(localized: "About \(hiddenHits) more in messages not shown now; going past the oldest or newest match shows them",
+                     comment: "chat view (#1280): find bar count tooltip; hits in messages behind Show Earlier and Show Later")
         bar?.setInvalid(invalid)
     }
 
