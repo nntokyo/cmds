@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself, 60 are made at a time and up to 180 kept, also when you come back to a chat, change its text size or many messages come at once.
   Page Up at the oldest message shown goes on into the earlier ones.
 - Chat (#1297): a chat at its newest message stays there when its pane is split or resized.
+- Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
+  however long, cmds offers and fills no saved password in that pane and a page's passkey request is refused. Before, only
+  the first 20 seconds counted.
 
 ## [0.172.0] - 2026-12-25
 
@@ -27,9 +30,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
-  however long, cmds offers and fills no saved password in that pane and a page's passkey request is refused. Before, only
-  the first 20 seconds counted.
 - Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
   the command ran. Before, the pane closed with the command.
 - Chat (#1280): cmds stops for a shorter time in long conversations. About 400 messages are drawn at a time; Show Later, and
