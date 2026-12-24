@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Browser (#1274): with several devices side by side, an agent's snapshot of a page whose window is covered no longer waits
+  for ever: every device keeps drawing for it, not only the first. A page is given time to draw before an agent's first look
+  also when its window was covered or the iPhone's picture of it was just being taken. A pane closed while an agent's call
+  waits for its page no longer leaves an invisible window behind, and a terminal beside such a page gets its width back.
 - Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for
   the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it
   was answered or, beside a page an agent works on, opened where nobody could see it.

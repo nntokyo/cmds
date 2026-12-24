@@ -20,6 +20,8 @@ final class AgentRendering {
     private var host: OffscreenRenderHost?
     /// The pages told to ignore that their window is covered: `webView` and the responsive view's other frames.
     private let uncovered = NSHashTable<WKWebView>.weakObjects()
+    /// When a page in a covered window was last told so: it draws again from then, as in a new off-screen window.
+    private var uncoveredAt: TimeInterval?
     /// The pane was closed: a call that was still waiting for its page must not host it again (#1274).
     private var closed = false
     private var endTimer: Timer?
@@ -32,7 +34,8 @@ final class AgentRendering {
 
     /// Keeps `webView` and `frames` (the responsive view's other ones, beside it in the same window) rendering for
     /// `linger` from now. Returns how long to wait before looking at the page: what is left of `paintDelay` when its
-    /// off-screen window was opened just now, here, as the page left its window or for the phone's picture of it.
+    /// off-screen window was opened just now, here, as the page left its window or for the phone's picture of it, or
+    /// when the page's window is covered and it was told to ignore that just now.
     @discardableResult
     func begin(_ webView: WKWebView, frames: [WKWebView] = []) -> TimeInterval {
         guard !closed else { return 0 }
@@ -40,6 +43,9 @@ final class AgentRendering {
         self.webView = webView
         for page in [webView] + frames where !uncovered.contains(page) {
             uncovered.add(page)
+            if let window = page.window, !window.occlusionState.contains(.visible) {
+                uncoveredAt = ProcessInfo.processInfo.systemUptime
+            }
             Self.setOcclusionDetection(page, enabled: false)
         }
         hostOffScreen(webView)
@@ -51,7 +57,7 @@ final class AgentRendering {
                 if self.running > 0, let webView = self.webView { self.begin(webView) } else { self.end() }
             }
         }
-        return host?.paintTimeLeft ?? 0
+        return max(host?.paintTimeLeft ?? 0, uncoveredAt.map(OffscreenRenderHost.paintTimeLeft(since:)) ?? 0)
     }
 
     /// Puts `webView` into an off-screen window when it is in none.
@@ -93,6 +99,7 @@ final class AgentRendering {
         host = nil
         for page in uncovered.allObjects { Self.setOcclusionDetection(page, enabled: true) }
         uncovered.removeAllObjects()
+        uncoveredAt = nil
         until = nil
     }
 
