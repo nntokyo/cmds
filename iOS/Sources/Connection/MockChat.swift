@@ -33,6 +33,7 @@ struct MockChat {
             let time = Calendar.current.date(bySettingHour: 14, minute: 5, second: 0, of: Date())
             let long = OutputCut.keepingEnds(String(repeating: "one line of a long log\n", count: 2000), SyncChat.resultLimit)
             items = [.init(kind: "prompt", text: "Run the checks.", time: time),
+                     .init(kind: "images", images: 2, time: time),
                      .init(kind: "tool", name: "Edit", summary: "auth.ts", result: "Updated", added: 18, removed: 2, time: time),
                      .init(kind: "tool", name: "Bash", summary: "npm test", result: "1 failed", failed: true),
                      .init(kind: "tool", name: "Bash", summary: "cat build.log", result: long),

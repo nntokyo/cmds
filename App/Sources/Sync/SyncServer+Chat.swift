@@ -181,7 +181,8 @@ extension SyncServer {
                 self.send(.chatActionResult(.init(id: String(action.id.prefix(64)), ok: sent,
                                                   reason: sent ? nil : .unsent)), to: client)
             }
-            if accepted { pane.phoneChatActedAt = pane.terminal?.lastKeyDownAt } else { answer(false, .notNow) }
+            pane.phoneChatActedAt = pane.terminal?.lastKeyDownAt // noted by `chatSend`, also when it refused
+            if !accepted { answer(false, .notNow) }
         case .pick?:
             guard let number = action.number, action.label != nil else { return answer(false, .invalid) }
             guard case .question(let current)? = pane.chatGateVerdict,

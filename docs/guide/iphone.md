@@ -69,7 +69,8 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   0.171.2 on the Mac; one question with one choice, one line of at most 500 characters);
   while it works, the red Stop button ends its turn. The note above the box says why it cannot send now (a question,
   text already in the agent's own input, not at its prompt); switch to Terminal for those. A link in a reply opens in
-  Safari when you tap it.
+  Safari when you tap it. VoiceOver reads whether a tool runs, is done or failed, that long output is shortened, and when
+  a message was written.
 - **Panes**: each terminal's live screen, with pinch to zoom; it follows the cursor row. Colours and bold, italic,
   underlined or inverse text are shown as on the Mac (with a cmds release after 0.12.0 on the Mac; earlier ones send
   plain text), also in the earlier output above the screen. Swipe down for earlier output

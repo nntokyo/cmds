@@ -1123,13 +1123,13 @@
         }
       }
     },
-    "Shortened" : {
+    "Output shortened" : {
       "comment" : "iPhone chat, VoiceOver: a tool's result without its middle",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "短縮"
+            "value" : "出力は一部省略"
           }
         }
       }

@@ -201,6 +201,8 @@ final class ChatStore {
         guard let sent = pending.removeValue(forKey: result.id), !result.ok else { return }
         if sent.sentBefore, result.refusal != .unsent { return }
         if sent.action == .answer, result.refusal != .unsent, let text = sent.text, !isBack(sent) || result.refusal == .questionChanged {
+            // Also in its box: the Mac says so for a question it cannot answer just now, which may still be asked.
+            putBack(text, in: sent.box)
             notices[sent.paneID] = .answerTooLate(text)
             return
         }

@@ -308,9 +308,10 @@ struct ChatItemRow: View {
         }
     }
 
-    /// What VoiceOver says for a row (#1283): `parts`, how a tool stands, that a result is shortened, and when it was.
-    static func spoken(_ item: SyncChatItem, _ parts: String?..., now: Date = Date()) -> String {
-        var parts = parts.compactMap { $0 }.filter { !$0.isEmpty }
+    /// What VoiceOver says for a row (#1283): `name`, how a tool stands (before its command, which may be long), that a
+    /// result is shortened, and when it was.
+    static func spoken(_ item: SyncChatItem, _ name: String?, now: Date = Date()) -> String {
+        var parts = [name ?? ""]
         if item.kind == "tool" {
             parts.append(item.failed == true ? String(localized: "Failed", comment: "iPhone chat, VoiceOver: a tool's status")
                 : item.result == nil ? String(localized: "Running", comment: "iPhone chat, VoiceOver: a tool's status")
@@ -321,13 +322,14 @@ struct ChatItemRow: View {
         }
         let long = item.kind == "tool" ? item.result : item.kind == "command" ? item.text : nil
         if let long, OutputCut.omitted(in: long) > 0 {
-            parts.append(String(localized: "Shortened", comment: "iPhone chat, VoiceOver: a tool's result without its middle"))
+            parts.append(String(localized: "Output shortened", comment: "iPhone chat, VoiceOver: a tool's result without its middle"))
         }
+        if item.kind == "tool" { parts.append(item.summary ?? "") }
         if let time = item.time {
             let today = Calendar.current.isDate(time, inSameDayAs: now)
             parts.append(time.formatted(date: today ? .omitted : .abbreviated, time: .shortened))
         }
-        return parts.joined(separator: ", ")
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     var body: some View {
@@ -368,7 +370,7 @@ struct ChatItemRow: View {
                 }
                 .font(.caption.monospaced())
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Self.spoken(item, item.name, item.summary))
+                .accessibilityLabel(Self.spoken(item, item.name))
             }
         case "command":
             DisclosureGroup {
@@ -394,6 +396,8 @@ struct ChatItemRow: View {
             Label("Stopped", systemImage: "stop.circle").font(.caption).foregroundStyle(.secondary)
         case "images":
             Label("\(item.images ?? 0) images", systemImage: "photo").font(.caption).foregroundStyle(.secondary)
+                .accessibilityLabel(Self.spoken(item, String(localized: "Your message", comment: "iPhone chat, VoiceOver: a group; the time follows"))
+                    + ", " + String(localized: "\(item.images ?? 0) images"))
         default:
             Text(item.text ?? "").font(.caption).foregroundStyle(.secondary)
         }

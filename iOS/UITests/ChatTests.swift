@@ -167,10 +167,10 @@ final class ChatTests: XCTestCase {
         throw XCTSkip("simulator only")
         #endif
         for (language, locale, chat, expected) in [
-            ("en", "en_US", "Chat", ["Your message, 2:05", "Edit, auth.ts, Done, Lines added: 18, removed: 2, 2:05", "Bash, npm test, Failed",
-                                     "Bash, cat build.log, Done, Shortened", "Reply from the agent, 2:05", "Bash, npm run lint, Running"]),
-            ("ja", "ja_JP", "チャット", ["あなたのメッセージ, 14:05", "Edit, auth.ts, 完了, 追加 18 行、削除 2 行, 14:05", "Bash, npm test, 失敗",
-                                      "Bash, cat build.log, 完了, 短縮", "エージェントの返事, 14:05", "Bash, npm run lint, 実行中"]),
+            ("en", "en_US", "Chat", ["Your message, 2:05", "Edit, Done, Lines added: 18, removed: 2, auth.ts, 2:05", "Bash, Failed, npm test",
+                                     "Bash, Done, Output shortened, cat build.log", "Reply from the agent, 2:05", "Bash, Running, npm run lint"]),
+            ("ja", "ja_JP", "チャット", ["あなたのメッセージ, 14:05", "Edit, 完了, 追加 18 行、削除 2 行, auth.ts, 14:05", "Bash, 失敗, npm test",
+                                      "Bash, 完了, 出力は一部省略, cat build.log", "エージェントの返事, 14:05", "Bash, 実行中, npm run lint"]),
         ] {
             let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
             app.launchArguments = ["-mock", "-mockToolStates", "-noNotify", "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
@@ -186,7 +186,12 @@ final class ChatTests: XCTestCase {
                 let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
                 XCTAssertTrue(row.waitForExistence(timeout: 5), "\(language): nothing reads “\(label)”")
             }
-            XCTAssertTrue(app.staticTexts["One test fails."].exists, "the reply's text is not read by itself")
+            // Messages are groups: their text is still read by itself.
+            XCTAssertTrue(app.staticTexts["Run the checks."].exists)
+            XCTAssertTrue(app.staticTexts["One test fails."].exists)
+            // An image sent alone is a message too.
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", expected[0], "2 "))
+                .firstMatch.exists, "\(language): the images")
         }
     }
 
