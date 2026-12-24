@@ -153,7 +153,7 @@ public final class VTGlyphCache {
                        isColor: false)
     }
 
-    /// `face/coretext.zig` `renderGlyph`, without font thickening (`font-thicken` is off by default).
+    /// `face/coretext.zig` `renderGlyph`.
     private func draw(_ glyph: CGGlyph, _ face: VTFontResolver.Face, _ constraint: VTGlyphConstraint,
                       room: Int) -> VTGlyph? {
         var glyph = glyph
@@ -181,8 +181,10 @@ public final class VTGlyphCache {
             box.x = box.x.rounded()
             box.y = box.y.rounded()
         }
-        let left = box.x.rounded(.down), bottom = box.y.rounded(.down)
-        let width = (box.width + (box.x - left)).rounded(.up), height = (box.height + (box.y - bottom)).rounded(.up)
+        // Smoothing makes the text up to a pixel thicker on each side; bitmaps stay as they are.
+        let look = resolver.look, edge = look.thickens && !(isColor && face.hasBitmapGlyphs) ? 1.0 : 0
+        let left = box.x.rounded(.down) - edge, bottom = box.y.rounded(.down) - edge
+        let width = (box.width + (box.x - left)).rounded(.up) + edge, height = (box.height + (box.y - bottom)).rounded(.up) + edge
         guard width >= 1, height >= 1, width <= 4096, height <= 4096, abs(left) < 1e6, abs(bottom) < 1e6 else {
             return .empty
         }
@@ -196,7 +198,7 @@ public final class VTGlyphCache {
                                                      bitsPerComponent: 8, bytesPerRow: columns * depth, space: space,
                                                      bitmapInfo: info) else { return false }
             context.setAllowsFontSmoothing(true)
-            context.setShouldSmoothFonts(false)
+            context.setShouldSmoothFonts(look.thickens)
             context.setAllowsFontSubpixelPositioning(true)
             context.setShouldSubpixelPositionFonts(true)
             // The position is worked out here to a fraction of a pixel: not rounded again.
@@ -208,8 +210,10 @@ public final class VTGlyphCache {
                 context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
                 context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1)
             } else {
-                context.setFillColor(gray: 1, alpha: 1)
-                context.setStrokeColor(gray: 1, alpha: 1)
+                // How dark the text is said to be decides how much smoothing thickens it.
+                let gray = CGFloat(look.strength) / 255
+                context.setFillColor(gray: gray, alpha: 1)
+                context.setStrokeColor(gray: gray, alpha: 1)
             }
             if let stroke {
                 context.setTextDrawingMode(.fillStroke)

@@ -256,9 +256,9 @@ public struct VTFontMetrics: Hashable, Sendable {
     }
 
     /// The metrics of the regular face of the first of `families` that is installed at `points` × `scale` pixels, or of
-    /// the font that draws without them.
+    /// the font that draws without them, with the changes of `families.look`.
     public init(families: VTFontFamilies, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
-        self.init(VTFaceMetrics(font: VTFontResolver.primary(families: families, points: points, scale: scale,
-                                                             builtIn: builtIn, onlyFirst: true).fonts[0]))
+        let font = VTFontResolver.primary(families: families, points: points, scale: scale, builtIn: builtIn, onlyFirst: true).fonts[0]
+        self = VTFontMetrics(VTFaceMetrics(font: font)).changed(families.look.changes)
     }
 }

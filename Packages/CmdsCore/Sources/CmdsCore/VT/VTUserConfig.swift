@@ -89,6 +89,12 @@ public struct VTUserConfig: Equatable, Sendable {
         case "font-family-bold": add(\.bold)
         case "font-family-italic": add(\.italic)
         case "font-family-bold-italic": add(\.boldItalic)
+        case "font-feature":
+            if isEmpty { fonts.look.features = [] } else if let value { fonts.look.features += VTFontLook.features(value) }
+        case "font-synthetic-style": change(\.fonts.look.synthesized, VTFontLook.synthesized)
+        case "font-thicken": change(\.fonts.look.thickens)
+        case "font-thicken-strength": change(\.fonts.look.strength) { Self.integer($0).flatMap { UInt8(exactly: $0) } }
+        case "font-shaping-break": change(\.fonts.look.breaksAtCursor) { Self.flags($0, ["cursor"])?["cursor"] }
         case "font-size": change(\.fontSize) { Self.number($0).flatMap { $0.isFinite ? min(max($0, 1), 255) : nil } }
         case "foreground": change(\.colors.foreground, Self.color)
         case "background": change(\.colors.background, Self.color)
@@ -171,7 +177,13 @@ public struct VTUserConfig: Equatable, Sendable {
         case "keybind": if let value { keybinds.add(value) }
         case "macos-option-as-alt":
             change(\.optionAsAlt) { ["false": .no, "true": .yes, "left": .left, "right": .right][$0] }
-        default: break
+        default:
+            guard let metric = VTFontLook.Metric(rawValue: key), let value else { return }
+            if isEmpty {
+                fonts.look.changes[metric] = nil
+            } else if let change = VTFontLook.Change(value) {
+                fonts.look.changes[metric] = change
+            }
         }
     }
 
@@ -183,10 +195,7 @@ public struct VTUserConfig: Equatable, Sendable {
             return
         }
         guard let equals = value.firstIndex(of: "=") else { return }
-        let index = value[..<equals].trimmingCharacters(in: Self.blanks).lowercased()
-        let radix = ["0x": 16, "0o": 8, "0b": 2][String(index.prefix(2))]
-        guard let number = Self.digits(radix == nil ? index : String(index.dropFirst(2)))
-            .flatMap({ UInt8($0, radix: radix ?? 10) }),
+        guard let number = Self.integer(value[..<equals].trimmingCharacters(in: Self.blanks)).flatMap(UInt8.init(exactly:)),
               let color = Self.color(String(value[value.index(after: equals)...])) else { return }
         colors.palette[Int(number)] = color
         paletteKeys.insert(number)
@@ -199,17 +208,32 @@ public struct VTUserConfig: Equatable, Sendable {
     }
 
     /// Without the underscores Zig allows inside a number.
-    private static func digits(_ value: String) -> String? {
+    static func digits(_ value: String) -> String? {
         value.hasPrefix("_") || value.hasSuffix("_") ? nil : value.replacingOccurrences(of: "_", with: "")
     }
 
     /// A number, also as 0x, 0o or 0b, or `unlimited`.
     private static func limit(_ value: String) -> Int? {
         if value == "unlimited" { return .max }
+        return integer(value).map { Int(clamping: $0) }
+    }
+
+    /// Also as 0x, 0o or 0b.
+    private static func integer(_ value: String) -> UInt64? {
         let lower = value.lowercased(), radix = ["0x": 16, "0o": 8, "0b": 2][String(lower.prefix(2))]
-        guard let digits = digits(radix == nil ? lower : String(lower.dropFirst(2))),
-              let number = UInt64(digits, radix: radix ?? 10) else { return nil }
-        return Int(clamping: number)
+        return digits(radix == nil ? lower : String(lower.dropFirst(2))).flatMap { UInt64($0, radix: radix ?? 10) }
+    }
+
+    /// Names with commas between, each also with `no-`, or one value for all. Those not named are on.
+    static func flags(_ value: String, _ names: [String]) -> [String: Bool]? {
+        if let all = bool(value) { return Dictionary(uniqueKeysWithValues: names.map { ($0, all) }) }
+        var flags = Dictionary(uniqueKeysWithValues: names.map { ($0, true) })
+        for part in value.split(separator: ",", omittingEmptySubsequences: false) {
+            let name = part.trimmingCharacters(in: blanks), isOff = name.hasPrefix("no-"), key = isOff ? String(name.dropFirst(3)) : name
+            guard flags[key] != nil else { return nil }
+            flags[key] = !isOff
+        }
+        return flags
     }
 
     static func number(_ value: String) -> Double? { digits(value).flatMap(Double.init) }
