@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Settings › General › Main window (#1106): the main window can be light, or follow the system. It stays dark unless you choose
   otherwise. Terminals take their side of `theme = light:NAME,dark:NAME` with it.
 
+### Fixed
+
+- Terminals (#1106): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
+  the command ran. Before, the pane closed with the command.
+
+## [0.171.2] - 2026-12-24
+
 ### Changed
 
 - Less work while nothing happens (#1155): listing the workspaces looks at each pane's program once, and answers to scripts
@@ -19,8 +26,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Terminals (#1106): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
-  the command ran. Before, the pane closed with the command.
 - Terminals (#1288): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), a new terminal
   runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead: SSH panes, commands given to
   `cmds new` and agents' reports to their pane did not work.
