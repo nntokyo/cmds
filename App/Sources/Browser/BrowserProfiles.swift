@@ -6,14 +6,20 @@ import CmdsCore
 /// (`BrowserProfileCatalog`: the identifier of the name it was created with, so a profile finds its sign-ins again
 /// after a relaunch even if the list is lost, unless it was renamed). `browser-profile-stores.json` in cmds' support
 /// folder maps every name to its store and is written first; `browser-profiles.json` lists the names as older versions
-/// read them. Panes without a profile use `WKWebsiteDataStore.default()`.
+/// read them (`BrowserProfileFiles`: a damaged file is kept). Panes without a profile use `WKWebsiteDataStore.default()`.
 @MainActor
 enum BrowserProfiles {
     static var fileURL: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("browser-profiles.json") }
     static var storesFileURL: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("browser-profile-stores.json") }
 
-    /// The profiles created, read once.
-    private static var catalog: BrowserProfileCatalog = load()
+    /// The two files, read once; what was wrong with them goes to the log.
+    private static let files: BrowserProfileFiles = {
+        let files = BrowserProfileFiles(stores: storesFileURL, names: fileURL)
+        for problem in files.problems { NSLog("%@", "cmds: login profiles: \(problem)") }
+        return files
+    }()
+    /// The profiles created.
+    private static var catalog: BrowserProfileCatalog = files.catalog
     private static var stores: [String: WKWebsiteDataStore] = [:]
 
     static var names: [String] { catalog.names }
@@ -50,6 +56,7 @@ enum BrowserProfiles {
     /// Gives the profile `old` the name `new`, keeping its sign-ins (the caller moves the panes and workspaces that
     /// use it).
     static func rename(_ old: String, to new: String) throws {
+        try checkStoresAreKnown()
         try catalog.rename(old, to: new)
         if let store = stores.removeValue(forKey: old) { stores[new] = store }
         save()
@@ -59,6 +66,7 @@ enum BrowserProfiles {
     /// before each attempt, and no pane can move to the profile meanwhile (`isRemoving`). When WebKit refuses (a web
     /// view of the profile is still alive), the profile stays listed and the error is thrown.
     static func remove(_ name: String, unused: () -> Bool) async throws {
+        try checkStoresAreKnown()
         guard let identifier = catalog.stores[name] else { throw RPCError.notFound("no profile named \"\(name)\"") }
         guard removing.insert(name).inserted else { throw RPCError.invalidParams("profile \"\(name)\" is being removed") }
         defer { removing.remove(name) }
@@ -119,23 +127,16 @@ enum BrowserProfiles {
 
     // MARK: - Files
 
-    private static func load() -> BrowserProfileCatalog {
-        let names: [String] = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([String].self, from: $0) }
-            .map { $0.compactMap { (try? BrowserProfile.validated($0)) ?? nil } } ?? []
-        let map: [String: UUID] = ((try? Data(contentsOf: storesFileURL))
-            .flatMap { try? JSONDecoder().decode([String: UUID].self, from: $0) } ?? [:])
-            .filter { (try? BrowserProfile.validated($0.key)) == $0.key }
-        return BrowserProfileCatalog(map: map, names: names)
+    /// The list could not be read (#1306): which data belongs to which name is not known, so none is moved or deleted.
+    private static func checkStoresAreKnown() throws {
+        guard !files.canSaveStores else { return }
+        throw RPCError(code: 500, message: "the list of login profiles (\(storesFileURL.lastPathComponent)) cannot be read; "
+                       + "profiles cannot be renamed or removed now")
     }
 
     private static func save() {
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            // The map first: it decides which store a name uses; the names list is for older versions.
-            try encoder.encode(catalog.stores).write(to: storesFileURL, options: .atomic)
-            try encoder.encode(names).write(to: fileURL, options: .atomic)
+            try files.save(catalog)
         } catch {
             NSLog("cmds: could not save browser profiles: \(error)")
         }

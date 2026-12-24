@@ -61,7 +61,7 @@ func perform<T>(_ body: () throws -> T) throws -> T {
     do {
         return try body()
     } catch let error as RPCError {
-        throw CLIError.failure(error.message)
+        throw CLIError(message: error.message, code: error.message.hasPrefix(PaneSendGate.messageStart) ? .refused : .failure)
     } catch let error as CmdsClient.ClientError {
         if case .notRunning = error { throw CLIError(message: error.description, code: .unavailable) }
         throw CLIError.failure(error.description)

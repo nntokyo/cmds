@@ -81,7 +81,7 @@ td:first-child code{white-space:nowrap}
 <li>cmds types into a pane by itself only at an empty prompt or into an idle agent (<code>Packages/CmdsCore/Sources/CmdsCore/PaneReadiness.swift</code>). Permission questions of agents stay with the person; the one exception, for a trusted folder, is in the <a href="detailed-design.html#typing">detailed design</a>.</li>
 <li>Updates are signed twice, by the feed’s key and by the Developer ID. The update is checked before it is unpacked, and the app is checked again after that.</li></ul>
 <h3>Backup and damaged files</h3><ul>
-<li>A file of sessions, schedules, the queue, team orders, accounts or paired phones that cannot be decoded is moved aside and kept, so the next save does not overwrite it; some smaller settings files start again from their defaults (<code>Packages/CmdsCore/Sources/CmdsCore/StoredFile.swift</code>).</li>
+<li>A file of sessions, schedules, the queue, team orders, accounts, login profiles or paired phones that cannot be decoded is moved aside and kept, so the next save does not overwrite it; some smaller settings files start again from their defaults (<code>Packages/CmdsCore/Sources/CmdsCore/StoredFile.swift</code>).</li>
 <li>Removed schedules are kept for 30 days, at most 100. Files panes delete nothing permanently: items go to the Mac’s Trash, the server’s Trash, or <code>/.cmds-trash</code> in an S3 bucket.</li>
 <li><code>cmds export</code> writes the workspaces to a file for another Mac. There is no automatic backup of the support folder beyond the Mac’s own.</li></ul>
 <h3>Monitoring</h3><ul>

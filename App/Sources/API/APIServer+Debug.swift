@@ -639,9 +639,19 @@ extension APIServer {
         case "debug.terminal_key":
             // Tests only (#919): a key press in a terminal pane through its view's own `keyDown` (`key`: "return",
             // "tab", "up", "down", "left", "right", "home", "end", "pageup", "pagedown" or one character, with `mods`; with
-            // `release` also let go; none: only report). Returns whether the SSH no-answer bar is up.
+            // `release` also let go; none: only report). Returns whether the SSH no-answer bar is up. `compose` (#1305): what
+            // an input method would hold (""; ends it), `commit`: what it would insert.
             guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal else {
                 throw RPCError.invalidParams("not a terminal pane")
+            }
+            if let client = terminal.view as? NSTextInputClient {
+                let none = NSRange(location: NSNotFound, length: 0)
+                if let held = try params.string("compose") {
+                    if held.isEmpty { client.unmarkText() } else {
+                        client.setMarkedText(held, selectedRange: NSRange(location: (held as NSString).length, length: 0), replacementRange: none)
+                    }
+                }
+                if let text = try params.string("commit") { client.insertText(text, replacementRange: none) }
             }
             if let key = try params.string("key"), let window = terminal.view.window {
                 let function = { (scalar: Int) in String(Character(UnicodeScalar(scalar)!)) }
@@ -658,6 +668,7 @@ extension APIServer {
                 case "pageup": (116, function(NSPageUpFunctionKey))
                 case "pagedown": (121, function(NSPageDownFunctionKey))
                 case "j": (38, "j")
+                case "x": (7, "x")
                 default: (0, key)
                 }
                 // `mods`: "cmd", "shift", "ctrl", "alt", joined with "+".
@@ -674,7 +685,10 @@ extension APIServer {
                 let releases = try params.bool("release") == true
                 for type in releases ? [NSEvent.EventType.keyDown, .keyUp] : [.keyDown] {
                     guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                                       windowNumber: window.windowNumber, context: nil, characters: text,
+                                                       windowNumber: window.windowNumber, context: nil,
+                                                       // As macOS sends it: Ctrl-X carries the control character.
+                                                       characters: flags.contains(.control) && text.count == 1 && text.first!.isLetter
+                                                           ? String(UnicodeScalar(text.uppercased().utf8.first! & 0x1F)) : text,
                                                        charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) else { continue }
                     if type == .keyDown { terminal.view.keyDown(with: event) } else { terminal.view.keyUp(with: event) }
                 }
@@ -682,7 +696,8 @@ extension APIServer {
             // `reconnect`: presses the bar's Reconnect.
             if try params.bool("reconnect") == true { (pane.container.banner as? SSHNoAnswerBannerView)?.onReconnect?() }
             connection.reply(id: id, result: .object(["noAnswerBar": .bool(pane.container.banner is SSHNoAnswerBannerView),
-                                                      "watching": .bool(pane.sshAnswer.since != nil)]))
+                                                      "watching": .bool(pane.sshAnswer.since != nil),
+                                                      "composing": .bool((terminal.view as? NSTextInputClient)?.hasMarkedText() == true)]))
         case "debug.terminal_latency":
             // Tests only (#1047): types `count` characters into a terminal of either engine, `gap_ms` apart, and answers
             // the milliseconds from each `keyDown` to the first image with other pixels on the view's layer. The

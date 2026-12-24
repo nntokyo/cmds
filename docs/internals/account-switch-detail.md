@@ -38,8 +38,7 @@ note, the menu bar reply, the assistant's actions) goes through one function, `P
 **Retry after a lost Return:** only when `pendingDelivery` names the same item, is younger than 60 s and the box equals
 its text exactly. Equal text with no pending delivery is other text.
 
-**Raw sends:** `pane.send_text` / `cmds send` / `terminal_send` are refused with "the pane shows a question only the
-user answers" when all of these hold:
+**Raw sends:** `pane.send_text` / `cmds send` / `terminal_send` are refused with "not typed (question): …" when all of these hold:
 - the caller is an agent, other than the target pane's own: MCP always is. Otherwise (#965) the calling process (the
   socket's peer) decides first: running in the terminal of a pane where an agent runs makes it that agent, whatever
   pane it declares. Only a process in no agent's pane falls back to the declared `CMDS_PANE_ID`, and only when that
@@ -48,7 +47,9 @@ user answers" when all of these hold:
 - the target's live rows (not a view scrolled back over old output) show `choiceOnScreen`, a permission prompt or an
   account question.
 
-A person's `cmds send` from a terminal without an agent is unchanged.
+Since #1305 every other sender is refused too while the agent in front shows a question or a dialog ("not typed (dialog): …"),
+also an agent that sends to its own pane. A person's `cmds send` from a terminal without an agent goes in with `--answer`. Ctrl-C
+or Esc alone, from the agent that opened the pane, still goes to a dialog.
 
 **agy** stays untyped (`hold → .otherProgram`). **Shells** keep `PaneReadiness.isShellReady`.
 

@@ -273,11 +273,12 @@ extension MCPServer {
                 "lines": .object(["type": "integer", "description": .string("Return the last N lines including scrollback (at most \(maxReadLines)) instead of the visible screen.")]),
              ], required: ["pane"]),
         Tool(name: "terminal_send",
-             description: "Type text into a terminal pane opened from your terminal (terminal_split or `cmds split`), e.g. a command, an answer to a prompt, or \"\\u0003\" for Ctrl-C. Other panes, and your own, are refused.",
+             description: "Type text into a terminal pane opened from your terminal (terminal_split or `cmds split`), e.g. a command, a program's input, or \"\\u0003\" for Ctrl-C. Other panes, and your own, are refused. Nothing is typed, and the error starts with \"not typed\", while a person is converting text there with an input method, or an agent there shows a question or a dialog: leave that to the person (Ctrl-C or Esc alone still goes to a dialog). Before: an answer such as \"y\" was typed into such a dialog. Now: it is refused; ask the person to answer in the pane.",
              properties: [
                 "pane": string("Pane id returned by terminal_split or `cmds split`."),
                 "text": string("Text to type. Control characters are typed as is. Leave it out with enter: true to press Return alone."),
                 "enter": .object(["type": "boolean", "description": "Press Return after the text (run it). Default: false."]),
+                "if_empty": .object(["type": "boolean", "description": "Type only when the pane's input is empty and nobody typed there in the last 10 seconds; else an error and nothing is typed. Default: false."]),
              ], required: ["pane"]),
         Tool(name: "terminal_wait",
              description: "Wait until the command you typed with terminal_send (or terminal_split's command) finishes in a terminal pane opened from your terminal, instead of reading it over and over: returns its exit code, how long it ran and the last lines. Needs the shell integration in that pane (zsh, bash and fish in cmds have it). After the timeout it says the command is still running; call it again to keep waiting.",
