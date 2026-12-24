@@ -79,13 +79,15 @@ final class Updater: NSObject {
     private static let checkKeys = ["SULastCheckTime", "SUInitialFailedFeedSigningValidationDate"]
     private var checksOfTheAppInUse = Updater.checkKeys.map { UserDefaults.standard.object(forKey: $0) }
 
-    /// Puts them back in a test copy. Sparkle itself goes on with the time it remembers.
-    private func keepChecksOfTheAppInUse(_ updater: SPUUpdater) {
+    /// Puts them back in a test copy; Sparkle itself goes on with the time it remembers. A check the cmds in use makes
+    /// during the test is not kept: that app remembers its time too, and checks earlier at most after its next start.
+    private nonisolated func keepChecksOfTheAppInUse() {
         guard testFeedURL != nil else { return }
-        // Not this copy's own time: the cmds in use checked meanwhile.
-        if let stored = UserDefaults.standard.object(forKey: Self.checkKeys[0]) as? Date, stored != updater.lastUpdateCheckDate {
-            checksOfTheAppInUse[0] = stored
-        }
+        // Sparkle calls its delegate on the main thread.
+        MainActor.assumeIsolated { putBackChecksOfTheAppInUse() }
+    }
+
+    private func putBackChecksOfTheAppInUse() {
         for (key, value) in zip(Self.checkKeys, checksOfTheAppInUse) { UserDefaults.standard.set(value, forKey: key) }
     }
 
@@ -137,18 +139,18 @@ extension Updater: SPUUpdaterDelegate {
 
     /// Asked right after Sparkle noted the time of a check, and before it installs: a test copy puts that back at once.
     nonisolated func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
-        MainActor.assumeIsolated { keepChecksOfTheAppInUse(updater) }
+        keepChecksOfTheAppInUse()
     }
 
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
-        MainActor.assumeIsolated { keepChecksOfTheAppInUse(updater) }
+        keepChecksOfTheAppInUse()
     }
 
     /// A background check that failed without a network is tried again (`UpdateCheckRetry`): Sparkle would wait a day.
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         let background = updateCheck == .updatesInBackground
         let failure = error.map { $0 as NSError }
-        MainActor.assumeIsolated { keepChecksOfTheAppInUse(updater) }
+        keepChecksOfTheAppInUse()
         Task { @MainActor in self.checkFinished(background: background, error: failure) }
     }
 

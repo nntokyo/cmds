@@ -119,6 +119,7 @@ final class AppController {
     /// IDs keep counting across launches (and instances), so a stale ID held by a script or the phone
     /// never reaches a different pane after a restart. An isolated instance counts for itself, in its support
     /// folder (#1298), from far above the numbers of the cmds in use: an ID never means a pane in both.
+    /// Two isolated instances may use the same numbers.
     private var nextWorkspaceNumber: Int {
         get { nextNumber("nextWorkspaceNumber") }
         set { setNextNumber(newValue, "nextWorkspaceNumber") }
@@ -141,7 +142,8 @@ final class AppController {
         guard let file = Self.isolatedNumbersFile else { return UserDefaults.standard.set(number, forKey: key) }
         isolatedNumbers[key] = number
         do {
-            try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])  // as SocketServer makes it
             try JSONEncoder().encode(isolatedNumbers).write(to: URL(fileURLWithPath: file), options: .atomic)
         } catch { NSLog("cmds: next numbers not saved: \(error.localizedDescription)") }
     }
