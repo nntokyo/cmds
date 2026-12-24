@@ -80,6 +80,10 @@ final class GhosttyRuntime {
                 GhosttyRuntime.shared.applySettings()
             }
         })
+        // Main window "System": the Mac was switched between Light and Dark.
+        appearanceObservation = NSApp?.observe(\.effectiveAppearance) { _, _ in
+            MainActor.assumeIsolated { GhosttyRuntime.shared.applyColorScheme() }
+        }
         observers.append(center.addObserver(
             forName: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil, queue: .main
         ) { _ in
@@ -138,6 +142,8 @@ final class GhosttyRuntime {
         }
         return cfg
     }
+
+    private var appearanceObservation: NSKeyValueObservation?
 
     /// The app's colour scheme as the main window's (Settings › General, #1106).
     private func applyColorScheme() {
@@ -261,6 +267,13 @@ final class GhosttyRuntime {
             let title = n.title.map { String(cString: $0) } ?? ""
             let body = n.body.map { String(cString: $0) } ?? ""
             view.owner?.handleNotification(title: title, body: body)
+            return true
+
+        case GHOSTTY_ACTION_RELOAD_CONFIG:
+            // Soft: the surface learned the window's appearance and takes its side of `theme = light:…,dark:…` from the
+            // config again (#1198, #1106).
+            guard action.action.reload_config.soft, let config = shared.config else { return false }
+            ghostty_surface_update_config(target.target.surface, config)
             return true
 
         case GHOSTTY_ACTION_MOUSE_SHAPE:

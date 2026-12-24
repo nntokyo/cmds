@@ -308,7 +308,7 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
     private static func color(_ level: ConsoleEntry.Level) -> NSColor {
         switch level {
         case .error: .systemRed
-        case .warn: .systemYellow
+        case .warn: ChromeColors.warning
         case .debug: .tertiaryLabelColor
         case .log, .info: .labelColor
         }

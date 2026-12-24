@@ -18,7 +18,7 @@ extension MemoryPressure {
     var meterColor: NSColor {
         switch self {
         case .critical: return .systemRed
-        case .warning: return .systemYellow
+        case .warning: return ChromeColors.warning
         case .normal, .unknown: return .systemGreen
         }
     }

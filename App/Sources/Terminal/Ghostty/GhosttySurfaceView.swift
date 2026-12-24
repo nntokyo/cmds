@@ -190,10 +190,14 @@ final class GhosttySurfaceView: NSView {
         updateColorScheme()
     }
 
+    /// What the surface was last told; a surface starts with the main window's.
+    private var schemeIsDark = WindowAppearance.mainWindowIsDark
+
     private func updateColorScheme() {
         // Out of a window a view has the system's appearance, not the window's.
         guard let surface, window != nil else { return }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        schemeIsDark = dark
         ghostty_surface_set_color_scheme(surface, dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
 
@@ -319,7 +323,7 @@ final class GhosttySurfaceView: NSView {
                           cellWidth: size?.cell_width_px ?? 0, cellHeight: size?.cell_height_px ?? 0,
                           columns: size?.columns ?? 0, rows: size?.rows ?? 0,
                           scale: layer?.contentsScale ?? 0,
-                          dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+                          dark: schemeIsDark)
     }
 
     override func layout() {
