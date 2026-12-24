@@ -199,9 +199,10 @@ final class SyncServer {
     }
 
     var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.enabledDefaultsKey) }
+        get { AppSettings.shared.defaults.object(forKey: Self.enabledDefaultsKey) as? Bool
+            ?? UserDefaults.standard.bool(forKey: Self.enabledDefaultsKey) }
         set {
-            UserDefaults.standard.set(newValue, forKey: Self.enabledDefaultsKey)
+            AppSettings.shared.defaults.set(newValue, forKey: Self.enabledDefaultsKey)
             newValue ? start() : stop()
         }
     }

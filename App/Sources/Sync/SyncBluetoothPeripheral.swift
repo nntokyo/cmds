@@ -58,9 +58,10 @@ final class SyncBluetoothPeripheral: NSObject {
 
     /// "Allow Bluetooth Sync" (menu). On by default; only takes effect while sync runs.
     var isAllowed: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.enabledDefaultsKey) }
+        get { AppSettings.shared.defaults.object(forKey: Self.enabledDefaultsKey) as? Bool
+            ?? UserDefaults.standard.bool(forKey: Self.enabledDefaultsKey) }
         set {
-            UserDefaults.standard.set(newValue, forKey: Self.enabledDefaultsKey)
+            AppSettings.shared.defaults.set(newValue, forKey: Self.enabledDefaultsKey)
             reconcile()
         }
     }

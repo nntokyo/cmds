@@ -24,7 +24,7 @@ extension AppController {
     static let confirmClosingBusyPanesKey = "confirmClosingBusyPanes"
 
     static var confirmsClosingBusyPanes: Bool {
-        UserDefaults.standard.object(forKey: confirmClosingBusyPanesKey) as? Bool ?? true
+        AppSettings.shared.defaults.object(forKey: confirmClosingBusyPanesKey) as? Bool ?? true
     }
 
     /// Runs `close` at once when none of `panes` is busy (or asking is off); otherwise asks in a sheet on `window`
@@ -51,7 +51,7 @@ extension AppController {
         alert.suppressionButton?.title = String(localized: "Don't ask again", comment: "Asking before closing busy panes (#919)")
         let finish: (NSApplication.ModalResponse) -> Void = { response in
             if alert.suppressionButton?.state == .on, response == .alertFirstButtonReturn {
-                UserDefaults.standard.set(false, forKey: Self.confirmClosingBusyPanesKey)
+                AppSettings.shared.defaults.set(false, forKey: Self.confirmClosingBusyPanesKey)
             }
             if response == .alertFirstButtonReturn { close() }
         }

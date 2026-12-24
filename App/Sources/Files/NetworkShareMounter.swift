@@ -30,7 +30,7 @@ enum NetworkShareMounter {
         }
     }
 
-    static var recent: [String] { UserDefaults.standard.stringArray(forKey: recentKey) ?? [] }
+    @MainActor static var recent: [String] { AppSettings.shared.defaults.stringArray(forKey: recentKey) ?? [] }
 
     /// The local folder for `url`: its share mounted (or already mounted) and the rest of its path inside it.
     static func mount(_ url: URL) async throws -> String {
@@ -47,7 +47,7 @@ enum NetworkShareMounter {
                 root = mounted
             }
         }
-        UserDefaults.standard.set(NetworkShare.recent(recent, adding: url), forKey: recentKey)
+        AppSettings.shared.defaults.set(NetworkShare.recent(recent, adding: url), forKey: recentKey)
         let sub = NetworkShare.subpath(of: url)
         let folder = ((sub.isEmpty ? root : (root as NSString).appendingPathComponent(sub)) as NSString).standardizingPath
         // Never a folder outside the share (parse refuses `..`; this holds whatever the path).

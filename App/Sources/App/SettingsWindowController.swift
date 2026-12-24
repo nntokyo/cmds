@@ -1084,7 +1084,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func confirmCloseToggled() {
-        UserDefaults.standard.set(confirmCloseCheckbox.state == .on, forKey: AppController.confirmClosingBusyPanesKey)
+        AppSettings.shared.defaults.set(confirmCloseCheckbox.state == .on, forKey: AppController.confirmClosingBusyPanesKey)
     }
 
     @objc private func deviceEnergySaverToggled() {

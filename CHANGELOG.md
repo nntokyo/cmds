@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Isolated instances (`CMDS_SUPPORT_DIR`, #1298) no longer change settings of the cmds in use: the numbers of the next
+  workspace and pane, the time of the last update check in an update test, and choices such as the last SSH host.
+
 ## [0.172.0] - 2026-12-25
 
 ### Added

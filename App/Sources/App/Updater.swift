@@ -71,7 +71,20 @@ final class Updater: NSObject {
         }
         self.controller = controller
         status = .running
-        if testFeedURL != nil { controller.updater.checkForUpdatesInBackground() }
+        if testFeedURL != nil {
+            controller.updater.checkForUpdatesInBackground()
+            keepLastCheckOfTheAppInUse()
+        }
+    }
+
+    /// When the cmds in use last checked, read before a test run's first check.
+    private let lastCheckOfTheAppInUse = UserDefaults.standard.object(forKey: "SULastCheckTime")
+
+    /// Sparkle notes each check in the defaults of the bundle identifier, which a test copy shares with the cmds in
+    /// use (#1298): put back what was there. Sparkle itself goes on with the time it remembers.
+    private func keepLastCheckOfTheAppInUse() {
+        guard testFeedURL != nil else { return }
+        UserDefaults.standard.set(lastCheckOfTheAppInUse, forKey: "SULastCheckTime")
     }
 
     var checksAutomatically: Bool {
@@ -128,6 +141,7 @@ extension Updater: SPUUpdaterDelegate {
     }
 
     private func checkFinished(background: Bool, error: NSError?) {
+        keepLastCheckOfTheAppInUse()
         retryTimer?.invalidate()
         retryTimer = nil
         guard background, let error, let delay = UpdateCheckRetry.retryDelay(after: error, attempt: retryAttempts) else {
@@ -151,7 +165,10 @@ extension Updater: SPUUpdaterDelegate {
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                              immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
         let version = item.displayVersionString
-        Task { @MainActor in self.readyOnQuit = version }
+        Task { @MainActor in
+            self.readyOnQuit = version
+            self.keepLastCheckOfTheAppInUse()
+        }
         return false
     }
 }

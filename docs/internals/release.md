@@ -183,8 +183,8 @@ Info.plist keys are in `project.yml`).
   download, quit it with its own CLI (`env -u CMDS_SOCKET_PATH -u CMDS_PANE_ID -u CMDS_WORKSPACE_ID CMDS_SUPPORT_DIR=…
   …/cmds.app/Contents/Resources/bin/cmds quit`; check with `identify` first that it is not the app in use) and check
   that the copy now has the newer version and a valid signature. Sparkle keeps its state in the `tokyo.n-n.cmds`
-  defaults domain even for isolated instances: the test needs automatic download on there, and afterwards delete only
-  the `SU*` keys the test added. A feed edited after signing must be refused (no download).
+  defaults domain even for isolated instances: the test needs automatic download on there. The copy puts back the time of
+  the last check (#1298; copies up to 0.172.0 do not); compare the `SU*` keys before and after. A feed edited after signing must be refused (no download).
 
 ### Website (cmds.n-n.tokyo)
 
