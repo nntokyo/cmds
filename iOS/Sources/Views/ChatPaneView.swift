@@ -215,6 +215,10 @@ struct ChatPaneView: View {
             String(localized: "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again (a message is back in the box).")
         case .connectionLost(false)?:
             String(localized: "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again.")
+        case .noAnswer(true)?:
+            String(localized: "The Mac has not answered, so it may not have been sent. Check the chat before sending it again (the message is back in the box).")
+        case .noAnswer(false)?:
+            String(localized: "The Mac has not answered, so it may not have been done. Check the chat before trying again.")
         case .refused(let refusal)?: refusalText(refusal)
         }
     }

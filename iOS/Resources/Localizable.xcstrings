@@ -1057,6 +1057,28 @@
         }
       }
     },
+    "The Mac has not answered, so it may not have been done. Check the chat before trying again." : {
+      "comment" : "phone chat (#1281)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac から返事がないため、行われていないかもしれません。もう一度行う前にチャットを確かめてください。"
+          }
+        }
+      }
+    },
+    "The Mac has not answered, so it may not have been sent. Check the chat before sending it again (the message is back in the box)." : {
+      "comment" : "phone chat (#1281)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac から返事がないため、送られていないかもしれません。もう一度送る前にチャットを確かめてください（メッセージは入力欄に戻しました）。"
+          }
+        }
+      }
+    },
     "Too long to send from the phone (at most 16 KB)." : {
       "comment" : "phone chat (#1028)",
       "localizations" : {

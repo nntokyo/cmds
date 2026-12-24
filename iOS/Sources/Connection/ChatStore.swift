@@ -35,6 +35,8 @@ final class ChatStore {
         /// The connection dropped before the Mac answered: it may or may not have been done (#1028); `putBack`: a
         /// message went back into the box.
         case connectionLost(putBack: Bool)
+        /// The Mac is connected and did not answer in `answerTime` (#1281); `putBack` as above.
+        case noAnswer(putBack: Bool)
     }
 
     private(set) var chats: [String: Chat] = [:]
@@ -42,6 +44,11 @@ final class ChatStore {
     private(set) var followed: String?
     /// `chatAction`s sent and not answered yet, by id.
     private(set) var pending: [String: Pending] = [:]
+    /// Those given up after `answerTime`: a late answer still counts, so a message is not sent twice (#1281).
+    private var givenUp: [String: Pending] = [:]
+    /// How long the message box waits for the Mac's answer. The Mac answers a message once the agent has taken it, a few
+    /// seconds at most. Shorter with `-mockSilentChat`, whose Mac answers late.
+    static let answerTime: Duration = ProcessInfo.processInfo.arguments.contains("-mockSilentChat") ? .seconds(2) : .seconds(30)
     /// Per pane, so a result never lands in another pane's chat (#1028).
     var notices: [String: Notice] = [:]
     /// Each pane's message box: kept while the person looks at the terminal or another pane (#1028).
@@ -73,6 +80,10 @@ final class ChatStore {
                 option: SyncChatComposer.Option? = nil, question: String? = nil) -> ClientMessage {
         let id = UUID().uuidString
         pending[id] = Pending(action: action, paneID: paneID, text: text)
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.answerTime)
+            self?.giveUp(id)
+        }
         return .chatAction(.init(id: id, paneID: paneID, action: action, text: text, number: option?.number,
                                  label: option?.label, question: question))
     }
@@ -101,7 +112,25 @@ final class ChatStore {
         chats[message.paneID] = chat
     }
 
+    /// No answer came: the box is free again and says so, with the message back in it.
+    private func giveUp(_ id: String) {
+        guard let sent = pending.removeValue(forKey: id) else { return }
+        givenUp[id] = sent
+        notices[sent.paneID] = .noAnswer(putBack: sent.text != nil)
+        if let text = sent.text { putBack(text, in: sent.paneID) }
+    }
+
     func receive(_ result: ServerMessage.ChatActionResult) {
+        if let late = givenUp.removeValue(forKey: result.id), result.ok || result.refusal == .unsent {
+            // It did arrive: its text leaves the box again (typed text after it stays), and nothing is left to tell.
+            if let text = late.text, let draft = drafts[late.paneID] {
+                if draft == text { drafts[late.paneID] = "" }
+                if draft.hasPrefix(text + "\n") { drafts[late.paneID] = String(draft.dropFirst(text.count + 1)) }
+            }
+            if case .noAnswer? = notices[late.paneID] { notices[late.paneID] = nil }
+            if !result.ok { notices[late.paneID] = .refused(.unsent) }
+            return
+        }
         guard let sent = pending.removeValue(forKey: result.id), !result.ok else { return }
         notices[sent.paneID] = .refused(result.refusal ?? .other)
         // Text that never reached the agent's input goes back to its pane's box; text left unsent there stays there.
@@ -139,6 +168,7 @@ final class ChatStore {
         notices = notices.filter { paneIDs.contains($0.key) }
         showsChat = showsChat.intersection(paneIDs)
         pending = pending.filter { paneIDs.contains($0.value.paneID) }
+        givenUp = givenUp.filter { paneIDs.contains($0.value.paneID) }
         if let followed, !paneIDs.contains(followed) { self.followed = nil }
     }
 }

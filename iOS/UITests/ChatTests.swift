@@ -110,6 +110,39 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "half-written", "draft lost on leaving the pane")
     }
 
+    /// A Mac that does not answer: the message comes back to the box with a word about it, and leaves it again when the
+    /// late answer says it was sent, so it is not sent twice (#1281).
+    func testAMessageWithoutAnAnswerComesBack() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+        app.launchArguments = ["-mock", "-mockSilentChat", "-noNotify", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        let toggle = app.segmentedControls["pane.chatToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.buttons["Chat"].tap()
+        let field = app.descendants(matching: .any).matching(identifier: "chat.message").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("push it")
+        app.buttons["chat.send"].tap()
+
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 8), "waits without an end")
+        XCTAssertTrue(alert.label.contains("The Mac has not answered"), alert.label)
+        XCTAssertEqual(field.value as? String, "push it", "the message is not back in the box")
+        // The answer comes 12 s after sending.
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: alert)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed, "still says so after the answer")
+        XCTAssertNotEqual(field.value as? String, "push it", "a message that was sent is still in the box")
+    }
+
     /// Reading earlier messages is not pulled back to the end; Latest goes there (#1028).
     func testLatestAfterScrollingBack() throws {
         #if !targetEnvironment(simulator)
