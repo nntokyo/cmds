@@ -40,7 +40,7 @@ final class ChatTranscriptView: NSView {
 
     private let header = NSView()
     private let scroll = NSScrollView()
-    private let stack = NSStackView()
+    private let stack = ChatRows()
     private let earlier = NSButton()
     private let later = NSButton()
     private let emptyLabel = NSTextField(labelWithString: "")
@@ -152,7 +152,7 @@ final class ChatTranscriptView: NSView {
         composer.sessionChanged()
         // A control or selected text in the old items had the keys: the message box gets them.
         let hadKeys = hasKeyFocus
-        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews.forEach { stack.remove($0) }
         itemViews = []
         items = []
         times = []
@@ -485,13 +485,7 @@ final class ChatTranscriptView: NSView {
         scroll.autohidesScrollers = true
         let document = FlippedView()
         document.translatesAutoresizingMaskIntoConstraints = false
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: Self.stackBottomInset, right: 16)
-        // Anything wider than the chat is cut at its edge rather than widening it: below the console's hold on its
-        // width (480, #1118). A pane's chat is as wide as its pane anyway.
-        stack.setClippingResistancePriority(.init(470), for: .horizontal)
         stack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
         scroll.documentView = document
@@ -648,7 +642,7 @@ final class ChatTranscriptView: NSView {
     /// Only `items[start..<end]`, all made again; the caller scrolls.
     private func draw(from start: Int, to end: Int?) {
         let all = items, searches = searchesOnShow, hadKeys = hasKeyFocus
-        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews.forEach { stack.remove($0) }
         itemViews = []
         firstShown = start
         endShown = end.flatMap { $0 < all.count ? $0 : nil }
@@ -658,7 +652,7 @@ final class ChatTranscriptView: NSView {
         show(all)
         searchesOnShow = searches
         redrawing = false
-        layoutSubtreeIfNeeded()
+        stack.layOut(in: self)
         if hadKeys { keepKeys() }
     }
 
@@ -952,19 +946,19 @@ final class ChatTranscriptView: NSView {
     /// The item at the top of the view and the share of it above the view's top.
     private func topAnchor() -> (item: Int, share: CGFloat)? {
         guard let first = firstShown else { return nil }
-        layoutSubtreeIfNeeded()
+        stack.layOut(in: self)
         let top = scroll.contentView.bounds.minY
         guard let index = itemViews.firstIndex(where: { frameInDocument($0).maxY > top }) else { return nil }
         let frame = frameInDocument(itemViews[index])
         return (first + index, frame.height > 0 ? (top - frame.minY) / frame.height : 0)
     }
 
-    /// An item's frame as the scroll position counts, from the top: the stack's own coordinates go up from its bottom.
-    private func frameInDocument(_ view: NSView) -> NSRect { stack.convert(view.frame, to: scroll.documentView) }
+    /// An item's frame as the scroll position counts, from the top.
+    private func frameInDocument(_ view: NSView) -> NSRect { stack.frame(of: view) }
 
     private func scroll(toAnchor anchor: (item: Int, share: CGFloat)) {
         guard let first = firstShown, anchor.item >= first, anchor.item - first < itemViews.count else { return }
-        layoutSubtreeIfNeeded()
+        stack.layOut(in: self)
         let frame = frameInDocument(itemViews[anchor.item - first])
         scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, frame.minY + anchor.share * frame.height)))
         scroll.reflectScrolledClipView(scroll.contentView)
@@ -1003,7 +997,7 @@ final class ChatTranscriptView: NSView {
         if newItems.count < items.count || first > newItems.count {
             // A replaced transcript: start again (thinking is known by its index, which now means another one).
             openTools = openTools.filter { !$0.hasPrefix("thinking-") }
-            itemViews.forEach { $0.removeFromSuperview() }
+            itemViews.forEach { stack.remove($0) }
             itemViews = []
             items = []
             firstShown = max(0, newItems.count - Self.pageSize)
@@ -1028,12 +1022,12 @@ final class ChatTranscriptView: NSView {
             if index < old.count {
                 guard old[index] != item else { continue }
                 let view = makeView(item, at: firstShown + index)
-                place(view, at: stack.arrangedSubviews.firstIndex(of: itemViews[index]) ?? 0)
-                itemViews[index].removeFromSuperview()
+                stack.insert(view, at: stack.rows.firstIndex(of: itemViews[index]) ?? 0)
+                stack.remove(itemViews[index])
                 itemViews[index] = view
             } else {
                 let view = makeView(item, at: firstShown + index)
-                place(view, at: stack.arrangedSubviews.firstIndex { $0 === emptyLabel || $0 === later })
+                stack.insert(view, at: stack.rows.firstIndex { $0 === emptyLabel || $0 === later })
                 itemViews.append(view)
             }
         }
@@ -1041,7 +1035,7 @@ final class ChatTranscriptView: NSView {
         // Followed at the bottom for long: the oldest views go, so the chat keeps about a page and a half.
         if atBottom, itemViews.count > Self.pageSize * 3 / 2 {
             let drop = itemViews.count - Self.pageSize
-            itemViews[..<drop].forEach { $0.removeFromSuperview() }
+            itemViews[..<drop].forEach { stack.remove($0) }
             itemViews.removeFirst(drop)
             self.firstShown = firstShown + drop
         }
@@ -1079,15 +1073,15 @@ final class ChatTranscriptView: NSView {
     /// "Show Earlier" at the top while older items are hidden; the empty note when there is nothing.
     private func updateChrome() {
         let hasEarlier = (firstShown ?? 0) > 0
-        if hasEarlier, earlier.superview == nil { stack.insertArrangedSubview(earlier, at: 0) }
-        if !hasEarlier { earlier.removeFromSuperview() }
+        if hasEarlier, earlier.superview == nil { stack.insert(earlier, at: 0, fills: false) }
+        if !hasEarlier { stack.remove(earlier) }
         let hasLater = endShown != nil
-        if hasLater, later.superview == nil { stack.addArrangedSubview(later) }
-        if !hasLater { later.removeFromSuperview() }
+        if hasLater, later.superview == nil { stack.insert(later, fills: false) }
+        if !hasLater { stack.remove(later) }
         // Not before the first read (a session just switched to is not empty yet).
         let empty = loaded && items.isEmpty
-        if empty, emptyLabel.superview == nil { stack.addArrangedSubview(emptyLabel) }
-        if !empty { emptyLabel.removeFromSuperview() }
+        if empty, emptyLabel.superview == nil { stack.insert(emptyLabel, fills: false) }
+        if !empty { stack.remove(emptyLabel) }
     }
 
     @objc private func showEarlier() {
@@ -1099,13 +1093,13 @@ final class ChatTranscriptView: NSView {
         let below = itemViews.reversed().prefix { frameInDocument($0).minY >= bottom }.count
         let over = min(itemViews.count + (first - newFirst) - Self.maxDrawn, below)
         if over > 0 {
-            itemViews.suffix(over).forEach { $0.removeFromSuperview() }
+            itemViews.suffix(over).forEach { stack.remove($0) }
             itemViews.removeLast(over)
             endShown = first + itemViews.count
         }
         let added = (newFirst..<first).map { makeView(items[$0], at: $0) }
-        let insertAt = stack.arrangedSubviews.firstIndex(of: earlier).map { $0 + 1 } ?? 0
-        for (offset, view) in added.enumerated() { place(view, at: insertAt + offset) }
+        let insertAt = stack.rows.firstIndex(of: earlier).map { $0 + 1 } ?? 0
+        for (offset, view) in added.enumerated() { stack.insert(view, at: insertAt + offset) }
         itemViews.insert(contentsOf: added, at: 0)
         firstShown = newFirst
         updateChrome()
@@ -1121,12 +1115,12 @@ final class ChatTranscriptView: NSView {
         let hadKeys = hasKeyFocus, anchor = topAnchor()
         let newEnd = min(items.count, end + Self.pageSize)
         let over = max(0, min(itemViews.count + (newEnd - end) - Self.maxDrawn, anchor.map { $0.item - first } ?? 0))
-        itemViews.prefix(over).forEach { $0.removeFromSuperview() }
+        itemViews.prefix(over).forEach { stack.remove($0) }
         itemViews.removeFirst(over)
         firstShown = first + over
-        let insertAt = stack.arrangedSubviews.firstIndex(of: later) ?? stack.arrangedSubviews.count
+        let insertAt = stack.rows.firstIndex(of: later) ?? stack.rows.count
         let added = (end..<newEnd).map { makeView(items[$0], at: $0) }
-        for (offset, view) in added.enumerated() { place(view, at: insertAt + offset) }
+        for (offset, view) in added.enumerated() { stack.insert(view, at: insertAt + offset) }
         itemViews.append(contentsOf: added)
         endShown = newEnd < items.count ? newEnd : nil
         updateChrome()
@@ -1144,7 +1138,7 @@ final class ChatTranscriptView: NSView {
     }
 
     private func scrollToBottom() {
-        layoutSubtreeIfNeeded()
+        stack.layOut(in: self)
         guard let document = scroll.documentView else { return }
         let y = max(0, document.frame.height - scroll.contentView.bounds.height)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
@@ -1164,7 +1158,7 @@ final class ChatTranscriptView: NSView {
             }
             return bubble(ChatStyledText.plain(body), time: time)
         case .reply(let text):
-            let width = stack.bounds.width - stack.edgeInsets.left - stack.edgeInsets.right
+            let width = stack.rowWidth
             let field = ChatReplyField(markdown: text, width: width > 0 ? width : nil)
             // A table drawn again for a new width changes the height: the chat keeps following the bottom.
             field.willRedraw = { [weak self] in self?.isScrolledToBottom ?? false }
@@ -1226,16 +1220,6 @@ final class ChatTranscriptView: NSView {
     private func fullWidth(_ view: NSView) -> NSView {
         view.translatesAutoresizingMaskIntoConstraints = false
         return view
-    }
-
-    /// Adds an item's view at `index` of the stack (the end when nil), as wide as the stack's content.
-    private func place(_ view: NSView, at index: Int? = nil) {
-        if let index { stack.insertArrangedSubview(view, at: index) } else { stack.addArrangedSubview(view) }
-        let width = view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -(stack.edgeInsets.left + stack.edgeInsets.right))
-        // Above a bubble's preferred width, so a long prompt wraps instead of widening the chat; below required,
-        // for the moment the stack has no width yet.
-        width.priority = NSLayoutConstraint.Priority(999)
-        width.isActive = true
     }
 
     private func bubble(_ text: String, time: Date? = nil) -> NSView {
@@ -1608,10 +1592,10 @@ final class ChatTranscriptView: NSView {
     /// with `pick` that item chosen and what it put on `ChatCopyControls.board`.
     func debugContextMenu(shown: Int, pick: String?) -> (titles: [String], copied: String?) {
         guard itemViews.indices.contains(shown), let window else { return ([], nil) }
-        layoutSubtreeIfNeeded()
+        stack.layOut(in: self)
         let target = itemViews[shown]
         target.scrollToVisible(target.bounds)
-        layoutSubtreeIfNeeded()
+        stack.layOut(in: self)
         // The middle of the part of it in the scroll view's view (a message taller than the view: its visible part);
         // visibleRect is not clipped to it (views do not clip to their bounds).
         let clip = scroll.contentView
@@ -1736,7 +1720,7 @@ final class ChatTranscriptView: NSView {
     }
 
     func debugScrollToTop() {
-        layoutSubtreeIfNeeded()
+        stack.layOut(in: self)
         scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
     }
@@ -1783,7 +1767,7 @@ extension ChatTranscriptView: TextSizeActions {
         let all = items
         // At the bottom only the last page is drawn again, not every item Show Earlier drew, to be trimmed (#1028).
         if atBottom, let first = firstShown { firstShown = max(first, all.count - Self.pageSize) }
-        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews.forEach { stack.remove($0) }
         itemViews = []
         items = Array(all.prefix(firstShown ?? 0))
         redrawing = true
