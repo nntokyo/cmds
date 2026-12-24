@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Menu bar item (#1236): the arc around the blue number stands still while the menu is closed and turns as before while it
   is open, so macOS no longer draws the item again every second while agents work. Settings › Menu Bar says so under
   **Animate while agents work**. The numbers, the red dot and the assistant's dot are as before.
+- Queue and schedules (#1264): while a question, a dialog, typed text, a limit or another program keeps an instruction or
+  a scheduled prompt waiting, cmds reads the pane's screen every 2 seconds instead of about 3 times a second. When the
+  agent reports a change it looks at once; otherwise the text can be typed up to 2 seconds later than before.
 
 ## [0.170.0] - 2026-12-24
 

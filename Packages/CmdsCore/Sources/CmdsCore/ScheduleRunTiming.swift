@@ -52,6 +52,30 @@ public enum ScheduleRunTiming {
     /// A pane the run did not create that runs another program this long is left alone (skipped).
     public static let otherProgramGrace: TimeInterval = 3
 
+    /// How often a pane is looked at while something keeps text out of it that seldom changes from one tick to the next
+    /// (`staysBlocked`, #1264). Reading and parsing the screen on every tick, for hours, was half of the app's work.
+    public static let blockedLookInterval: TimeInterval = 2
+
+    /// Whether what the last look saw keeps the prompt back until a person, the agent or a reset changes it: a question,
+    /// a dialog, typed text, a limit, or an agent that reports work. Not a screen that only has to settle, nor
+    /// something of cmds' own (a switch, a resume, other typing), which is over in a moment.
+    public static func staysBlocked(_ o: Observation) -> Bool {
+        guard o.paneExists, o.foreground == .agent, !o.accountSwitchInProgress, !o.resumeQueued, !o.otherInputInProgress,
+              !o.trustQuestionAnswerable else { return false }
+        return o.choiceOnScreen || o.inputBoxMissing || o.inputHasText || o.paneAccountLimited || o.activity == .needsInput
+            || (o.activity == .busy && (o.agent == .claude || o.agent == .codex))
+    }
+
+    /// Whether this tick looks at the pane of a run waiting for its agent, `sinceLook` after the last look, which saw
+    /// `last` and `activityThen` reported. At once when the agent reports something else than then. Looking later only
+    /// delays the prompt: what is typed is decided by a fresh look.
+    public static func looks(state: ScheduleRunState, last: Observation?, activityThen: AgentActivity,
+                             activity: AgentActivity, sinceLook: TimeInterval?) -> Bool {
+        guard state == .waitingForAgent, let last, staysBlocked(last), activity == activityThen,
+              let sinceLook, sinceLook >= 0 else { return true }
+        return sinceLook >= blockedLookInterval
+    }
+
     /// What runs in the foreground of the pane's terminal.
     public typealias Foreground = PaneForeground
 

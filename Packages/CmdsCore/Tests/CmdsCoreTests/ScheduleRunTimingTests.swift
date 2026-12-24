@@ -589,4 +589,41 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.sessionPane(preferred: nil, running: ["p1"], remembering: ["p2", "p3"]), .pane("p1"))
         XCTAssertEqual(T.sessionPane(preferred: "p1", running: [], remembering: []), .none)
     }
+
+    /// A run whose agent waits for a person reads the screen every 2 seconds, not on every tick (#1264).
+    func testLooksLessOftenWhileSomethingStaysInTheWay() {
+        typealias T = ScheduleRunTiming
+        func seen(_ change: (inout T.Observation) -> Void = { _ in }) -> T.Observation {
+            var o = T.Observation()
+            (o.foreground, o.agent, o.activity) = (.agent, .claude, .idle)
+            change(&o)
+            return o
+        }
+        func looks(_ last: T.Observation?, state: ScheduleRunState = .waitingForAgent, then: AgentActivity = .idle,
+                   after seconds: TimeInterval? = 0.3) -> Bool {
+            T.looks(state: state, last: last, activityThen: then, activity: .idle, sinceLook: seconds)
+        }
+        let choice = seen { $0.choiceOnScreen = true }
+        for blocked in [choice, seen { $0.inputBoxMissing = true }, seen { $0.inputHasText = true },
+                        seen { $0.paneAccountLimited = true }, seen { $0.activity = .needsInput }, seen { $0.activity = .busy }] {
+            XCTAssertFalse(looks(blocked))
+            XCTAssertTrue(looks(blocked, after: T.blockedLookInterval))
+            XCTAssertTrue(looks(blocked, then: .busy), "the agent reports something else: at once")
+            for state in [ScheduleRunState.waitingForPane, .waitingForAccount, .typing, .confirming] {
+                XCTAssertTrue(looks(blocked, state: state), "\(state)")
+            }
+        }
+        XCTAssertTrue(looks(nil), "never looked at")
+        XCTAssertTrue(looks(choice, after: -5), "the clock was set back")
+        // Over in a moment, or answered by cmds itself.
+        XCTAssertTrue(looks(seen()), "only has to settle")
+        XCTAssertTrue(looks(seen { ($0.choiceOnScreen, $0.trustQuestionAnswerable) = (true, true) }))
+        XCTAssertTrue(looks(seen { ($0.choiceOnScreen, $0.accountSwitchInProgress) = (true, true) }))
+        XCTAssertTrue(looks(seen { ($0.inputBoxMissing, $0.resumeQueued) = (true, true) }))
+        XCTAssertTrue(looks(seen { ($0.inputHasText, $0.otherInputInProgress) = (true, true) }))
+        XCTAssertTrue(looks(seen { ($0.agent, $0.activity) = (.antigravity, .busy) }), "only its screen tells")
+        XCTAssertTrue(looks(seen { ($0.foreground, $0.choiceOnScreen) = (.shell, true) }), "the agent is not up yet")
+        // Time limits are read at a look: the interval is well inside the shortest one that counts here.
+        XCTAssertLessThan(T.blockedLookInterval, T.handOverLead)
+    }
 }

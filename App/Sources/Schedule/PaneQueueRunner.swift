@@ -7,8 +7,8 @@ import CmdsCore
 /// - File: `pane-queue.json` in the support directory (`PaneQueue`); a damaged file is moved aside, a file that
 ///   cannot be read is never written over.
 /// - Typing: every `ScheduleRunTiming.tickInterval` while something waits, `PaneQueueTiming.step` decides from what
-///   the pane shows (the checks of a schedule run, `Pane.typingObservation`), less often while the agent reports work
-///   (`PaneQueueTiming.looks`). One instruction per pane at a time, typed once: paste, Return, then it leaves the
+///   the pane shows (the checks of a schedule run, `Pane.typingObservation`), less often while the agent reports work or
+///   something else stays in the way (`PaneQueueTiming.looks`). One instruction per pane at a time, typed once: paste, Return, then it leaves the
 ///   queue whatever follows.
 /// - Never logs the text.
 @MainActor
@@ -21,9 +21,10 @@ final class PaneQueueRunner {
         var enterAt: Date?
         var screen = ScreenStability()
         var returnHeldSince: Date?
-        /// The last look at the pane, and the agent it saw (`PaneQueueTiming.looks`).
+        /// The last look at the pane, the agent it saw and what that reported (`PaneQueueTiming.looks`).
         var lookedAt: Date?
         var agent: AgentKind?
+        var activity = AgentActivity.none
     }
 
     unowned let controller: AppController
@@ -294,10 +295,10 @@ final class PaneQueueRunner {
         var observation = ScheduleRunTiming.Observation()
         if let pane, let terminal {
             guard PaneQueueTiming.looks(phase: delivery.phase, hold: holds[tag], agent: delivery.agent,
-                                        activity: pane.agentActivity, sinceLook: delivery.lookedAt.map(now.timeIntervalSince)) else { return }
+                                        activityThen: delivery.activity, activity: pane.agentActivity, sinceLook: delivery.lookedAt.map(now.timeIntervalSince)) else { return }
             observation = pane.typingObservation(terminal, stability: &delivery.screen, checksAgentOnTerminal: delivery.phase == .waiting,
                                                  enterAt: delivery.enterAt, now: now)
-            (delivery.lookedAt, delivery.agent) = (now, observation.agent)
+            (delivery.lookedAt, delivery.agent, delivery.activity) = (now, observation.agent, pane.agentActivity)
             observation.otherInputInProgress = controller.scheduleRunner.active.contains { $0.record.pane == pane.id }
             switch observation.agent {
             case .claude?: observation.paneAccountLimited = controller.isOnLimitedAccount(pane, now: now)

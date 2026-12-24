@@ -288,12 +288,12 @@ final class PaneQueueTests: XCTestCase {
 
     func testLooksLessOftenWhileTheAgentReportsWork() {
         func looks(_ phase: T.Phase = .waiting, _ hold: PaneQueueHold? = .busy, _ agent: AgentKind? = .claude,
-                   _ activity: AgentActivity = .busy, after seconds: TimeInterval? = 0.3) -> Bool {
-            T.looks(phase: phase, hold: hold, agent: agent, activity: activity, sinceLook: seconds)
+                   _ activity: AgentActivity = .busy, then: AgentActivity = .busy, after seconds: TimeInterval? = 0.3) -> Bool {
+            T.looks(phase: phase, hold: hold, agent: agent, activityThen: then, activity: activity, sinceLook: seconds)
         }
         XCTAssertFalse(looks())
         XCTAssertFalse(looks(.waiting, .busy, .codex))
-        XCTAssertTrue(looks(after: T.busyLookInterval))
+        XCTAssertTrue(looks(after: ScheduleRunTiming.blockedLookInterval))
         XCTAssertTrue(looks(after: nil), "never looked at")
         XCTAssertTrue(looks(after: -5), "the clock was set back")
         for activity in [AgentActivity.idle, .needsInput, .none] {
@@ -302,7 +302,19 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertTrue(looks(.typing))
         XCTAssertTrue(looks(.confirming))
         XCTAssertTrue(looks(.waiting, nil))
-        XCTAssertTrue(looks(.waiting, .typedInput))
+        // Something that stays in the way (#1264), whatever the agent reports, until it reports something else.
+        for hold in [PaneQueueHold.needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram,
+                     .accountLimited, .agentInPane, .notOwnShell, .noShellIntegration] {
+            XCTAssertFalse(looks(.waiting, hold, .claude, .idle, then: .idle), "\(hold)")
+            XCTAssertFalse(looks(.waiting, hold, nil, .none, then: .none), "\(hold)")
+            XCTAssertTrue(looks(.waiting, hold, .claude, .idle, then: .idle, after: ScheduleRunTiming.blockedLookInterval), "\(hold)")
+            XCTAssertTrue(looks(.waiting, hold, .claude, .idle, then: .needsInput), "\(hold): answered, at once")
+            XCTAssertTrue(looks(.typing, hold, .claude, .idle, then: .idle), "\(hold)")
+        }
+        // Over in a moment: looked at on every tick.
+        for hold in [PaneQueueHold.busy, .otherInput, .paneNotFound, .notAtPrompt] {
+            XCTAssertTrue(looks(.waiting, hold, .claude, .idle, then: .idle), "\(hold)")
+        }
         XCTAssertTrue(looks(.waiting, .busy, .antigravity), "only its screen tells")
         XCTAssertTrue(looks(.waiting, .busy, nil))
         // What the rule rests on: nothing is typed into an agent that reports work, whatever its screen shows.

@@ -375,18 +375,27 @@ public enum PaneQueueTiming {
         }
     }
 
-    /// How often a pane is looked at while its agent reports that it works.
-    public static let busyLookInterval: TimeInterval = 2
-
     /// Whether this tick looks at the pane (its processes and screen), `sinceLook` after the last look, which said
-    /// `hold`. A Claude Code or Codex that reports it works (`activity`, now) is never typed into, whatever its screen
-    /// shows, so then a look every `busyLookInterval` is enough (#1225); the first tick after its work looks at once.
-    /// The Antigravity CLI reports no turns: only its screen tells.
-    public static func looks(phase: Phase, hold: PaneQueueHold?, agent: AgentKind?, activity: AgentActivity,
-                             sinceLook: TimeInterval?) -> Bool {
-        guard phase == .waiting, hold == .busy, agent == .claude || agent == .codex, activity == .busy,
-              let sinceLook, sinceLook >= 0 else { return true }
-        return sinceLook >= busyLookInterval
+    /// `hold` while the agent reported `activityThen`. A look every `ScheduleRunTiming.blockedLookInterval` is enough
+    /// - while a Claude Code or Codex reports it works (`activity`, now): it is never typed into, whatever its screen
+    ///   shows (#1225). The Antigravity CLI reports no turns: only its screen tells;
+    /// - while a person, a program or a limit is in the way (`staysHeld`), often for hours (#1264).
+    /// The first tick after the agent reports something else looks at once.
+    public static func looks(phase: Phase, hold: PaneQueueHold?, agent: AgentKind?, activityThen: AgentActivity,
+                             activity: AgentActivity, sinceLook: TimeInterval?) -> Bool {
+        guard phase == .waiting, let hold, activity == activityThen, let sinceLook, sinceLook >= 0 else { return true }
+        let agentWorks = hold == .busy && activity == .busy && (agent == .claude || agent == .codex)
+        guard agentWorks || staysHeld(hold) else { return true }
+        return sinceLook >= ScheduleRunTiming.blockedLookInterval
+    }
+
+    /// Not a screen or a prompt that only has to settle, nor something of cmds' own that is over in a moment.
+    static func staysHeld(_ hold: PaneQueueHold) -> Bool {
+        switch hold {
+        case .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .accountLimited,
+             .agentInPane, .notOwnShell, .noShellIntegration: return true
+        case .busy, .otherInput, .paneNotFound, .notAtPrompt: return false
+        }
     }
 
     /// The agents whose input box cmds reads, so it knows when to type (#919: others are refused at `add`). The
