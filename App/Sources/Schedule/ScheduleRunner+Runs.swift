@@ -43,8 +43,8 @@ final class ActiveScheduleRun {
     /// The run offered its message to the pane's queue because of that limit (once).
     var triedKeepForPaneLimit = false
     var trustAnsweredAt: Date?
-    /// The last look at the pane: when, what it saw and what the agent reported (`ScheduleRunTiming.looks`).
-    var lastLook: (at: Date, saw: ScheduleRunTiming.Observation, activity: AgentActivity)?
+    /// When its pane is looked at again while the run waits for the agent.
+    var looks = PaneLooks()
 
     init(record: ScheduleRun, schedule: Schedule, now: Date) {
         self.record = record
@@ -145,12 +145,11 @@ extension ScheduleRunner {
     private func step(_ run: ActiveScheduleRun, now: Date) {
         guard active.contains(where: { $0 === run }) else { return }
         yieldToQueuedResume(run, now: now)
-        let activity = run.record.pane.flatMap(controller.pane(id:))?.agentActivity ?? .none
-        guard ScheduleRunTiming.looks(state: run.record.state, last: run.lastLook?.saw, activityThen: run.lastLook?.activity ?? .none,
-                                      activity: activity, sinceLook: run.lastLook.map { now.timeIntervalSince($0.at) })
-        else { return }
+        let report = run.record.pane.flatMap(controller.pane(id:))?.looksReport ?? PaneLooks.Report()
+        guard run.looks.due(at: now, report: report) else { return }
         let observation = observe(run, now: now)
-        run.lastLook = (now, observation, activity)
+        run.looks.looked(at: now, report: report,
+                         saw: run.record.state == .waitingForAgent ? ScheduleRunTiming.obstacle(observation) : .passing)
         let decision = ScheduleRunTiming.step(state: run.record.state, observation: observation,
                                               elapsed: now.timeIntervalSince(run.stateSince), expect: run.expect)
         // The pane's account is at its limit (held, too long to wait, or handed over): a message for the agent waits in
@@ -167,6 +166,7 @@ extension ScheduleRunner {
             // tick decides with them (this decision used the time held, #858).
             run.heldByPaneLimit = false
             run.stateSince = now
+            run.looks.reset()
             return
         }
         switch decision {
@@ -223,7 +223,7 @@ extension ScheduleRunner {
         run.record.state = state
         run.stateSince = now
         run.screen.reset()
-        run.lastLook = nil
+        run.looks.reset()
         run.startDialogAt = nil
         run.choiceAt = nil
         log(run.record)

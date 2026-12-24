@@ -286,43 +286,37 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(PaneQueueHold.accountLimited.rawValue, "accountLimited")
     }
 
-    func testLooksLessOftenWhileTheAgentReportsWork() {
-        func looks(_ phase: T.Phase = .waiting, _ hold: PaneQueueHold? = .busy, _ agent: AgentKind? = .claude,
-                   _ activity: AgentActivity = .busy, then: AgentActivity = .busy, after seconds: TimeInterval? = 0.3) -> Bool {
-            T.looks(phase: phase, hold: hold, agent: agent, activityThen: then, activity: activity, sinceLook: seconds)
+    /// What a hold means for the next look (`PaneLooks`).
+    func testWhatAHoldMeansForTheNextLook() {
+        func obstacle(_ hold: PaneQueueHold, _ agent: AgentKind? = .claude, _ activity: AgentActivity = .idle,
+                      subagent: Bool = false) -> PaneLooks.Obstacle {
+            T.obstacle(hold, agent: agent, report: .init(activity: activity, subagentRunning: subagent))
         }
-        XCTAssertFalse(looks())
-        XCTAssertFalse(looks(.waiting, .busy, .codex))
-        XCTAssertTrue(looks(after: ScheduleRunTiming.blockedLookInterval))
-        XCTAssertTrue(looks(after: nil), "never looked at")
-        XCTAssertTrue(looks(after: -5), "the clock was set back")
-        for activity in [AgentActivity.idle, .needsInput, .none] {
-            XCTAssertTrue(looks(.waiting, .busy, .claude, activity), "its work is over: at once")
+        for agent in [AgentKind.claude, .codex] {
+            XCTAssertEqual(obstacle(.busy, agent, .busy), .work)
+            XCTAssertEqual(obstacle(.busy, agent, .idle, subagent: true), .work)
+            XCTAssertEqual(obstacle(.busy, agent, .idle), .passing, "has to settle")
         }
-        XCTAssertTrue(looks(.typing))
-        XCTAssertTrue(looks(.confirming))
-        XCTAssertTrue(looks(.waiting, nil))
-        // Something that stays in the way (#1264), whatever the agent reports, until it reports something else.
-        for hold in [PaneQueueHold.needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram,
-                     .accountLimited, .agentInPane, .notOwnShell, .noShellIntegration] {
-            XCTAssertFalse(looks(.waiting, hold, .claude, .idle, then: .idle), "\(hold)")
-            XCTAssertFalse(looks(.waiting, hold, nil, .none, then: .none), "\(hold)")
-            XCTAssertTrue(looks(.waiting, hold, .claude, .idle, then: .idle, after: ScheduleRunTiming.blockedLookInterval), "\(hold)")
-            XCTAssertTrue(looks(.waiting, hold, .claude, .idle, then: .needsInput), "\(hold): answered, at once")
-            XCTAssertTrue(looks(.typing, hold, .claude, .idle, then: .idle), "\(hold)")
+        for agent in [AgentKind.antigravity, .other, nil] {
+            XCTAssertEqual(obstacle(.busy, agent, .busy), .passing, "only its screen tells")
         }
-        // Over in a moment: looked at on every tick.
-        for hold in [PaneQueueHold.busy, .otherInput, .paneNotFound, .notAtPrompt] {
-            XCTAssertTrue(looks(.waiting, hold, .claude, .idle, then: .idle), "\(hold)")
+        for activity in [AgentActivity.idle, .busy] {
+            for hold in [PaneQueueHold.needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram,
+                         .accountLimited, .agentInPane, .notOwnShell, .noShellIntegration] {
+                XCTAssertEqual(obstacle(hold, .claude, activity), .held, "\(hold)")
+            }
+            for hold in [PaneQueueHold.otherInput, .paneNotFound, .notAtPrompt] {
+                XCTAssertEqual(obstacle(hold, .claude, activity), .passing, "\(hold)")
+            }
         }
-        XCTAssertTrue(looks(.waiting, .busy, .antigravity), "only its screen tells")
-        XCTAssertTrue(looks(.waiting, .busy, nil))
         // What the rule rests on: nothing is typed into an agent that reports work, whatever its screen shows.
         for agent in [AgentKind.claude, .codex] {
             var o = idle()
             (o.agent, o.screenUnchangedFor) = (agent, PaneReadiness.codexIdleTime)
             XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .paste)
             o.activity = .busy
+            XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .hold(.busy))
+            (o.activity, o.subagentRunning) = (.idle, true)
             XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .hold(.busy))
         }
     }

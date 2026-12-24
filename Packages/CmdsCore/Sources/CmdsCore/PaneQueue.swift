@@ -375,26 +375,17 @@ public enum PaneQueueTiming {
         }
     }
 
-    /// Whether this tick looks at the pane (its processes and screen), `sinceLook` after the last look, which said
-    /// `hold` while the agent reported `activityThen`. A look every `ScheduleRunTiming.blockedLookInterval` is enough
-    /// - while a Claude Code or Codex reports it works (`activity`, now): it is never typed into, whatever its screen
-    ///   shows (#1225). The Antigravity CLI reports no turns: only its screen tells;
-    /// - while a person, a program or a limit is in the way (`staysHeld`), often for hours (#1264).
-    /// The first tick after the agent reports something else looks at once.
-    public static func looks(phase: Phase, hold: PaneQueueHold?, agent: AgentKind?, activityThen: AgentActivity,
-                             activity: AgentActivity, sinceLook: TimeInterval?) -> Bool {
-        guard phase == .waiting, let hold, activity == activityThen, let sinceLook, sinceLook >= 0 else { return true }
-        let agentWorks = hold == .busy && activity == .busy && (agent == .claude || agent == .codex)
-        guard agentWorks || staysHeld(hold) else { return true }
-        return sinceLook >= ScheduleRunTiming.blockedLookInterval
-    }
-
-    /// Not a screen or a prompt that only has to settle, nor something of cmds' own that is over in a moment.
-    static func staysHeld(_ hold: PaneQueueHold) -> Bool {
+    /// What `hold` means for the next look at the pane (`PaneLooks`), with the `agent` seen and what it reports.
+    public static func obstacle(_ hold: PaneQueueHold, agent: AgentKind?, report: PaneLooks.Report) -> PaneLooks.Obstacle {
         switch hold {
+        case .busy:
+            // Else a working line on screen, or a screen that has to settle. The Antigravity CLI reports no turns: only its
+            // screen tells.
+            let works = report.activity == .busy || report.subagentRunning
+            return works && (agent == .claude || agent == .codex) ? .work : .passing
         case .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .accountLimited,
-             .agentInPane, .notOwnShell, .noShellIntegration: return true
-        case .busy, .otherInput, .paneNotFound, .notAtPrompt: return false
+             .agentInPane, .notOwnShell, .noShellIntegration: return .held
+        case .otherInput, .paneNotFound, .notAtPrompt: return .passing
         }
     }
 
