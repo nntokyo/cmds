@@ -27,10 +27,17 @@ extension Pane {
         return PaneProcessProbe.startDate(of: front) == nil ? nil : PaneProcessProbe.agentKind(of: front)
     }
 
+    /// An input method holds text here that is not on the screen yet.
+    func isConverting(_ terminal: TerminalSurface, now: Date) -> Bool {
+        PaneSendGate.isConverting(holdsText: terminal.holdsComposedText, hasKeyboard: terminal.isComposing,
+                                  keyAge: terminal.lastKeyDownAt.map { now.timeIntervalSince($0) })
+    }
+
     /// What the pane's input shows, read off its live screen (#1305), and whether a person is typing here: an input method
     /// holds text, or a key was pressed less than `ScheduleRunTiming.personTypingQuiet` ago.
-    func inputState(_ terminal: TerminalSurface, now: Date) -> (state: PaneInputState, personTyping: Bool) {
-        let typing = terminal.isComposing
+    /// `live`: its live screen, when the caller has read it.
+    func inputState(_ terminal: TerminalSurface, live given: String? = nil, now: Date) -> (state: PaneInputState, personTyping: Bool) {
+        let typing = isConverting(terminal, now: now)
             || terminal.lastKeyDownAt.map { now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet } == true
         let (foreground, group) = inputForeground(terminal, now: now)
         // An SSH pane's processes are not here: what the agent there reports counts.
@@ -40,7 +47,7 @@ extension Pane {
         case .shell, .other: nil
         }
         let screen = terminal.visibleText()
-        let live = terminal.liveScreenText() ?? screen
+        let live = given ?? terminal.liveScreenText() ?? screen
         // The styles are those of the rows in view: of no use while the view is scrolled back.
         let styled = live == screen ? terminal.visibleStyledRows() : nil
         // What the shell itself reports: `cat a >` and `quote>` end like a prompt too. Without the integration: not known.
@@ -48,6 +55,8 @@ extension Pane {
             ? terminal.shellPromptState.flatMap { $0.atPrompt ? $0.isEmptyCommandLine : nil } : nil
         let rows = styled?.map(\.text) ?? live.components(separatedBy: "\n"), runs = styled?.map(\.runs)
         // Claude Code on a server, reached with a plain `ssh` or not reporting to cmds.
+        // The report of an agent that ended there stays for a while: its old box is not an input any more.
+        if ssh != nil, PaneInputState.boxIsStale(rows) { return (.unknown, typing) }
         if agent == nil, ssh != nil || group.map(PaneProcessProbe.isRemoteShell) == true {
             return (PaneInputState.readRemote(rows: rows, runs: runs), typing)
         }

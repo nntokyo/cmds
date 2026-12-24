@@ -72,7 +72,8 @@ was seen starting on it), `unconfirmed` (typed with Return, the agent was not se
 agent left the foreground between the paste and Return; nothing more was typed) or `cancelled`. An instruction is typed
 once and never again. `cmds queue cancel ID` takes out one that still waits.
 
-A pane where `ssh` runs is refused at `add`: cmds cannot tell when an agent on the other side is free.
+A pane where `ssh` runs is refused at `add`: cmds cannot tell when an agent on the other side is free. (A shell command,
+`--shell`, waits until `ssh` ends.)
 
 #### `cmds send` instead of the queue
 

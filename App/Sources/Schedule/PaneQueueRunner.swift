@@ -86,7 +86,8 @@ final class PaneQueueRunner {
             throw RPCError.invalidParams(PaneQueue.Problem.unsupportedAgent(kind).message)
         }
         // Nothing is ever typed while ssh runs in front, and an agent on a server can stay open for days (#1305).
-        if Self.runsRemoteShell(pane) { throw RPCError.invalidParams(PaneQueue.Problem.remoteProgram.message) }
+        // A shell command waits for ssh to end, as for any program.
+        if !shell, Self.runsRemoteShell(pane) { throw RPCError.invalidParams(PaneQueue.Problem.remoteProgram.message) }
         if !shell, PaneQueueTiming.opensAntigravityList(text), Self.runsAntigravity(pane) {
             throw RPCError.invalidParams(PaneQueue.Problem.antigravityCommand.message)
         }

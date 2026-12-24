@@ -551,8 +551,8 @@ extension CLI {
                 details: """
                     --lines is the same as --scrollback (the MCP tool terminal_read calls it lines).
                     --json: also "input": {"state", "personTyping"}, so nothing has to be typed to find out: empty, suggestion (the
-                    agent's pale hint in an empty box), typed (text that was not sent), question, dialog (Claude Code or
-                    Antigravity without its input box) or unknown.
+                    agent's pale hint in an empty box), typed (text that was not sent), question, dialog (the
+                    agent shows a dialog or a menu in place of its input box) or unknown.
                     """,
                 options: ["pane", "scrollback", "lines"], aliases: ["n": "scrollback"]) { ctx in
             // A pane id must come with --pane: a bare one used to be ignored, so the focused pane was read (#61).

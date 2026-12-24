@@ -169,7 +169,7 @@ bundled in a Debug build, #247); `--socket PATH` overrides all of them.
 | `cmds hook codex` | Codex `PermissionRequest` / `Stop` / `UserPromptSubmit` / tool / `Interrupt` hook ([setup](../guide/ai-agents.md#hooks)) |
 
 Every command accepts `--json` (print the raw result) and `--help` (also `cmds help <command>`); `cmds --version`
-prints the version of the cmds the CLI came with (`dev` when built with SwiftPM). Exit codes: `0` ok, `4` `cmds send` typed nothing to keep out of a person's way, `1` the request failed
+prints the version of the cmds the CLI came with (`dev` when built with SwiftPM). Exit codes: `0` ok, `1` the request failed
 (e.g. unknown pane), `2` usage error, `3` the app is not reachable. A bare argument a command does not take (e.g.
 `cmds ls x`, a pane id without `--pane`) is a usage error, never ignored; only the `cmds hook …` commands, which
 always exit 0, ignore them.

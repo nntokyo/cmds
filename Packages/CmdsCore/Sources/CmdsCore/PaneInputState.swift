@@ -26,11 +26,13 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
     public static func read(agent: AgentKind?, rows: [String], runs: [[StyleRun]]? = nil, atEmptyPrompt: Bool? = nil) -> PaneInputState {
         guard let agent else { return atEmptyPrompt.map { $0 ? .empty : .typed } ?? .unknown }
         let screen = rows.joined(separator: "\n")
-        if AgentPromptOptions.asksThePerson(screen: screen) { return .question }
-        // One numbered row is enough only where no input box is: `❯ 1. …` in the box is text somebody typed, and Codex shows
-        // earlier messages as `› 1. …`.
+        let listIsText = numberedRowsAreText(rows, agent: agent)
+        if !listIsText, AgentPromptOptions.asksThePerson(screen: screen) { return .question }
+        // One numbered row is enough only where no input box is.
         if agent != .codex, AgentInputBox.claudeBox(rows) == nil, ScheduleRunTiming.showsChoice(screen: screen) { return .question }
-        switch ChatSendGate.verdict(rows: rows, runs: runs, agent: agent) {
+        // Codex marks the chosen row of a list as it marks its input.
+        if agent == .codex, showsMenuHint(rows, agent: agent) { return .dialog }
+        switch ChatSendGate.verdict(rows: rows, runs: runs, agent: agent, menus: !listIsText) {
         case .question: return .question
         case .typed, .otherMode: return .typed
         case .ready: return showsSuggestion(rows, agent: agent) ? .suggestion : .empty
@@ -38,14 +40,32 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// The input is on screen, so numbered rows above or in it were sent or are being typed: a menu takes the input's place.
+    /// Not for what an agent may answer (`AgentPromptOptions.asksThePerson` alone decides there).
+    static func numberedRowsAreText(_ rows: [String], agent: AgentKind) -> Bool {
+        if agent == .codex {
+            // In a menu the last `›` row is the chosen option.
+            return AgentInputBox.codexRow(rows).map { AgentPromptOptions.optionLine(rows[$0]) == nil } ?? false
+        }
+        guard let box = AgentInputBox.claudeBox(rows) else { return false }
+        // A choice drawn between rules like a box says which keys it takes; agy's may not.
+        return AgentPromptOptions.optionLine(rows[box.lowerBound]) == nil || (agent == .claude && !showsMenuHint(rows, agent: agent))
+    }
+
+    /// The keys a dialog or menu names at its end, also when a narrow pane breaks them over two rows.
+    static func showsMenuHint(_ rows: [String], agent: AgentKind) -> Bool {
+        let end = rows.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(4).joined().filter { !$0.isWhitespace }.lowercased()
+        // agy says "esc to cancel" while it works.
+        let hints = ["entertoconfirm", "entertoselect", "entertocontinue", "esctoexit", "esctoclose", "esctogoback", "esctodismiss"]
+            + (agent == .antigravity ? [] : ["esctocancel"])
+        return hints.contains { end.contains($0) }
+    }
+
     /// Signs of a dialog, where no input box is found. A missing box alone says little: `claude -p`, an agent still starting,
     /// a status line with rules in it, and an agent that ended on a server all look like that.
     static func showsDialog(_ rows: [String], agent: AgentKind) -> Bool {
+        if showsMenuHint(rows, agent: agent) { return true }
         let shown = rows.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(12)
-        // agy says "esc to cancel" while it works.
-        let hints = ["enter to confirm", "enter to select", "enter to continue", "esc to exit", "esc to close", "esc to go back"]
-            + (agent == .antigravity ? [] : ["esc to cancel"])
-        if shown.contains(where: { row in hints.contains { row.lowercased().contains($0) } }) { return true }
         // A choice without numbers: the marked row some rows below a question, and no rule right above it (that is a box).
         guard let marked = shown.lastIndex(where: { "❯›".contains($0.drop { " │┃|".contains($0) }.first ?? " ") }),
               marked > shown.startIndex, !AgentInputBox.isRule(shown[marked - 1]) else { return false }
@@ -57,8 +77,16 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
     /// An agent on the other side of an `ssh` in the pane that reports nothing to cmds: only the screen tells. The input box
     /// of Claude Code (or Antigravity) is proof enough; anything else is `unknown` (a list on a server is not a question).
     public static func readRemote(rows: [String], runs: [[StyleRun]]? = nil) -> PaneInputState {
+        guard !boxIsStale(rows) else { return .unknown }
         let state = read(agent: .claude, rows: rows, runs: runs)
         return state.takesText || state == .typed ? state : .unknown
+    }
+
+    /// Something was printed below the box since it was drawn: a server's prompt after the agent there was killed. Claude
+    /// Code indents what it shows below its box.
+    static func boxIsStale(_ rows: [String]) -> Bool {
+        guard let box = AgentInputBox.claudeBox(rows) else { return false }
+        return rows[(box.upperBound + 1)...].contains { $0.first.map { !$0.isWhitespace } == true }
     }
 
     /// Whether the empty box shows any text at all.
@@ -109,6 +137,24 @@ public enum PaneSendGate {
     /// Ctrl-C or Esc alone: an agent stops a program in a pane it opened with it, also one that shows a dialog. It never
     /// says yes to anything.
     public static func onlyStops(_ text: String) -> Bool { text == "\u{3}" || text == "\u{1b}" }
+
+    /// Whether the sender may act on a question or dialog. `asked`: it passed `--answer`; an agent never answers for the
+    /// person, whatever it asks for. `opener`: an agent that opened the pane.
+    public static func mayAnswer(asked: Bool, byAgent: Bool, opener: Bool, text: String) -> Bool {
+        asked ? !byAgent : opener && onlyStops(text)
+    }
+
+    /// How long after a key press text an input method holds counts while the terminal does not have the keyboard (the person
+    /// looks something up in another app). Text left behind for good must not hold the pane for ever.
+    static let conversionLeftFor: TimeInterval = 600
+
+    /// `hasKeyboard`: the terminal has the keyboard; `keyAge`: since the last key a person pressed there.
+    public static func isConverting(holdsText: Bool, hasKeyboard: Bool, keyAge: TimeInterval?) -> Bool {
+        holdsText && (hasKeyboard || keyAge.map { $0 < conversionLeftFor } == true)
+    }
+
+    /// After a send the screen needs a moment to show the text: until then the input may only look empty.
+    public static let sentTextSettles: TimeInterval = 1
 
     /// - Parameter answer: the sender means to answer the question or act on the dialog.
     public static func refusal(state: PaneInputState, composing: Bool, personTyping: Bool, ifEmpty: Bool, answer: Bool) -> Refusal? {

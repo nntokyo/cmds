@@ -520,36 +520,41 @@ final class AppController {
         try checkOpener(paneID, openedBy)
         let terminal = try terminal(for: paneID)
         let target = try resolvePane(paneID)
+        let live = terminal.liveScreenText() ?? terminal.visibleText()
         // MCP is always an agent. Otherwise the process that really calls decides first: one running in an agent's
         // pane is that agent, whatever pane it declares; only when it runs in none does the declared pane count,
         // and then only when that pane runs an agent (a person's `cmds send` in a shell is theirs).
-        func agentCaller() -> String? {
-            openedBy ?? peer.flatMap { agentPane(runningProcess: $0)?.id } ?? caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
+        func agentCaller(unreported: Bool = false) -> String? {
+            openedBy ?? peer.flatMap { agentPane(runningProcess: $0, unreported: unreported)?.id }
+                ?? caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
         }
         // The live rows: a view scrolled back over old output does not show the prompt that waits (#965).
-        if AgentPromptOptions.asksThePerson(screen: terminal.liveScreenText() ?? terminal.visibleText()) {
-            if let from = agentCaller(), target.id != from {
-                throw RPCError(code: 409, message: PaneSendGate.Refusal.question.message)
-            }
+        if AgentPromptOptions.asksThePerson(screen: live), let from = agentCaller(), target.id != from {
+            throw RPCError(code: 409, message: PaneSendGate.Refusal.question.message)
         }
+        let now = Date()
         if let gate {
-            // Nothing but a conversion keeps ordinary text out of a shell or a program: their screen is not read.
-            let front = gate.ifEmpty ? .agent : target.inputForeground(terminal, now: Date()).foreground
-            let input = front == .shell || front == .other ? (state: .unknown, personTyping: false) : target.inputState(terminal, now: Date())
-            // An agent never answers for the person, whatever it asks for; it may stop what it opened.
-            let answers = gate.answer ? agentCaller() == nil : openedBy != nil && PaneSendGate.onlyStops(text)
-            if let refusal = PaneSendGate.refusal(state: input.state, composing: terminal.isComposing, personTyping: input.personTyping,
-                                                  ifEmpty: gate.ifEmpty, answer: answers) {
+            // In a shell or a program only a conversion keeps ordinary text out: what is on screen does not matter.
+            let front = gate.ifEmpty ? .agent : target.inputForeground(terminal, now: now).foreground
+            var input = front == .shell || front == .other ? (state: .unknown, personTyping: false) : target.inputState(terminal, live: live, now: now)
+            if gate.ifEmpty, now.timeIntervalSince(target.textSentAt) < PaneSendGate.sentTextSettles { input.state = .unknown }
+            let answers = PaneSendGate.mayAnswer(asked: gate.answer, byAgent: gate.answer && agentCaller(unreported: true) != nil,
+                                                 opener: openedBy != nil, text: text)
+            if let refusal = PaneSendGate.refusal(state: input.state, composing: target.isConverting(terminal, now: now),
+                                                  personTyping: input.personTyping, ifEmpty: gate.ifEmpty, answer: answers) {
                 throw RPCError(code: 409, message: refusal.message)
             }
         }
+        target.textSentAt = now
         terminal.sendText(text)
     }
 
     /// The pane running an agent whose terminal `pid` runs in (a process started from that agent, its shell commands).
-    func agentPane(runningProcess pid: pid_t) -> Pane? {
+    /// `unreported`: also one whose agent has not reported to cmds (looks at the process in front of every pane).
+    func agentPane(runningProcess pid: pid_t, unreported: Bool = false) -> Pane? {
         for workspace in workspaces {
-            for pane in workspace.orderedPanes where pane.kind == .terminal && pane.agentUsage != nil {
+            for pane in workspace.orderedPanes where pane.kind == .terminal {
+                guard pane.agentUsage != nil || (unreported && pane.terminal.flatMap { pane.agentInFront($0, now: Date()) } != nil) else { continue }
                 if PaneProcessProbe.runs(pid, inTerminalOf: pane) { return pane }
             }
         }

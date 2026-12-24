@@ -62,6 +62,52 @@ final class PaneInputStateTests: XCTestCase {
         XCTAssertEqual(PaneInputState.read(agent: .codex, rows: codex, runs: runs(codex, faintRow: 4, from: 2)), .suggestion)
     }
 
+    /// A numbered list that was sent, or is being written, above or in the input.
+    func testANumberedListIsNotAMenuWhileTheInputShows() {
+        let sent = ["❯ 1. ログを直す", "  2. テストを流す", "", "✻ Thinking… (esc to interrupt)", rule, "❯ ", rule, "  ⏵⏵ bypass permissions on"]
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: sent), .empty)
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: claude(["❯ 1. ログを直す", "  2. テストを流す"])), .typed)
+        let codex = ["› 1. a", "  2. b", "", "• Done.", "", "› Ask Codex to do anything", "", "  model · 90% left"]
+        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: codex, runs: runs(codex, faintRow: 5, from: 2)), .suggestion)
+        // The same between rules, with a menu's keys below: a choice.
+        let menu = [rule, "❯ 1. Red", "  2. Blue", rule, "  Enter to select · ↑/↓ to navigate · Esc to cancel"]
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: menu), .question)
+        let approval = ["Allow command?", "", "› 1. Yes, proceed", "  2. No", "", "  Press enter to confirm or esc to cancel"]
+        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: approval), .question)
+        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: ["Pick skills", "› [x] one", "  [ ] two", "  enter to select"]), .dialog)
+    }
+
+    func testKeysNamedOverTwoRows() {
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: ["Trust it", "  No", "  Yes", "Enter to con", "firm"]), .dialog)
+    }
+
+    /// The agent on the server was killed: its box is still drawn above the server's prompt.
+    func testAnOldBoxOnAServerIsNoInput() {
+        let box = claude(["❯ "])
+        XCTAssertEqual(PaneInputState.readRemote(rows: box + ["user@server:~$ rm -rf ./old"]), .unknown)
+        XCTAssertTrue(PaneInputState.boxIsStale(box + ["user@server:~$ "]))
+        XCTAssertFalse(PaneInputState.boxIsStale(box + ["", "  ctx 40%"]))
+    }
+
+    func testAnAgentNeverAnswersForThePerson() {
+        let may = { PaneSendGate.mayAnswer(asked: $0, byAgent: $1, opener: $2, text: $3) }
+        XCTAssertTrue(may(true, false, false, "1"))
+        XCTAssertFalse(may(true, true, true, "1"))
+        XCTAssertFalse(may(false, false, false, "\u{3}"))
+        XCTAssertTrue(may(false, true, true, "\u{3}"))
+        XCTAssertFalse(may(false, true, true, "y"))
+    }
+
+    /// The person went to another app in the middle of a conversion.
+    func testAConversionLeftForAWhile() {
+        let converting = { PaneSendGate.isConverting(holdsText: $0, hasKeyboard: $1, keyAge: $2) }
+        XCTAssertTrue(converting(true, true, nil))
+        XCTAssertTrue(converting(true, false, 60))
+        XCTAssertFalse(converting(true, false, 601))
+        XCTAssertFalse(converting(true, false, nil))
+        XCTAssertFalse(converting(false, true, 1))
+    }
+
     func testOnlyCtrlCOrEscAloneStops() {
         XCTAssertTrue(PaneSendGate.onlyStops("\u{3}") && PaneSendGate.onlyStops("\u{1b}"))
         for text in ["", "\n", "\u{3}\n", "\u{1b}[B", "y"] { XCTAssertFalse(PaneSendGate.onlyStops(text), text.debugDescription) }

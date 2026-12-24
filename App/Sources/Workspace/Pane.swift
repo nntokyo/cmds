@@ -97,6 +97,8 @@ final class Pane {
     var resumeScreen = ScreenStability()
     /// When the pane's terminal was created (the shell needs a moment to print its prompt).
     var terminalStartedAt = Date()
+    /// When text was last sent here from outside (`pane.send_text`), #1305.
+    var textSentAt = Date.distantPast
     /// When cmds last started a new shell here because the old one was cut off under an agent (#942).
     var shellRestartedAt: Date?
     /// How often in a row that happened (#1217).

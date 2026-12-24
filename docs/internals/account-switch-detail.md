@@ -38,8 +38,7 @@ note, the menu bar reply, the assistant's actions) goes through one function, `P
 **Retry after a lost Return:** only when `pendingDelivery` names the same item, is younger than 60 s and the box equals
 its text exactly. Equal text with no pending delivery is other text.
 
-**Raw sends:** `pane.send_text` / `cmds send` / `terminal_send` are refused with "the pane shows a question only the
-user answers" when all of these hold:
+**Raw sends:** `pane.send_text` / `cmds send` / `terminal_send` are refused with "not typed (question): …" when all of these hold:
 - the caller is an agent, other than the target pane's own: MCP always is. Otherwise (#965) the calling process (the
   socket's peer) decides first: running in the terminal of a pane where an agent runs makes it that agent, whatever
   pane it declares. Only a process in no agent's pane falls back to the declared `CMDS_PANE_ID`, and only when that

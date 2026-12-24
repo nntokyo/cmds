@@ -74,6 +74,8 @@ protocol TerminalSurface: AnyObject {
     var lastKeyWasReturn: Bool { get }
     /// An input method holds text being composed (Japanese before it is committed): it is not on the screen yet.
     var isComposing: Bool { get }
+    /// The same, also while another view or app has the keyboard (`PaneSendGate.isConverting`).
+    var holdsComposedText: Bool { get }
     /// A person typed here through another way in (the iPhone, the menu bar's reply, a chat pane, the assistant):
     /// counts as a key press for `lastKeyDownAt` (#919). Not for text cmds types by itself.
     func noteHumanInput()
