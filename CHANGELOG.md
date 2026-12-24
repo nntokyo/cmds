@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.171.2] - 2026-12-24
+
 ### Changed
 
 - Less work while nothing happens (#1155): listing the workspaces looks at each pane's program once, and answers to scripts
