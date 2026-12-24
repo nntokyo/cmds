@@ -218,7 +218,7 @@ public struct SyncChatComposer: Codable, Equatable, Sendable {
 }
 
 public enum SyncChat {
-    /// Items per page, as the Mac's chat view shows them (`ChatTranscriptView.pageSize`).
+    /// Items per page sent to the phone.
     public static let pageSize = 200
     /// UTF-8 bytes of the items of one `chat` at most (a quarter of the frame limit, room for JSON escapes, and quick
     /// over Bluetooth): a page
