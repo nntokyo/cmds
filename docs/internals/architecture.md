@@ -1,6 +1,7 @@
 # Architecture
 
-> How the code is organised: targets, packages, the main concepts and how the pieces fit together.
+> How the code is organised: targets, packages, the main concepts and how the pieces fit together. For an overview start with
+> the [basic design](../design/basic-design.html) and the [detailed design](../design/detailed-design.html); this page has the details.
 
 cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, terminal rendering via libghostty
 (GhosttyKit.xcframework built from `vendor/ghostty`), an iOS/iPadOS companion in SwiftUI. GPL-3.0.
@@ -25,6 +26,10 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 | `App/Sources/Shortcuts` | Main menu + key equivalents (`MainMenu`), menu actions (`CommandRouter`). |
 | `App/Sources/API` | Unix-socket JSON-lines server dispatching to `AppController`; the bundled CLI and its installer. |
 | `App/Sources/Sync` | Companion server (Bonjour `_cmds._tcp`, WebSocket over TLS, keychain sync identity, pairing window, Bluetooth L2CAP relay, remote access via SSH) for the iOS app. |
+| `App/Sources/Dashboard` | The Dashboard window (agents, timeline, chat with a local model) and the Agent Turns window. |
+| `App/Sources/Devices` | iOS Simulator and Android Emulator panes, API and energy saver ([devices.md](devices.md)). |
+| `App/Sources/Team`, `App/Sources/Stall`, `App/Sources/Power` | Team orders, the notice about stalled agents, the notice to agents about the battery. |
+| `App/Sources/Video` | The preview pane's video editor ([guide](../guide/video.md)). |
 | `App/Resources`, `iOS/Resources` | Asset catalogs (app icons) and String Catalogs (`Localizable.xcstrings`, `InfoPlist.xcstrings`). |
 | `Shared/Sources` | Localized UI text for CmdsCore values, compiled into both apps. |
 | `iOS/Sources` | SwiftUI iOS/iPadOS companion (`Connection/` transports and client, `Views/`, `Support/`). |
