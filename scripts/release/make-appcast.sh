@@ -1,8 +1,12 @@
 #!/bin/sh
 # Writes the Sparkle appcast for a Mac release (docs/internals/release.md#automatic-updates):
 #
-#   scripts/release/make-appcast.sh build/release/cmds-X.Y.Z.dmg [notes.html]
+#   scripts/release/make-appcast.sh [--critical "REASON"] build/release/cmds-X.Y.Z.dmg [notes.html]
 #
+# A version goes out in Sparkle's 7 groups, one more every 4 hours from pubDate on (sparkle:phasedRolloutInterval, #1302),
+# so write the feed right before the deploy. --critical gives it to everyone at once, and people cannot skip it: only for a
+# fix when a published version does not start, loses data or has a security hole; the reason must be given, and it is
+# printed, not published. A feed that says neither is not written.
 # Checks the app inside the DMG (valid signature, notarized), reads its version, build number and minimum macOS,
 # signs the DMG with the EdDSA key ($SPARKLE_KEY_FILE, default ~/.keys/cmds-sparkle-ed25519; the same key is in the
 # login keychain under the account "cmds") and writes site/public/download/appcast.xml with one item that downloads
@@ -12,15 +16,35 @@
 # the update dialog; without it the CHANGELOG section is used.
 # APPCAST_OUT and APPCAST_DOWNLOAD_URL override the output file and the download URL, and a .zip of cmds.app works in
 # place of the DMG without the notarization check (end-to-end tests of the updater: Firebase Hosting refuses a DMG).
+# APPCAST_PUBDATE (tests only, needs APPCAST_OUT) sets another date, such as "Fri, 25 Dec 2026 03:00:00 GMT".
 set -eu
 
 abs() { case "$1" in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$PWD" "$1" ;; esac; }
-archive=$(abs "${1:?usage: make-appcast.sh <dmg|zip> [notes.html]}")
+usage='usage: make-appcast.sh [--critical "REASON"] <dmg|zip> [notes.html]'
+critical=
+if [ "${1:-}" = --critical ]; then
+  critical=${2:-}
+  case "$critical" in
+    *.dmg|*.zip|-*) critical= ;;
+  esac
+  [ "${#critical}" -ge 10 ] || { echo "--critical needs its reason in words (at least 10 characters): which published version, what is wrong" >&2; echo "$usage" >&2; exit 2; }
+  shift 2
+fi
+[ $# -ge 1 ] && [ $# -le 2 ] || { echo "$usage" >&2; exit 2; }
+case "$1" in -*) echo "$usage" >&2; exit 2 ;; esac
+case "${2:-}" in -*) echo "$usage" >&2; exit 2 ;; esac
+archive=$(abs "$1")
 notes=${2:+$(abs "$2")}
 key=$(abs "${SPARKLE_KEY_FILE:-$HOME/.keys/cmds-sparkle-ed25519}")
 out=${APPCAST_OUT:+$(abs "$APPCAST_OUT")}
 cd "$(dirname "$0")/../.."
 out=${out:-$PWD/site/public/download/appcast.xml}
+if [ -n "${APPCAST_PUBDATE:-}" ]; then
+  case "$out" in
+    */site/public/download/appcast.xml) echo "APPCAST_PUBDATE is for tests, not for the website's feed" >&2; exit 2 ;;
+  esac
+  [ ! "$out" -ef site/public/download/appcast.xml ] || { echo "APPCAST_PUBDATE is for tests, not for the website's feed" >&2; exit 2; }
+fi
 
 bin=$(find build -path '*SourcePackages/artifacts/sparkle/Sparkle/bin' -type d 2>/dev/null | head -1)
 [ -n "$bin" ] || { echo "Sparkle tools not found: build the app once (xcodebuild -scheme CmdsApp ...)" >&2; exit 1; }
@@ -62,6 +86,7 @@ length=$(stat -f %z "$archive")
 url=${APPCAST_DOWNLOAD_URL:-https://github.com/nntokyo/cmds/releases/download/v$version/$(basename "$archive")}
 
 VERSION=$version BUILD=$build MINIMUM=$minimum SIGNATURE=$signature LENGTH=$length URL=$url NOTES=$notes OUT=$out.tmp \
+CRITICAL=$critical PUBDATE=${APPCAST_PUBDATE:-} \
 python3 -I - <<'EOF'
 import email.utils, html, os, re
 
@@ -93,6 +118,7 @@ else:
             flush(); out.append(f"<p>{inline(line.strip())}</p>")
     flush()
     notes = "\n".join(out)
+rollout = "<sparkle:criticalUpdate></sparkle:criticalUpdate>" if e["CRITICAL"] else "<sparkle:phasedRolloutInterval>14400</sparkle:phasedRolloutInterval>"
 notes = notes.replace("]]>", "]]]]><![CDATA[>")  # cannot end the CDATA section early
 
 feed = f"""<?xml version="1.0" encoding="utf-8"?>
@@ -108,7 +134,8 @@ feed = f"""<?xml version="1.0" encoding="utf-8"?>
       <sparkle:version>{html.escape(e["BUILD"])}</sparkle:version>
       <sparkle:shortVersionString>{html.escape(version)}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>{html.escape(e["MINIMUM"])}</sparkle:minimumSystemVersion>
-      <pubDate>{email.utils.formatdate(usegmt=True)}</pubDate>
+      <pubDate>{html.escape(e["PUBDATE"] or email.utils.formatdate(usegmt=True))}</pubDate>
+      {rollout}
       <description><![CDATA[
 {notes}
       ]]></description>
@@ -125,5 +152,6 @@ EOF
 mv "$out.tmp" "$out.tmp.xml"
 "$bin/sign_update" --ed-key-file "$key" "$out.tmp.xml" >/dev/null
 grep -q 'sparkle-signatures:' "$out.tmp.xml" || { rm -f "$out.tmp.xml"; echo "the feed was not signed" >&2; exit 1; }
+python3 -I scripts/ci/site_check.py --rollout "$out.tmp.xml" || { echo "the feed was not written" >&2; exit 1; }
 mv "$out.tmp.xml" "$out"
-echo "$out: cmds $version ($build), $length bytes, $url"
+echo "$out: cmds $version ($build), $length bytes, $url, $([ -n "$critical" ] && echo "critical, everyone at once: $critical" || echo 'in 7 groups, 4 hours apart')"
