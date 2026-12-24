@@ -6,14 +6,19 @@ import CmdsCore
 /// (`BrowserProfileCatalog`: the identifier of the name it was created with, so a profile finds its sign-ins again
 /// after a relaunch even if the list is lost, unless it was renamed). `browser-profile-stores.json` in cmds' support
 /// folder maps every name to its store and is written first; `browser-profiles.json` lists the names as older versions
-/// read them. Panes without a profile use `WKWebsiteDataStore.default()`.
+/// read them (`BrowserProfileFiles`: a damaged file is kept). Panes without a profile use `WKWebsiteDataStore.default()`.
 @MainActor
 enum BrowserProfiles {
     static var fileURL: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("browser-profiles.json") }
     static var storesFileURL: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("browser-profile-stores.json") }
 
     /// The profiles created, read once.
-    private static var catalog: BrowserProfileCatalog = load()
+    private static let files: BrowserProfileFiles = {
+        let files = BrowserProfileFiles(stores: storesFileURL, names: fileURL)
+        for problem in files.problems { NSLog("%@", "cmds: login profiles: \(problem)") }
+        return files
+    }()
+    private static var catalog: BrowserProfileCatalog = files.catalog
     private static var stores: [String: WKWebsiteDataStore] = [:]
 
     static var names: [String] { catalog.names }
@@ -119,23 +124,9 @@ enum BrowserProfiles {
 
     // MARK: - Files
 
-    private static func load() -> BrowserProfileCatalog {
-        let names: [String] = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([String].self, from: $0) }
-            .map { $0.compactMap { (try? BrowserProfile.validated($0)) ?? nil } } ?? []
-        let map: [String: UUID] = ((try? Data(contentsOf: storesFileURL))
-            .flatMap { try? JSONDecoder().decode([String: UUID].self, from: $0) } ?? [:])
-            .filter { (try? BrowserProfile.validated($0.key)) == $0.key }
-        return BrowserProfileCatalog(map: map, names: names)
-    }
-
     private static func save() {
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            // The map first: it decides which store a name uses; the names list is for older versions.
-            try encoder.encode(catalog.stores).write(to: storesFileURL, options: .atomic)
-            try encoder.encode(names).write(to: fileURL, options: .atomic)
+            try files.save(catalog)
         } catch {
             NSLog("cmds: could not save browser profiles: \(error)")
         }

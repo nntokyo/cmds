@@ -37,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
   however long, cmds offers and fills no saved password in that pane and a page's passkey request is refused. Before, only
   the first 20 seconds counted.
+- Browser (#1306): a damaged list of login profiles is moved aside and kept (`browser-profile-stores.json.corrupt-<time>`). Before,
+  cmds took it for empty and wrote over it, so a renamed profile could not find its sign-ins again.
 
 ## [0.172.0] - 2026-12-25
 
