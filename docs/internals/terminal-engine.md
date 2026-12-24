@@ -624,13 +624,48 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    were counted only at the end, and so as if they belonged to the 8 panes. Before all of it: 4.7 MB (4.6–5.3) against 6.1
    (5.8–6.1). The own engine drops the images of a hidden pane, so its empty panes come out below 0.
 
+   **Five pairs under a load limit (2026-12-24): the condition for stage 5 is not met.** This table replaces the first one
+   for that decision; the first stays as the record of the earlier state. Same Apple M1 and script, the order alternated.
+   Whether a pair counted depended only on the load, never on its result: under 20 for a minute before it and, read every
+   5 seconds, never above 30 during it (it was 8 to 15 at the start with peaks of 15 to 20, more than for the first table;
+   one pair reached 36 and was measured again). The own engine counts as not worse where the ranges overlap; the
+   rows marked unresolved overlap too, but the notes say why that proves little. Median and range:
+
+   | | libghostty | own engine | |
+   |---|---|---|---|
+   | `seq 1 2000000`, wall s | 2.50 (2.48–5.67) | 2.40 (2.39–2.46) | ahead, by 0.02 s between the ranges |
+   | the same, CPU s ³ | 3.23 (2.99–4.72) | 4.49 (4.33–4.68) | unresolved |
+   | coloured `git log -p`, 5.5 MB, wall s | 0.042 (0.035–0.045) | **0.058** (0.050–0.073) | behind |
+   | the same, CPU s ⁵ | 0.17 (0.15–0.24) | 0.11 (0.09–0.26) | overlap |
+   | lines of Japanese text, 5.5 MB, wall s | 0.063 (0.061–0.075) | **0.096** (0.082–0.104) | behind |
+   | the same, CPU s | 0.16 (0.14–0.19) | 0.18 (0.13–0.25) | overlap |
+   | idle, steady cursor, CPU ms a second ⁴ | 3.0 (2.2–6.1) | 2.5 (2.4–3.5) | unresolved |
+   | idle, blinking cursor, CPU ms a second ⁴ | 6.6 (one reading) | 4.9 (4.8–5.4) | unresolved |
+   | key to image, median ms | 22.4 (20.3–22.9) | 3.1 (3.0–3.2) | ahead |
+   | a pane's memory, empty, MB | 4.7 (3.9–10.6) | under 1 | ahead |
+   | the same after 20,000 lines of 100 characters, MB | 5.7 (5.0–11.7) | 4.6 (4.3–4.6) | ahead |
+
+   Behind in two rows and in all five pairs, by about 0.02 s (coloured) and 0.03 s (Japanese) for 5.5 MB. The script looks
+   for the end every 10 ms, so the size of these two is rough.
+
+   ³ The ranges meet through one run of libghostty; the own engine used more CPU in four of the five pairs. The first table
+   has it the other way round (6.55 against 3.40). For the own engine, reading apart from parsing (¹) is a likely part of
+   the rise; for libghostty the focus (⁴) may play a part: its one run with focus in the idle part has its highest figure.
+   Neither was tested on its own.
+
+   ⁴ In four of the five runs of libghostty its terminal made no images while idle, with either cursor, so it had no focus
+   and did less than a focused one; the own engine blinked in all five. The blinking row has only the run with focus, the
+   steady row all five (with focus 6.1, and 2.6 for the own engine in that pair), so neither settles the idle condition.
+
+   ⁵ Taken right after the run in which the images are counted, without a pause: work left over from that may be in it.
+
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is
    raised to a page of some hundred), and rows where every cell has another style than the one before take more room
    here, so fewer are kept. A resize wraps only the lines that need it: some 2 ms with 29,000 short lines, 25 ms when
    half of them wrap, 0.08 s with one line of 73,000 rows.
 
-   Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
+   Before the first table the own engine took 26 s for its first row and 73 MB for its last. What changed: a cell is plain bytes
    (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that
    no program can use up the others' room), a history row is packed
    (`VTPackedRow`), ASCII, ideographs and kana go to the screen in runs, and widths below U+20000 come from
