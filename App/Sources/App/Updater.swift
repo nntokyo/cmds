@@ -71,30 +71,28 @@ final class Updater: NSObject {
         }
         self.controller = controller
         status = .running
-        if testFeedURL != nil {
-            controller.updater.checkForUpdatesInBackground()
-            keepLastCheckOfTheAppInUse()
-        }
+        if testFeedURL != nil { controller.updater.checkForUpdatesInBackground() }
     }
 
-    /// When the cmds in use last checked, read before a test run's first check.
-    private let lastCheckOfTheAppInUse = UserDefaults.standard.object(forKey: "SULastCheckTime")
+    /// What Sparkle notes about its checks in the defaults of the bundle identifier, which a test copy shares with the
+    /// cmds in use (#1298): the values from before the test.
+    private static let checkKeys = ["SULastCheckTime", "SUInitialFailedFeedSigningValidationDate"]
+    private let checksOfTheAppInUse = Updater.checkKeys.map { UserDefaults.standard.object(forKey: $0) }
 
-    /// Sparkle notes each check in the defaults of the bundle identifier, which a test copy shares with the cmds in
-    /// use (#1298): put back what was there. Sparkle itself goes on with the time it remembers.
-    private func keepLastCheckOfTheAppInUse() {
+    /// Puts them back in a test copy. Sparkle itself goes on with the time it remembers.
+    private func keepChecksOfTheAppInUse() {
         guard testFeedURL != nil else { return }
-        UserDefaults.standard.set(lastCheckOfTheAppInUse, forKey: "SULastCheckTime")
+        for (key, value) in zip(Self.checkKeys, checksOfTheAppInUse) { UserDefaults.standard.set(value, forKey: key) }
     }
 
     var checksAutomatically: Bool {
         get { updater?.automaticallyChecksForUpdates ?? false }
-        set { updater?.automaticallyChecksForUpdates = newValue }
+        set { if testFeedURL == nil { updater?.automaticallyChecksForUpdates = newValue } }
     }
 
     var installsAutomatically: Bool {
         get { updater?.automaticallyDownloadsUpdates ?? false }
-        set { updater?.automaticallyDownloadsUpdates = newValue }
+        set { if testFeedURL == nil { updater?.automaticallyDownloadsUpdates = newValue } }
     }
 
     @objc func checkForUpdates(_ sender: Any?) {
@@ -133,15 +131,24 @@ extension Updater: SPUUpdaterDelegate {
         testFeedURL
     }
 
+    /// Asked right after Sparkle noted the time of a check, and before it installs: a test copy puts that back at once.
+    nonisolated func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        MainActor.assumeIsolated { keepChecksOfTheAppInUse() }
+    }
+
+    nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
+        MainActor.assumeIsolated { keepChecksOfTheAppInUse() }
+    }
+
     /// A background check that failed without a network is tried again (`UpdateCheckRetry`): Sparkle would wait a day.
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         let background = updateCheck == .updatesInBackground
         let failure = error.map { $0 as NSError }
+        MainActor.assumeIsolated { keepChecksOfTheAppInUse() }
         Task { @MainActor in self.checkFinished(background: background, error: failure) }
     }
 
     private func checkFinished(background: Bool, error: NSError?) {
-        keepLastCheckOfTheAppInUse()
         retryTimer?.invalidate()
         retryTimer = nil
         guard background, let error, let delay = UpdateCheckRetry.retryDelay(after: error, attempt: retryAttempts) else {
@@ -165,10 +172,7 @@ extension Updater: SPUUpdaterDelegate {
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                              immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
         let version = item.displayVersionString
-        Task { @MainActor in
-            self.readyOnQuit = version
-            self.keepLastCheckOfTheAppInUse()
-        }
+        Task { @MainActor in self.readyOnQuit = version }
         return false
     }
 }
