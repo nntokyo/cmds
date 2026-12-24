@@ -944,16 +944,19 @@ final class ChatTranscriptView: NSView {
         guard let first = firstShown else { return nil }
         layoutSubtreeIfNeeded()
         let top = scroll.contentView.bounds.minY
-        guard let index = itemViews.firstIndex(where: { $0.frame.maxY > top }) else { return nil }
-        let view = itemViews[index]
-        return (first + index, view.frame.height > 0 ? (top - view.frame.minY) / view.frame.height : 0)
+        guard let index = itemViews.firstIndex(where: { frameInDocument($0).maxY > top }) else { return nil }
+        let frame = frameInDocument(itemViews[index])
+        return (first + index, frame.height > 0 ? (top - frame.minY) / frame.height : 0)
     }
+
+    /// An item's frame as the scroll position counts, from the top: the stack's own coordinates go up from its bottom.
+    private func frameInDocument(_ view: NSView) -> NSRect { stack.convert(view.frame, to: scroll.documentView) }
 
     private func scroll(toAnchor anchor: (item: Int, share: CGFloat)) {
         guard let first = firstShown, anchor.item >= first, anchor.item - first < itemViews.count else { return }
         layoutSubtreeIfNeeded()
-        let view = itemViews[anchor.item - first]
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + anchor.share * view.frame.height)))
+        let frame = frameInDocument(itemViews[anchor.item - first])
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, frame.minY + anchor.share * frame.height)))
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 

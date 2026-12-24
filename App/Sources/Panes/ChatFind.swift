@@ -107,17 +107,10 @@ final class ChatFind {
     func navigate(next: Bool) {
         guard isOpen else { return }
         if hits.isEmpty || hits.contains(where: { !isCurrent($0) }) { search(keepPosition: true) }
-        // Up from the oldest shown hit: the newest hit behind "Show Earlier" (its item drawn), not a wrap to the newest.
-        if next, index == 0 || hits.isEmpty, reveal(earlier: true) { return }
-        // Down from the newest shown one: the same behind "Show Later".
-        if !next, index == hits.count - 1 || hits.isEmpty, reveal(earlier: false) { return }
-        // Up from the oldest hit of all goes round to the newest of all.
-        if next, index == 0, !later.isEmpty, let view {
-            view.showNewestPage()
-            guard !hits.isEmpty else { return updateCount() }
-            index = hits.count - 1
-            return tint()
-        }
+        // Past the oldest or newest shown hit: the nearest one behind "Show Earlier" or "Show Later" (its item drawn), else
+        // round to the other end of the conversation.
+        if next, index == 0 || hits.isEmpty, reveal(earlier, up: true) || reveal(later.reversed(), up: true) { return }
+        if !next, index == hits.count - 1 || hits.isEmpty, reveal(later, up: false) || reveal(earlier.reversed(), up: false) { return }
         guard !hits.isEmpty else { return NSSound.beep() }
         let current = index ?? hits.count
         index = next ? (current - 1 + hits.count) % hits.count : (current + 1) % hits.count
@@ -213,12 +206,12 @@ final class ChatFind {
         tint(scrolls: !keepPosition)
     }
 
-    /// Draws the nearest items with hits behind "Show Earlier" (or "Show Later") and selects the hit nearest to the ones
-    /// shown until now; false when there is none (or their text, drawn, has no hit after all).
-    private func reveal(earlier up: Bool) -> Bool {
+    /// Draws the first of `items` (those around it with it) and selects its hit nearest to where the search comes from:
+    /// going `up` its last one. False when there is none (or the text, drawn, has no hit after all).
+    private func reveal(_ items: [(item: Int, hits: Int)], up: Bool) -> Bool {
         guard let view else { return false }
         // Counts are estimates: after two items drawn without a hit, no more pages for this press.
-        for target in (up ? earlier : later).prefix(2) {
+        for target in items.prefix(2) {
             view.showItems(around: target.item)  // searches again
             let found = up ? hits.lastIndex { itemIndex(of: $0).map { $0 <= target.item } ?? false }
                            : hits.firstIndex { itemIndex(of: $0).map { $0 >= target.item } ?? false }
