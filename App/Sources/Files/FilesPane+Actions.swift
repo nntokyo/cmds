@@ -471,7 +471,7 @@ extension FilesPane {
 
     /// As a sheet on the window (modal when the pane is not in one).
     func present(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
-        if let window {
+        if let window = windowForQuestions {
             alert.beginSheetModal(for: window, completionHandler: completion)
         } else {
             completion(alert.runModal())

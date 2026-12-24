@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Files and terminals (#1274): a question from a pane beside a page an agent works on (a name conflict, a file that could not
+  be uploaded, a program that asks for the clipboard) no longer opens in the off-screen window that page is drawn in, where
+  nobody could see or answer it. It is asked as for any workspace that is not shown.
+
 ## [0.171.1] - 2026-12-24
 
 ### Fixed

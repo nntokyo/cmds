@@ -915,7 +915,7 @@ final class GhosttySurfaceView: NSView {
                 completion(resp == .alertFirstButtonReturn)
             }
         }
-        if let window {
+        if let window = windowForQuestions {
             alert.beginSheetModal(for: window, completionHandler: finish)
         } else {
             finish(alert.runModal())

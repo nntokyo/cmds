@@ -84,3 +84,9 @@ final class RenderOnlyWindow: NSWindow {
         return super.makeFirstResponder(responder)
     }
 }
+
+extension NSView {
+    /// The view's window, unless that is an off-screen one: a sheet there would wait for an answer from nobody. A page an
+    /// agent works on takes the whole workspace into it, also the files and terminal panes beside the page (#1274).
+    var windowForQuestions: NSWindow? { window is RenderOnlyWindow ? nil : window }
+}
