@@ -98,10 +98,7 @@ extension Pane {
 
     /// The coding agent in the foreground of this pane's terminal now, if any.
     private var foregroundAgent: AgentKind? {
-        guard let terminal else { return nil }
-        let (foreground, group) = inputForeground(terminal, now: Date())
-        guard foreground == .agent else { return nil }
-        return group.flatMap(PaneProcessProbe.agentKind(of:))
+        terminal.flatMap { agentInFront($0, now: Date()) }
     }
 
     /// The chat's agent when it runs in the foreground of this pane's terminal now (not the shell after it quit, nor
