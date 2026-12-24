@@ -123,6 +123,8 @@ extension AppController {
                     guard now != session.flags else { return }
                     session.flags = now
                     pane.agentSession = session
+                    // An account switch that took the session before.
+                    if pane.accountSwitch?.session?.sessionID == id { pane.accountSwitch?.session?.flags = now }
                     if self.agentHistory.record(session) { self.agentHistoryDirty = true }
                     self.scheduleSave()
                 }
@@ -403,7 +405,9 @@ extension AppController {
         var shortestWait: TimeInterval?
         for workspace in workspaces {
             for pane in workspace.orderedPanes where pane.resumeRequestedAt != nil && pane.resumeOffer != nil {
-                switch resumeReadiness(pane, now: now) {
+                var step = resumeReadiness(pane, now: now)
+                if step == .ready, !performResume(pane) { step = .wait }
+                switch step {
                 case .wait:
                     let since = max(pane.resumeRequestedAt ?? now, pane.terminal == nil ? .distantPast : pane.terminalStartedAt)
                     shortestWait = min(shortestWait ?? .infinity, now.timeIntervalSince(since))
@@ -411,8 +415,7 @@ extension AppController {
                     // Rule: never type over a running agent; the offer is moot.
                     clearResumeOffer(pane)
                     resumeNotTyped(pane, agentRunning: true)
-                case .ready:
-                    performResume(pane)
+                case .ready: break // typed, or moot
                 }
             }
         }
@@ -441,18 +444,23 @@ extension AppController {
         return PaneReadiness.resumeStep(observation, remote: remote)
     }
 
-    /// Types the resume command once. A local pane is checked for agent processes on its tty first.
-    private func performResume(_ pane: Pane) {
+    /// Types the resume command once. A local pane is checked for agent processes on its tty first; false: it cannot be
+    /// told yet, look again (#1291).
+    private func performResume(_ pane: Pane) -> Bool {
         // A Claude Code session never used (no transcript) starts anew instead of `--resume` failing.
         guard let offer = pane.resumeOffer, let command = AgentResume.typedCommand(for: offer), let terminal = pane.terminal else {
             clearResumeOffer(pane)
             resumeNotTyped(pane, agentRunning: false)
-            return
+            return true
         }
-        if pane.ssh == nil, let group = terminal.foregroundProcessGroupID, PaneProcessProbe.agentOnTerminal(of: group) {
-            clearResumeOffer(pane)
-            resumeNotTyped(pane, agentRunning: true)
-            return
+        if pane.ssh == nil, let group = terminal.foregroundProcessGroupID {
+            // Late (#1291): the offer stays, and the next look decides.
+            guard let running = PaneProcessProbe.agentOnTerminalInTime(of: group) else { return false }
+            if running {
+                clearResumeOffer(pane)
+                resumeNotTyped(pane, agentRunning: true)
+                return true
+            }
         }
         // Consumed before typing: whatever happens next, this offer is never typed again.
         clearResumeOffer(pane)
@@ -461,6 +469,7 @@ extension AppController {
         startLineage(pane, session: offer, now: Date())
         terminal.typeText(Self.testClaudeLine(command) + "\r")
         scheduleSave()
+        return true
     }
 
     /// Tests of an isolated instance (DEBUG): `CMDS_TEST_CLAUDE` stands in for Claude Code in a typed resume or start

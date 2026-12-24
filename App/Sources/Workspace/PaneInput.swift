@@ -130,24 +130,32 @@ enum PaneProcessProbe {
         return name == "login"
     }
 
-    /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones).
-    static func agentOnTerminal(of pid: pid_t) -> Bool {
+    /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones). True too when a program
+    /// there is late (#1291): it may be one, so nothing is typed now.
+    static func agentOnTerminal(of pid: pid_t) -> Bool { agentOnTerminalInTime(of: pid) ?? true }
+
+    /// `agentOnTerminal`, nil when only a late program may be one: look again.
+    static func agentOnTerminalInTime(of pid: pid_t) -> Bool? {
         PerfProbe.measure("probe.agentOnTerminal") { agentOnTerminalNow(of: pid) }
     }
 
-    private static func agentOnTerminalNow(of pid: pid_t) -> Bool {
+    private static func agentOnTerminalNow(of pid: pid_t) -> Bool? {
         guard let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return false }
         let tty = info.kp_eproc.e_tdev
         let estimate = proc_listallpids(nil, 0)
         guard estimate > 0 else { return false }
         var pids = [pid_t](repeating: 0, count: Int(estimate) + 64)
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        var late = false
         for candidate in pids.prefix(Int(max(0, count))) where candidate > 0 {
             guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty else { continue }
-            // Late: it may be one, so nothing is typed there now.
-            if look(at: candidate) != .noAgent { return true }
+            switch look(at: candidate) {
+            case .agent: return true
+            case .late: late = true
+            case .noAgent: break
+            }
         }
-        return false
+        return late ? nil : false
     }
 
     /// A Claude Code process: when it started and the `CLAUDE_CONFIG_DIR` it was started with (nil: not set).
@@ -172,7 +180,21 @@ enum PaneProcessProbe {
         claudeStart(onTerminalOf: pid, foregroundOnly: false)?.pid
     }
 
+    /// The background commands (`backgroundCommands`) of the Claude Code on the same terminal as `pid`, for ending it. A
+    /// program that is late may be that Claude Code: then it counts as a command, by its name.
+    static func backgroundCommands(onTerminalOf pid: pid_t) -> [String] {
+        var late: pid_t?
+        if let claude = claudeStart(onTerminalOf: pid, foregroundOnly: false, late: &late) { return backgroundCommands(agentPID: claude.pid) }
+        return late.map { [name(of: $0) ?? "?"] } ?? []
+    }
+
     private static func claudeStart(onTerminalOf pid: pid_t, foregroundOnly: Bool) -> (pid: pid_t, startedAt: Date)? {
+        var late: pid_t?
+        return claudeStart(onTerminalOf: pid, foregroundOnly: foregroundOnly, late: &late)
+    }
+
+    /// `late`: a program there whose arguments are late.
+    private static func claudeStart(onTerminalOf pid: pid_t, foregroundOnly: Bool, late: inout pid_t?) -> (pid: pid_t, startedAt: Date)? {
         if agentKind(of: pid) == .claude { return kinfo(pid).map { (pid, startedAt($0)) } }
         guard !foregroundOnly, let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return nil }
         let tty = info.kp_eproc.e_tdev
@@ -182,7 +204,10 @@ enum PaneProcessProbe {
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
         var found: (pid: pid_t, startedAt: Date)?
         for candidate in pids.prefix(Int(max(0, count))) where candidate > 0 {
-            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty, agentKind(of: candidate) == .claude else { continue }
+            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty else { continue }
+            let look = look(at: candidate)
+            if look == .late { late = candidate }
+            guard look == .agent(.claude) else { continue }
             let started = startedAt(other)
             if found == nil || started < found!.startedAt { found = (candidate, started) }
         }
@@ -365,8 +390,8 @@ enum PaneProcessProbe {
     /// The first `max` arguments of the user's own process; [] when they cannot be read, or not in time.
     static func arguments(_ pid: pid_t, max: Int = 6) -> [String] { argumentsInTime(pid, max: max) ?? [] }
 
-    /// `arguments`, nil when the answer is late.
-    private static func argumentsInTime(_ pid: pid_t, max: Int) -> [String]? {
+    /// `arguments`, nil when the answer is late: for a decision that must not take it for another program (#1291).
+    static func argumentsInTime(_ pid: pid_t, max: Int) -> [String]? {
         startData(pid, room: 64 * 1024).map { data in
             data.withUnsafeBytes { ProcessArguments.parse($0, maxArguments: max)?.arguments ?? [] }
         }

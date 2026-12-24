@@ -12,8 +12,10 @@ extension DeviceService {
         var runs: [(String, FlutterRun)] = []
         for workspace in AppController.shared.workspaces {
             for pane in workspace.orderedPanes where pane.ssh == nil && !pane.isClosing {
-                guard let group = pane.terminal?.foregroundProcessGroupID,
-                      let run = FlutterRun.parse(PaneProcessProbe.arguments(group, max: 256)) else { continue }
+                guard let group = pane.terminal?.foregroundProcessGroupID else { continue }
+                // Late (#1291): it may be another run, so no pane is the only one.
+                guard let arguments = PaneProcessProbe.argumentsInTime(group, max: 256) else { return nil }
+                guard let run = FlutterRun.parse(arguments) else { continue }
                 runs.append((pane.id, run))
             }
         }
