@@ -6,7 +6,7 @@ import AppKit
 /// the boxes are placed by adding up their heights.
 @MainActor
 final class ChatRows: NSView {
-    var spacing: CGFloat = 10
+    private let spacing: CGFloat = 10
     var edgeInsets = NSEdgeInsets() { didSet { needsLayout = true } }
     private var boxes: [Box] = []
     /// `layout` runs: the rows it measures need no second one.

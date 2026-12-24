@@ -224,6 +224,19 @@ final class ChatFind {
         tint(scrolls: !keepPosition)
     }
 
+    /// The selected hit as its item and its number among that item's hits: the same after the items are drawn again.
+    var selectedPlace: (item: Int, number: Int)? {
+        guard isOpen, let index, let item = itemIndex(of: hits[index]) else { return nil }
+        return (item, hits[..<index].reversed().prefix { itemIndex(of: $0) == item }.count)
+    }
+
+    /// Selects that hit without scrolling; none when its item is no longer drawn.
+    func select(_ place: (item: Int, number: Int)) {
+        let same = hits.indices.filter { itemIndex(of: hits[$0]) == place.item }
+        index = same.isEmpty ? nil : same[min(place.number, same.count - 1)]
+        tint(scrolls: false)
+    }
+
     /// Draws the first of `items` (those around it with it) and selects its hit nearest to where the search comes from:
     /// going `up` its last one. False when `items` is empty.
     private func reveal(_ items: [(item: Int, hits: Int)], up: Bool) -> Bool {
