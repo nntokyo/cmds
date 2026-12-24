@@ -43,7 +43,8 @@ wait_for_room() {
   while :; do
     level=$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)
     free=$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')
-    others=$(pgrep -f 'swift-build|swift-test|xcodebuild' 2>/dev/null | wc -l | tr -d ' ')
+    # The programs themselves, not a shell whose command line names one.
+    others=$(ps -Ao comm= | grep -cE '(^|/)(swift-build|swift-test|xcodebuild)$')
     room=0
     [ "$level" -le 1 ] && room=1
     [ "$level" -eq 2 ] && [ "${free:-0}" -ge 40 ] && room=1

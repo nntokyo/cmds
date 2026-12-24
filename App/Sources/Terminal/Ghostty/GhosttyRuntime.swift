@@ -72,6 +72,9 @@ final class GhosttyRuntime {
         // The main window is always dark: surfaces start with the dark theme of `theme = light:…,dark:…`, also those
         // made for a workspace that is not shown yet (#1198).
         ghostty_app_set_color_scheme(app, GHOSTTY_COLOR_SCHEME_DARK)
+        // The app's own config takes that side too. Left on the light one, libghostty builds each new surface's config
+        // from the settings it has read again, and the command and the variables the surface was given are lost (#1288).
+        ghostty_app_update_config(app, cfg)
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { _ in

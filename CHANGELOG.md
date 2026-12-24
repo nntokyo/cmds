@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Terminals (#1288): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), a new terminal
+  runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead: SSH panes, commands given to
+  `cmds new` and agents' reports to their pane did not work.
 - Browser (#1274): with several devices side by side, an agent's snapshot of a page whose window is covered no longer waits
   for ever: every device keeps drawing for it, not only the first. A page is given time to draw before an agent's first look
   also when its window was covered or the iPhone's picture of it was just being taken. A pane closed while an agent's call
