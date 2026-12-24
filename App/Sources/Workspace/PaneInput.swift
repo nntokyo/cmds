@@ -106,28 +106,57 @@ enum PaneProcessProbe {
         return false
     }
 
-    /// A process's controlling terminal (-1: none) and parent, as `kinfo` has them (`e_tdev`, `e_ppid`): from
-    /// `proc_pidinfo`, several times cheaper (#1173); from `kinfo` for a process it cannot read (another user's,
-    /// such as `login`; one that has exited).
+    /// Process records (`kinfo`), which also tell about other users' programs such as `login`: the main thread waits
+    /// for one at most half a second (#1301).
+    private static let records = ProcessRecords { question in
+        #if DEBUG
+        if let file = slowRecordsFile, let seconds = (try? String(contentsOfFile: file, encoding: .utf8)).flatMap({ TimeInterval($0) }) {
+            Thread.sleep(forTimeInterval: seconds)
+        }
+        #endif
+        return ProcessRecords.ask(question)
+    }
+
+    /// A process's controlling terminal (-1: none) and parent: from `proc_pidinfo`, several times cheaper than its
+    /// record (#1173); from the record for a process it cannot read (another user's, such as `login`; one that has
+    /// exited). `late`: that record did not come in time.
+    private enum Place { case at(tty: dev_t, parent: pid_t), gone, late }
+
+    private static func place(of pid: pid_t) -> Place {
+        if let info = bsdInfo(pid) { return .at(tty: dev_t(bitPattern: info.e_tdev), parent: pid_t(bitPattern: info.pbi_ppid)) }
+        switch records.program(pid) {
+        case .found(let record): return .at(tty: record.tty, parent: record.parent)
+        case .none: return .gone
+        case .late: return .late
+        }
+    }
+
+    /// `place`, nil when it is not known (gone or late): for a caller that then does nothing.
     private static func ttyAndParent(_ pid: pid_t) -> (tty: dev_t, parent: pid_t)? {
-        if let info = bsdInfo(pid) { return (dev_t(bitPattern: info.e_tdev), pid_t(bitPattern: info.pbi_ppid)) }
-        guard let info = kinfo(pid) else { return nil }
-        return (info.kp_eproc.e_tdev, info.kp_eproc.e_ppid)
+        if case .at(let tty, let parent) = place(of: pid) { return (tty, parent) }
+        return nil
+    }
+
+    /// The programs on the same terminal as `pid`: [] without a terminal, nil when macOS is late (#1301). One question
+    /// for all of them, not one for each program on the Mac.
+    private static func programs(onTerminalOf pid: pid_t) -> [ProcessRecord]? {
+        switch place(of: pid) {
+        case .at(let tty, _): return records.onTerminal(tty)
+        case .gone: return []
+        case .late: return nil
+        }
     }
 
     /// The process group leader `group` is the pane's own shell (#841): the one the terminal started, whose parent is
     /// `login` started by cmds (or cmds itself when the terminal runs the shell directly). A shell started from it
-    /// (a script, `bash`, `sudo -s`, `su`) has another parent.
+    /// (a script, `bash`, `sudo -s`, `su`) has another parent. False too when macOS is late (#1301): then nothing is
+    /// typed or closed for now.
     static func isOwnShell(_ group: pid_t) -> Bool {
-        guard let info = kinfo(group) else { return false }
-        let parent = info.kp_eproc.e_ppid
+        guard let parent = ttyAndParent(group)?.parent else { return false }
         if parent == getpid() { return true }
-        // `login` runs as root: its name comes from sysctl (proc_pidinfo cannot read another user's process).
-        guard parent > 1, let login = kinfo(parent), login.kp_eproc.e_ppid == getpid() else { return false }
-        let name = withUnsafeBytes(of: login.kp_proc.p_comm) { raw in
-            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
-        }
-        return name == "login"
+        // `login` runs as root: its name comes from its record (proc_pidinfo cannot read another user's process).
+        guard parent > 1, case .found(let login) = records.program(parent) else { return false }
+        return login.parent == getpid() && login.name == "login"
     }
 
     /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones). True too when a program
@@ -140,16 +169,10 @@ enum PaneProcessProbe {
     }
 
     private static func agentOnTerminalNow(of pid: pid_t) -> Bool? {
-        guard let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return false }
-        let tty = info.kp_eproc.e_tdev
-        let estimate = proc_listallpids(nil, 0)
-        guard estimate > 0 else { return false }
-        var pids = [pid_t](repeating: 0, count: Int(estimate) + 64)
-        let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        guard let programs = programs(onTerminalOf: pid) else { return nil }
         var late = false
-        for candidate in pids.prefix(Int(max(0, count))) where candidate > 0 {
-            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty else { continue }
-            switch look(at: candidate) {
+        for program in programs {
+            switch look(at: program.pid) {
             case .agent: return true
             case .late: late = true
             case .noAgent: break
@@ -175,9 +198,16 @@ enum PaneProcessProbe {
         return ClaudeProcess(pid: found, startedAt: startedAt, configDir: configDir)
     }
 
-    /// `claudeProcess(onTerminalOf:)`'s pid without reading its environment (polled while a switch waits, #858).
+    /// `claudeProcess(onTerminalOf:)`'s pid without reading its environment.
     static func claudePID(onTerminalOf pid: pid_t) -> pid_t? {
         claudeStart(onTerminalOf: pid, foregroundOnly: false)?.pid
+    }
+
+    /// Claude Code runs on the same terminal as `pid`; nil when a late answer may hide it.
+    static func claudeOnTerminalInTime(of pid: pid_t) -> Bool? {
+        var late: pid_t?
+        if claudeStart(onTerminalOf: pid, foregroundOnly: false, late: &late) != nil { return true }
+        return late == nil ? false : nil
     }
 
     /// The background commands (`backgroundCommands`) of the Claude Code on the same terminal as `pid`, for ending it. A
@@ -193,30 +223,22 @@ enum PaneProcessProbe {
         return claudeStart(onTerminalOf: pid, foregroundOnly: foregroundOnly, late: &late)
     }
 
-    /// `late`: a program there whose arguments are late.
+    /// `late`: a program there whose arguments are late, or `pid` when the list of programs is.
     private static func claudeStart(onTerminalOf pid: pid_t, foregroundOnly: Bool, late: inout pid_t?) -> (pid: pid_t, startedAt: Date)? {
-        if agentKind(of: pid) == .claude { return kinfo(pid).map { (pid, startedAt($0)) } }
-        guard !foregroundOnly, let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return nil }
-        let tty = info.kp_eproc.e_tdev
-        let estimate = proc_listallpids(nil, 0)
-        guard estimate > 0 else { return nil }
-        var pids = [pid_t](repeating: 0, count: Int(estimate) + 64)
-        let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        if agentKind(of: pid) == .claude { return startDate(of: pid).map { (pid, $0) } }
+        guard !foregroundOnly else { return nil }
+        guard let programs = programs(onTerminalOf: pid) else {
+            late = pid
+            return nil
+        }
         var found: (pid: pid_t, startedAt: Date)?
-        for candidate in pids.prefix(Int(max(0, count))) where candidate > 0 {
-            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty else { continue }
-            let look = look(at: candidate)
-            if look == .late { late = candidate }
+        for program in programs {
+            let look = look(at: program.pid)
+            if look == .late { late = program.pid }
             guard look == .agent(.claude) else { continue }
-            let started = startedAt(other)
-            if found == nil || started < found!.startedAt { found = (candidate, started) }
+            if found == nil || program.startedAt < found!.startedAt { found = (program.pid, program.startedAt) }
         }
         return found
-    }
-
-    private static func startedAt(_ info: kinfo_proc) -> Date {
-        let start = info.kp_proc.p_un.__p_starttime
-        return Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
     }
 
     private static func isAgent(_ pid: pid_t) -> Bool { agentKind(of: pid) != nil }
@@ -277,24 +299,34 @@ enum PaneProcessProbe {
     /// `ollama launch` runs the agent as a child in its own process group (#1121; no exec): the agent is what runs in
     /// front, not `ollama` waiting for it.
     static func agentUnderOllama(_ pid: pid_t) -> pid_t? {
-        guard name(of: pid) == "ollama", let info = kinfo(pid) else { return nil }
+        guard name(of: pid) == "ollama", let info = bsdInfo(pid) else { return nil }
         var children = [pid_t](repeating: 0, count: 32)
         let count = children.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, Int32($0.count)) }
         return children.prefix(Int(max(0, count))).first { child in
-            child > 0 && kinfo(child).map { $0.kp_eproc.e_pgid == info.kp_eproc.e_pgid && $0.kp_proc.p_stat != SZOMB } == true
-                && isAgent(child)
+            child > 0 && bsdInfo(child).map { $0.pbi_pgid == info.pbi_pgid && $0.pbi_status != SZOMB } == true && isAgent(child)
         }
     }
 
+    /// `group` too when macOS is late (#1301): `login`, whose program cannot be read, so the foreground is `.unknown`.
     private static func frontCommand(ofGroup group: pid_t) -> pid_t {
-        guard let leader = kinfo(group), leader.kp_eproc.e_ppid == getpid() else { return group }
-        let name = withUnsafeBytes(of: leader.kp_proc.p_comm) { raw in String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self) }
-        guard name == "login" else { return group }
+        // `login` runs as root: a leader `proc_pidinfo` tells about is the shell or a program itself.
+        guard bsdInfo(group) == nil, case .found(let leader) = records.program(group),
+              leader.parent == getpid(), leader.name == "login" else { return group }
         var children = [pid_t](repeating: 0, count: 32)
         let count = children.withUnsafeMutableBytes { proc_listchildpids(group, $0.baseAddress, Int32($0.count)) }
-        let command = children.prefix(Int(max(0, count))).filter { child in
-            child > 0 && kinfo(child).map { $0.kp_eproc.e_pgid == group && $0.kp_proc.p_stat != SZOMB } == true
-        }.min()
+        var command: pid_t?
+        for child in children.prefix(Int(max(0, count))) where child > 0 {
+            if let info = bsdInfo(child) {
+                guard info.pbi_pgid == UInt32(bitPattern: group), info.pbi_status != SZOMB else { continue }
+            } else {
+                switch records.program(child) { // another user's (`cmds new -- su`), or gone
+                case .found(let record) where record.group == group && !record.isZombie: break
+                case .late: return group
+                default: continue
+                }
+            }
+            command = min(command ?? child, child)
+        }
         return command ?? group
     }
 
@@ -311,14 +343,6 @@ enum PaneProcessProbe {
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
         return Date(timeIntervalSince1970: Double(info.startMicroseconds) / 1_000_000)
-    }
-
-    private static func kinfo(_ pid: pid_t) -> kinfo_proc? {
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
-        return info
     }
 
     /// The variables `names` of the process's environment (its own processes only, as for `arguments`); nil: late.
@@ -358,6 +382,10 @@ enum PaneProcessProbe {
         guard parts.count == 2, let seconds = TimeInterval(parts[1]) else { return nil }
         return (String(parts[0]), seconds)
     }()
+
+    /// `CMDS_DEBUG_SLOW_RECORDS=FILE`: while FILE holds a number, macOS seems to take that many seconds for every
+    /// process record (#1301).
+    private static let slowRecordsFile = ProcessInfo.processInfo.environment["CMDS_DEBUG_SLOW_RECORDS"]
     #endif
 
     /// Commands Claude Code's Bash tool left running (`ClaudeBackgroundCommands`): the agent's children of that shape,

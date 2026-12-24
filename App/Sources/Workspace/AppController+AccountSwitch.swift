@@ -83,7 +83,8 @@ extension AppController {
                   other.accountSwitch?.isBusy != true,
                   let account = other.claudeAccount, limited.contains(account.lowercased()),
                   let terminal = other.terminal, let group = terminal.foregroundProcessGroupID,
-                  PaneProcessProbe.claudePID(onTerminalOf: group) != nil else { continue }
+                  // Late (#1301): what the pane's agent last reported counts, so it is not left behind.
+                  PaneProcessProbe.claudeOnTerminalInTime(of: group) ?? (other.agentUsage?.agent == .claude) else { continue }
             let session = switchableSession(other)
             // The limited pane's account: free, and not signed in to the same Claude account as any of `limited`.
             let target = pane.accountSwitch?.to.flatMap { claudeAccounts.account(named: $0) }

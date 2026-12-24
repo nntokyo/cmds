@@ -914,14 +914,26 @@ dSYM. To try it,
 `debug.block_main {seconds}` holds the main thread of a DEBUG build.
 
 On a Mac under heavy load macOS once took 45 seconds to answer a `sysctl` about another program (#1291), most likely the one
-for its process record. What cmds does then for a new agent process is read on another queue. macOS reads the arguments and
-environment a program was started with (`KERN_PROCARGS2`) from that program's memory, which may be swapped out, so `PaneProcessProbe` lets the main thread wait for them half a second at most
-(`BoundedRead`; until the answer is there, the same program is late at once and others get 50 ms). A program that answered within 5 ms in the last 2 seconds is asked on the main thread itself, without
-that limit (handing every question to another thread cost CPU); only that it was prompt is remembered, never its answer.
-Process records (`kinfo`) are still read on the main thread without a limit. Late is not "no agent": the foreground is
-`.unknown`, nothing is typed, and closing the pane asks first, an account
-switch waits. The options for resuming a session are read on another queue
-(`readLaunchFlags`). `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` in a DEBUG build makes macOS seem to take 20 s for every `bash`.
+for its process record. Every such question `PaneProcessProbe` asks on the main thread now has a limit of half a second
+(`BoundedRead`; until the answer is there, the same question is late at once and others get 50 ms):
+
+| Question | Asked for | Read by |
+|---|---|---|
+| Arguments and environment (`KERN_PROCARGS2`), from the program's memory, which may be swapped out | Which agent a program is, its account, its background commands | `startData` |
+| Process record (`KERN_PROC_PID`), also of another user's program | `login`, which starts a terminal's shell and runs as root | `ProcessRecords.program` (CmdsCore, #1301) |
+| The records of one terminal (`KERN_PROC_TTY`), one question instead of one for each program on the Mac | An agent behind a shell | `ProcessRecords.onTerminal` |
+
+A question answered within 5 ms in the last 2 seconds is asked on the main thread itself, without that limit (handing
+every question to another thread cost CPU); only that it was prompt is remembered, never its answer. `proc_pidinfo`,
+`proc_pidpath` and `proc_listchildpids` have no limit: they are system calls of their own, not `sysctl`, copy what the
+kernel holds about the program without reading its memory, and were never seen late; they are asked on every report of an agent.
+
+Late is not "no agent": the foreground is `.unknown`, nothing is typed, closing the pane asks first and an account
+switch waits; a pane whose agent last reported as Claude Code still moves to the other account with the rest. A report whose
+sender cannot be placed in time counts as not the pane's own. What cmds does for a new agent process is read on another
+queue, and so are the options for resuming a session (`readLaunchFlags`); there an answer takes as long as macOS does.
+In a DEBUG build `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` makes macOS seem to take 20 s for the arguments of every `bash`, and
+`CMDS_DEBUG_SLOW_RECORDS=FILE` as many seconds as the file says for every process record, while the file is there.
 
 ## iOS companion sync
 
