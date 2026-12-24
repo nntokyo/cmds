@@ -119,8 +119,8 @@ bar as `> `, table cells separated by tabs. Right-click a message for **Copy Fro
 **Copy Conversation** (also VoiceOver actions): several messages at once, also those behind Show Earlier, as
 Markdown as Export Chat writes them (tool calls folded, long outputs cut to their start and end). **Edit › Find** (⌘F)
 searches the chat with the terminal's find bar (⌘G / ⇧⌘G or Return / ⇧Return for the next and previous hit, Esc closes
-it; the text of closed tool calls is not searched; hits in the older items behind **Show Earlier** are counted as "+N"
-after the count, about that many, and Return / ⌘G at the oldest shown hit shows them),
+it; the text of closed tool calls is not searched; hits in the items behind **Show Earlier** and **Show Later** are counted as "+N"
+after the count, about that many, and Return / ⌘G at the oldest shown hit, or ⇧Return / ⇧⌘G at the newest, shows them, then goes round to the other end),
 and **View › Bigger / Smaller / Actual Size** (⌘+ / ⌘− / ⌘0) change the text size of all chats. It follows the conversation as
 the agent works. Thinking, subagents' work and the reminders Claude Code adds for the agent are left out. Long
 conversations show their last 200 items; **Show Earlier** adds older ones (400 are shown at a time; far back, **Show Later** goes on to newer ones and the arrow at the bottom right goes to the newest). Only web and mail links in the chat open;

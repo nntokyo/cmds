@@ -177,18 +177,21 @@ final class ChatFind {
         hits = found.flatMap { $0 }.reversed()
         if total < Self.maxHits {
             // Counted up to the whole cap once, then cut to what the shown hits leave (they change while the agent writes).
-            func count(_ items: ArraySlice<ChatTranscript.Item>, _ cache: inout HiddenCount?) -> [(item: Int, hits: Int)] {
+            // From the shown items on, in both directions: what is cut is the farthest.
+            func count(_ items: ArraySlice<ChatTranscript.Item>, oldestFirst: Bool, _ cache: inout HiddenCount?) -> [(item: Int, hits: Int)] {
                 let key = HiddenKey(path: view.path, needle: needle, matchCase: bar.matchCase, regex: expression != nil,
                                     start: items.startIndex)
                 func hits(_ items: ArraySlice<ChatTranscript.Item>) -> [(item: Int, hits: Int)] {
-                    ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase, expression: expression, limit: Self.maxHits)
+                    ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase, expression: expression, limit: Self.maxHits,
+                                      oldestFirst: oldestFirst)
                 }
                 if let old = cache, old.key == key, old.count > 0, old.count <= items.count {
                     // Only what came since, and the last one then, which may have grown.
                     let from = items.startIndex + old.count - 1
                     if old.count < items.count || old.last != items.last {
+                        let new = hits(items[from...]), before = old.result.filter { $0.item < from }
                         cache = HiddenCount(key: key, count: items.count, last: items.last,
-                                            result: hits(items[from...]) + old.result.filter { $0.item < from })
+                                            result: oldestFirst ? before + new : new + before)
                     }
                 } else {
                     cache = HiddenCount(key: key, count: items.count, last: items.last, result: hits(items))
@@ -200,8 +203,8 @@ final class ChatFind {
                     return (entry.item, min(left, entry.hits))
                 }
             }
-            later = count(view.laterItems, &laterCache).reversed()
-            earlier = count(view.earlierItems, &earlierCache)
+            later = count(view.laterItems, oldestFirst: true, &laterCache)
+            earlier = count(view.earlierItems, oldestFirst: false, &earlierCache)
         }
         if hits.isEmpty {
             index = nil

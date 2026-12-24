@@ -453,7 +453,11 @@ final class ChatTranscriptView: NSView {
         case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)):
             let target = min(bottom, y + visible * 0.9)
             if target >= bottom, endShown == nil { jumpToNewest(); return true }
-            if y >= bottom - 1 { showLater(); return true }
+            if y >= bottom - 1 {
+                let end = endShown
+                showLater()
+                return endShown == end ? true : scrollTranscript(selector)  // on into the page just shown
+            }
             scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
         case #selector(NSResponder.scrollToBeginningOfDocument(_:)):
             scroll.contentView.scroll(to: .zero)

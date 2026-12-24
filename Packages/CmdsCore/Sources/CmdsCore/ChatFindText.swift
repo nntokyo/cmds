@@ -5,12 +5,12 @@ import Foundation
 public enum ChatFindText {
     /// The text an item shows to Find when drawn closed: a prompt, a reply (its Markdown without inline marks or link
     /// addresses), a command and the start of its output as drawn before Show All (`outputLines` lines, at most
-    /// `outputCharacters` characters), a note. Close to the drawn text, not the same (block marks such as `#` stay),
+    /// `outputCharacters` characters), a note. Close to the drawn text, not always the same,
     /// so counts made from it are estimates until the item is drawn.
     public static func text(of item: ChatTranscript.Item, outputLines: Int = 40, outputCharacters: Int = 10_000) -> String {
         switch item {
         case .prompt(let text, _): ChatStyledText.plain(text)
-        case .reply(let text): inline(withoutFences(ChatStyledText.withoutEscapes(text)))
+        case .reply(let text): drawn(ChatStyledText.withoutEscapes(text))
         case .command(let name, let output):
             output.isEmpty ? "› " + ChatStyledText.plain(name)
                 : "› " + ChatStyledText.plain(name) + "\n" + start(ChatStyledText.withoutEscapes(output), lines: outputLines, characters: outputCharacters)
@@ -19,11 +19,17 @@ public enum ChatFindText {
         }
     }
 
-    /// Without the lines that open and close code blocks: they are not drawn, and their language is often searched for.
-    static func withoutFences(_ markdown: String) -> String {
-        guard markdown.contains("```") else { return markdown }
-        return markdown.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.drop(while: { $0 == " " }).hasPrefix("```") }.joined(separator: "\n")
+    /// A reply as its blocks are drawn: code as it is, without the lines around it, the rest without inline marks.
+    static func drawn(_ markdown: String) -> String {
+        ChatMarkdownBlocks.split(markdown).map { block in
+            switch block {
+            case .text(let text), .heading(_, let text), .quote(_, let text): inline(text)
+            case .listItem(let item): inline(item.text)
+            case .code(_, let text, _): text
+            case .table(let header, _, let rows, _):
+                ([header] + rows).map { $0.map(inline).joined(separator: "\t") }.joined(separator: "\n")
+            }
+        }.joined(separator: "\n")
     }
 
     /// Markdown's text without its inline marks (`**`, `` ` ``) and link addresses, as a reply draws it.
@@ -68,12 +74,12 @@ public enum ChatFindText {
         return hits
     }
 
-    /// The items of `items` with hits, newest first, as (index, hits), together at most `limit` hits.
+    /// The items of `items` with hits, newest first (or `oldestFirst`), as (index, hits), together at most `limit` hits.
     public static func hits(in items: ArraySlice<ChatTranscript.Item>, needle: String, matchCase: Bool,
-                            expression: NSRegularExpression?, limit: Int) -> [(item: Int, hits: Int)] {
+                            expression: NSRegularExpression?, limit: Int, oldestFirst: Bool = false) -> [(item: Int, hits: Int)] {
         var result: [(item: Int, hits: Int)] = []
         var total = 0
-        for index in items.indices.reversed() where total < limit {
+        for index in oldestFirst ? Array(items.indices) : items.indices.reversed() where total < limit {
             let hits = count(in: text(of: items[index]), needle: needle, matchCase: matchCase, expression: expression, limit: limit - total)
             if hits > 0 { result.append((index, hits)) }
             total += hits
