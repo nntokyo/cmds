@@ -32,11 +32,16 @@ final class AgentRendering {
         if self.webView !== webView { end() }
         self.webView = webView
         if until == nil { Self.setOcclusionDetection(webView, enabled: false) }
-        var hosted = false
-        if host == nil, webView.window == nil, let new = OffscreenRenderHost(hosting: webView) {
-            host = new
-            hosted = true
+        // The page is no longer in this host's window, as its workspace was shown: it is in the main window, in none (the
+        // workspace was left again) or in the one a picture for the phone opened (#1270).
+        if let old = host, !old.holds(webView) {
+            old.release()
+            host = nil
         }
+        // In the window such a picture opened: share it, so the page stays there when the picture is done.
+        let wasInNoWindow = webView.window == nil
+        if host == nil { host = OffscreenRenderHost(hosting: webView) }
+        let hosted = wasInNoWindow && host != nil
         until = Date().addingTimeInterval(Self.linger)
         endTimer?.invalidate()
         endTimer = Timer.scheduledTimer(withTimeInterval: Self.linger, repeats: false) { [weak self] _ in

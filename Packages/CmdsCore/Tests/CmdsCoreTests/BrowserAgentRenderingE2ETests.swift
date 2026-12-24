@@ -1,0 +1,100 @@
+import Foundation
+import XCTest
+@testable import CmdsCore
+
+/// A page an agent works on keeps rendering while its workspace is not shown (#1270), against an isolated instance
+/// (docs/internals/testing.md "Sync against an isolated instance"): set `CMDS_BROWSER_E2E_PAIRING` to its
+/// `sync-test-pairing.txt` (only for the loopback check and the socket).
+final class BrowserAgentRenderingE2ETests: XCTestCase {
+    /// Also after the workspace was shown and left again.
+    func testPageIsHostedAgainAfterItsWorkspaceWasShownAndLeft() throws {
+        let instance = try SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")
+        let page = try writePage()
+        let (workspaceID, terminalID) = try instance.createWorkspace(title: "e2e-rendering")
+        defer { instance.closeWorkspace(workspaceID) }
+        let browserID = try open(page, beside: terminalID, instance)
+        // A new workspace is selected, so the page's one is hidden from here on.
+        let (otherID, _) = try instance.createWorkspace(title: "e2e-other")
+        defer { instance.closeWorkspace(otherID) }
+
+        /// Selects a workspace and gives WebKit time to notice that the page's window changed.
+        func show(_ id: String) throws {
+            _ = try instance.api.call("workspace.select", params: ["id": .string(id)])
+            Thread.sleep(forTimeInterval: 1)
+        }
+
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(try eval("document.visibilityState", in: browserID, instance)?.stringValue, "visible", "hosted off screen")
+
+        try show(workspaceID)
+        XCTAssertEqual(try eval("(seen.length = 0, document.visibilityState)", in: browserID, instance)?.stringValue, "visible", "shown")
+
+        try show(otherID)  // well within the 20 s the page is kept rendering
+        XCTAssertEqual(try eval("document.visibilityState", in: browserID, instance)?.stringValue, "visible", "hosted again")
+        XCTAssertEqual(try seen(in: browserID, instance), ["hidden", "visible"], "leaving hid the page, the script brought it back")
+        XCTAssertEqual(try eval("new Promise((done) => requestAnimationFrame(() => done(true)))", in: browserID, instance)?.boolValue,
+                       true, "the page draws")
+    }
+
+    /// The picture of a page for the phone hosts the page in an off-screen window while it is taken. An agent that starts
+    /// on the page meanwhile shares that window, so the page is not hidden when the picture is done.
+    func testAPageStaysWhenAPictureOfItIsDone() throws {
+        let instance = try SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")
+        let page = try writePage()
+        let (workspaceID, terminalID) = try instance.createWorkspace(title: "e2e-picture")
+        defer { instance.closeWorkspace(workspaceID) }
+        let browserID = try open(page, beside: terminalID, instance)
+        let (otherID, _) = try instance.createWorkspace(title: "e2e-other")
+        defer { instance.closeWorkspace(otherID) }
+        Thread.sleep(forTimeInterval: 1)
+
+        let taken = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            let phone = try? SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")  // its own connection: a call blocks one
+            let picture = try? phone?.api.call("debug.page_snapshot", params: ["pane": .string(browserID)])
+            if picture?["png_base64"]?.stringValue?.isEmpty == false { taken.signal() }
+        }
+        Thread.sleep(forTimeInterval: 0.2)  // the picture gives the page half a second to paint
+        let started = Date()
+        _ = try eval("seen.push('agent')", in: browserID, instance)
+        // A page in no window is hosted for the agent and gets that half second too: the picture would have come second.
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "the picture had put the page into its window")
+        XCTAssertEqual(taken.wait(timeout: .now()), .timedOut, "the picture was still being taken")
+        XCTAssertEqual(taken.wait(timeout: .now() + 10), .success, "the picture is taken")
+        Thread.sleep(forTimeInterval: 1)
+        let events = try XCTUnwrap(seen(in: browserID, instance))
+        let agent = try XCTUnwrap(events.firstIndex(of: "agent"), "the page was loaded again: \(events)")
+        XCTAssertFalse(events[agent...].contains("hidden"), "hidden when the picture was done: \(events)")
+    }
+
+    // MARK: Helpers
+
+    /// A page that notes each change of its visibility in `seen`, in a folder removed after the test.
+    private func writePage() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-rendering-e2e-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let page = dir.appendingPathComponent("page.html")
+        try """
+            <!doctype html><title>e2e</title><script>
+            window.seen = [];
+            document.addEventListener("visibilitychange", () => seen.push(document.visibilityState));
+            </script>
+            """.write(to: page, atomically: true, encoding: .utf8)
+        return page
+    }
+
+    private func open(_ page: URL, beside terminalID: String, _ instance: SyncE2EInstance) throws -> String {
+        let opened = try instance.api.call("browser.open", params: ["pane": .string(terminalID), "url": .string(page.absoluteString),
+                                                                    "focus": false, "tab": false])
+        return try XCTUnwrap(opened["pane"]?.stringValue ?? opened["id"]?.stringValue, "\(opened)")
+    }
+
+    private func eval(_ script: String, in browserID: String, _ instance: SyncE2EInstance) throws -> JSONValue? {
+        try instance.api.call("browser.eval", params: ["pane": .string(browserID), "script": .string(script), "timeout": 5])["value"]
+    }
+
+    private func seen(in browserID: String, _ instance: SyncE2EInstance) throws -> [String]? {
+        try eval("seen", in: browserID, instance)?.arrayValue?.compactMap(\.stringValue)
+    }
+}
