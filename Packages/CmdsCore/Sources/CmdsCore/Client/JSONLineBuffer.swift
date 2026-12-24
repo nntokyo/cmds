@@ -49,6 +49,12 @@ public struct JSONLineBuffer: Sendable {
 
     /// Encodes a value as one compact JSON line (`\n` terminated).
     public static func encodeLine<T: Encodable>(_ value: T) throws -> Data {
+        if let message = value as? JSONTextWritable {
+            var text: [UInt8] = []
+            try message.write(to: &text)
+            text.append(0x0A)
+            return Data(text)
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         var data = try encoder.encode(value)

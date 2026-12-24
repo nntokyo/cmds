@@ -305,6 +305,13 @@ final class AgentProcessTests: XCTestCase {
         XCTAssertEqual(AgentProcessClassifier.agent(executablePath: "/x/bin/codex", arguments: ["codex"]), .codex)
         XCTAssertEqual(AgentProcessClassifier.agent(executablePath: "/bin/sleep", arguments: ["codex", "100"]), .codex)
         XCTAssertNil(AgentProcessClassifier.agent(executablePath: "/bin/zsh", arguments: ["-zsh"]))
+        // The program alone tells (#1155); Codex and interpreters need their arguments.
+        XCTAssertEqual(AgentProcessClassifier.agent(ownProgram: "/Users/me/.local/share/claude/versions/2.1.312"), .claude)
+        XCTAssertEqual(AgentProcessClassifier.agent(ownProgram: "/usr/local/bin/claude"), .claude)
+        XCTAssertEqual(AgentProcessClassifier.agent(ownProgram: "/Users/me/.local/bin/agy"), .antigravity)
+        for path in ["", "/x/bin/codex", "/opt/homebrew/bin/node", "/bin/zsh", "/x/not-claude", "/x/claude/run"] {
+            XCTAssertNil(AgentProcessClassifier.agent(ownProgram: path), path)
+        }
         XCTAssertEqual(AgentProcessClassifier.codexRole(arguments: ["codex"]), .session)
         XCTAssertEqual(AgentProcessClassifier.codexRole(arguments: ["codex", "-m", "o3", "fix login"]), .session)
         XCTAssertEqual(AgentProcessClassifier.codexRole(arguments: ["codex", "exec", "hi"]), .session)
