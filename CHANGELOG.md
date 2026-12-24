@@ -17,6 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - iPhone chat (#1281): when the Mac does not answer a message within 30 seconds, the chat says so and puts the message back in
   the box, instead of waiting without an end. If the answer comes later after all, the message leaves the box again, or
   the chat says it was sent when you have changed it meanwhile.
+- Terminals (#1288): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), a new terminal
+  runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead: SSH panes, commands given to
+  `cmds new` and agents' reports to their pane did not work.
+- Browser (#1274): with several devices side by side, an agent's snapshot of a page whose window is covered no longer waits
+  for ever: every device keeps drawing for it, not only the first. A page is given time to draw before an agent's first look
+  also when its window was covered or the iPhone's picture of it was just being taken. A pane closed while an agent's call
+  waits for its page no longer leaves an invisible window behind.
 - Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for
   the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it
   was answered or, beside a page an agent works on, opened where nobody could see it.

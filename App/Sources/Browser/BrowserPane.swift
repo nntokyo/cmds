@@ -426,7 +426,7 @@ final class BrowserPane: NSView {
         layoutWebView()
         if let responsiveSettings { setResponsive(responsiveSettings) }
         clearLoadFailure()
-        if agentWasRendering { agentRendering.begin(webView) }
+        if agentWasRendering { agentRendering.begin(webView, frames: responsiveView?.webViews ?? []) }
     }
 
     /// For pages whose Content Security Policy refuses eval and the Function constructors (no 'unsafe-eval', #88):
@@ -510,7 +510,7 @@ final class BrowserPane: NSView {
     }
 
     func tearDown() {
-        agentRendering.end()  // out of the off-screen window
+        agentRendering.close()  // out of the off-screen window
         forgetPasskeyRequests()
         responsiveView?.close()  // frees the extra frames' WebContent processes
         responsiveView = nil
