@@ -50,6 +50,14 @@ final class OffscreenRenderHost {
         return root
     }
 
+    /// What is left of `paintDelay`, counted from when the window opened, whoever opened it.
+    var paintTimeLeft: TimeInterval { Self.paintTimeLeft(since: window.openedAt) }
+
+    /// What is left of `paintDelay` for a page that began to draw at `start` (system uptime).
+    static func paintTimeLeft(since start: TimeInterval) -> TimeInterval {
+        max(0, paintDelay / .seconds(1) - (ProcessInfo.processInfo.systemUptime - start))
+    }
+
     /// Whether `view` is in this host's window now: not after its workspace was shown in the main window.
     func holds(_ view: NSView) -> Bool { view.window === window }
 
@@ -67,6 +75,7 @@ final class OffscreenRenderHost {
 final class RenderOnlyWindow: NSWindow {
     /// Live `OffscreenRenderHost`s using this window.
     var hosts = 0
+    let openedAt = ProcessInfo.processInfo.systemUptime
 
     /// A borderless window at `origin` (outside the screen) that ignores the mouse and stays out of window cycling.
     convenience init(offscreenAt origin: NSPoint, size: NSSize) {

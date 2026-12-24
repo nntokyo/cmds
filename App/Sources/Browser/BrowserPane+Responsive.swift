@@ -45,6 +45,8 @@ extension BrowserPane {
             ])
             responsiveView = view
             applyInspectable()  // the new frames follow Settings › Allow Safari's Web Inspector (#202)
+            // An agent works on the page: its new frames draw as well, also for a call waiting for its first look.
+            agentRendering.framesAdded(view.webViews)
         }
         updateDeviceButton()
         scheduleBreakpointRefresh()
