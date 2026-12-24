@@ -21,6 +21,22 @@ public enum ChatFindText {
 
     /// A reply as its blocks are drawn: code as it is, without the lines around it, the rest without inline marks.
     static func drawn(_ markdown: String) -> String {
+        // Kept for the next key typed in the find bar: reading the Markdown is nearly all of a search's work.
+        let key = markdown as NSString
+        if let kept = drawnTexts.object(forKey: key) { return kept as String }
+        let text = blocks(markdown)
+        drawnTexts.setObject(text as NSString, forKey: key, cost: text.utf16.count * 2)
+        return text
+    }
+
+    /// NSCache is thread-safe, and gives its memory back when the Mac needs it.
+    private nonisolated(unsafe) static let drawnTexts: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.totalCostLimit = 16 << 20
+        return cache
+    }()
+
+    private static func blocks(_ markdown: String) -> String {
         ChatMarkdownBlocks.split(markdown).map { block in
             switch block {
             case .text(let text), .heading(_, let text), .quote(_, let text): inline(text)

@@ -64,6 +64,12 @@ final class ChatFind {
 
     var isOpen: Bool { bar != nil }
 
+    /// Another transcript came in place of the one the counts were made from.
+    func forgetHidden() {
+        earlierCache = nil
+        laterCache = nil
+    }
+
     /// `focus`: the search field takes the keyboard (false for an off-screen copy).
     func open(focus: Bool = true) {
         guard let view else { return }
@@ -96,8 +102,7 @@ final class ChatFind {
         index = nil
         earlier = []
         later = []
-        earlierCache = nil
-        laterCache = nil
+        forgetHidden()
         searchedText = [:]
         bar?.removeFromSuperview()
         bar = nil

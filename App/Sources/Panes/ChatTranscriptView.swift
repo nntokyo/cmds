@@ -1008,6 +1008,7 @@ final class ChatTranscriptView: NSView {
             items = []
             firstShown = max(0, newItems.count - Self.pageSize)
             endShown = nil
+            find.forgetHidden()
             show(newItems)
             return
         }
@@ -1093,8 +1094,10 @@ final class ChatTranscriptView: NSView {
         guard let first = firstShown, first > 0 else { return }
         let newFirst = max(0, first - Self.pageSize)
         let hadKeys = hasKeyFocus, anchor = topAnchor()
-        // The newest drawn ones make way: those below what is read.
-        let over = min(itemViews.count + (first - newFirst) - Self.maxDrawn, itemViews.count - 1 - ((anchor?.item ?? first) - first))
+        // The newest drawn ones make way: those below what is on screen.
+        let bottom = scroll.contentView.bounds.maxY
+        let below = itemViews.reversed().prefix { frameInDocument($0).minY >= bottom }.count
+        let over = min(itemViews.count + (first - newFirst) - Self.maxDrawn, below)
         if over > 0 {
             itemViews.suffix(over).forEach { $0.removeFromSuperview() }
             itemViews.removeLast(over)
