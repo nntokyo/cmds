@@ -103,16 +103,15 @@ final class BrowserAgentRenderingE2ETests: XCTestCase {
             if picture?["png_base64"]?.stringValue?.isEmpty == false { taken.signal() }
         }
         Thread.sleep(forTimeInterval: 0.2)  // the picture gives the page half a second to paint
-        let started = Date()
-        _ = try eval("seen.push('agent')", in: browserID, instance)
-        // A page in no window is hosted for the agent and gets that half second too: the picture would have come second.
-        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "the picture had put the page into its window")
-        XCTAssertEqual(taken.wait(timeout: .now()), .timedOut, "the picture was still being taken")
+        let first = try eval("(seen.push('agent'), document.visibilityState)", in: browserID, instance)?.stringValue
+        XCTAssertEqual(first, "visible", "the script waited until the page draws (#1274)")
         XCTAssertEqual(taken.wait(timeout: .now() + 10), .success, "the picture is taken")
         Thread.sleep(forTimeInterval: 1)
         let events = try XCTUnwrap(seen(in: browserID, instance))
         let agent = try XCTUnwrap(events.firstIndex(of: "agent"), "the page was loaded again: \(events)")
-        XCTAssertFalse(events[agent...].contains("hidden"), "hidden when the picture was done: \(events)")
+        // From when it was last drawn before the script, not from the script: the picture may be done in between.
+        let drawn = events[..<agent].lastIndex(of: "visible") ?? agent
+        XCTAssertFalse(events[drawn...].contains("hidden"), "hidden when the picture was done: \(events)")
     }
 
     // MARK: Helpers

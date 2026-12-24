@@ -841,6 +841,14 @@ extension APIServer {
         case "debug.pull_requests":
             // Tests only: what the pull request monitor last got per worktree and branch.
             connection.reply(id: id, result: controller.pullRequests.debugState)
+        case "debug.mac_appearance":
+            // Tests only (#1288): this instance as if the Mac were switched to `look` (`light` / `dark`; none: the Mac's own);
+            // `font_size`: the terminal font size as Settings sets it.
+            if let size = try params.double("font_size") { AppSettings.shared.terminalFontSize = size }
+            let look = try params.string("look")
+            guard look == nil || look == "light" || look == "dark" else { throw RPCError.invalidParams("look must be light or dark") }
+            NSApp.appearance = look.flatMap { NSAppearance(named: $0 == "dark" ? .darkAqua : .aqua) }
+            connection.reply(id: id, result: .bool(true))
         case "debug.window_png":
             // Tests only (#1129): the main window drawn off screen as it is, written to `png` (nothing on the screen
             // changes), to check the whole window with the app in Light and in Dark. Terminals (Metal) and the
