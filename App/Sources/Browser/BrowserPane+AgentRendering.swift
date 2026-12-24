@@ -1,10 +1,11 @@
 import AppKit
+import CmdsCore
 import ObjectiveC
 import WebKit
 
-/// While an agent works on a browser pane (`readyBrowser`: eval, click, fill, wait_for, the page tree, snapshots; and
-/// navigate), the page keeps rendering although the pane is not on screen. Otherwise WebKit treats a page in a covered
-/// window, a background workspace or a sleeping Mac's display as hidden: `document.visibilityState` is "hidden",
+/// While an agent works on a browser pane (`readyBrowser`: eval, click, fill, wait_for, the page tree, snapshots,
+/// source, SEO; and navigate), the page keeps rendering although the pane is not on screen. Otherwise WebKit treats a
+/// page in a covered window, a background workspace or a sleeping Mac's display as hidden: `document.visibilityState` is "hidden",
 /// `requestAnimationFrame` stops and timers slow down, and pages such as X render nothing, so posting failed and agents
 /// switched the shown workspace to get it drawn. For `AgentRendering.linger` after the last such call:
 /// - the web view, and in the responsive view every frame, ignores its window being covered (WebKit's
@@ -14,7 +15,7 @@ import WebKit
 /// Then WebKit's normal throttling returns, so panes nobody works on cost nothing.
 @MainActor
 final class AgentRendering {
-    static let linger: TimeInterval = 20
+    static let linger = AgentCallSpan.linger
 
     private weak var webView: WKWebView?
     private var host: OffscreenRenderHost?
@@ -25,12 +26,14 @@ final class AgentRendering {
     /// The pane was closed: a call that was still waiting for its page must not host it again (#1274).
     private var closed = false
     private var endTimer: Timer?
-    private(set) var until: Date?
-    /// Agent calls still running on the page (`whileAgentWorks`): a script waiting longer than `linger` keeps the page
-    /// rendering until it returns, and `linger` counts from then.
-    private var running = 0
+    /// Agent calls still running on the page (`whileAgentWorks`): one longer than `linger` keeps the page rendering until
+    /// it returns, and `linger` counts from then.
+    private var span = AgentCallSpan()
+    /// The page is kept rendering now.
+    var isRendering: Bool { endTimer != nil }
 
-    var isActive: Bool { until.map { Date() < $0 } ?? false }
+    /// An agent works on the pane (`AgentCallSpan`).
+    var isActive: Bool { span.isActive(at: Date()) }
 
     /// Keeps `webView` and `frames` (the responsive view's other ones, beside it in the same window) rendering for
     /// `linger` from now. Returns how long to wait before looking at the page: what is left of `paintDelay` when its
@@ -43,12 +46,11 @@ final class AgentRendering {
         self.webView = webView
         uncover([webView] + frames)
         hostOffScreen(webView)
-        until = Date().addingTimeInterval(Self.linger)
         endTimer?.invalidate()
         endTimer = Timer.scheduledTimer(withTimeInterval: Self.linger, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if self.running > 0, let webView = self.webView { self.begin(webView) } else { self.end() }
+                if self.span.running > 0, let webView = self.webView { self.begin(webView) } else { self.end() }
             }
         }
         return max(host?.paintTimeLeft ?? 0, uncoveredAt.map(OffscreenRenderHost.paintTimeLeft(since:)) ?? 0)
@@ -56,7 +58,7 @@ final class AgentRendering {
 
     /// The responsive view's new `frames`, chosen by the person or the agent: they render for what is left of the time.
     func framesAdded(_ frames: [WKWebView]) {
-        guard until != nil else { return }
+        guard isRendering else { return }
         uncover(frames)
     }
 
@@ -87,20 +89,20 @@ final class AgentRendering {
     /// again, for what is left of that time (#1273). A turn of the main queue later: a pane that only moves within the
     /// window is back in it by then, and one that was closed, or taken out by `end`, no longer renders for an agent.
     func webViewLeftWindow() {
-        guard until != nil else { return }
+        guard isRendering else { return }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.until != nil, let webView = self.webView, webView.window == nil else { return }
+                guard let self, self.isRendering, let webView = self.webView, webView.window == nil else { return }
                 self.hostOffScreen(webView)
             }
         }
     }
 
-    func callStarted() { running += 1 }
+    func callStarted() { span.callStarted() }
 
     func callEnded() {
-        running = max(0, running - 1)
-        if running == 0, until != nil, let webView { begin(webView) }
+        span.callEnded(at: Date())
+        if span.running == 0, isRendering, let webView { begin(webView) }
     }
 
     func end() {
@@ -111,7 +113,6 @@ final class AgentRendering {
         for page in uncovered.allObjects { Self.setOcclusionDetection(page, enabled: true) }
         uncovered.removeAllObjects()
         uncoveredAt = nil
-        until = nil
     }
 
     /// The pane is closed: ends, for good.
@@ -144,10 +145,14 @@ extension BrowserPane {
         }
     }
 
-    /// Runs an agent's call on the page (a script, a wait), keeping the page rendering until it returns, however long.
+    /// Runs an agent's call on the page (a script, a wait, a snapshot), keeping the page rendering until it returns,
+    /// however long; the pane counts as worked on by an agent all that time (`AgentRendering.isActive`, #1286).
     func whileAgentWorks<T>(_ body: () async throws -> T) async rethrows -> T {
         agentRendering.callStarted()
-        defer { agentRendering.callEnded() }
+        defer {
+            agentRendering.callEnded()
+            noteAgentAction() // what the person did meanwhile is not a passkey's click
+        }
         return try await body()
     }
 }

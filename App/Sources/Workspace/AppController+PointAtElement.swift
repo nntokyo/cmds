@@ -74,7 +74,7 @@ extension AppController {
         raiseAttention(pane: pane, title: String(localized: "Point at an element", comment: "notification title of browser.point"),
                        body: prompt ?? String(localized: "The agent asks you to click an element"))
         defer { clearAttention(pane) }
-        let element = try await browser.pointForAgent(prompt: prompt, timeout: timeout)
+        let element = try await browser.whileAgentWorks { try await browser.pointForAgent(prompt: prompt, timeout: timeout) }
         return ElementPoint.agentResult(element: element, url: browser.currentURL?.absoluteString, title: browser.pageTitle)
     }
 

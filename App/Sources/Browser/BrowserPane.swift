@@ -421,7 +421,7 @@ final class BrowserPane: NSView {
     func replaceWebView(dataStore: WKWebsiteDataStore? = nil) {
         let old = webView
         // An agent's rendering moves to the new view, so the old one is not hosted again when its call ends (#755).
-        let agentWasRendering = agentRendering.until != nil
+        let agentWasRendering = agentRendering.isRendering
         agentRendering.end()
         let responsiveSettings = responsive
         if responsiveSettings != nil { setResponsive(nil) }

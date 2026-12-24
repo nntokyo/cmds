@@ -9,7 +9,7 @@ private let passkeyLog = Logger(subsystem: "tokyo.n-n.cmds", category: "passkey"
 // Passkeys in browser panes (#162; docs/guide/workspaces-and-panes.md "Passkeys"). Agents drive pages too (eval, click,
 // fill, navigate; sometimes in panes that are not on screen), so a passkey or security-key request goes on only when
 // the user is the one in front of the page:
-// - no agent worked on the pane within `AgentRendering.linger` (every browser API call on the pane counts:
+// - no agent works on the pane, or did within `AgentRendering.linger` (every browser API call on the pane counts:
 //   `noteAgentAction`),
 // - the page is in a window the user sees, that window is the key window and cmds is the active app, and
 // - the user clicked or pressed a key in that page within `PasskeyRequestCapture.userActionWindow`, after the last
