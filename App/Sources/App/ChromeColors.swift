@@ -20,7 +20,9 @@ enum ChromeColors {
     static let line = grey(dark: 0.22, light: 0.76)
     static let tabSeparator = grey(dark: 0.24, light: 0.76)
     static let drawerLine = grey(dark: 0.25, light: 0.76)
-    /// Yellow text and bars: the system's yellow cannot be read on white.
+    /// Small text and bars in green, orange and yellow: the system's are too pale on white.
+    static let good = NSColor(name: nil) { isDark($0) ? .systemGreen : NSColor(srgbRed: 0.10, green: 0.50, blue: 0.22, alpha: 1) }
+    static let attention = NSColor(name: nil) { isDark($0) ? .systemOrange : NSColor(srgbRed: 0.72, green: 0.33, blue: 0, alpha: 1) }
     static let warning = NSColor(name: nil) { isDark($0) ? .systemYellow : NSColor(srgbRed: 0.60, green: 0.40, blue: 0, alpha: 1) }
     /// Behind a small button pointed at.
     static let hover = NSColor(name: nil) { isDark($0) ? NSColor(calibratedWhite: 1, alpha: 0.12) : NSColor(calibratedWhite: 0, alpha: 0.10) }

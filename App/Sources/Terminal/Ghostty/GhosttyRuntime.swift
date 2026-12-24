@@ -41,6 +41,7 @@ final class GhosttyRuntime {
             return
         }
         config = cfg
+        waitingConfig = Self.makeConfig(overrides: overrides, waits: true)
         appliedOverrides = overrides
 
         var runtime = ghostty_runtime_config_s(
@@ -117,10 +118,11 @@ final class GhosttyRuntime {
     /// Default config + the user's ghostty config files (and their config-file includes), then the overrides from
     /// cmds › Settings… (font family/size) on top. libghostty loads config only from files, so the overrides go
     /// through a temporary file that is removed right after loading.
-    private static func makeConfig(overrides: String) -> ghostty_config_t? {
+    private static func makeConfig(overrides: String, waits: Bool = false) -> ghostty_config_t? {
         guard let cfg = ghostty_config_new() else { return nil }
         ghostty_config_load_default_files(cfg)
         ghostty_config_load_recursive_files(cfg)
+        let overrides = waits ? overrides + "\nwait-after-command = true\n" : overrides
         if !overrides.isEmpty {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("cmds-ghostty-overrides-\(getpid())-\(UUID().uuidString).conf")
@@ -145,10 +147,28 @@ final class GhosttyRuntime {
 
     private var appearanceObservation: NSKeyValueObservation?
 
+    /// The side of `theme = light:…,dark:…` the app is on.
+    private var appIsDark: Bool?
+
     /// The app's colour scheme as the main window's (Settings › General, #1106).
     private func applyColorScheme() {
-        guard let app else { return }
-        ghostty_app_set_color_scheme(app, WindowAppearance.mainWindowIsDark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
+        let dark = WindowAppearance.mainWindowIsDark
+        guard let app, let config, appIsDark != dark else { return }
+        appIsDark = dark
+        ghostty_app_set_color_scheme(app, dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
+        // The app's own config takes that side too. Left on the other one, libghostty builds each new surface's config
+        // from the files again, and the command and the variables the surface was given are lost (#1288).
+        handOut(config, to: app)
+    }
+
+    /// Gives `config` to the app and every surface; libghostty clones what it keeps.
+    private func handOut(_ config: ghostty_config_t, to app: ghostty_app_t) {
+        ghostty_app_update_config(app, config)
+        for address in liveViews {
+            guard let pointer = UnsafeRawPointer(bitPattern: address) else { continue }
+            let view = Unmanaged<GhosttySurfaceView>.fromOpaque(pointer).takeUnretainedValue()
+            if view.staysAfterCommand { updateConfig(of: view) }
+        }
     }
 
     /// Rebuilds the config when the terminal settings changed and hands it to libghostty, which updates every
@@ -157,28 +177,21 @@ final class GhosttyRuntime {
         let overrides = AppSettings.shared.ghosttyOverrides
         guard let app, overrides != appliedOverrides, let cfg = Self.makeConfig(overrides: overrides) else { return }
         appliedOverrides = overrides
-        ghostty_app_update_config(app, cfg) // libghostty clones what it keeps
         configGeneration += 1
-        if let old = config { ghostty_config_free(old) }
-        config = cfg
-        if let old = waitingConfig { ghostty_config_free(old) }
-        waitingConfig = nil
-        for case let view? in liveViews.map({ UnsafeRawPointer(bitPattern: $0) }) {
-            let view = Unmanaged<GhosttySurfaceView>.fromOpaque(view).takeUnretainedValue()
-            if view.staysAfterCommand { updateConfig(of: view) }
-        }
+        let old = [config, waitingConfig]
+        (config, waitingConfig) = (cfg, Self.makeConfig(overrides: overrides, waits: true))
+        handOut(cfg, to: app)
+        old.forEach { if let old = $0 { ghostty_config_free(old) } }
     }
 
     /// `config` for surfaces that stay when their command ends: libghostty sets that at the start of a surface and
-    /// forgets it with the next config, and the pane would close with the command's last output.
+    /// forgets it with the next config, and the pane would close with the command's last output. Made together with
+    /// `config`, from the same state of the user's files.
     private var waitingConfig: ghostty_config_t?
 
     /// Hands `view`'s surface the current config again.
     private func updateConfig(of view: GhosttySurfaceView) {
         guard let surface = view.surface else { return }
-        if view.staysAfterCommand, waitingConfig == nil {
-            waitingConfig = Self.makeConfig(overrides: appliedOverrides + "\nwait-after-command = true\n")
-        }
         guard let config = view.staysAfterCommand ? waitingConfig : config else { return }
         ghostty_surface_update_config(surface, config)
     }

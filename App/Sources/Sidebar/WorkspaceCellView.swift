@@ -133,7 +133,7 @@ final class WorkspaceCellView: NSTableCellView {
         }
         directoryLabel.lineBreakMode = .byTruncatingHead
         portsLabel.font = Self.monoFont
-        portsLabel.textColor = .systemGreen
+        portsLabel.textColor = ChromeColors.good
         portsLabel.toolTip = String(localized: "Click a port to open it in a browser split")
         portsLabel.onClick = { [weak self] port in
             guard let self, let id = self.workspaceID else { return }
@@ -657,8 +657,8 @@ final class WorkspaceCellView: NSTableCellView {
     /// A success, warning or error in its colour (#174 G21); other text brighter while the ring is lit.
     static func notificationColor(level: NotificationLevel, attention: Bool) -> NSColor {
         switch level {
-        case .success: return .systemGreen
-        case .warning: return .systemOrange
+        case .success: return ChromeColors.good
+        case .warning: return ChromeColors.attention
         case .error: return .systemRed
         case .info: return attention ? .labelColor : .secondaryLabelColor
         }
@@ -817,7 +817,7 @@ final class WorkspaceCellView: NSTableCellView {
             case .value: color = .secondaryLabelColor
             }
             switch part.level {
-            case .warning: color = .systemOrange
+            case .warning: color = ChromeColors.attention
             case .critical: color = .systemRed
             case .normal: break
             }
@@ -876,7 +876,7 @@ final class WorkspaceCellView: NSTableCellView {
         var value = label
         value[.foregroundColor] = NSColor.secondaryLabelColor
         var cpuValue = value
-        if busy { cpuValue[.foregroundColor] = NSColor.systemOrange }
+        if busy { cpuValue[.foregroundColor] = ChromeColors.attention }
         let result = NSMutableAttributedString(string: "CPU ", attributes: label)
         result.append(NSAttributedString(string: cpu, attributes: cpuValue))
         result.append(NSAttributedString(string: "\t", attributes: label))
@@ -892,7 +892,7 @@ final class WorkspaceCellView: NSTableCellView {
         let text = NSMutableAttributedString(attributedString: symbolText("network", label))
         if !host.connected {
             text.append(NSAttributedString(string: disconnectedText, attributes: [
-                .font: detailFont, .foregroundColor: NSColor.systemOrange]))
+                .font: detailFont, .foregroundColor: ChromeColors.attention]))
         }
         return text
     }
@@ -910,7 +910,7 @@ final class WorkspaceCellView: NSTableCellView {
         if let summary = workspace.summary, !summary.badge.isEmpty {
             text.append(NSAttributedString(string: "  " + summary.badge, attributes: [
                 .font: monoFont, .paragraphStyle: paragraph,
-                .foregroundColor: summary.changes > 0 ? NSColor.systemOrange : NSColor.secondaryLabelColor,
+                .foregroundColor: summary.changes > 0 ? ChromeColors.attention : NSColor.secondaryLabelColor,
             ]))
         }
         if let pr = workspace.pullRequest {
@@ -919,8 +919,8 @@ final class WorkspaceCellView: NSTableCellView {
             case (.merged, _): color = .systemPurple
             case (.closed, _): color = .tertiaryLabelColor
             case (_, .failing?): color = .systemRed
-            case (_, .pending?): color = .systemOrange
-            case (_, .passing?): color = .systemGreen
+            case (_, .pending?): color = ChromeColors.attention
+            case (_, .passing?): color = ChromeColors.good
             default: color = .secondaryLabelColor
             }
             text.append(NSAttributedString(string: "  " + pr.badge, attributes: [

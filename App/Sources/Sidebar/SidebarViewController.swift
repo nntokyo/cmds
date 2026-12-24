@@ -146,7 +146,7 @@ private final class NamedGroupHeaderView: NSTableCellView {
         let text = NSMutableAttributedString()
         if collapsed {
             if waiting > 0 {
-                text.append(NSAttributedString(string: "● \(waiting)  ", attributes: [.font: font, .foregroundColor: NSColor.systemOrange]))
+                text.append(NSAttributedString(string: "● \(waiting)  ", attributes: [.font: font, .foregroundColor: ChromeColors.attention]))
             }
             if working {
                 text.append(NSAttributedString(string: "●  ", attributes: [.font: font, .foregroundColor: NSColor.controlAccentColor]))

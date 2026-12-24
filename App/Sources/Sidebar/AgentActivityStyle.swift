@@ -29,8 +29,8 @@ enum AgentActivityStyle {
         var color: NSColor {
             switch self {
             case .working: return .controlAccentColor
-            case .needsInput: return .systemOrange
-            case .done: return .systemGreen
+            case .needsInput: return ChromeColors.attention
+            case .done: return ChromeColors.good
             case .idle: return .secondaryLabelColor
             case .stopped: return .tertiaryLabelColor
             }
@@ -59,10 +59,10 @@ enum AgentActivityStyle {
 
     /// Colour of the dot in front of the title / next to the rail number: orange for unseen attention, else the state.
     static func dotColor(for workspace: Workspace) -> NSColor? {
-        if workspace.attention { return .systemOrange }
+        if workspace.attention { return ChromeColors.attention }
         switch workspace.agentActivity {
         case .busy: return .controlAccentColor
-        case .needsInput: return .systemOrange
+        case .needsInput: return ChromeColors.attention
         case .idle: return NSColor.systemGreen.dynamicAlpha(0.7)
         case .none: return nil
         }

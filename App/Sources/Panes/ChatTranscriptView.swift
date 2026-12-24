@@ -1272,7 +1272,7 @@ final class ChatTranscriptView: NSView {
         style.headIndent = textStart
         style.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
         style.defaultTabInterval = 0
-        let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? .systemGreen : .secondaryLabelColor
+        let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? ChromeColors.good : .secondaryLabelColor
         // Copied as Markdown: "  - [x] " for a checked box one level in.
         // Four spaces a level: a child of "- " and of "1." alike (CommonMark wants the parent's text column).
         let nesting = String(repeating: "    ", count: item.level)
@@ -1282,7 +1282,7 @@ final class ChatTranscriptView: NSView {
                                              attributes: [.font: body, .foregroundColor: markerColor, copyAs: typed])
         if item.marker != nil, let checked = item.checked { // "1. [x] …": the box after the number
             line.append(NSAttributedString(string: checked ? "☑ " : "☐ ", attributes: [
-                .font: body, .foregroundColor: checked ? NSColor.systemGreen : NSColor.secondaryLabelColor,
+                .font: body, .foregroundColor: checked ? ChromeColors.good : NSColor.secondaryLabelColor,
                 copyAs: checked ? "[x] " : "[ ] ",
             ]))
         }

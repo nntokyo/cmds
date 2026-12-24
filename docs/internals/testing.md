@@ -744,6 +744,10 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   script finds the page visible and drawing; and that a page an agent starts on while the phone's picture of it is taken
   is not hidden when the picture is done. A third test shows and leaves the workspace while a script runs, and after a
   script, and checks that the page goes on drawing without another call (#1273).
+- What a new terminal is given (#1288): `CMDS_TERMINAL_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test
+  --filter TerminalLaunchE2ETests` (in `Packages/CmdsCore`) opens a pane with a command and one with a shell and checks that
+  the command ran and the shell has the pane's variables. Start the instance with `--env XDG_CONFIG_HOME=…` of a folder whose
+  `ghostty/config` has `theme = light:NAME,dark:NAME`; with one theme the fault does not show.
 
 - Browsing files panes (#26 phase 4): `SyncListingTests` (CmdsCore) covers the messages, paths, the listing (order,
   cap, hidden items, links, pipes, permissions) and the files sent, on a temporary folder. On the phone side, `-mock`

@@ -273,7 +273,7 @@ final class TabBarView: NSView, NSDraggingSource {
             }
         } else {
             drawSymbol(Self.symbol(for: tab.kind), in: iconRect,
-                       color: tab.attention ? .systemOrange : (selected ? .labelColor : .secondaryLabelColor))
+                       color: tab.attention ? ChromeColors.attention : (selected ? .labelColor : .secondaryLabelColor))
         }
         x = iconRect.maxX + 6
         let textRight = (closeShown ? closeRect(index).minX : rect.maxX - 6) - 4
