@@ -32,8 +32,8 @@ final class AgentRendering {
         if self.webView !== webView { end() }
         self.webView = webView
         if until == nil { Self.setOcclusionDetection(webView, enabled: false) }
-        // The page left the off-screen window meanwhile: its workspace was shown, and maybe left again, so the page is in
-        // no window now or in the one a picture for the phone opened (#1270).
+        // The page is no longer in this host's window, as its workspace was shown: it is in the main window, in none (the
+        // workspace was left again) or in the one a picture for the phone opened (#1270).
         if let old = host, !old.holds(webView) {
             old.release()
             host = nil
