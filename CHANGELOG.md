@@ -38,8 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself. It is one question to macOS now, not one for each program on the Mac. When macOS is too slow to tell whether an
   agent sends a text into a question, `cmds send` types nothing and exits 4 ("not typed (late): …").
 - Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
-  however long, cmds offers and fills no saved password in that pane and a page's passkey request is refused. Before, only
-  the first 20 seconds counted.
+  however long, cmds does not offer to save a password in that pane, the key button fills no saved one, and a page's passkey
+  request is refused. Before, only the first 20 seconds counted.
 
 ## [0.172.0] - 2026-12-25
 
