@@ -806,8 +806,9 @@ final class BrowserPane: NSView {
             hiddenSince = nil
             lastUsed = Date()
             loadIfPending()
-        } else if hiddenSince == nil {
-            hiddenSince = Date()
+        } else {
+            if hiddenSince == nil { hiddenSince = Date() }
+            agentRendering.webViewLeftWindow()
         }
         guard watch != nil else { return }
         updateWatcher()  // only while on screen; a hidden workspace's panes have no window

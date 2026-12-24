@@ -9,8 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Browser (#1270): when an agent works on a page whose workspace you showed and left again, the page is drawn for it again
-  from its next call. Before, the agent found the page hidden and standing still until 20 seconds passed without a call.
+- Browser (#1270, #1273): a page an agent works on keeps drawing after you show its workspace and leave it again, during the
+  agent's call and for 20 seconds after it. Before, it stood still, and waiting for something on the page could time out.
+- Browser (#1273): while an agent works on a page in a tab that is not in front, a click elsewhere in the window can no longer
+  bring that tab to the front, and moving the focus or dropping a pane no longer takes it for one on screen.
 
 ## [0.171.0] - 2026-12-24
 
