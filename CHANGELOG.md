@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a general text search, and the search for the agent's input box passes over most rows without a regular expression. The
   text read and the box found are the same.
 
+### Fixed
+
+- Browser (#1270): when an agent works on a page whose workspace you showed and left again, the page keeps being drawn for
+  it. Before, the agent found it hidden and standing still until 20 seconds passed without a call.
+
 ### Added
 
 - iPhone app (#1263; comes with the next iPhone version, not with a Mac release): where the system says it is required (on

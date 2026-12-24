@@ -33,6 +33,12 @@ final class AgentRendering {
         self.webView = webView
         if until == nil { Self.setOcclusionDetection(webView, enabled: false) }
         var hosted = false
+        // The workspace was shown meanwhile and hidden again: the page left the off-screen window for the main one and
+        // is in none now, so the old host shows nothing.
+        if let old = host, webView.window == nil {
+            old.release()
+            host = nil
+        }
         if host == nil, webView.window == nil, let new = OffscreenRenderHost(hosting: webView) {
             host = new
             hosted = true
