@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On a Mac short of memory cmds no longer stands still when macOS is slow to tell how another program was started (#1291): it
+  waits at most half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
 - Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
   the command ran. Before, the pane closed with the command.
 - Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier

@@ -906,6 +906,12 @@ stripped: cmds' own frames read `???  (in cmds)` unless the build's dSYM is arou
 `build/dsyms/<version>/` (`scripts/release/keep-dsyms.sh`, #714); `sample` finds them through Spotlight, and
 `python3 scripts/symbolicate-hang.py <report>` names the frames left over. Builds released before 0.76.0 have no kept
 dSYM. To try it,
+macOS reads the arguments and environment a program was started with (`KERN_PROCARGS2`) from that program's memory. On a Mac
+short of memory it once took 45 seconds (#1291), so `PaneProcessProbe` lets the main thread wait for them half a second at most
+(`BoundedRead`; until the answer is there, the same program is late at once). Late is not "no agent": the foreground is
+`.unknown`, nothing is typed, and closing the pane asks first. The options for resuming a session are read on another queue
+(`readLaunchFlags`). `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` in a DEBUG build makes macOS seem to take 20 s for every `bash`.
+
 `debug.block_main {seconds}` holds the main thread of a DEBUG build.
 
 ## iOS companion sync

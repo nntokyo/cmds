@@ -66,26 +66,20 @@ extension AppController {
         let title = AgentResume.cleanTitle(pane.title)
         var record: AgentSession
         let isNew: Bool
-        var flagsChanged = false
         if var existing = pane.agentSession, existing.sessionID == id, existing.agent == usage.agent, existing.host == host {
             existing.lastSeen = max(existing.lastSeen, usage.updatedAt)
             existing.model = usage.model ?? existing.model
             existing.title = title ?? existing.title
-            if let flags = launchFlagsIfNewProcess(pane, agent: usage.agent) {
-                let now = flags.isEmpty ? nil : flags
-                flagsChanged = now != existing.flags
-                existing.flags = now
-            }
             record = existing
             isNew = false
         } else {
-            let flags = launchFlagsIfNewProcess(pane, agent: usage.agent, force: true)
             record = AgentSession(agent: usage.agent, sessionID: id, cwd: pane.workingDirectory, host: host, title: title,
-                                  model: usage.model, lastSeen: usage.updatedAt, flags: flags.flatMap { $0.isEmpty ? nil : $0 })
+                                  model: usage.model, lastSeen: usage.updatedAt)
             isNew = true
         }
         applyAccount(to: &record, in: pane)
         pane.agentSession = record
+        readLaunchFlags(pane, session: record, isNew: isNew)
         followTag(pane, session: record, now: Date())
         // The agent runs again: no longer a session cut off by a quit (unless it is still to be told to continue).
         if !pane.continueAfterResume { pane.resumeInterrupted = false }
@@ -99,25 +93,41 @@ extension AppController {
             pane.lineageAwaitsReport = false
             endResumingIfBack(pane, sessionID: id)
         }
-        if isNew || flagsChanged || record.lastSeen.timeIntervalSince(pane.agentSessionSavedAt ?? .distantPast) > 60 {
+        if isNew || record.lastSeen.timeIntervalSince(pane.agentSessionSavedAt ?? .distantPast) > 60 {
             pane.agentSessionSavedAt = record.lastSeen
             scheduleSave()
         }
     }
 
-    /// The options the pane's agent process was started with, for the resume command (#919), when that process is not
-    /// the one they were last read from (or `force`); [] when it has none, nil when nothing is to change (the same
-    /// process, an SSH pane, no process found).
-    private func launchFlagsIfNewProcess(_ pane: Pane, agent: AgentKind, force: Bool = false) -> [String]? {
-        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID,
-              let started = PaneProcessProbe.startDate(of: group) else { return nil }
-        if !force, let last = pane.agentFlagsProcess, last.pid == group, last.startedAt == started { return nil }
-        guard let flags = PaneProcessProbe.launchFlags(onTerminalOf: group, agent: agent) else {
-            // Not the agent in the foreground (yet): try again on a later report.
-            return force ? [] : nil
+    /// Reads the options the pane's agent process was started with, for the resume command (#919), when that process is
+    /// not the one they were last read from, or for a new session. Beside the main thread, a moment after the report:
+    /// macOS once took 45 seconds to tell another program's arguments (#1291). Nothing changes when no such process is
+    /// found: a later report tries again.
+    private func readLaunchFlags(_ pane: Pane, session: AgentSession, isNew: Bool) {
+        if isNew { pane.agentFlagsProcess = nil }
+        guard pane.ssh == nil, !pane.isReadingAgentFlags, let group = pane.terminal?.foregroundProcessGroupID,
+              let started = PaneProcessProbe.startDate(of: group) else { return }
+        if !isNew, let last = pane.agentFlagsProcess, last.pid == group, last.startedAt == started { return }
+        pane.isReadingAgentFlags = true
+        let (agent, id) = (session.agent, session.sessionID)
+        DispatchQueue.global(qos: .utility).async { [weak self, weak pane] in
+            let flags = PaneProcessProbe.launchFlags(onTerminalOf: group, agent: agent)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let pane else { return }
+                    pane.isReadingAgentFlags = false
+                    // Another session meanwhile: its next report reads them.
+                    guard let flags, var session = pane.agentSession, session.agent == agent, session.sessionID == id else { return }
+                    pane.agentFlagsProcess = (group, started)
+                    let now = flags.isEmpty ? nil : flags
+                    guard now != session.flags else { return }
+                    session.flags = now
+                    pane.agentSession = session
+                    if self.agentHistory.record(session) { self.agentHistoryDirty = true }
+                    self.scheduleSave()
+                }
+            }
         }
-        pane.agentFlagsProcess = (group, started)
-        return flags
     }
 
     /// The agent was seen to exit on its own: nothing to resume later.

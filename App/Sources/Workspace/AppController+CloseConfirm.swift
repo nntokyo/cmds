@@ -14,7 +14,9 @@ extension Pane {
         switch PaneProcessProbe.foreground(of: group) {
         case .agent: return true
         case .other: return !PaneProcessProbe.multiplexers.contains(PaneProcessProbe.name(of: group) ?? "")
-        case .shell, .unknown: return false
+        case .shell: return false
+        // A program macOS does not tell about in time (#1291) may be at work; one that cannot be read is idle.
+        case .unknown: return PaneProcessProbe.startDate(of: group) != nil
         }
     }
 }
