@@ -108,9 +108,9 @@ final class BrowserAgentRenderingE2ETests: XCTestCase {
         XCTAssertEqual(taken.wait(timeout: .now() + 10), .success, "the picture is taken")
         Thread.sleep(forTimeInterval: 1)
         let events = try XCTUnwrap(seen(in: browserID, instance))
-        XCTAssertTrue(events.contains("agent"), "the page was loaded again: \(events)")
-        // From the first time it was drawn, not from the script: the picture may be done before the script runs.
-        let drawn = events.firstIndex(of: "visible") ?? 0
+        let agent = try XCTUnwrap(events.firstIndex(of: "agent"), "the page was loaded again: \(events)")
+        // From when it was last drawn before the script, not from the script: the picture may be done in between.
+        let drawn = events[..<agent].lastIndex(of: "visible") ?? agent
         XCTAssertFalse(events[drawn...].contains("hidden"), "hidden when the picture was done: \(events)")
     }
 
