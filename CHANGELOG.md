@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Browser (#1270): when an agent works on a page whose workspace you showed and left again, the page is drawn for it again
+  from its next call. Before, the agent found the page hidden and standing still until 20 seconds passed without a call.
+
 ## [0.171.0] - 2026-12-24
 
 ### Changed
@@ -22,11 +27,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Reading a pane's screen (#1267) costs less: the check for a line break in each row looks at the bytes instead of running
   a general text search, and the search for the agent's input box passes over most rows without a regular expression. The
   text read and the box found are the same.
-
-### Fixed
-
-- Browser (#1270): when an agent works on a page whose workspace you showed and left again, the page is drawn for it again
-  from its next call. Before, the agent found the page hidden and standing still until 20 seconds passed without a call.
 
 ### Added
 
