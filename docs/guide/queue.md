@@ -90,6 +90,9 @@ there shows a question or a dialog.
 Code on a server, reached with `ssh`, cmds reads the input box from the screen; when it sees no box there it says `unknown`, and
 `--if-empty` types nothing. A question on a server is not recognised, so a plain `cmds send` still goes in there.
 
+A numbered list for Codex or Antigravity goes in with `--enter` in one send: while the list waits in their input, cmds takes it for a
+question.
+
 ### Shell commands for a terminal pane
 
 `--shell` keeps a one-line shell command for a pane with no agent: a dev server's pane, a build or test terminal

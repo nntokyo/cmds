@@ -77,6 +77,32 @@ final class PaneInputStateTests: XCTestCase {
         XCTAssertEqual(PaneInputState.read(agent: .codex, rows: ["Pick skills", "› [x] one", "  [ ] two", "  enter to select"]), .dialog)
     }
 
+    /// Rules in a command's output above a real question look like an input box.
+    func testABoxInOutputHidesNoQuestion() {
+        let short = "     " + String(repeating: "─", count: 16)
+        let ask = [" Bash command", "", "   rm -r build", "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"]
+        let run = [" This run is larger than usual.", "", " Run anyway?", "", " ❯ Yes, run it", "   No, go back"]
+        for row in ["     > app@1.0 check", "     # Title", "     ❯ claude", "❯ "] {
+            let output = ["  ⎿  Summary", short, row, rule]
+            XCTAssertEqual(PaneInputState.read(agent: .claude, rows: output + ask), .question, row)
+            XCTAssertEqual(PaneInputState.read(agent: .claude, rows: output + run), .dialog, row)
+        }
+    }
+
+    func testAntigravityAsksAboutTheFolder() {
+        let trust = ["Do you trust the contents of this project?", "", "> Yes, I trust this folder", "  No, exit", "", "  ↑/↓ Navigate · enter Confirm"]
+        XCTAssertEqual(PaneInputState.read(agent: .antigravity, rows: trust), .dialog)
+        XCTAssertEqual(PaneInputState.read(agent: .antigravity, rows: trust.dropLast(2)), .dialog)
+    }
+
+    /// Codex's own output that names a key is no menu; a note typed below a question's options does not hide it.
+    func testCodexKeysAreReadBelowItsInputOnly() {
+        let output = ["• Run it and press Enter to continue.", "", "› Ask Codex to do anything", "", "  model · 90% left"]
+        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: output, runs: runs(output, faintRow: 2, from: 2)), .suggestion)
+        let note = ["Which one?", "  1. Red", "  2. Blue", "", "› Add notes", "", "  enter to submit answer"]
+        XCTAssertFalse([.empty, .suggestion, .typed].contains(PaneInputState.read(agent: .codex, rows: note)))
+    }
+
     func testKeysNamedOverTwoRows() {
         XCTAssertEqual(PaneInputState.read(agent: .claude, rows: ["Trust it", "  No", "  Yes", "Enter to con", "firm"]), .dialog)
     }
@@ -86,6 +112,7 @@ final class PaneInputStateTests: XCTestCase {
         let box = claude(["❯ "])
         XCTAssertEqual(PaneInputState.readRemote(rows: box + ["user@server:~$ rm -rf ./old"]), .unknown)
         XCTAssertTrue(PaneInputState.boxIsStale(box + ["user@server:~$ "]))
+        XCTAssertTrue(PaneInputState.boxIsStale(box + [" user@server  ~ \u{E0B0} "]))
         XCTAssertFalse(PaneInputState.boxIsStale(box + ["", "  ctx 40%"]))
     }
 

@@ -26,12 +26,19 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
     public static func read(agent: AgentKind?, rows: [String], runs: [[StyleRun]]? = nil, atEmptyPrompt: Bool? = nil) -> PaneInputState {
         guard let agent else { return atEmptyPrompt.map { $0 ? .empty : .typed } ?? .unknown }
         let screen = rows.joined(separator: "\n")
+        // Two rules in output with a `>` or `#` row between them look like a box. A real one has no question or dialog below it.
+        if agent != .codex, let box = AgentInputBox.claudeBox(rows), AgentPromptOptions.optionLine(rows[box.lowerBound]) == nil {
+            let below = Array(rows[(box.upperBound + 1)...]), text = below.joined(separator: "\n")
+            if AgentPromptOptions.asksThePerson(screen: text) || ScheduleRunTiming.showsChoice(screen: text) { return .question }
+            if showsDialog(below, agent: agent) { return .dialog }
+        }
         let listIsText = numberedRowsAreText(rows, agent: agent)
         if !listIsText, AgentPromptOptions.asksThePerson(screen: screen) { return .question }
         // One numbered row is enough only where no input box is.
         if agent != .codex, AgentInputBox.claudeBox(rows) == nil, ScheduleRunTiming.showsChoice(screen: screen) { return .question }
         // Codex marks the chosen row of a list as it marks its input.
-        if agent == .codex, showsMenuHint(rows, agent: agent) { return .dialog }
+        // A menu's keys are below it; above the input they are output.
+        if agent == .codex, showsMenuHint(AgentInputBox.codexRow(rows).map { Array(rows[($0 + 1)...]) } ?? rows, agent: agent) { return .dialog }
         switch ChatSendGate.verdict(rows: rows, runs: runs, agent: agent, menus: !listIsText) {
         case .question: return .question
         case .typed, .otherMode: return .typed
@@ -45,7 +52,9 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
     static func numberedRowsAreText(_ rows: [String], agent: AgentKind) -> Bool {
         if agent == .codex {
             // In a menu the last `›` row is the chosen option.
-            return AgentInputBox.codexRow(rows).map { AgentPromptOptions.optionLine(rows[$0]) == nil } ?? false
+            return AgentInputBox.codexRow(rows).map {
+                AgentPromptOptions.optionLine(rows[$0]) == nil && !showsMenuHint(Array(rows[($0 + 1)...]), agent: agent)
+            } ?? false
         }
         guard let box = AgentInputBox.claudeBox(rows) else { return false }
         // A choice drawn between rules like a box says which keys it takes; agy's may not.
@@ -56,8 +65,8 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
     static func showsMenuHint(_ rows: [String], agent: AgentKind) -> Bool {
         let end = rows.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(4).joined().filter { !$0.isWhitespace }.lowercased()
         // agy says "esc to cancel" while it works.
-        let hints = ["entertoconfirm", "entertoselect", "entertocontinue", "esctoexit", "esctoclose", "esctogoback", "esctodismiss"]
-            + (agent == .antigravity ? [] : ["esctocancel"])
+        let hints = ["entertoconfirm", "entertoselect", "entertocontinue", "entertosubmit", "esctoexit", "esctoclose", "esctogoback", "esctodismiss"]
+            + (agent == .antigravity ? ["enterconfirm", "enterselect"] : ["esctocancel"])
         return hints.contains { end.contains($0) }
     }
 
@@ -67,7 +76,8 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
         if showsMenuHint(rows, agent: agent) { return true }
         let shown = rows.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(12)
         // A choice without numbers: the marked row some rows below a question, and no rule right above it (that is a box).
-        guard let marked = shown.lastIndex(where: { "❯›".contains($0.drop { " │┃|".contains($0) }.first ?? " ") }),
+        let marks = agent == .antigravity ? "❯›>" : "❯›"
+        guard let marked = shown.lastIndex(where: { marks.contains($0.drop { " │┃|".contains($0) }.first ?? " ") }),
               marked > shown.startIndex, !AgentInputBox.isRule(shown[marked - 1]) else { return false }
         return shown[max(shown.startIndex, marked - 5)..<marked].contains { row in
             row.last { !" │┃|".contains($0) }.map { "?？".contains($0) } == true
@@ -86,7 +96,10 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
     /// Code indents what it shows below its box.
     public static func boxIsStale(_ rows: [String]) -> Bool {
         guard let box = AgentInputBox.claudeBox(rows) else { return false }
-        return rows[(box.upperBound + 1)...].contains { $0.first.map { !$0.isWhitespace } == true }
+        let below = rows[(box.upperBound + 1)...]
+        if below.contains(where: { $0.first.map { !$0.isWhitespace } == true }) { return true }
+        // A prompt that starts with a space (powerline). Not `%`: a status line ends in it.
+        return below.compactMap { $0.last { !$0.isWhitespace } }.last.map { "$#❯➜λ»\u{E0B0}".contains($0) } == true
     }
 
     /// Whether the empty box shows any text at all.

@@ -55,12 +55,13 @@ extension Pane {
             ? terminal.shellPromptState.flatMap { $0.atPrompt ? $0.isEmptyCommandLine : nil } : nil
         let rows = styled?.map(\.text) ?? live.components(separatedBy: "\n"), runs = styled?.map(\.runs)
         // Claude Code on a server, reached with a plain `ssh` or not reporting to cmds.
-        // The report of an agent that ended there stays for a while: its old box is not an input any more.
-        if ssh != nil, PaneInputState.boxIsStale(rows) { return (.unknown, typing) }
         if agent == nil, ssh != nil || group.map(PaneProcessProbe.isRemoteShell) == true {
             return (PaneInputState.readRemote(rows: rows, runs: runs), typing)
         }
-        return (PaneInputState.read(agent: agent, rows: rows, runs: runs, atEmptyPrompt: atPrompt), typing)
+        let state = PaneInputState.read(agent: agent, rows: rows, runs: runs, atEmptyPrompt: atPrompt)
+        // The report of an agent that ended on a server stays for a while: its old box is not an input any more.
+        if ssh != nil, state.takesText || state == .typed, PaneInputState.boxIsStale(rows) { return (.unknown, typing) }
+        return (state, typing)
     }
 
     /// A Claude Code subagent of the agent here is running.
