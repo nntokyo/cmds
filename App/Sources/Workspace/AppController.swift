@@ -529,8 +529,8 @@ final class AppController {
             if let openedBy { return openedBy }
             let running = peer.map { agentPaneInTime(runningProcess: $0, unreported: unreported) }
             if let pane = running?.pane { return pane.id }
-            if let caller, pane(id: caller)?.agentUsage != nil { return caller }
             if running?.late == true { throw RPCError(code: 409, message: PaneSendGate.Refusal.late.message) }
+            if let caller, pane(id: caller)?.agentUsage != nil { return caller }
             return nil
         }
         // The live rows: a view scrolled back over old output does not show the prompt that waits (#965).

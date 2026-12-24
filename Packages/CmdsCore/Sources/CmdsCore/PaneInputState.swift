@@ -147,7 +147,7 @@ public enum PaneSendGate {
             case .dialog: return "the agent in this pane shows a dialog or a menu instead of its input box; a person can send to it with --answer"
             case .notEmpty: return "the input holds text that was not sent"
             case .unreadable: return "cmds cannot tell whether the input is empty"
-            case .late: return "the pane shows a question or a dialog, and macOS is slow to tell which program sends this; try again in a moment"
+            case .late: return "macOS is slow to tell which program sends this, and an agent may not answer a question or a dialog; try again in a moment"
             }
         }
     }

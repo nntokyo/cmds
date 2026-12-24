@@ -43,7 +43,8 @@ extension Pane {
         // An SSH pane's processes are not here: what the agent there reports counts.
         let agent: AgentKind? = switch foreground {
         case .agent: group.flatMap(PaneProcessProbe.agentKind(of:)) ?? agentUsage?.agent ?? .other
-        case .unknown: agentUsage?.agent
+        // Late (#1301): there may be an agent, so its screen is read.
+        case .unknown: agentUsage?.agent ?? (agentInFrontInTime == nil ? .other : nil)
         case .shell, .other: nil
         }
         let screen = terminal.visibleText()
@@ -303,8 +304,6 @@ enum PaneProcessProbe {
         return found
     }
 
-    private static func isAgent(_ pid: pid_t) -> Bool { agentKind(of: pid) != nil }
-
     /// Another agent CLI `pid` runs ("Gemini CLI"), for the team board (#839); nil for anything else. Not part of
     /// `classify`: the typing rules do not know these agents' screens yet.
     static func otherAgentName(of pid: pid_t) -> String? {
@@ -378,7 +377,8 @@ enum PaneProcessProbe {
         var children = [pid_t](repeating: 0, count: 32)
         let count = children.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, Int32($0.count)) }
         return children.prefix(Int(max(0, count))).first { child in
-            child > 0 && bsdInfo(child).map { $0.pbi_pgid == info.pbi_pgid && $0.pbi_status != SZOMB } == true && isAgent(child)
+            guard child > 0, let its = bsdInfo(child), its.pbi_pgid == info.pbi_pgid, its.pbi_status != SZOMB else { return false }
+            return look(at: child) != .noAgent // late (#1301): it may be the agent, so the foreground is not known
         }
     }
 
