@@ -52,7 +52,8 @@ open -g -n --env CMDS_SUPPORT_DIR=/tmp/cmds-test --env CMDS_SYNC_DISABLED=1 --en
 cmds --socket /tmp/cmds-test/cmds.sock ls
 ```
 
-- Do not run `cmds.app/Contents/MacOS/cmds` directly: without the variables it opens the real workspaces and resumes agents.
+- Do not run `cmds.app/Contents/MacOS/cmds` directly: without the variables a
+  Release build opens the real workspaces and may resume their agents; a Debug build opens those of its own folder, `cmds-dev`.
 - Inside a cmds terminal, unset `CMDS_SOCKET_PATH`, `CMDS_CLI_PATH`, `CMDS_PANE_ID` and `CMDS_WORKSPACE_ID` before you use the
   test instance's CLI.
 - Stop only what you started, by its process id. Close only panes your test made.
