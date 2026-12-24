@@ -33,8 +33,9 @@ final class ChatTranscriptView: NSView {
 
     /// Made at one time; each message takes about 3 ms to make and lay out, in which the app does nothing else (#1280).
     static let pageSize = 60
-    /// Memory, and the time it takes to remove or place them again, grow with the views drawn (#1280).
-    static let maxDrawn = 400
+    /// Memory, and the time it takes to show the chat again after another workspace (about 1 ms each), grow with the
+    /// views drawn (#1280).
+    static let maxDrawn = 180
     /// How often the transcript is checked for new lines while the view is in a window.
     static let refreshInterval: TimeInterval = 1
 
