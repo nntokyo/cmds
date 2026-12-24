@@ -125,8 +125,12 @@ extension BrowserPane {
     /// off-screen window, so it has painted before the agent looks.
     func keepRenderingForAgent() async {
         noteAgentAction()
-        let wait = agentRendering.begin(webView, frames: responsiveView?.webViews ?? [])
-        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+        // Again after a wait: devices chosen meanwhile brought new frames.
+        for _ in 0..<3 {
+            let wait = agentRendering.begin(webView, frames: responsiveView?.webViews ?? [])
+            guard wait > 0 else { return }
+            try? await Task.sleep(for: .seconds(wait))
+        }
     }
 
     /// Runs an agent's call on the page (a script, a wait), keeping the page rendering until it returns, however long.

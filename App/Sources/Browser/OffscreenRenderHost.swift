@@ -13,6 +13,9 @@ final class OffscreenRenderHost {
     /// Called after a workspace's views left their off-screen window. Its terminals were in a window, so they missed the
     /// sizes given to those of hidden workspaces meanwhile (`WorkspaceContentViewController.sizeOffscreenPanes`, #1274).
     static var onRelease: (() -> Void)?
+    /// The size a hidden workspace's views will have when shown (nil: `root` is not a workspace's, or not known). Else its
+    /// terminals would go back to the size it was last shown with for as long as the page is in the off-screen window.
+    static var sizeWhenShown: ((_ root: NSView) -> NSSize?)?
 
     private let root: NSView
     private let window: RenderOnlyWindow
@@ -28,7 +31,8 @@ final class OffscreenRenderHost {
         guard view.window == nil else { return nil }
         let root = Self.root(of: view, below: nil)
         self.root = root
-        let size = root.frame.width >= 1 && root.frame.height >= 1 ? root.frame.size : Self.defaultSize
+        let size = Self.sizeWhenShown?(root)
+            ?? (root.frame.width >= 1 && root.frame.height >= 1 ? root.frame.size : Self.defaultSize)
         window = RenderOnlyWindow(offscreenAt: NSPoint(x: -20_000, y: -20_000), size: size)
         window.autorecalculatesKeyViewLoop = false
         window.hosts = 1
