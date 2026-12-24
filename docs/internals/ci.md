@@ -59,8 +59,10 @@ git switch master && git pull --ff-only && scripts/ci/deploy-site.sh
    site/public/download` (no download when `build/release` has the release's DMG), which also writes `latest.json` and
    `SHA256SUMS` for the appcast's release: they are not committed, and a deploy without them would remove them from
    the site;
-3. deploys hosting target `cmds` of project `startup-project-4f8f8` with your `firebase login`;
-4. checks the live site with `scripts/ci/check-live.sh`: the appcast and the four main pages are byte for byte the
+3. reads the feed on the website and refuses a new phased version whose `pubDate` is more than an hour old
+   ([release.md](release.md#phased-rollout)); `--dry-run` and `--offline` need the website for this too, `--way-back` does not;
+4. deploys hosting target `cmds` of project `startup-project-4f8f8` with your `firebase login`;
+5. checks the live site with `scripts/ci/check-live.sh`: the appcast and the four main pages are byte for byte the
    checkout's, and `latest.json` / `SHA256SUMS` name the same release.
 
 `--dry-run` stops before deploying. `scripts/ci/check-live.sh` on its own compares the live site with the checkout

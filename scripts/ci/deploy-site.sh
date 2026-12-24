@@ -6,6 +6,7 @@
 #   scripts/ci/deploy-site.sh --dry-run          # check and write latest.json / SHA256SUMS only
 #   scripts/ci/deploy-site.sh --offline          # without GitHub: no fetch, the release DMG from build/release
 #   scripts/ci/deploy-site.sh --offline --dmg F  # ... or from F
+#   scripts/ci/deploy-site.sh --way-back         # an older version again after a serious bug (release.md)
 #
 # Normally deploys only a clean checkout of origin/master, and checks the release DMG downloaded from GitHub.
 # --offline skips GitHub: the checkout must be a clean `master` (its last known origin/master or later local
@@ -16,12 +17,14 @@ cd "$(dirname "$0")/../.."
 dry=
 offline=
 dmg=
+way_back=
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
     --offline) offline=1 ;;
+    --way-back) way_back=1 ;;
     --dmg) dmg=${2:?--dmg needs a file}; shift ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -46,10 +49,17 @@ else
     --write-download-files site/public/download
 fi
 # A version that is not on the website yet needs a fresh pubDate: its groups are counted from it (#1302).
-live=$(mktemp)
-trap 'rm -f "$live"' EXIT
-curl -fsS https://cmds.n-n.tokyo/download/appcast.xml -o "$live" || { echo "cannot read the feed on the website" >&2; exit 1; }
-python3 -I scripts/ci/site_check.py --rollout site/public/download/appcast.xml --live-feed "$live"
+feed=site/public/download/appcast.xml
+if [ -n "$way_back" ]; then
+  # The date is old on purpose, and the website's own feed may be broken or gone: it is not asked for.
+  python3 -I scripts/ci/site_check.py --rollout "$feed"
+else
+  live=$(mktemp)
+  trap 'rm -f "$live"' EXIT
+  curl -fsS --max-time 30 https://cmds.n-n.tokyo/download/appcast.xml -o "$live" ||
+    { echo "cannot read the feed on the website (to put an older version back: --way-back)" >&2; exit 1; }
+  python3 -I scripts/ci/site_check.py --rollout "$feed" --live-feed "$live"
+fi
 rm -f site/public/download/*.dmg
 [ -n "$dry" ] && { echo "dry run: not deployed"; exit 0; }
 (cd site && firebase deploy --only hosting:cmds --project startup-project-4f8f8 --non-interactive)

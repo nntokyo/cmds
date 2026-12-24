@@ -27,7 +27,7 @@ if [ "${1:-}" = --critical ]; then
   case "$critical" in
     *.dmg|*.zip|-*) critical= ;;
   esac
-  [ "${#critical}" -ge 10 ] || { echo "--critical needs its reason in words: which published version, what is wrong" >&2; echo "$usage" >&2; exit 2; }
+  [ "${#critical}" -ge 10 ] || { echo "--critical needs its reason in words (at least 10 characters): which published version, what is wrong" >&2; echo "$usage" >&2; exit 2; }
   shift 2
 fi
 [ $# -ge 1 ] && [ $# -le 2 ] || { echo "$usage" >&2; exit 2; }

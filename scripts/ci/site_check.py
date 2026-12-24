@@ -22,7 +22,8 @@ of the same version, else today. --release --dmg-cache DIR keeps the downloaded 
 its SHA-256 is still the release asset's digest (GitHub API), so CI downloads a release once, not on every run:
 each download adds to the release's public download count. --built-dmg-dir DIR (with --dmg-cache) uses DIR's copy of
 the DMG instead, without any download, when its SHA-256 is the release asset's digest: on the Mac that built the
-release the check then never downloads. Exit status 0 when every check passes, 1 otherwise.
+release the check then never downloads. --rollout FEED only checks how that feed hands its version out (make-appcast.sh);
+with --live-feed FEED, the website's feed, a version newer than that one also needs a fresh date (deploy-site.sh). Exit status 0 when every check passes, 1 otherwise.
 """
 import argparse
 import base64
@@ -120,7 +121,7 @@ def published_at(fields):
         return None
     try:
         date = email.utils.parsedate_to_datetime(fields["date"][0])
-    except ValueError:
+    except (TypeError, ValueError):
         return None
     return date if date.tzinfo else date.replace(tzinfo=datetime.timezone.utc)
 
@@ -146,8 +147,8 @@ def rollout_problems(text, now=None, first_deploy=False):
     elif published > now + datetime.timedelta(minutes=5):
         problems.append(f"pubDate {fields['date'][0]} is in the future: nobody would get the version by itself until then")
     elif first_deploy and interval and now - published > MAX_AGE_AT_DEPLOY:
-        problems.append(f"pubDate {fields['date'][0]} is too old for a version not on the website yet: several groups would "
-                        "get it at once; put the feed of the version before back and run make-appcast.sh again")
+        problems.append(f"pubDate {fields['date'][0]} is too old for a version not on the website yet: the groups are "
+                        "counted from it, so the time between them would be shorter; put the feed of the version before back and run make-appcast.sh again")
     if critical and interval:
         problems.append("both a critical update and a phased rollout: a critical update goes to everyone at once")
     elif not critical and not interval:
@@ -367,7 +368,11 @@ def main():
     check_rollout_rule()
     if args.rollout:
         text = Path(args.rollout).read_text(encoding="utf-8")
-        first = bool(args.live_feed) and is_first_deploy(text, Path(args.live_feed).read_text(encoding="utf-8"))
+        try:
+            first = bool(args.live_feed) and is_first_deploy(text, Path(args.live_feed).read_text(encoding="utf-8"))
+        except (ET.ParseError, ValueError, IndexError) as error:
+            fail(f"cannot read the website's feed or the new one: {error} (to put an older version back: deploy-site.sh --way-back)")
+            return 1
         for problem in rollout_problems(text, first_deploy=first):
             fail(f"{args.rollout}: {problem}")
         return 1 if failures else 0
