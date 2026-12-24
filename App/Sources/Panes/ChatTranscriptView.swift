@@ -32,7 +32,7 @@ final class ChatTranscriptView: NSView {
     let composer = ChatComposerView()
 
     /// Made at one time; each message takes about 3 ms to make and lay out, in which the app does nothing else (#1280).
-    static let pageSize = 80
+    static let pageSize = 60
     /// Memory, and the time it takes to remove or place them again, grow with the views drawn (#1280).
     static let maxDrawn = 400
     /// How often the transcript is checked for new lines while the view is in a window.
@@ -1152,6 +1152,20 @@ final class ChatTranscriptView: NSView {
         guard endShown == nil else { return false }
         guard let document = scroll.documentView else { return true }
         return scroll.contentView.bounds.maxY >= document.frame.height - 24
+    }
+
+    /// At its bottom before a new size (a split, a resize): there again once the messages are laid out for it (#1297).
+    private var staysAtBottom = false
+
+    override func setFrameSize(_ newSize: NSSize) {
+        if loaded, window != nil, newSize != frame.size, !staysAtBottom, isScrolledToBottom {
+            staysAtBottom = true
+            DispatchQueue.main.async { [weak self] in
+                self?.staysAtBottom = false
+                self?.scrollToBottom()
+            }
+        }
+        super.setFrameSize(newSize)
     }
 
     private func scrollToBottom() {

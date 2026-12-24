@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat (#1280): cmds no longer stops for seconds in long conversations, however far back you went: each message is laid out by
+  itself and 60 are made at a time, also when you come back to a chat, change its text size or many messages come at once.
+  Page Up at the oldest message shown goes on into the earlier ones.
+- Chat (#1297): a chat at its newest message stays there when its pane is split or resized.
+
 ## [0.172.0] - 2026-12-25
 
 ### Added

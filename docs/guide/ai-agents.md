@@ -123,7 +123,7 @@ it; the text of closed tool calls is not searched; hits in the items behind **Sh
 after the count, about that many, and Return / ⌘G at the oldest shown hit, or ⇧Return / ⇧⌘G at the newest, shows them, then goes round to the other end),
 and **View › Bigger / Smaller / Actual Size** (⌘+ / ⌘− / ⌘0) change the text size of all chats. It follows the conversation as
 the agent works. Thinking, subagents' work and the reminders Claude Code adds for the agent are left out. Long
-conversations show their last 80 items; **Show Earlier** adds 80 older ones (400 are shown at a time; far back, or back in a chat you had scrolled up in, **Show Later** goes on to newer ones and the arrow at the bottom right goes to the newest). Only web and mail links in the chat open;
+conversations show their last 60 items; **Show Earlier** adds 60 older ones (400 are shown at a time; far back, or back in a chat you had scrolled up in, **Show Later** goes on to newer ones and the arrow at the bottom right goes to the newest). Only web and mail links in the chat open;
 others (files, other apps' links) stay plain text. A new session can be shown before its first message: the chat is
 empty until Claude Code writes the conversation. After `/clear` or a new `claude` in the pane, the chat switches to the
 new conversation (empty until its first message).

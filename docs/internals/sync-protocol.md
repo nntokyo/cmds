@@ -500,7 +500,7 @@ phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Anti
   failed?, images?, added?, removed?, time?}`; `kind` is a string (prompt, reply, tool, command, compacted,
   interrupted, notice, images, thinking), a newer one shows as a note. Tool results and command output are cut at
   2,000 characters, other text at 24,000; images are sent as a count only.
-- **Pages**: 200 items (the Mac's own chat view draws 80 at a time), fewer when their text passes 256 KB (`SyncChat.page`).
+- **Pages**: 200 items (the Mac's own chat view draws 60 at a time), fewer when their text passes 256 KB (`SyncChat.page`).
 - **`composer {agent, state, working, question?, options?, ownAnswer?}`**: what the message box may do now, from the agent's
   screen (`ChatSendGate`): `ready`, `question` (its numbered options), `typed`, `otherMode`, `notAtPrompt`, `working`
   (agy while it works), `notRunning`; an unknown state reads as not at the prompt. `ownAnswer` (#1282): the number of
