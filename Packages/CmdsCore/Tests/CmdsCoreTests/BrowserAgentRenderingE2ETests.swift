@@ -36,23 +36,31 @@ final class BrowserAgentRenderingE2ETests: XCTestCase {
                        true, "the page draws")
     }
 
-    /// Two pages of one hidden workspace are in one off-screen window: the second stays there when the 20 seconds of
-    /// the first end.
-    func testAPageStaysWhenTheOtherPagesTimeEnds() throws {
+    /// The picture of a page for the phone hosts the page in an off-screen window while it is taken. An agent that starts
+    /// on the page meanwhile shares that window, so the page is not hidden when the picture is done.
+    func testAPageStaysWhenAPictureOfItIsDone() throws {
         let instance = try SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")
         let page = try writePage()
-        let (workspaceID, terminalID) = try instance.createWorkspace(title: "e2e-two-pages")
+        let (workspaceID, terminalID) = try instance.createWorkspace(title: "e2e-picture")
         defer { instance.closeWorkspace(workspaceID) }
-        let first = try open(page, beside: terminalID, instance), second = try open(page, beside: terminalID, instance)
+        let browserID = try open(page, beside: terminalID, instance)
         let (otherID, _) = try instance.createWorkspace(title: "e2e-other")
         defer { instance.closeWorkspace(otherID) }
         Thread.sleep(forTimeInterval: 1)
 
-        XCTAssertEqual(try eval("document.visibilityState", in: first, instance)?.stringValue, "visible")
-        Thread.sleep(forTimeInterval: 12)
-        XCTAssertEqual(try eval("(seen.length = 0, document.visibilityState)", in: second, instance)?.stringValue, "visible")
-        Thread.sleep(forTimeInterval: 11)  // 23 s after the first page's call, 11 s after the second's
-        XCTAssertEqual(try seen(in: second, instance), [], "never hidden meanwhile")
+        let taken = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            let phone = try? SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")  // its own connection: a call blocks one
+            let picture = try? phone?.api.call("debug.page_snapshot", params: ["pane": .string(browserID)])
+            if picture?["png_base64"]?.stringValue?.isEmpty == false { taken.signal() }
+        }
+        Thread.sleep(forTimeInterval: 0.2)  // the picture gives the page half a second to paint
+        _ = try eval("seen.push('agent')", in: browserID, instance)
+        XCTAssertEqual(taken.wait(timeout: .now()), .timedOut, "the agent started while the picture was being taken")
+        XCTAssertEqual(taken.wait(timeout: .now() + 10), .success, "the picture is taken")
+        Thread.sleep(forTimeInterval: 1)
+        let events = try XCTUnwrap(seen(in: browserID, instance))
+        XCTAssertFalse(events.drop { $0 != "agent" }.contains("hidden"), "hidden when the picture was done: \(events)")
     }
 
     // MARK: Helpers

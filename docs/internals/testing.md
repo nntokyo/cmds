@@ -741,7 +741,8 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
 - A page an agent works on while its workspace is not shown (#1270): against an isolated instance,
   `CMDS_BROWSER_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter BrowserAgentRenderingE2ETests`
   (in `Packages/CmdsCore`) runs a script on the hidden page, shows its workspace, leaves it and checks that the next
-  script finds the page visible and drawing.
+  script finds the page visible and drawing; and that a page an agent starts on while the phone's picture of it is taken
+  is not hidden when the picture is done.
 
 - Browsing files panes (#26 phase 4): `SyncListingTests` (CmdsCore) covers the messages, paths, the listing (order,
   cap, hidden items, links, pipes, permissions) and the files sent, on a temporary folder. On the phone side, `-mock`

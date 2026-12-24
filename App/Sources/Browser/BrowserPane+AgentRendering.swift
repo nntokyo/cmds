@@ -32,13 +32,13 @@ final class AgentRendering {
         if self.webView !== webView { end() }
         self.webView = webView
         if until == nil { Self.setOcclusionDetection(webView, enabled: false) }
-        // The page left the off-screen window meanwhile: its workspace was shown (and maybe left again, so the page is
-        // in no window), or a snapshot or another pane's agent hosts it in a window of its own (#1270).
+        // The page left the off-screen window meanwhile: its workspace was shown, and maybe left again, so the page is in
+        // no window now or in the one a picture for the phone opened (#1270).
         if let old = host, !old.holds(webView) {
             old.release()
             host = nil
         }
-        // In an off-screen window another host opened: share it, so the page stays there when that one ends.
+        // In the window such a picture opened: share it, so the page stays there when the picture is done.
         let wasInNoWindow = webView.window == nil
         if host == nil { host = OffscreenRenderHost(hosting: webView) }
         let hosted = wasInNoWindow && host != nil
