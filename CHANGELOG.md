@@ -23,8 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Browser (#1270): when an agent works on a page whose workspace you showed and left again, the page keeps being drawn for
-  it. Before, the agent found it hidden and standing still until 20 seconds passed without a call.
+- Browser (#1270): when an agent works on a page whose workspace you showed and left again, the page is drawn for it again
+  from its next call. Before, the agent found the page hidden and standing still until 20 seconds passed without a call.
 
 ### Added
 

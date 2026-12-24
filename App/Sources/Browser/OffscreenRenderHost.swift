@@ -50,6 +50,9 @@ final class OffscreenRenderHost {
         return root
     }
 
+    /// Whether `view` is in this host's window now: not after its workspace was shown in the main window.
+    func holds(_ view: NSView) -> Bool { view.window === window }
+
     func release() {
         window.hosts -= 1
         guard window.hosts == 0 else { return }

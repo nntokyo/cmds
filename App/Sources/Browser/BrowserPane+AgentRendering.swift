@@ -32,17 +32,16 @@ final class AgentRendering {
         if self.webView !== webView { end() }
         self.webView = webView
         if until == nil { Self.setOcclusionDetection(webView, enabled: false) }
-        var hosted = false
-        // The workspace was shown meanwhile and hidden again: the page left the off-screen window for the main one and
-        // is in none now, so the old host shows nothing.
-        if let old = host, webView.window == nil {
+        // The page left the off-screen window meanwhile: its workspace was shown (and maybe left again, so the page is
+        // in no window), or a snapshot or another pane's agent hosts it in a window of its own (#1270).
+        if let old = host, !old.holds(webView) {
             old.release()
             host = nil
         }
-        if host == nil, webView.window == nil, let new = OffscreenRenderHost(hosting: webView) {
-            host = new
-            hosted = true
-        }
+        // In an off-screen window another host opened: share it, so the page stays there when that one ends.
+        let wasInNoWindow = webView.window == nil
+        if host == nil { host = OffscreenRenderHost(hosting: webView) }
+        let hosted = wasInNoWindow && host != nil
         until = Date().addingTimeInterval(Self.linger)
         endTimer?.invalidate()
         endTimer = Timer.scheduledTimer(withTimeInterval: Self.linger, repeats: false) { [weak self] _ in
