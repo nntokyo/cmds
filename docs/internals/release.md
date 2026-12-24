@@ -137,7 +137,8 @@ notifications. Check them on the signed build before publishing it.
    Check terminal, browser, preview, sync with a phone, notifications, Install Command Line Tool…, and that
    cmds › Check for Updates… is enabled.
 7. `scripts/release/make-appcast.sh build/release/cmds-X.Y.Z.dmg [notes.html]` writes and signs
-   `site/public/download/appcast.xml` ([Automatic updates](#automatic-updates)); commit it.
+   `site/public/download/appcast.xml` ([Automatic updates](#automatic-updates)); commit it. The version then goes out in
+   groups ([Phased rollout](#phased-rollout)), counted from this moment, so write the feed right before steps 8 to 10.
 8. Tag the commit `vX.Y.Z` and push the tag.
 9. GitHub release for the tag with the CHANGELOG section and the DMG attached (`gh release create vX.Y.Z
    build/release/cmds-X.Y.Z.dmg --notes-file <section>`). It must exist before the appcast is deployed: the
@@ -172,6 +173,7 @@ Info.plist keys are in `project.yml`).
 - **Where it runs**: only in builds signed with the Developer ID (releases). Debug and local Release builds and
   isolated instances (`CMDS_SUPPORT_DIR`) never update themselves; `CMDS_UPDATE_FEED_URL` points an isolated instance
   at a test feed and makes it check at launch.
+- **Who gets it when**: in groups over a day, or everyone at once ([Phased rollout](#phased-rollout)).
 - **Tools**: `generate_keys`, `sign_update`, `generate_appcast` are in
   `build/<derived data>/SourcePackages/artifacts/sparkle/Sparkle/bin/` after any build.
 - **End-to-end test** (before a release that changes the updater): export the release candidate (Developer ID) and a
@@ -186,25 +188,60 @@ Info.plist keys are in `project.yml`).
   defaults domain even for isolated instances: the test needs automatic download on there, and afterwards delete only
   the `SU*` keys the test added. A feed edited after signing must be refused (no download).
 
+### Phased rollout
+
+From 0.172.1 on a new version goes out in steps, so that a serious bug reaches few people before it is noticed (#1302).
+`make-appcast.sh` writes `sparkle:phasedRolloutInterval` 14400: Sparkle puts every Mac into one of 7 groups at random, and
+one more group gets the version every 4 hours after `pubDate`.
+
+| Hours after `pubDate` | 0 | 4 | 8 | 12 | 16 | 20 | 24 |
+|---|---|---|---|---|---|---|---|
+| Groups that get it | 1 of 7 | 2 | 3 | 4 | 5 | 6 | all |
+
+- A Mac looks once a day, so the last ones get it up to about 2 days after the release. Normally the next version waits until then.
+- cmds › Check for Updates… gives the version to everyone at once, whatever the group.
+- `make-appcast.sh --critical` writes `sparkle:criticalUpdate` instead: everyone gets the version at the next check. It is for
+  a fix of a serious bug and for an urgent security fix only. Its window has no Skip This Version and no Install on Quit.
+- Without an interval, or without a date Sparkle can read, Sparkle gives the version to everyone at once and says nothing.
+  `make-appcast.sh` therefore does not write such a feed, and `site_check.py` stops the deploy. Feeds up to build 202 have no
+  interval and stay allowed, for the way back.
+
+**What to look at 1, 4, 8 and 24 hours after the release:**
+
+1. A test copy of the version before (isolated, see the end-to-end test above) finds the new version by hand, installs it when
+   it quits, and starts again with its workspaces.
+2. New GitHub issues, and comments on open ones, about starting, updating, lost data or freezing.
+3. The download count of the DMG (`gh api repos/nntokyo/cmds/releases/tags/vX.Y.Z --jq '.assets[] | [.name, .download_count]'`).
+   It should rise from look to look; if it stands still, check the feed and the download link.
+
+If one of them shows a serious bug, go to the next section at once.
+
+To test the groups, use a test feed and `APPCAST_PUBDATE`. The group (`SUUpdateGroupIdentifier`, modulo 7), the last check and a
+skipped version are in the `tokyo.n-n.cmds` defaults, which the cmds in use shares: note them first and put them back afterwards.
+
 ### Way back after a serious bug
 
 For a bug that loses data, stops cmds from starting, or puts people at risk, in this order:
 
 1. **Put the version before back on the website at once.** The feed is signed as a whole, so its old file is used as it is:
    `git show vX.Y.Z:site/public/download/appcast.xml`. Put the pages back in the same commit
-   (`scripts/release/update-site.py` with that version's DMG and `--date` with the day of its release), because `deploy-site.sh` deploys only a clean `master` whose
-   pages match the feed. Then check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes),
+   (`scripts/release/update-site.py` with that version's DMG and `--date` with the day of its release), because
+   `deploy-site.sh` deploys only a clean `master` whose pages match the feed. Then check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes),
    and mark that version as the latest release on GitHub.
-2. **Prepare a fix with a higher build number**, without the usual day of waiting for reports. Sparkle never installs a
+2. **Prepare a fix with a higher build number** (`make-appcast.sh --critical`), without the usual day of waiting for reports. Sparkle never installs a
    lower build, so only a fix helps a Mac that already has the bad version.
 3. **Publish the fix once the maintainer has decided so.** The checks before a release stay the same.
 
-**A Mac that has already downloaded the bad version still installs it when cmds quits**, whatever the feed says by then
-(tested once with a test feed on 2026-12-25, #1302). While a downloaded update waits, Sparkle 2.10.1 does not read the feed
-again (`SPUUpdater`, `checkForUpdatesWithDriver`), and nothing on our side can cancel it. Such a Mac gets the fix from the bad version's own check, or by hand from
-the website. A person can also drop the waiting update: cmds › Check for Updates… shows it, and Skip This Version cancels it
-(from Sparkle's `SPUUserDriver.h` and source, not tried yet). If the bad version may not
-start, say all this on the release page and the website, next to the download of the version before.
+Groups that have not got the bad version yet then no longer get it. **A Mac that has already downloaded it still installs it when
+cmds quits**, whatever the feed says by then: while a downloaded update waits, Sparkle 2.10.1 does not read the feed again.
+**Nothing on our side can cancel it.** The person can: cmds › Check for Updates… shows the waiting version, and Skip This Version
+drops it. The fix still reaches that Mac, because only the skipped version is left out. A critical update cannot be skipped, so a bad
+critical update can only be replaced by the next fix.
+
+After the bad version is installed, a Mac gets the fix from that version's own check, or by hand from the website. If the bad
+version may not start, say so on the release page and the website, next to the download of the version before.
+
+TESTED
 
 ### Website (cmds.n-n.tokyo)
 
