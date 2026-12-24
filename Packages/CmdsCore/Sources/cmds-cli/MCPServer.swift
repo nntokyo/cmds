@@ -482,6 +482,11 @@ final class MCPServer {
             // With enter, no text presses Return alone.
             var text = enter && (arguments["text"] ?? .null) == .null ? "" : try argument(arguments, "text", allowEmpty: enter)
             if enter { text += "\n" }
+            // An app from before if_empty would ignore it and type.
+            if arguments["if_empty"]?.boolValue == true,
+               try call("pane.read_text", ["pane": .string(pane), "openedBy": envPane.json, "withInput": true], Self.requestTimeout)["input"] == nil {
+                throw ToolError(message: "the cmds that is running does not know if_empty; nothing was typed (cmds needs an update)")
+            }
             let sent = try call("pane.send_text", ["pane": .string(pane), "text": .string(text), "openedBy": envPane.json,
                                                    "ifEmpty": arguments["if_empty"]?.boolValue == true ? true : nil],
                                 Self.requestTimeout)

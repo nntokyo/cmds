@@ -81,7 +81,7 @@ there shows a question or a dialog.
 
 | To do | Before | Now |
 |---|---|---|
-| Answer a question on screen for a person | `cmds send --pane p3 1` | `cmds send --pane p3 --answer 1` |
+| Answer a question on screen (a person's terminal only) | `cmds send --pane p3 1` | `cmds send --pane p3 --answer 1` |
 | Send only when nobody's text is in the way | type a character and look (never do this) | `cmds send --pane p3 --if-empty --enter 'Run the tests'` |
 | See what the input holds | read the screen | `cmds read --pane p3 --json`, field `input.state` |
 

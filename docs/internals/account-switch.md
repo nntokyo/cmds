@@ -114,7 +114,7 @@ The existing check (`AgentInputBox`) is hardened, not replaced:
 - **Shells** keep today's rule: never into a half-typed command (`PaneReadiness`). Without OSC 133 marks, cmds cannot
   always tell; that risk is named in the guide.
 - **Raw `cmds send`** from an agent (a pane's own CLI, MCP `terminal_send`) is refused while the pane shows a numbered
-  choice, a permission prompt or the account question. The person's own `cmds send` from a plain terminal is unchanged.
+  choice, a permission prompt or the account question. The person's own `cmds send` from a plain terminal needs `--answer` there (#1305).
 
 ### Work in progress is not killed, and jobs are not duplicated
 

@@ -48,7 +48,7 @@ user answers" when all of these hold:
 - the target's live rows (not a view scrolled back over old output) show `choiceOnScreen`, a permission prompt or an
   account question.
 
-A person's `cmds send` from a terminal without an agent is unchanged.
+A person's `cmds send` from a terminal without an agent needs `--answer` there (#1305).
 
 **agy** stays untyped (`hold → .otherProgram`). **Shells** keep `PaneReadiness.isShellReady`.
 

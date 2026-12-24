@@ -37,7 +37,34 @@ final class PaneInputStateTests: XCTestCase {
         // Choices without numbers.
         let dialog = [rule, " This run is larger than usual.", "", " Run anyway?", "", " ❯ Yes, run it", "   No, go back", "", " Enter to confirm · Esc to cancel"]
         XCTAssertEqual(PaneInputState.read(agent: .claude, rows: dialog), .dialog)
-        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: ["Loading"]), .unknown)
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: [" Run anyway?", "", " ❯ Yes, run it", "   No, go back"]), .dialog)
+        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: ["Update available", "  Press enter to continue"]), .dialog)
+    }
+
+    /// No input box is no proof of a dialog: these took text before, and must still.
+    func testAMissingBoxIsNotADialog() {
+        for agent in [AgentKind.claude, .codex, .antigravity] {
+            for rows in [[], ["Loading"], ["Reviewing the files", "Is it done?", "All 12 tests pass."], ["user@server:~$ "]] {
+                XCTAssertEqual(PaneInputState.read(agent: agent, rows: rows), .unknown, "\(agent) \(rows)")
+            }
+        }
+        // A status line with rules of its own hides the box from cmds.
+        let status = ["Shall I go on?", "", rule, "❯ yes", rule, "  main", rule, "  ctx 40%", rule]
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: status), .unknown)
+        XCTAssertEqual(PaneInputState.read(agent: .antigravity, rows: ["⢿  Generating...", "esc to cancel"]), .unknown)
+    }
+
+    /// `cmds send '1. …'` and then Return: the second one must not take the first for a question.
+    func testATypedNumberIsNotAQuestion() {
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: claude(["❯ 1. テストを直す"])), .typed)
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: claude(["❯ 1.5 倍にして"])), .typed)
+        let codex = ["› 1. fix the test", "", "• Done.", "", "› Ask Codex to do anything", "", "  model · 90% left"]
+        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: codex, runs: runs(codex, faintRow: 4, from: 2)), .suggestion)
+    }
+
+    func testOnlyCtrlCOrEscAloneStops() {
+        XCTAssertTrue(PaneSendGate.onlyStops("\u{3}") && PaneSendGate.onlyStops("\u{1b}"))
+        for text in ["", "\n", "\u{3}\n", "\u{1b}[B", "y"] { XCTAssertFalse(PaneSendGate.onlyStops(text), text.debugDescription) }
     }
 
     func testShells() {

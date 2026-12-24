@@ -12,9 +12,9 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
     case typed
     /// A question only the person answers: a permission prompt or a choice.
     case question
-    /// Claude Code or Antigravity without its input box: a dialog, a menu, or not started yet.
+    /// The agent shows a dialog or a menu in place of its input box ("Run anyway?").
     case dialog
-    /// Something else runs in front, or cmds cannot tell (an SSH pane without an agent).
+    /// Something else runs in front, or cmds cannot tell (an agent still starting, `claude -p`, a server without an agent).
     case unknown
 
     /// Text can go in without joining, answering or closing anything.
@@ -22,17 +22,35 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
 
     /// - Parameter agent: the agent in front, nil for none.
     /// - Parameter runs: the rows' styles; without them a suggestion counts as typed (the safe side).
-    /// - Parameter atEmptyPrompt: a shell is in front and its cursor sits right after the prompt; nil: no shell in front.
+    /// - Parameter atEmptyPrompt: a shell in front reports an empty command line; nil: no shell in front, or it reports nothing.
     public static func read(agent: AgentKind?, rows: [String], runs: [[StyleRun]]? = nil, atEmptyPrompt: Bool? = nil) -> PaneInputState {
         guard let agent else { return atEmptyPrompt.map { $0 ? .empty : .typed } ?? .unknown }
         let screen = rows.joined(separator: "\n")
-        if AgentPromptOptions.asksThePerson(screen: screen) || ScheduleRunTiming.showsChoice(screen: screen) { return .question }
+        if AgentPromptOptions.asksThePerson(screen: screen) { return .question }
+        // One numbered row is enough only where no input box is: `❯ 1. …` in the box is text somebody typed, and Codex shows
+        // earlier messages as `› 1. …`.
+        if agent != .codex, AgentInputBox.claudeBox(rows) == nil, ScheduleRunTiming.showsChoice(screen: screen) { return .question }
         switch ChatSendGate.verdict(rows: rows, runs: runs, agent: agent) {
         case .question: return .question
         case .typed, .otherMode: return .typed
         case .ready: return showsSuggestion(rows, agent: agent) ? .suggestion : .empty
-        // Codex draws no box cmds can be sure of.
-        case .notAtPrompt: return agent == .claude || agent == .antigravity ? .dialog : .unknown
+        case .notAtPrompt: return showsDialog(rows, agent: agent) ? .dialog : .unknown
+        }
+    }
+
+    /// Signs of a dialog, where no input box is found. A missing box alone says little: `claude -p`, an agent still starting,
+    /// a status line with rules in it, and an agent that ended on a server all look like that.
+    static func showsDialog(_ rows: [String], agent: AgentKind) -> Bool {
+        let shown = rows.filter { !$0.allSatisfy(\.isWhitespace) }.suffix(12)
+        // agy says "esc to cancel" while it works.
+        let hints = ["enter to confirm", "enter to select", "enter to continue", "esc to exit", "esc to close", "esc to go back"]
+            + (agent == .antigravity ? [] : ["esc to cancel"])
+        if shown.contains(where: { row in hints.contains { row.lowercased().contains($0) } }) { return true }
+        // A choice without numbers: the marked row some rows below a question, and no rule right above it (that is a box).
+        guard let marked = shown.lastIndex(where: { "❯›".contains($0.drop { " │┃|".contains($0) }.first ?? " ") }),
+              marked > shown.startIndex, !AgentInputBox.isRule(shown[marked - 1]) else { return false }
+        return shown[max(shown.startIndex, marked - 5)..<marked].contains { row in
+            row.last { !" │┃|".contains($0) }.map { "?？".contains($0) } == true
         }
     }
 
@@ -77,7 +95,7 @@ public enum PaneSendGate {
             switch self {
             case .composing: return "an input method is converting text in this pane"
             case .personTyping: return "someone typed in this pane in the last 10 seconds"
-            case .question: return "the pane shows a question that a person answers; a person can send the answer with --answer"
+            case .question: return "the pane shows a question that a person answers; a person can answer it with --answer"
             case .dialog: return "the agent in this pane shows a dialog or a menu instead of its input box; a person can send to it with --answer"
             case .notEmpty: return "the input holds text that was not sent"
             case .unreadable: return "cmds cannot tell whether the input is empty"
@@ -87,6 +105,10 @@ public enum PaneSendGate {
 
     /// How every refusal's message starts; `cmds send` exits 4 for it.
     public static let messageStart = "not typed ("
+
+    /// Ctrl-C or Esc alone: an agent stops a program in a pane it opened with it, also one that shows a dialog. It never
+    /// says yes to anything.
+    public static func onlyStops(_ text: String) -> Bool { text == "\u{3}" || text == "\u{1b}" }
 
     /// - Parameter answer: the sender means to answer the question or act on the dialog.
     public static func refusal(state: PaneInputState, composing: Bool, personTyping: Bool, ifEmpty: Bool, answer: Bool) -> Refusal? {

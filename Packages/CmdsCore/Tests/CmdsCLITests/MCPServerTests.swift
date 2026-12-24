@@ -592,6 +592,21 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(requests.last?.params["text"] ?? nil, .string("\n"))
     }
 
+    /// #1305: an app that does not know `if_empty` would type all the same, so nothing is sent to it.
+    func testTerminalSendIfEmpty() throws {
+        openers["p9"] = "p1"
+        paneKinds["p9"] = .terminal
+        replies["pane.read_text"] = .object(["text": "~ %"])
+        let server = server()
+        XCTAssertEqual(callTool(server, "terminal_send", #"{"pane":"p9","text":"ls","if_empty":true}"#)?["isError"], .bool(true))
+        XCTAssertFalse(requests.contains { $0.method == "pane.send_text" })
+        replies["pane.read_text"] = .object(["text": "~ %", "input": .object(["state": "empty"])])
+        XCTAssertEqual(text(callTool(server, "terminal_send", #"{"pane":"p9","text":"ls","if_empty":true}"#)), "Typed into p9.")
+        XCTAssertEqual(requests.last?.params["ifEmpty"] ?? nil, .bool(true))
+        _ = callTool(server, "terminal_send", #"{"pane":"p9","text":"ls"}"#)
+        XCTAssertNil(requests.last?.params["ifEmpty"] ?? nil)
+    }
+
     func testTerminalWaitWaitsForTheCommandTypedLast() throws {
         openers["p9"] = "p1"
         paneKinds["p9"] = .terminal
