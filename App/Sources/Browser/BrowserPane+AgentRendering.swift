@@ -9,7 +9,8 @@ import WebKit
 /// switched the shown workspace to get it drawn. For `AgentRendering.linger` after the last such call:
 /// - the web view ignores its window being covered (WebKit's `_setWindowOcclusionDetectionEnabled:`, used only when
 ///   WebKit has it, like `_webProcessIdentifier`), and
-/// - a pane in no window (its workspace not shown) is hosted in an off-screen window (`OffscreenRenderHost`).
+/// - a pane in no window (its workspace not shown) is hosted in an off-screen window (`OffscreenRenderHost`), also
+///   when it leaves its window meanwhile (`webViewLeftWindow`).
 /// Then WebKit's normal throttling returns, so panes nobody works on cost nothing.
 @MainActor
 final class AgentRendering {
@@ -17,6 +18,8 @@ final class AgentRendering {
 
     private weak var webView: WKWebView?
     private var host: OffscreenRenderHost?
+    /// When the page was last put into an off-screen window.
+    private var hostedAt: Date?
     private var endTimer: Timer?
     private(set) var until: Date?
     /// Agent calls still running on the page (`whileAgentWorks`): a script waiting longer than `linger` keeps the page
@@ -25,13 +28,28 @@ final class AgentRendering {
 
     var isActive: Bool { until.map { Date() < $0 } ?? false }
 
-    /// Keeps `webView` rendering for `linger` from now. Returns true when it was put into an off-screen window just now
+    /// Keeps `webView` rendering for `linger` from now. Returns true when it was put into an off-screen window just now,
+    /// here or as it left its window
     /// (give it a moment to paint).
     @discardableResult
     func begin(_ webView: WKWebView) -> Bool {
         if self.webView !== webView { end() }
         self.webView = webView
         if until == nil { Self.setOcclusionDetection(webView, enabled: false) }
+        hostOffScreen(webView)
+        until = Date().addingTimeInterval(Self.linger)
+        endTimer?.invalidate()
+        endTimer = Timer.scheduledTimer(withTimeInterval: Self.linger, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.running > 0, let webView = self.webView { self.begin(webView) } else { self.end() }
+            }
+        }
+        return host != nil && hostedAt.map { Date().timeIntervalSince($0) < 0.5 } ?? false  // `paintDelay`
+    }
+
+    /// Puts `webView` into an off-screen window when it is in none.
+    private func hostOffScreen(_ webView: WKWebView) {
         // The page is no longer in this host's window, as its workspace was shown: it is in the main window, in none (the
         // workspace was left again) or in the one a picture for the phone opened (#1270).
         if let old = host, !old.holds(webView) {
@@ -41,16 +59,20 @@ final class AgentRendering {
         // In the window such a picture opened: share it, so the page stays there when the picture is done.
         let wasInNoWindow = webView.window == nil
         if host == nil { host = OffscreenRenderHost(hosting: webView) }
-        let hosted = wasInNoWindow && host != nil
-        until = Date().addingTimeInterval(Self.linger)
-        endTimer?.invalidate()
-        endTimer = Timer.scheduledTimer(withTimeInterval: Self.linger, repeats: false) { [weak self] _ in
+        if wasInNoWindow { hostedAt = Date() }
+    }
+
+    /// The page left its window. When that was its workspace being left during an agent's call or `linger`, it is hosted
+    /// again, for what is left of that time (#1273). A turn of the main queue later: a pane that only moves within the
+    /// window is back in it by then, and one that was closed, or taken out by `end`, no longer renders for an agent.
+    func webViewLeftWindow() {
+        guard until != nil else { return }
+        DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.running > 0, let webView = self.webView { self.begin(webView) } else { self.end() }
+                guard let self, self.until != nil, let webView = self.webView, webView.window == nil else { return }
+                self.hostOffScreen(webView)
             }
         }
-        return hosted
     }
 
     func callStarted() { running += 1 }

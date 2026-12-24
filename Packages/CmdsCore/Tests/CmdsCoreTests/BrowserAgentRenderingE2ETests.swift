@@ -27,13 +27,61 @@ final class BrowserAgentRenderingE2ETests: XCTestCase {
         XCTAssertEqual(try eval("document.visibilityState", in: browserID, instance)?.stringValue, "visible", "hosted off screen")
 
         try show(workspaceID)
-        XCTAssertEqual(try eval("(seen.length = 0, document.visibilityState)", in: browserID, instance)?.stringValue, "visible", "shown")
+        XCTAssertEqual(try eval("document.visibilityState", in: browserID, instance)?.stringValue, "visible", "shown")
 
         try show(otherID)  // well within the 20 s the page is kept rendering
         XCTAssertEqual(try eval("document.visibilityState", in: browserID, instance)?.stringValue, "visible", "hosted again")
-        XCTAssertEqual(try seen(in: browserID, instance), ["hidden", "visible"], "leaving hid the page, the script brought it back")
         XCTAssertEqual(try eval("new Promise((done) => requestAnimationFrame(() => done(true)))", in: browserID, instance)?.boolValue,
                        true, "the page draws")
+
+        try show(workspaceID)
+        _ = try instance.api.call("workspace.select", params: ["id": .string(otherID)])
+        XCTAssertEqual(try eval("document.visibilityState", in: browserID, instance)?.stringValue, "visible", "right after leaving")
+    }
+
+    /// The workspace is shown and left while a script runs, then once more after it (#1273): no other call helps the page.
+    func testAPageKeepsDrawingWhenItsWorkspaceIsLeftDuringACall() throws {
+        let instance = try SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")
+        let page = try writePage()
+        let (workspaceID, terminalID) = try instance.createWorkspace(title: "e2e-during")
+        defer { instance.closeWorkspace(workspaceID) }
+        let browserID = try open(page, beside: terminalID, instance)
+        let (otherID, _) = try instance.createWorkspace(title: "e2e-other")
+        defer { instance.closeWorkspace(otherID) }
+        Thread.sleep(forTimeInterval: 1)
+        _ = try eval("""
+            (window.frames_ = [], window.tick = () => { frames_.push(performance.now()); requestAnimationFrame(tick) }, tick(), true)
+            """, in: browserID, instance)
+        /// Frames of the page's last second.
+        let lastSecond = "frames_.filter((t) => t > performance.now() - 1000).length"
+
+        final class Answer: @unchecked Sendable { var frames: Int? }  // written before `answered` is signalled
+        let answer = Answer(), answered = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            let agent = try? SyncE2EInstance(pairingVariable: "CMDS_BROWSER_E2E_PAIRING")  // its own connection: a call blocks one
+            let result = try? agent?.api.call("browser.eval", params: [
+                "pane": .string(browserID), "timeout": 15,
+                "script": .string("new Promise((done) => setTimeout(() => done(\(lastSecond)), 5000))"),
+            ])
+            answer.frames = result?["value"]?.intValue
+            answered.signal()
+        }
+        func showAndLeave() throws {
+            _ = try instance.api.call("workspace.select", params: ["id": .string(workspaceID)])
+            Thread.sleep(forTimeInterval: 1)
+            _ = try instance.api.call("workspace.select", params: ["id": .string(otherID)])
+        }
+        Thread.sleep(forTimeInterval: 1)
+        try showAndLeave()
+        XCTAssertEqual(answered.wait(timeout: .now()), .timedOut, "the script was still running when the workspace was left")
+        XCTAssertEqual(answered.wait(timeout: .now() + 15), .success, "the script answers")
+        XCTAssertGreaterThan(try XCTUnwrap(answer.frames, "no answer"), 10, "frames in the script's last second")
+
+        try showAndLeave()  // within the 20 s after the call
+        Thread.sleep(forTimeInterval: 2)
+        // Only frames from before this script: it would host the page itself, and wait half a second for it to paint.
+        let earlier = "frames_.filter((t) => t > performance.now() - 1500 && t < performance.now() - 700).length"
+        XCTAssertGreaterThan(try XCTUnwrap(eval(earlier, in: browserID, instance)?.intValue), 10, "frames after the call")
     }
 
     /// The picture of a page for the phone hosts the page in an off-screen window while it is taken. An agent that starts

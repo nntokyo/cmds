@@ -356,10 +356,12 @@ final class WorkspaceContentViewController: NSViewController {
         }
     }
 
-    /// Panes on screen: the selected workspace's, or those of every tile.
+    /// Panes on screen: the selected workspace's, or those of every tile. In this window: the page of a hidden tab an agent
+    /// works on is in an off-screen one (`OffscreenRenderHost`), whose coordinates say nothing about a click here (#1273).
     private var visiblePanes: [Pane] {
         let shown = controller.isTiling ? controller.tiledWorkspaces : controller.selectedWorkspace.map { [$0] } ?? []
-        return shown.flatMap { $0.panes.values }.filter { $0.container.window != nil }
+        guard let window = view.window else { return [] }
+        return shown.flatMap { $0.panes.values }.filter { $0.container.window === window }
     }
 
     /// Pane under a point in window coordinates.
