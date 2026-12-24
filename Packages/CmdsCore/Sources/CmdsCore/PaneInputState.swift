@@ -27,10 +27,14 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
         guard let agent else { return atEmptyPrompt.map { $0 ? .empty : .typed } ?? .unknown }
         let screen = rows.joined(separator: "\n")
         // Two rules in output with a `>` or `#` row between them look like a box. A real one has no question or dialog below it.
-        if agent != .codex, let box = AgentInputBox.claudeBox(rows), AgentPromptOptions.optionLine(rows[box.lowerBound]) == nil {
-            let below = Array(rows[(box.upperBound + 1)...]), text = below.joined(separator: "\n")
-            if AgentPromptOptions.asksThePerson(screen: text) || ScheduleRunTiming.showsChoice(screen: text) { return .question }
-            if showsDialog(below, agent: agent) { return .dialog }
+        if agent != .codex, let box = AgentInputBox.claudeBox(rows) {
+            let below = Array(rows[(box.upperBound + 1)...])
+            if AgentPromptOptions.asksThePerson(screen: below.joined(separator: "\n")) { return .question }
+            if showsDialog(below, agent: agent) {
+                // Or the options themselves stand between the rules, their keys below.
+                let options = AgentPromptOptions.optionLine(rows[box.lowerBound]) != nil && AgentPromptOptions.asksThePerson(screen: screen)
+                return options ? .question : .dialog
+            }
         }
         let listIsText = numberedRowsAreText(rows, agent: agent)
         if !listIsText, AgentPromptOptions.asksThePerson(screen: screen) { return .question }
@@ -98,8 +102,9 @@ public enum PaneInputState: String, Codable, Sendable, CaseIterable {
         guard let box = AgentInputBox.claudeBox(rows) else { return false }
         let below = rows[(box.upperBound + 1)...]
         if below.contains(where: { $0.first.map { !$0.isWhitespace } == true }) { return true }
-        // A prompt that starts with a space (powerline). Not `%`: a status line ends in it.
-        return below.compactMap { $0.last { !$0.isWhitespace } }.last.map { "$#❯➜λ»\u{E0B0}".contains($0) } == true
+        // A prompt that starts with one space (powerline); Claude Code's own rows start with two.
+        guard let last = below.last(where: { !$0.allSatisfy(\.isWhitespace) }), !last.hasPrefix("  ") else { return false }
+        return last.last { !$0.isWhitespace }.map { "$#❯➜λ»\u{E0B0}".contains($0) } == true
     }
 
     /// Whether the empty box shows any text at all.

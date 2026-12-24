@@ -82,11 +82,13 @@ final class PaneInputStateTests: XCTestCase {
         let short = "     " + String(repeating: "─", count: 16)
         let ask = [" Bash command", "", "   rm -r build", "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"]
         let run = [" This run is larger than usual.", "", " Run anyway?", "", " ❯ Yes, run it", "   No, go back"]
-        for row in ["     > app@1.0 check", "     # Title", "     ❯ claude", "❯ "] {
+        for row in ["     > app@1.0 check", "     > 1. Install", "     # Title", "     ❯ claude", "❯ "] {
             let output = ["  ⎿  Summary", short, row, rule]
             XCTAssertEqual(PaneInputState.read(agent: .claude, rows: output + ask), .question, row)
-            XCTAssertEqual(PaneInputState.read(agent: .claude, rows: output + run), .dialog, row)
+            XCTAssertEqual(PaneInputState.read(agent: .claude, rows: output + run + ["", " Enter to confirm · Esc to cancel"]), .dialog, row)
         }
+        // A status line of the person's own below the real box.
+        XCTAssertEqual(PaneInputState.read(agent: .claude, rows: ["⏺ Done.", rule, "❯ ", rule, "  › 1.2M tokens · Opus"]), .empty)
     }
 
     func testAntigravityAsksAboutTheFolder() {
@@ -100,7 +102,7 @@ final class PaneInputStateTests: XCTestCase {
         let output = ["• Run it and press Enter to continue.", "", "› Ask Codex to do anything", "", "  model · 90% left"]
         XCTAssertEqual(PaneInputState.read(agent: .codex, rows: output, runs: runs(output, faintRow: 2, from: 2)), .suggestion)
         let note = ["Which one?", "  1. Red", "  2. Blue", "", "› Add notes", "", "  enter to submit answer"]
-        XCTAssertFalse([.empty, .suggestion, .typed].contains(PaneInputState.read(agent: .codex, rows: note)))
+        XCTAssertEqual(PaneInputState.read(agent: .codex, rows: note), .dialog)
     }
 
     func testKeysNamedOverTwoRows() {
@@ -114,6 +116,7 @@ final class PaneInputStateTests: XCTestCase {
         XCTAssertTrue(PaneInputState.boxIsStale(box + ["user@server:~$ "]))
         XCTAssertTrue(PaneInputState.boxIsStale(box + [" user@server  ~ \u{E0B0} "]))
         XCTAssertFalse(PaneInputState.boxIsStale(box + ["", "  ctx 40%"]))
+        XCTAssertFalse(PaneInputState.boxIsStale(box + ["  Opus  main \u{E0B0}"]))
     }
 
     func testAnAgentNeverAnswersForThePerson() {
