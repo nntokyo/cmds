@@ -42,7 +42,8 @@ final class ProcessRecordsTests: XCTestCase {
         try process.run()
         defer { process.terminate(); process.waitUntilExit() }
         var said = ""
-        while !said.contains("\n"), case let data = out.fileHandleForReading.availableData, !data.isEmpty { said += String(decoding: data, as: UTF8.self) }
+        // As bytes: a terminal ends its lines with "\r\n", which is one Character and not "\n".
+        while !said.utf8.contains(UInt8(ascii: "\n")), case let data = out.fileHandleForReading.availableData, !data.isEmpty { said += String(decoding: data, as: UTF8.self) }
         let pids = said.split(whereSeparator: \.isWhitespace).compactMap { pid_t($0) }
         defer { pids.forEach { kill($0, SIGTERM) } }
         guard pids.count == 2 else { return XCTFail(said) }
