@@ -433,6 +433,15 @@ final class WorkspaceContentViewController: NSViewController {
     private var offscreenResizeTimer: Timer?
     private static let offscreenResizeDelay: TimeInterval = 0.2
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // The terminals beside a page an agent worked on were left out while they were in its window (#1274).
+        OffscreenRenderHost.onRelease = { [weak self] in
+            self?.offscreenSizedInputs = nil
+            self?.sizeOffscreenPanesSoon()
+        }
+    }
+
     override func viewDidLayout() {
         super.viewDidLayout()
         if host.bounds.size != offscreenSizedFor { sizeOffscreenPanesAfterResize() }

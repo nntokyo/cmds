@@ -7,8 +7,8 @@ import WebKit
 /// window, a background workspace or a sleeping Mac's display as hidden: `document.visibilityState` is "hidden",
 /// `requestAnimationFrame` stops and timers slow down, and pages such as X render nothing, so posting failed and agents
 /// switched the shown workspace to get it drawn. For `AgentRendering.linger` after the last such call:
-/// - the web view ignores its window being covered (WebKit's `_setWindowOcclusionDetectionEnabled:`, used only when
-///   WebKit has it, like `_webProcessIdentifier`), and
+/// - the web view, and in the responsive view every frame, ignores its window being covered (WebKit's
+///   `_setWindowOcclusionDetectionEnabled:`, used only when WebKit has it, like `_webProcessIdentifier`), and
 /// - a pane in no window (its workspace not shown) is hosted in an off-screen window (`OffscreenRenderHost`), also
 ///   when it leaves its window meanwhile (`webViewLeftWindow`).
 /// Then WebKit's normal throttling returns, so panes nobody works on cost nothing.
@@ -18,8 +18,10 @@ final class AgentRendering {
 
     private weak var webView: WKWebView?
     private var host: OffscreenRenderHost?
-    /// When the page was last put into an off-screen window.
-    private var hostedAt: Date?
+    /// The pages told to ignore that their window is covered: `webView` and the responsive view's other frames.
+    private let uncovered = NSHashTable<WKWebView>.weakObjects()
+    /// The pane was closed: a call that was still waiting for its page must not host it again (#1274).
+    private var closed = false
     private var endTimer: Timer?
     private(set) var until: Date?
     /// Agent calls still running on the page (`whileAgentWorks`): a script waiting longer than `linger` keeps the page
@@ -28,14 +30,18 @@ final class AgentRendering {
 
     var isActive: Bool { until.map { Date() < $0 } ?? false }
 
-    /// Keeps `webView` rendering for `linger` from now. Returns true when it was put into an off-screen window just now,
-    /// here or as it left its window
-    /// (give it a moment to paint).
+    /// Keeps `webView` and `frames` (the responsive view's other ones, beside it in the same window) rendering for
+    /// `linger` from now. Returns how long to wait before looking at the page: what is left of `paintDelay` when its
+    /// off-screen window was opened just now, here, as the page left its window or for the phone's picture of it.
     @discardableResult
-    func begin(_ webView: WKWebView) -> Bool {
+    func begin(_ webView: WKWebView, frames: [WKWebView] = []) -> TimeInterval {
+        guard !closed else { return 0 }
         if self.webView !== webView { end() }
         self.webView = webView
-        if until == nil { Self.setOcclusionDetection(webView, enabled: false) }
+        for page in [webView] + frames where !uncovered.contains(page) {
+            uncovered.add(page)
+            Self.setOcclusionDetection(page, enabled: false)
+        }
         hostOffScreen(webView)
         until = Date().addingTimeInterval(Self.linger)
         endTimer?.invalidate()
@@ -45,7 +51,7 @@ final class AgentRendering {
                 if self.running > 0, let webView = self.webView { self.begin(webView) } else { self.end() }
             }
         }
-        return host != nil && hostedAt.map { Date().timeIntervalSince($0) < 0.5 } ?? false  // `paintDelay`
+        return host?.paintTimeLeft ?? 0
     }
 
     /// Puts `webView` into an off-screen window when it is in none.
@@ -57,9 +63,7 @@ final class AgentRendering {
             host = nil
         }
         // In the window such a picture opened: share it, so the page stays there when the picture is done.
-        let wasInNoWindow = webView.window == nil
         if host == nil { host = OffscreenRenderHost(hosting: webView) }
-        if wasInNoWindow { hostedAt = Date() }
     }
 
     /// The page left its window. When that was its workspace being left during an agent's call or `linger`, it is hosted
@@ -87,8 +91,15 @@ final class AgentRendering {
         endTimer = nil
         host?.release()
         host = nil
-        if until != nil, let webView { Self.setOcclusionDetection(webView, enabled: true) }
+        for page in uncovered.allObjects { Self.setOcclusionDetection(page, enabled: true) }
+        uncovered.removeAllObjects()
         until = nil
+    }
+
+    /// The pane is closed: ends, for good.
+    func close() {
+        closed = true
+        end()
     }
 
     /// WebKit's own switch; nothing happens when this WebKit does not have it.
@@ -107,7 +118,8 @@ extension BrowserPane {
     /// off-screen window, so it has painted before the agent looks.
     func keepRenderingForAgent() async {
         noteAgentAction()
-        if agentRendering.begin(webView) { try? await Task.sleep(for: OffscreenRenderHost.paintDelay) }
+        let wait = agentRendering.begin(webView, frames: responsiveView?.webViews ?? [])
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
     }
 
     /// Runs an agent's call on the page (a script, a wait), keeping the page rendering until it returns, however long.

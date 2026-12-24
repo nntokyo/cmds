@@ -10,6 +10,9 @@ final class OffscreenRenderHost {
     static let defaultSize = NSSize(width: 1280, height: 800)
     /// Time WebKit gets to paint at the new size before the snapshot.
     static let paintDelay: Duration = .milliseconds(500)
+    /// Called after a workspace's views left their off-screen window. Its terminals were in a window, so they missed the
+    /// sizes given to those of hidden workspaces meanwhile (`WorkspaceContentViewController.sizeOffscreenPanes`, #1274).
+    static var onRelease: (() -> Void)?
 
     private let root: NSView
     private let window: RenderOnlyWindow
@@ -50,6 +53,11 @@ final class OffscreenRenderHost {
         return root
     }
 
+    /// What is left of `paintDelay`, counted from when the window opened, whoever opened it.
+    var paintTimeLeft: TimeInterval {
+        max(0, Self.paintDelay / .seconds(1) - (ProcessInfo.processInfo.systemUptime - window.openedAt))
+    }
+
     /// Whether `view` is in this host's window now: not after its workspace was shown in the main window.
     func holds(_ view: NSView) -> Bool { view.window === window }
 
@@ -59,6 +67,7 @@ final class OffscreenRenderHost {
         if root.window === window { root.removeFromSuperview() }
         window.orderOut(nil)
         window.close()
+        Self.onRelease?()
     }
 }
 
@@ -67,6 +76,7 @@ final class OffscreenRenderHost {
 final class RenderOnlyWindow: NSWindow {
     /// Live `OffscreenRenderHost`s using this window.
     var hosts = 0
+    let openedAt = ProcessInfo.processInfo.systemUptime
 
     /// A borderless window at `origin` (outside the screen) that ignores the mouse and stays out of window cycling.
     convenience init(offscreenAt origin: NSPoint, size: NSSize) {
