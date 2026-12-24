@@ -38,6 +38,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | Document | What it covers |
 |---|---|
 | [internals/architecture.md](internals/architecture.md) | Repository layout, targets, key concepts, resource and agent usage, keep-awake implementation |
+| [internals/age-signal.md](internals/age-signal.md) | The iPhone app's age range question and a parent's consent: when it asks, what is kept, limits |
 | [internals/sync-protocol.md](internals/sync-protocol.md) | Companion sync protocol v2: transports, messages, pairing, Mac identity, threat model |
 | [internals/ssh.md](internals/ssh.md) | SSH panes: the `ssh` command, forwarded socket and its allowlist, `cmds-remote.sh`, server requirements |
 | [internals/files-sftp.md](internals/files-sftp.md) | Files panes on SSH hosts: the `ssh` command, the SFTP client, connections, transfers, the server's Trash |
