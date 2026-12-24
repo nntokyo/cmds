@@ -2,7 +2,7 @@ import CmdsCore
 import Foundation
 
 /// A pane's chat on the phone (`SyncFeature.chat`, #593; docs/internals/sync-protocol.md "Chat"): the items of the
-/// Mac's chat view, paged as there, and its message box. The phone's sends, option picks and Stop go through the same
+/// Mac's chat view, in pages, and its message box. The phone's sends, option picks and Stop go through the same
 /// paths as the Mac's chat view (`AppController.chatSend` with `ChatSendGate`, `pickPromptOption`, `chatStop`).
 /// A paired phone is its owner's (#965's guard is for agents typing into other panes, not for a person's taps).
 @MainActor final class ChatFollow {
