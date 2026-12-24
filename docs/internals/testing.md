@@ -732,7 +732,8 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
 
 - The password manager and the login profile manager: `PasswordTransferTests` (CmdsCore) covers the CSV import and
   export (Chrome, Safari, Bitwarden headers, quoting, skipped rows, the later duplicate winning) and the password
-  generator; `BrowserProfileCatalogTests` renaming (the store stays; a profile made with the old name gets a new one).
+  generator; `BrowserProfileCatalogTests` renaming (the store stays; a profile made with the old name gets a new one);
+  `BrowserProfileFilesTests` a damaged list (kept aside) and one that cannot be read (not written over, #1306).
   Against an isolated instance, `CMDS_MANAGERS_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter
   BrowserManagersE2ETests` (in `Packages/CmdsCore`) drives `debug.passwords` (`add`, `edit`, `search`, `import`,
   `export`: never a password over the socket, the 0600 export file is checked instead; DEBUG builds only, without

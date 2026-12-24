@@ -37,6 +37,7 @@ final class BrowserProfileFilesTests: XCTestCase {
         try damaged.write(to: stores)
         try Data(#"["new"]"#.utf8).write(to: names)
         let loaded = load()
+        XCTAssertTrue(loaded.canSaveStores)
         XCTAssertEqual(loaded.catalog.names, ["new"])
         XCTAssertEqual(loaded.problems.count, 1)
         var catalog = loaded.catalog
@@ -47,12 +48,23 @@ final class BrowserProfileFilesTests: XCTestCase {
         XCTAssertEqual(load().problems, [])
     }
 
+    func testADamagedNamesFileLeavesTheStores() throws {
+        let store = UUID()
+        try JSONEncoder().encode(["work": store]).write(to: stores)
+        try Data("[".utf8).write(to: names)
+        let loaded = load()
+        XCTAssertEqual(loaded.catalog.stores, ["work": store])
+        XCTAssertEqual(loaded.problems.count, 1)
+        XCTAssertEqual(try files(), ["browser-profile-stores.json", "browser-profiles.json.corrupt-19700101T000000Z"])
+    }
+
     /// A list that cannot be read now may be fine: nothing is written over it.
     func testAListThatCannotBeReadIsNotSavedOver() throws {
         let store = UUID()
         try JSONEncoder().encode(["work": store]).write(to: stores)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: stores.path)
         let loaded = load()
+        XCTAssertFalse(loaded.canSaveStores)
         XCTAssertEqual(loaded.problems.count, 1)
         var catalog = loaded.catalog
         _ = catalog.store(for: "another")

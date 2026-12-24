@@ -12,12 +12,13 @@ enum BrowserProfiles {
     static var fileURL: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("browser-profiles.json") }
     static var storesFileURL: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("browser-profile-stores.json") }
 
-    /// The profiles created, read once.
+    /// The two files, read once; what was wrong with them goes to the log.
     private static let files: BrowserProfileFiles = {
         let files = BrowserProfileFiles(stores: storesFileURL, names: fileURL)
         for problem in files.problems { NSLog("%@", "cmds: login profiles: \(problem)") }
         return files
     }()
+    /// The profiles created.
     private static var catalog: BrowserProfileCatalog = files.catalog
     private static var stores: [String: WKWebsiteDataStore] = [:]
 
@@ -55,6 +56,7 @@ enum BrowserProfiles {
     /// Gives the profile `old` the name `new`, keeping its sign-ins (the caller moves the panes and workspaces that
     /// use it).
     static func rename(_ old: String, to new: String) throws {
+        try checkStoresAreKnown()
         try catalog.rename(old, to: new)
         if let store = stores.removeValue(forKey: old) { stores[new] = store }
         save()
@@ -64,6 +66,7 @@ enum BrowserProfiles {
     /// before each attempt, and no pane can move to the profile meanwhile (`isRemoving`). When WebKit refuses (a web
     /// view of the profile is still alive), the profile stays listed and the error is thrown.
     static func remove(_ name: String, unused: () -> Bool) async throws {
+        try checkStoresAreKnown()
         guard let identifier = catalog.stores[name] else { throw RPCError.notFound("no profile named \"\(name)\"") }
         guard removing.insert(name).inserted else { throw RPCError.invalidParams("profile \"\(name)\" is being removed") }
         defer { removing.remove(name) }
@@ -123,6 +126,13 @@ enum BrowserProfiles {
     }
 
     // MARK: - Files
+
+    /// The list could not be read (#1306): which data belongs to which name is not known, so none is moved or deleted.
+    private static func checkStoresAreKnown() throws {
+        guard !files.canSaveStores else { return }
+        throw RPCError(code: 500, message: "the list of login profiles (\(storesFileURL.lastPathComponent)) cannot be read; "
+                       + "profiles cannot be renamed or removed now")
+    }
 
     private static func save() {
         do {

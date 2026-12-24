@@ -11,6 +11,9 @@ public struct BrowserProfileFiles {
     /// What was wrong with a file, for the log.
     public private(set) var problems: [String] = []
     private var blocked: Set<URL> = []
+    /// Whether the stores can be saved. If not, `catalog` is only a guess from the names, and a change to a profile
+    /// could reach the data of another one.
+    public var canSaveStores: Bool { !blocked.contains(stores) }
 
     /// Reads both files.
     public init(stores: URL, names: URL, now: Date = Date()) {
