@@ -189,6 +189,12 @@ final class ChatTests: XCTestCase {
             // Messages are groups: their text is still read by itself.
             XCTAssertTrue(app.staticTexts["Run the checks."].exists)
             XCTAssertTrue(app.staticTexts["One test fails."].exists)
+            // A tool still opens, and its output is read.
+            let log = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", expected[3])).firstMatch
+            XCTAssertTrue(log.exists, "\(language): a tool is no button")
+            log.tap()
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "one line of a long log")).firstMatch
+                .waitForExistence(timeout: 5), "\(language): the output does not open")
             // An image sent alone is a message too.
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", expected[0], "2 "))
                 .firstMatch.exists, "\(language): the images")

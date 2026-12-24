@@ -41,7 +41,7 @@ struct ChatPaneView: View {
                         if let chat {
                             // By index in the conversation, so rows keep their identity when an earlier page goes in front.
                             ForEach(Array(zip(chat.start..., chat.items)), id: \.0) { index, item in
-                                ChatItemRow(item: item).id(index)
+                                ChatItemRow(item: item, working: item.result == nil && chat.composer?.working == true).id(index)
                             }
                         }
                         // In view (laid out by the lazy stack) while the reader is at the end (#1028).
@@ -297,6 +297,8 @@ struct ChatPaneView: View {
 /// One item of a chat.
 struct ChatItemRow: View {
     let item: SyncChatItem
+    /// The agent works now: a tool without a result is running.
+    var working = false
 
     /// A tool result or command output with the Mac's "characters left out" lines (`OutputCut`, #1028) in the
     /// reader's language.
@@ -310,13 +312,15 @@ struct ChatItemRow: View {
 
     /// What VoiceOver says for a row (#1283): `name`, how a tool stands (before its command, which may be long), that a
     /// result is shortened, and when it was.
-    static func spoken(_ item: SyncChatItem, _ name: String?, now: Date = Date()) -> String {
+    static func spoken(_ item: SyncChatItem, _ name: String?, working: Bool = false, now: Date = Date()) -> String {
         var parts = [name ?? ""]
         if item.kind == "tool" {
             parts.append(item.failed == true ? String(localized: "Failed", comment: "iPhone chat, VoiceOver: a tool's status")
-                : item.result == nil ? String(localized: "Running", comment: "iPhone chat, VoiceOver: a tool's status")
+                : item.result == nil && working ? String(localized: "Running", comment: "iPhone chat, VoiceOver: a tool's status")
+                // The agent ended before it, or waits for a permission.
+                : item.result == nil ? String(localized: "No result", comment: "iPhone chat, VoiceOver: a tool's status")
                 : String(localized: "Done", comment: "iPhone chat, VoiceOver: a tool's status"))
-            if let added = item.added, let removed = item.removed {
+            if item.failed != true, let added = item.added, let removed = item.removed { // a failed change changed nothing
                 parts.append(String(localized: "Lines added: \(added), removed: \(removed)", comment: "iPhone chat, VoiceOver: an edit"))
             }
         }
@@ -363,14 +367,14 @@ struct ChatItemRow: View {
                         .foregroundStyle(item.failed == true ? .red : .secondary)
                     Text(item.name ?? "").bold()
                     Text(item.summary ?? "").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                    if let added = item.added, let removed = item.removed {
+                    if item.failed != true, let added = item.added, let removed = item.removed {
                         Text("+\(added)").foregroundStyle(.green)
                         Text("−\(removed)").foregroundStyle(.red)
                     }
                 }
                 .font(.caption.monospaced())
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Self.spoken(item, item.name))
+                .accessibilityLabel(Self.spoken(item, item.name, working: working))
             }
         case "command":
             DisclosureGroup {

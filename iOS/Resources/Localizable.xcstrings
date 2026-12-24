@@ -1058,6 +1058,17 @@
         }
       }
     },
+    "No result" : {
+      "comment" : "iPhone chat, VoiceOver: a tool's status",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果なし"
+          }
+        }
+      }
+    },
     "Not connected to the Mac" : {
       "comment" : "phone chat (#1028)",
       "localizations" : {

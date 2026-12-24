@@ -35,10 +35,11 @@ struct MockChat {
             items = [.init(kind: "prompt", text: "Run the checks.", time: time),
                      .init(kind: "images", images: 2, time: time),
                      .init(kind: "tool", name: "Edit", summary: "auth.ts", result: "Updated", added: 18, removed: 2, time: time),
-                     .init(kind: "tool", name: "Bash", summary: "npm test", result: "1 failed", failed: true),
+                     .init(kind: "tool", name: "Bash", summary: "npm test", result: "1 failed", failed: true, added: 1, removed: 1),
                      .init(kind: "tool", name: "Bash", summary: "cat build.log", result: long),
                      .init(kind: "reply", text: "One test fails.", time: time),
                      .init(kind: "tool", name: "Bash", summary: "npm run lint")]
+            composer.working = true
         }
         guard ProcessInfo.processInfo.arguments.contains("-mockLongChat") else { return }
         let earlier = (1...(SyncChat.pageSize * 2 + 30)).map { n in
