@@ -29,8 +29,9 @@ final class AgentInputBoxTests: XCTestCase {
             return trimmed.count >= AgentInputBox.minRuleLength && trimmed.allSatisfy { AgentInputBox.ruleCharacters.contains($0) }
         }
         let rules = [rule, "  " + rule + "  ", "\t" + rule, "\u{00A0}" + rule, "\u{3000}" + rule, String(repeating: "━", count: 60),
+                     String(repeating: "─", count: 10),
                      "──── ↑ 9 more " + rule, "  ──── ↓ 1 more " + rule]
-        let others = ["", "   ", "\t", "text", "  text " + rule, "- " + rule, "│ " + rule, "⏺ 完了", "日本語 " + rule, "─",
+        let others = ["", "   ", "\t", "text", "  text " + rule, "- " + rule, "│ " + rule, "⏺ 完了", "日本語 " + rule, String(repeating: "─", count: 9),
                       " ↑ 2 more " + rule, "↑ 2 more " + rule, "─── my session " + rule, rule + " text", "\n" + rule,
                       "a\u{301}" + rule, "─\u{301}" + rule]
         for row in rules { XCTAssertTrue(AgentInputBox.isRule(row), row) }

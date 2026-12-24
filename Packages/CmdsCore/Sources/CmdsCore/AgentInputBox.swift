@@ -178,7 +178,7 @@ public enum AgentInputBox {
     /// A row of rule characters; Claude Code's may carry a scroll note when its input holds more lines than it shows
     /// (`─── ↑ 2 more ────`, `─── ↓ 1 more ───`).
     ///
-    /// Asked for every row of a screen from the bottom up, on timers, so the rows that cannot be one (most of them) are
+    /// Asked for row after row from the bottom up, on timers, so the rows that cannot be one (most of them) are
     /// left before the trimming and the regular expression (#1267): those that are blank or begin with an ASCII
     /// character, then those that begin with anything but a rule character (the note begins with a space, so it is
     /// never first).
