@@ -116,15 +116,17 @@ extension AppController {
                 MainActor.assumeIsolated {
                     guard let self, let pane else { return }
                     pane.isReadingAgentFlags = false
-                    // Another session meanwhile: its next report reads them.
-                    guard let flags, var session = pane.agentSession, session.agent == agent, session.sessionID == id else { return }
-                    pane.agentFlagsProcess = (group, started)
+                    guard let flags else { return }
                     let now = flags.isEmpty ? nil : flags
+                    // The session as an account switch or an offer took it before.
+                    if pane.accountSwitch?.session?.sessionID == id { pane.accountSwitch?.session?.flags = now }
+                    if pane.resumeOffer?.sessionID == id { pane.resumeOffer?.flags = now }
+                    // Another session meanwhile: its next report reads them.
+                    guard var session = pane.agentSession, session.agent == agent, session.sessionID == id else { return }
+                    pane.agentFlagsProcess = (group, started)
                     guard now != session.flags else { return }
                     session.flags = now
                     pane.agentSession = session
-                    // An account switch that took the session before.
-                    if pane.accountSwitch?.session?.sessionID == id { pane.accountSwitch?.session?.flags = now }
                     if self.agentHistory.record(session) { self.agentHistoryDirty = true }
                     self.scheduleSave()
                 }

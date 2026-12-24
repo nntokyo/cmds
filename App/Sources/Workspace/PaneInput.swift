@@ -261,8 +261,8 @@ enum PaneProcessProbe {
 
     /// `pid` is the Antigravity CLI in its interactive UI (not `agy -p` or a subcommand, which never report), #595.
     static func isInteractiveAntigravity(_ pid: pid_t) -> Bool {
-        guard agentKind(of: pid) == .antigravity else { return false }
-        return AgentProcessClassifier.antigravityInteractive(arguments: arguments(pid))
+        guard agentKind(of: pid) == .antigravity, let arguments = argumentsInTime(pid, max: 6) else { return false }
+        return AgentProcessClassifier.antigravityInteractive(arguments: arguments)
     }
 
     /// The process in front of a pane's terminal (for `inputForeground`), from its foreground process group `group`: the group's leader,
