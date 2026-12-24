@@ -37,6 +37,9 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 
 | Document | What it covers |
 |---|---|
+| [design/basic-design.html](design/basic-design.html) | Basic design: purpose, functions, windows, parts, data, outside services, release |
+| [design/detailed-design.html](design/detailed-design.html) | Detailed design: folders, how a request runs, API groups, phone connection, data, typing by itself, logs, tests |
+| [../AGENTS.md](../AGENTS.md) | For coding agents: map, commands, rules, common mistakes |
 | [internals/architecture.md](internals/architecture.md) | Repository layout, targets, key concepts, resource and agent usage, keep-awake implementation |
 | [internals/age-signal.md](internals/age-signal.md) | The iPhone app's age range question and a parent's consent: when it asks, what is kept, limits |
 | [internals/sync-protocol.md](internals/sync-protocol.md) | Companion sync protocol v2: transports, messages, pairing, Mac identity, threat model |

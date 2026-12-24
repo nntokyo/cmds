@@ -7,8 +7,8 @@
 
 | What | Where | Current |
 |---|---|---|
-| App version (`CFBundleShortVersionString`) | `MARKETING_VERSION` in `project.yml`, shared by the Mac app and the companion | 0.172.0 (Mac; App Store companion 0.143.0 submitted for review on 2026-12-18) |
-| Build number (`CFBundleVersion`) | `CURRENT_PROJECT_VERSION` in `project.yml` | 87 |
+| App version (`CFBundleShortVersionString`) | `MARKETING_VERSION` in `project.yml`, shared by the Mac app and the companion | see `project.yml`; the companion in the App Store may be older |
+| Build number (`CFBundleVersion`) | `CURRENT_PROJECT_VERSION` in `project.yml` | higher with every Mac release |
 | Sync protocol | `SyncProtocol.version` (`CmdsCore/Sync/SyncProtocol.swift`); checked in `hello`, both sides must match ([sync-protocol.md](sync-protocol.md#versioning)) | 2 |
 | `cmds-remote.sh` | `CMDS_REMOTE_VERSION` in `CmdsCore/RemoteHelperScript.swift` | 2 |
 | Workspace export bundle | `WorkspaceBundle.currentVersion` (`CmdsCore/WorkspaceTransfer.swift`); newer bundles are refused | 1 |
@@ -185,6 +185,24 @@ Info.plist keys are in `project.yml`).
   that the copy now has the newer version and a valid signature. Sparkle keeps its state in the `tokyo.n-n.cmds`
   defaults domain even for isolated instances: the test needs automatic download on there, and afterwards delete only
   the `SU*` keys the test added. A feed edited after signing must be refused (no download).
+
+### Way back after a serious bug
+
+For a bug that loses data, stops cmds from starting, or puts people at risk, in this order:
+
+1. **Put the feed of the version before back at once.** Keep the signed `appcast.xml` of every release (for example in
+   `build/release/`): the feed is signed as a whole, so the old file is used as it is. Deploy the website with it, then
+   check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes). The download button and
+   the release's page on GitHub go back to the version before too.
+2. **Prepare a fix with a higher build number**, without the usual day of waiting for reports. Sparkle never installs a
+   lower build, so a fix is the only way to help a Mac that already has the bad version.
+3. **Publish the fix once the maintainer has decided so.** The checks before a release stay the same.
+
+**A Mac that has already downloaded the bad version still installs it when cmds quits**, whatever the feed says by then
+(tested once with a test feed on 2026-12-25, #1302). While a downloaded update waits, Sparkle 2.10.1 does not read the feed
+again (`SPUUpdater`, `checkForUpdatesWithDriver`), so that Mac gets the fix only from the bad version's own check, or by hand
+from the website. If the bad version may not start, say so on the release page and the website, with the download of the
+version before. Sparkle's documentation names no way to drop a downloaded update.
 
 ### Website (cmds.n-n.tokyo)
 
