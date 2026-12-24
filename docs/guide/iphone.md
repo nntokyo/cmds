@@ -64,10 +64,13 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   **Terminal / Chat** at the top. Chat shows the conversation as the Mac's chat view does (View › Show as Chat): your
   messages, the agent's replies, its tool calls (tap one for its result) and its thinking, the latest 200 items first
   and **Show Earlier** for more. Write in the message box and tap the arrow: the Mac sends it as its own chat view
-  does, only while the agent waits at its prompt. When the agent asks a numbered question its options are buttons;
+  does, only while the agent waits at its prompt. When the agent asks a numbered question its options are buttons.
+  Where Claude Code also takes an answer in your own words, a field for it stands under them (with a cmds release after
+  0.171.2 on the Mac; one question with one choice, one line of at most 500 characters);
   while it works, the red Stop button ends its turn. The note above the box says why it cannot send now (a question,
   text already in the agent's own input, not at its prompt); switch to Terminal for those. A link in a reply opens in
-  Safari when you tap it.
+  Safari when you tap it. VoiceOver reads whether a tool runs, is done or failed, that long output is shortened, and when
+  a message was written.
 - **Panes**: each terminal's live screen, with pinch to zoom; it follows the cursor row. Colours and bold, italic,
   underlined or inverse text are shown as on the Mac (with a cmds release after 0.12.0 on the Mac; earlier ones send
   plain text), also in the earlier output above the screen. Swipe down for earlier output

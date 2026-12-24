@@ -18,6 +18,29 @@ final class SyncChatTests: XCTestCase {
         XCTAssertEqual(try codec.decodeServerMessage(codec.encode(result)), result)
     }
 
+    /// An own answer (#1282): the option's number reaches the phone; a Mac that does not know it leaves it out.
+    func testOwnAnswerRoundTrip() throws {
+        let codec = SyncCodec()
+        let action = ClientMessage.chatAction(.init(id: "a", paneID: "p1", action: .answer, text: "teal", question: "Color?"))
+        XCTAssertEqual(try codec.decodeClientMessage(codec.encode(action)), action)
+        let composer = SyncChatComposer(agent: "claude", state: "question", working: false, question: "Color?",
+                                        options: [.init(number: 1, label: "Red")], ownAnswer: 2)
+        XCTAssertEqual(try JSONDecoder().decode(SyncChatComposer.self, from: JSONEncoder().encode(composer)), composer)
+        let older = Data(#"{"agent":"claude","state":"question","working":false,"question":"Color?"}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(SyncChatComposer.self, from: older).ownAnswer)
+    }
+
+    /// What is typed for a question goes only when the question is certainly over, not in a passing state (#1282).
+    func testWhenAQuestionIsOver() {
+        func composer(_ state: String, _ question: String? = nil) -> SyncChatComposer { .init(agent: "claude", state: state, working: false, question: question) }
+        XCTAssertTrue(composer("ready").isPast(question: "Color?"))
+        XCTAssertTrue(composer("question", "Size?").isPast(question: "Color?"))
+        XCTAssertFalse(composer("question", "Color?").isPast(question: "Color?"))
+        for state in ["notAtPrompt", "typed", "otherMode", "notRunning", "working", "somethingNew"] {
+            XCTAssertFalse(composer(state).isPast(question: "Color?"), state)
+        }
+    }
+
     /// Errors name the refused request (#1001); an error without the field (older Macs) still reads.
     func testErrorNamesItsRequest() throws {
         let codec = SyncCodec()

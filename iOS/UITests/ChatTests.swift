@@ -161,6 +161,83 @@ final class ChatTests: XCTestCase {
         return (app, field, alert)
     }
 
+    /// What VoiceOver reads of each row, in both languages (#1283).
+    func testVoiceOverReadsStatesAndTimes() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        for (language, locale, chat, expected) in [
+            ("en", "en_US", "Chat", ["Your message, 2:05", "Edit, Done, Lines added: 18, removed: 2, auth.ts, 2:05", "Bash, Failed, npm test",
+                                     "Bash, Done, Output shortened, cat build.log", "Reply from the agent, 2:05", "Bash, Running, npm run lint"]),
+            ("ja", "ja_JP", "チャット", ["あなたのメッセージ, 14:05", "Edit, 完了, 追加 18 行、削除 2 行, auth.ts, 14:05", "Bash, 失敗, npm test",
+                                      "Bash, 完了, 出力は一部省略, cat build.log", "エージェントの返事, 14:05", "Bash, 実行中, npm run lint"]),
+        ] {
+            let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+            app.launchArguments = ["-mock", "-mockToolStates", "-noNotify", "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+            app.launch()
+            defer { app.terminate() }
+            let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+            XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+            workspace.tap()
+            let toggle = app.segmentedControls["pane.chatToggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+            toggle.buttons[chat].tap()
+            for label in expected {
+                let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+                XCTAssertTrue(row.waitForExistence(timeout: 5), "\(language): nothing reads “\(label)”")
+            }
+            // Messages are groups: their text is still read by itself.
+            XCTAssertTrue(app.staticTexts["Run the checks."].exists)
+            XCTAssertTrue(app.staticTexts["One test fails."].exists)
+            // A tool still opens, and its output is read.
+            let log = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", expected[3])).firstMatch
+            XCTAssertTrue(log.exists, "\(language): a tool is no button")
+            log.tap()
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "one line of a long log")).firstMatch
+                .waitForExistence(timeout: 5), "\(language): the output does not open")
+            // An image sent alone is a message too.
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", expected[0], "2 "))
+                .firstMatch.exists, "\(language): the images")
+        }
+    }
+
+    /// A question that takes an own answer has a field for it, apart from the message box, and exactly that text goes (#1282).
+    func testOwnAnswerToAQuestion() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+        app.launchArguments = ["-mock", "-mockOwnAnswer", "-noNotify", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        let toggle = app.segmentedControls["pane.chatToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.buttons["Chat"].tap()
+        let message = app.descendants(matching: .any).matching(identifier: "chat.message").firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        message.tap()
+        message.typeText("push it")
+        app.buttons["chat.send"].tap()
+
+        let answer = app.textFields["chat.answer"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), "no field for an own answer")
+        XCTAssertTrue(app.buttons["chat.option.2"].exists)
+        XCTAssertFalse(app.buttons["chat.option.3"].exists, "Type something else is still a button")
+        let send = app.buttons["chat.answer.send"]
+        XCTAssertFalse(send.isEnabled, "an empty answer can be sent")
+        message.tap()
+        message.typeText("for later")
+        answer.tap()
+        answer.typeText("release/2.1 please")
+        send.tap()
+        XCTAssertTrue(app.staticTexts["Your answer: release/2.1 please"].waitForExistence(timeout: 10), "not the text typed")
+        XCTAssertFalse(answer.exists, "the question is still open")
+        XCTAssertEqual(message.value as? String, "for later", "the message box took part in the answer")
+    }
+
     /// Reading earlier messages is not pulled back to the end; Latest goes there (#1028).
     func testLatestAfterScrollingBack() throws {
         #if !targetEnvironment(simulator)

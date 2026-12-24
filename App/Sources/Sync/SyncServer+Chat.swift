@@ -181,6 +181,7 @@ extension SyncServer {
                 self.send(.chatActionResult(.init(id: String(action.id.prefix(64)), ok: sent,
                                                   reason: sent ? nil : .unsent)), to: client)
             }
+            pane.phoneChatActedAt = pane.terminal?.lastKeyDownAt // noted by `chatSend`, also when it refused
             if !accepted { answer(false, .notNow) }
         case .pick?:
             guard let number = action.number, action.label != nil else { return answer(false, .invalid) }
@@ -190,13 +191,21 @@ extension SyncServer {
                   option.label == action.label else { return answer(false, .questionChanged) }
             guard spendInput(1, from: client) else { return answer(false, .rateLimited) }
             // The owner's tap on a paired phone, as a click on the Mac's chat view (`chatPick`).
-            pane.terminal?.noteHumanInput()
+            pane.notePhoneChatAction()
+            pane.phonePickedAt = pane.phoneChatActedAt
             // Nothing pressed: the tap did not count, and the phone says why (#1021).
             switch controller.pickPromptOption(paneID: pane.id, number: number, label: option.label,
                                                question: current.question) {
             case .pressing: answer(true)
             case .changed: answer(false, .questionChanged)
             case .cannotDrive: answer(false, .notNow)
+            }
+        case .answer?:
+            guard let text = action.text, let question = action.question, OwnAnswer.problem(text) == nil else { return answer(false, .invalid) }
+            guard spendInput(text.utf8.count, from: client) else { return answer(false, .rateLimited) }
+            Task { @MainActor in
+                let refusal = await controller.chatAnswer(pane, question: question, text: text)
+                answer(refusal == nil, refusal)
             }
         case .stop?:
             guard pane.chatAgentWorking else { return answer(false, .notNow) }
@@ -210,6 +219,20 @@ extension SyncServer {
 }
 
 extension Pane {
+    /// The person acted in the phone's chat: counts as their key press, and is known as the phone's (`chatAnswer`).
+    func notePhoneChatAction() {
+        terminal?.noteHumanInput()
+        phoneChatActedAt = terminal?.lastKeyDownAt
+    }
+
+    /// The option of `question` that takes the person's own words (`AppController.chatAnswer`), for Claude Code's selector.
+    private func ownAnswerNumber(of question: AgentPromptOptions) -> Int? {
+        guard chatSource?.agent == .claude, let screen = terminal?.liveScreenText(),
+              let own = OwnAnswer.question(onScreen: screen, columns: terminal?.gridSize?.cols),
+              own.question == question.question else { return nil }
+        return own.number
+    }
+
     /// The chat's message box for the phone (`chatComposerState` as codes).
     var syncChatComposer: SyncChatComposer? {
         guard let source = chatSource else { return nil }
@@ -223,7 +246,8 @@ extension Pane {
             return SyncChatComposer(agent: agent, state: "ready", working: working)
         case .question(let question):
             return SyncChatComposer(agent: agent, state: "question", working: working, question: question.question,
-                                    options: question.options.map { .init(number: $0.number, label: $0.label) })
+                                    options: question.options.map { .init(number: $0.number, label: $0.label) },
+                                    ownAnswer: ownAnswerNumber(of: question))
         case .typed:
             return SyncChatComposer(agent: agent, state: "typed", working: working)
         case .otherMode:

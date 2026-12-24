@@ -2,7 +2,8 @@ import CmdsCore
 import Foundation
 
 /// The demo Mac's chat of its Claude Code pane (`p-agent`, `SyncFeature.chat`): a short conversation, a send that
-/// gets an answer, a question answered with its buttons, and Stop; with `-mockLongChat`, pages for Show Earlier.
+/// gets an answer, a question answered with its buttons, and Stop; with `-mockLongChat`, pages for Show Earlier;
+/// with `-mockToolStates`, tools that run, failed and have a shortened result.
 struct MockChat {
     static let paneID = "p-agent"
     private(set) var items: [SyncChatItem] = [
@@ -28,6 +29,18 @@ struct MockChat {
 
     /// `-mockLongChat`: a conversation longer than one page, so Show Earlier has pages to load (#997).
     init() {
+        if ProcessInfo.processInfo.arguments.contains("-mockToolStates") {
+            let time = Calendar.current.date(bySettingHour: 14, minute: 5, second: 0, of: Date())
+            let long = OutputCut.keepingEnds(String(repeating: "one line of a long log\n", count: 2000), SyncChat.resultLimit)
+            items = [.init(kind: "prompt", text: "Run the checks.", time: time),
+                     .init(kind: "images", images: 2, time: time),
+                     .init(kind: "tool", name: "Edit", summary: "auth.ts", result: "Updated", added: 18, removed: 2, time: time),
+                     .init(kind: "tool", name: "Bash", summary: "npm test", result: "1 failed", failed: true, added: 1, removed: 1),
+                     .init(kind: "tool", name: "Bash", summary: "cat build.log", result: long),
+                     .init(kind: "reply", text: "One test fails.", time: time),
+                     .init(kind: "tool", name: "Bash", summary: "npm run lint")]
+            composer.working = true
+        }
         guard ProcessInfo.processInfo.arguments.contains("-mockLongChat") else { return }
         let earlier = (1...(SyncChat.pageSize * 2 + 30)).map { n in
             n % 2 == 1 ? SyncChatItem(kind: "prompt", text: "Earlier message \(n / 2 + 1)")
@@ -61,6 +74,12 @@ struct MockChat {
             guard composer.canSend, let text = action.text, !text.isEmpty else { return (result(false, .notNow), nil) }
             items.append(.init(kind: "prompt", text: text))
             items.append(.init(kind: "tool", name: "Bash", summary: "git push origin feature/auth-tokens"))
+            if ProcessInfo.processInfo.arguments.contains("-mockOwnAnswer") {
+                composer = .init(agent: "claude", state: "question", working: false, question: "Which branch?",
+                                 options: [.init(number: 1, label: "main"), .init(number: 2, label: "develop"),
+                                           .init(number: 3, label: "Type something else")], ownAnswer: 3)
+                return (result(true), page())
+            }
             composer = .init(agent: "claude", state: "question", working: false,
                              question: "Do you want to proceed?",
                              options: [.init(number: 1, label: "Yes"),
@@ -75,6 +94,11 @@ struct MockChat {
             }
             items.append(.init(kind: "reply", text: number == 3 ? "OK, I won't push. What should I do instead?"
                                                                 : "Pushed `feature/auth-tokens`."))
+            composer = .init(agent: "claude", state: "ready", working: false)
+        case .answer?:
+            guard composer.state == "question", composer.ownAnswer != nil, composer.question == action.question,
+                  let text = action.text, OwnAnswer.problem(text) == nil else { return (result(false, .questionChanged), nil) }
+            items.append(.init(kind: "reply", text: "Your answer: \(text)"))
             composer = .init(agent: "claude", state: "ready", working: false)
         case .stop?:
             guard composer.working else { return (result(false, .notNow), nil) }

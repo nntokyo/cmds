@@ -659,6 +659,12 @@ final class CompanionClient {
         send(chats.action(.pick, paneID: paneID, option: option, question: question))
     }
 
+    /// The person's own answer to the agent's question (`SyncChatComposer.ownAnswer`, #1282).
+    func answerChat(_ text: String, question: String?, in paneID: String) {
+        guard status.isLive, macSendsChats else { return }
+        send(chats.action(.answer, paneID: paneID, text: text, question: question))
+    }
+
     func stopChat(_ paneID: String) {
         guard status.isLive, macSendsChats else { return }
         send(chats.action(.stop, paneID: paneID))

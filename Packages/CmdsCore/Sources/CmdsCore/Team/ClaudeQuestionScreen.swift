@@ -33,6 +33,8 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
 
     /// The label Claude Code gives the option for an answer of one's own.
     static let ownAnswerLabel = "Type something else"
+    /// Rows an answer being typed may take.
+    static let ownAnswerRows = 60
     /// The rule above the selector reaches across at least this share of the widest row.
     static let ruleShare = 0.8
 
@@ -63,8 +65,11 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
         } else {
             return nil
         }
+        // An answer being typed may take many rows (500 characters in a narrow pane); the block's top is known here.
+        let editing = last.contains("entertosubmit")
+        let lastLines = editing ? ownAnswerRows : AgentPromptOptions.maxLinesPerOption
         guard !heading.isEmpty, last.contains("esctocancel"), last.contains("tonavigate"),
-              let menu = AgentPromptOptions.parse(lines: block) else { return nil }
+              let menu = AgentPromptOptions.parse(lines: block, columns: nil, lastOptionLines: lastLines) else { return nil }
         // Every word of a permission prompt keeps it out: never take one for a question.
         let lower = block.joined(separator: "\n").lowercased()
         guard !AskDetector.claudePermission.contains(where: lower.contains) else { return nil }
@@ -76,8 +81,9 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
         }
         // The question as the chat reads it from the whole screen (`AgentPromptOptions.parse`): a pick names it.
         return ClaudeQuestionScreen(heading: heading, severalQuestions: several, multipleChoice: multiple,
-                                    editingOwnAnswer: last.contains("entertosubmit"),
-                                    question: AgentPromptOptions.parse(screen, columns: columns)?.question ?? menu.question,
+                                    editingOwnAnswer: editing,
+                                    question: AgentPromptOptions.parse(lines: screen.components(separatedBy: "\n"), columns: columns,
+                                                                       lastOptionLines: lastLines)?.question ?? menu.question,
                                     options: menu.options, ownAnswerNumber: own?.number)
     }
 
