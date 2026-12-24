@@ -1,7 +1,8 @@
 import Foundation
 
 /// When a schedule run may type into its pane, and when it gives up (docs/guide/schedules.md "Safety"). Pure rules,
-/// unit-tested; the app's ScheduleRunner builds an `Observation` of the pane on every tick and does what `step` says.
+/// unit-tested; the app's ScheduleRunner builds an `Observation` of the pane on every tick (less often while something
+/// stays in the way, `PaneLooks`) and does what `step` says.
 ///
 /// Safety rules kept here:
 /// - Shell input only at a settled empty prompt of a shell in the foreground (`PaneReadiness.isShellReady`), with no
@@ -51,6 +52,17 @@ public enum ScheduleRunTiming {
     public static let loginCheckDelay: TimeInterval = 5
     /// A pane the run did not create that runs another program this long is left alone (skipped).
     public static let otherProgramGrace: TimeInterval = 3
+
+    /// What keeps the prompt of a run that waits for its agent back (`PaneLooks`). Not what cmds itself is about to end
+    /// (a switch, a resume, other typing, the folder trust question it answers).
+    public static func obstacle(_ o: Observation) -> PaneLooks.Obstacle {
+        guard o.foreground == .agent, !o.accountSwitchInProgress, !o.resumeQueued, !o.otherInputInProgress,
+              !o.trustQuestionAnswerable else { return .passing }
+        // The Antigravity CLI reports no turns: only its screen tells.
+        if o.agent == .claude || o.agent == .codex, o.activity == .busy || o.subagentRunning { return .work }
+        return o.choiceOnScreen || o.inputBoxMissing || o.inputHasText || o.personTyping || o.paneAccountLimited
+            || o.activity == .needsInput ? .held : .passing
+    }
 
     /// What runs in the foreground of the pane's terminal.
     public typealias Foreground = PaneForeground

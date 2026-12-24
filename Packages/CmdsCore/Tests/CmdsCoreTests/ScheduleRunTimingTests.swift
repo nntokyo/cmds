@@ -589,4 +589,62 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.sessionPane(preferred: nil, running: ["p1"], remembering: ["p2", "p3"]), .pane("p1"))
         XCTAssertEqual(T.sessionPane(preferred: "p1", running: [], remembering: []), .none)
     }
+
+    private func seen(_ change: (inout T.Observation) -> Void = { _ in }) -> T.Observation {
+        var o = T.Observation()
+        (o.foreground, o.agent, o.activity) = (.agent, .claude, .idle)
+        change(&o)
+        return o
+    }
+
+    /// What a run waiting for its agent sees, for the next look (`PaneLooks`, #1264).
+    func testWhatKeepsAPromptBack() {
+        for held in [seen { $0.choiceOnScreen = true }, seen { $0.inputBoxMissing = true }, seen { $0.inputHasText = true },
+                     seen { $0.personTyping = true }, seen { $0.paneAccountLimited = true }, seen { $0.activity = .needsInput },
+                     seen { ($0.agent, $0.choiceOnScreen) = (.antigravity, true) }] {
+            XCTAssertEqual(T.obstacle(held), .held)
+            // Over in a moment, or answered by cmds itself.
+            for change: (inout T.Observation) -> Void in [
+                { $0.accountSwitchInProgress = true }, { $0.resumeQueued = true }, { $0.otherInputInProgress = true },
+                { $0.trustQuestionAnswerable = true }, { $0.foreground = .shell }, { $0.foreground = .other }, { $0.foreground = .unknown }] {
+                var o = held
+                change(&o)
+                XCTAssertEqual(T.obstacle(o), .passing)
+            }
+        }
+        for agent in [AgentKind.claude, .codex] {
+            XCTAssertEqual(T.obstacle(seen { ($0.agent, $0.activity) = (agent, .busy) }), .work)
+            XCTAssertEqual(T.obstacle(seen { ($0.agent, $0.subagentRunning) = (agent, true) }), .work)
+        }
+        for agent in [AgentKind.antigravity, .other, nil] {
+            XCTAssertEqual(T.obstacle(seen { ($0.agent, $0.activity) = (agent, .busy) }), .passing, "only its screen tells")
+        }
+        XCTAssertEqual(T.obstacle(seen()), .passing, "only has to settle")
+        XCTAssertEqual(T.obstacle(seen { $0.workingOnScreen = true }), .passing)
+    }
+
+    /// Fewer looks are safe only where the look itself types nothing: in every combination of what a look can see.
+    func testNothingIsTypedWhereTheNextLookIsLater() {
+        let flags: [WritableKeyPath<T.Observation, Bool>] = [
+            \.choiceOnScreen, \.inputBoxMissing, \.inputHasText, \.personTyping, \.paneAccountLimited, \.trustQuestionAnswerable,
+            \.accountSwitchInProgress, \.resumeQueued, \.otherInputInProgress, \.subagentRunning]
+        let expects = [T.Expectation(agent: nil), T.Expectation(agent: nil, sessionID: "s", startsAgent: true)]
+        var typed = 0
+        for bits in 0..<(1 << flags.count) {
+            for activity in [AgentActivity.idle, .busy, .needsInput, .none] {
+                for agent in [AgentKind.claude, .codex] {
+                    var o = seen { ($0.agent, $0.activity, $0.agentReported) = (agent, activity, true) }
+                    o.screenUnchangedFor = PaneReadiness.codexIdleTime
+                    for (i, flag) in flags.enumerated() { o[keyPath: flag] = bits & (1 << i) != 0 }
+                    for expect in expects {
+                        let step = T.step(state: .waitingForAgent, observation: o, elapsed: 1, expect: expect)
+                        guard step == .paste || step == .answerTrust else { continue }
+                        typed += 1
+                        XCTAssertEqual(T.obstacle(o), .passing, "\(step) \(agent) \(activity) \(bits)")
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(typed, 0)
+    }
 }
