@@ -1135,7 +1135,7 @@ is kept for every tab and the next time Settings opens, never narrower than the 
 most the screen, with the settings centred in a wider window. No full screen. A tab taller than the window scrolls:
 
 - **Main window**: **System**, **Light** or **Dark** (the default). The sidebar, the panes' frames, files and chats follow it;
-  a terminal's colors come from your Ghostty config, and other windows follow the system.
+  a terminal's colors come from your Ghostty config, and web pages and other windows follow the system.
 - **Terminal font and size**: a font family (installed monospaced fonts) and a custom size in points. Both are
   layered over your Ghostty config (`~/.config/ghostty/config`): left at **Ghostty Default** / unchecked, the config
   (or Ghostty's default) decides. Changing them also re-reads that config. Of `theme = light:NAME,dark:NAME` in it,

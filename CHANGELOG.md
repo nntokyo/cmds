@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Settings › General › Main window (#1106): the main window can be light, or follow the system. It stays dark unless you choose
-  otherwise.
+  otherwise. Terminals take their side of `theme = light:NAME,dark:NAME` with it.
 
 ### Changed
 
@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Terminals (#1106): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
+  the command ran. Before, the pane closed with the command.
 - Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for
   the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it
   was answered or, beside a page an agent works on, opened where nobody could see it.

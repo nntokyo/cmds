@@ -353,7 +353,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         // setting is where its name says (#107).
         let general: [[NSView]] = [
             [Self.label(String(localized: "Main window:", comment: "Settings › General (#1106): its look, light or dark")), appearanceControl],
-            [NSGridCell.emptyContentView, Self.note(String(localized: "The sidebar, the panes' frames, files and chats. A terminal's colors come from your Ghostty config; other windows follow the system.", comment: "Settings › General (#1106)"))],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "The sidebar, the panes' frames, files and chats. A terminal's colors come from your Ghostty config; web pages and other windows follow the system.", comment: "Settings › General (#1106)"))],
             [Self.header(String(localized: "Terminal")), NSGridCell.emptyContentView],
             [Self.label(String(localized: "Font:")), fontPopup],
             [Self.label(String(localized: "Size:")), sizeRow],

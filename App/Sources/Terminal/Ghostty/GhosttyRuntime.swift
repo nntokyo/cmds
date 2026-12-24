@@ -161,6 +161,26 @@ final class GhosttyRuntime {
         configGeneration += 1
         if let old = config { ghostty_config_free(old) }
         config = cfg
+        if let old = waitingConfig { ghostty_config_free(old) }
+        waitingConfig = nil
+        for case let view? in liveViews.map({ UnsafeRawPointer(bitPattern: $0) }) {
+            let view = Unmanaged<GhosttySurfaceView>.fromOpaque(view).takeUnretainedValue()
+            if view.staysAfterCommand { updateConfig(of: view) }
+        }
+    }
+
+    /// `config` for surfaces that stay when their command ends: libghostty sets that at the start of a surface and
+    /// forgets it with the next config, and the pane would close with the command's last output.
+    private var waitingConfig: ghostty_config_t?
+
+    /// Hands `view`'s surface the current config again.
+    private func updateConfig(of view: GhosttySurfaceView) {
+        guard let surface = view.surface else { return }
+        if view.staysAfterCommand, waitingConfig == nil {
+            waitingConfig = Self.makeConfig(overrides: appliedOverrides + "\nwait-after-command = true\n")
+        }
+        guard let config = view.staysAfterCommand ? waitingConfig : config else { return }
+        ghostty_surface_update_config(surface, config)
     }
 
     private var cachedDefaultFontSize: Double?
@@ -272,8 +292,8 @@ final class GhosttyRuntime {
         case GHOSTTY_ACTION_RELOAD_CONFIG:
             // Soft: the surface learned the window's appearance and takes its side of `theme = light:…,dark:…` from the
             // config again (#1198, #1106).
-            guard action.action.reload_config.soft, let config = shared.config else { return false }
-            ghostty_surface_update_config(target.target.surface, config)
+            guard action.action.reload_config.soft else { return false }
+            shared.updateConfig(of: view)
             return true
 
         case GHOSTTY_ACTION_MOUSE_SHAPE:

@@ -13,6 +13,8 @@ final class GhosttySurfaceView: NSView {
     weak var owner: GhosttyTerminalSurface?
     /// Launched with `waitAfterCommand`: libghostty keeps the surface when the command exits.
     private(set) var waitsAfterCommand = false
+    /// libghostty also keeps the surface of every command (GhosttyRuntime.updateConfig).
+    private(set) var staysAfterCommand = false
 
     /// Cell size in points (libghostty reports pixels via CELL_SIZE).
     private(set) var cellSize: CGSize = .zero
@@ -74,6 +76,7 @@ final class GhosttySurfaceView: NSView {
         cfg.scale_factor = Double(contentScale)
         cfg.font_size = 0  // inherit from config
         waitsAfterCommand = config.waitAfterCommand
+        staysAfterCommand = config.waitAfterCommand || config.command?.isEmpty == false
         cfg.wait_after_command = config.waitAfterCommand
         cfg.context = GHOSTTY_SURFACE_CONTEXT_SPLIT
 
