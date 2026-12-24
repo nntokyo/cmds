@@ -116,6 +116,7 @@ iOS/Sources/Connection/BluetoothTransport.swift	1	one shot: gives up on a found 
 iOS/Sources/Connection/CompanionClient.swift	6	table: phone connection; ping 10 s; unanswered history asked again after 3 or 10 s, growing to 60 s
 iOS/Sources/Connection/FallbackTransport.swift	1	one shots: Bluetooth after 3 s, SSH after 6 s, once each per connection
 iOS/Sources/Connection/MockTransport.swift	3	demo only: 1 s step and 0.2 s test output until close(); one-shot delayed answers
+iOS/Sources/Support/SystemAgeSignal.swift	2	once a launch: waits up to ten minutes until no sheet is open, then asks; then looks every 2 s until the question's sheet is gone
 iOS/Sources/Views/AssistantSpeech.swift	1	bounded: listens for yes or no, a look every 0.15 s for 6 s
 iOS/Sources/Views/AssistantView.swift	2	one shots, demo Mac only: a test request and a test answer after 1 s
 iOS/Sources/Views/SchedulesView.swift	1	redrawn every minute while the schedules sheet is open

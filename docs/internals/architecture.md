@@ -916,6 +916,7 @@ a short fingerprint) before it sends the code, and afterwards accepts only that 
 (`CmdsCore/Sync`). The Mac pushes workspace snapshots and per-pane screen text (only changed panes, ~10 Hz); the phone
 sends `input` (text/keys) and `select`/`focus` commands. The same TLS session can also run over Bluetooth LE or
 through an SSH relay host. Protocol, pairing and threat model: [sync-protocol.md](sync-protocol.md).
+Where the system wants it, the app asks for the person's age range at launch: [age-signal.md](age-signal.md).
 
 **Browser panes on the phone** (`iOS/Sources/Views/BrowserPaneView.swift`, `WebPageView.swift`; URL check in
 `CmdsCore` `BrowserPaneURL`; #154, #480): the phone loads the Mac pane's URL in its own `WKWebView`; it never gets the

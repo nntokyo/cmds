@@ -24,7 +24,9 @@ struct RootView: View {
     /// Shown while pairing is needed and while a pairing attempt is in flight.
     private var pairingBinding: Binding<Bool> {
         Binding(
-            get: { client.status.needsPairing || (client.isPairing && !client.status.isLive) },
+            get: {
+                !AgeSignals.shared.questionShown && (client.status.needsPairing || (client.isPairing && !client.status.isLive))
+            },
             set: { presented in if !presented, client.status.needsPairing { client.disconnect() } }
         )
     }
