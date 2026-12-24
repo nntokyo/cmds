@@ -92,6 +92,12 @@ public struct AgentPromptOptions: Equatable, Sendable {
     }
 
     public static func parse(lines rawLines: [String], columns given: Int? = nil) -> AgentPromptOptions? {
+        parse(lines: rawLines, columns: given, lastOptionLines: maxLinesPerOption)
+    }
+
+    /// `lastOptionLines`: rows the last option may have (more while an answer of one's own is typed into it,
+    /// `ClaudeQuestionScreen`).
+    static func parse(lines rawLines: [String], columns given: Int?, lastOptionLines: Int) -> AgentPromptOptions? {
         let lines = rawLines.map(unframed)
         // The last option, near the bottom.
         var trailing = 0
@@ -104,7 +110,7 @@ public struct AgentPromptOptions: Equatable, Sendable {
                 break
             }
             trailing += 1
-            if trailing > maxTrailingLines + maxLinesPerOption { return nil }
+            if trailing > maxTrailingLines + lastOptionLines { return nil }
         }
         guard let lastIndex, let last = optionLine(lines[lastIndex]), last.number >= 2 else { return nil }
 

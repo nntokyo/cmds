@@ -514,7 +514,7 @@ phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Anti
   into "Type something else" while the screen asks `question`, and presses Return once the screen shows that text
   (`AppController.chatAnswer`; `unsent` when it was typed and not sent); `stop` presses Esc only while the agent works. Refused with `notNow` when the message
   box may not do that, `noChat`, `invalid` (empty, over 16 KB, unknown action) or `rateLimited` (the `input` limits).
-- **Who acts.** A paired phone is its owner's, as its `input` already is: its sends, picks and Stop count as the
+- **Who acts.** A paired phone is its owner's, as its `input` already is: its sends, picks, answers and Stop count as the
   person's (`noteHumanInput`), not as an agent's. The guard of #858/#965 (an agent may not type into another pane that
   asks the person something) is for calls from agents' panes and does not apply. A phone could already type the same
   keys into the terminal, so this adds no new power.

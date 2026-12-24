@@ -1036,6 +1036,17 @@
         }
       }
     },
+    "Copy Answer" : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答をコピー"
+          }
+        }
+      }
+    },
     "Not connected to the Mac" : {
       "comment" : "phone chat (#1028)",
       "localizations" : {
@@ -1101,6 +1112,28 @@
         }
       }
     },
+    "The Mac cannot type this answer safely, as it reads like a permission question. Switch to Terminal for it." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この回答は許可の確認と見分けがつかないため、Mac が安全に入力できません。ターミナルに切り替えて答えてください。"
+          }
+        }
+      }
+    },
+    "The Mac has answered now: your earlier answer was sent." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac から返事が届きました。先ほどの回答は送られています。"
+          }
+        }
+      }
+    },
     "The Mac has answered now: your earlier message was sent. Check the chat before you send what is in the box." : {
       "comment" : "phone chat (#1281)",
       "localizations" : {
@@ -1130,6 +1163,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac から返事がないため、送られていないかもしれません。もう一度送る前にチャットを確かめてください（メッセージは入力欄に戻しました）。"
+          }
+        }
+      }
+    },
+    "The Mac has not answered, so your answer may not have been sent. Check the chat before sending it again (it is back in its box)." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac から返事がないため、回答が送られていない可能性があります。もう一度送る前にチャットを確かめてください（回答は回答欄に戻しました）。"
+          }
+        }
+      }
+    },
+    "The question was answered or changed in the meantime. Your answer was not sent." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その間に質問が回答されたか、変わりました。あなたの回答は送られていません。"
           }
         }
       }
@@ -5161,6 +5216,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "… %@ 文字は保持していません（長い出力は最初と最後だけを保持します）…"
+          }
+        }
+      }
+    },
+    "Your answer is typed under the agent's question but was not sent. Switch to Terminal to send it." : {
+      "comment" : "iPhone chat (#1282): an own answer to an agent's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答はエージェントの質問の欄に入力されましたが、送られていません。ターミナルに切り替えて送ってください。"
           }
         }
       }

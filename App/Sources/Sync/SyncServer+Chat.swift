@@ -181,7 +181,7 @@ extension SyncServer {
                 self.send(.chatActionResult(.init(id: String(action.id.prefix(64)), ok: sent,
                                                   reason: sent ? nil : .unsent)), to: client)
             }
-            if !accepted { answer(false, .notNow) }
+            if accepted { pane.phoneChatActedAt = pane.terminal?.lastKeyDownAt } else { answer(false, .notNow) }
         case .pick?:
             guard let number = action.number, action.label != nil else { return answer(false, .invalid) }
             guard case .question(let current)? = pane.chatGateVerdict,
@@ -190,7 +190,8 @@ extension SyncServer {
                   option.label == action.label else { return answer(false, .questionChanged) }
             guard spendInput(1, from: client) else { return answer(false, .rateLimited) }
             // The owner's tap on a paired phone, as a click on the Mac's chat view (`chatPick`).
-            pane.terminal?.noteHumanInput()
+            pane.notePhoneChatAction()
+            pane.phonePickedAt = pane.phoneChatActedAt
             // Nothing pressed: the tap did not count, and the phone says why (#1021).
             switch controller.pickPromptOption(paneID: pane.id, number: number, label: option.label,
                                                question: current.question) {
@@ -217,6 +218,12 @@ extension SyncServer {
 }
 
 extension Pane {
+    /// The person acted in the phone's chat: counts as their key press, and is known as the phone's (`chatAnswer`).
+    func notePhoneChatAction() {
+        terminal?.noteHumanInput()
+        phoneChatActedAt = terminal?.lastKeyDownAt
+    }
+
     /// The option of `question` that takes the person's own words (`AppController.chatAnswer`), for Claude Code's selector.
     private func ownAnswerNumber(of question: AgentPromptOptions) -> Int? {
         guard chatSource?.agent == .claude, let screen = terminal?.liveScreenText(),

@@ -209,6 +209,12 @@ public struct SyncChatComposer: Codable, Equatable, Sendable {
     }
 
     public var canSend: Bool { state == "ready" }
+
+    /// Proof that `question` is no longer asked: the agent is at its prompt, or asks something else. Not a state that
+    /// may pass with the question still there (the Mac's terminal scrolled back, another program in front for a moment).
+    public func isPast(question: String?) -> Bool {
+        state == "ready" || state == "question" && self.question != question
+    }
 }
 
 public enum SyncChat {

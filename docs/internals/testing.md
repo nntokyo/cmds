@@ -709,6 +709,11 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   between two options with its question tool, then `CMDS_AGY_QUESTION_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt
   CMDS_AGY_QUESTION_E2E_PANE=<pane> swift test --filter SyncAgyQuestionE2ETests` (in `Packages/CmdsCore`) follows the
   chat, picks option 2 and checks that agy's selector is gone.
+- A phone answering Claude Code's questions in its own words (#1282), with a stand-in: link `claude` to
+  `scripts/perf/question-stub.py`, run it with an output file in a pane of the instance, report a session for the pane
+  (`agent.report`), then `CMDS_OWN_ANSWER_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt CMDS_OWN_ANSWER_E2E_PANE=<pane>
+  CMDS_OWN_ANSWER_E2E_FILE=<file> swift test --filter SyncOwnAnswerE2ETests` (in `Packages/CmdsCore`) answers two
+  questions in a row, the second with 500 Japanese characters, and compares what arrived.
 - Asking the assistant from a phone (#243 phases 3a to 3c): `SyncAssistantTests` (CmdsCore) covers the messages, the text
   checks and what a spoken answer to a card means. On macOS 26 or later, `CMDS_ASSISTANT_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter
   SyncAssistantE2ETests` (in `Packages/CmdsCore`) drives the instance's assistant with `debug.assistant` (`on` with

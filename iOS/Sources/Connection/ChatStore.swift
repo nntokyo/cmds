@@ -35,14 +35,16 @@ final class ChatStore {
     /// What the pane's chat tells once (an alert), then forgets.
     enum Notice: Equatable {
         /// The Mac did not do the action.
-        case refused(SyncChatRefusal)
+        case refused(SyncChatRefusal, answer: Bool = false)
+        /// An own answer came too late: its question is gone, and with it the box. The text, to copy (#1282).
+        case answerTooLate(String)
         /// The connection dropped before the Mac answered: it may or may not have been done (#1028); `putBack`: a
         /// message went back into the box.
         case connectionLost(putBack: Bool)
         /// The Mac is connected and did not answer the action `id` in `answerTime` (#1281); `putBack` as above.
-        case noAnswer(id: String, putBack: Bool)
+        case noAnswer(id: String, putBack: Bool, answer: Bool = false)
         /// The answer to a message given up came after all: it was sent, and what is in the box now is something else.
-        case sentAfterAll
+        case sentAfterAll(answer: Bool = false)
     }
 
     private(set) var chats: [String: Chat] = [:]
@@ -140,19 +142,21 @@ final class ChatStore {
         if message.composer != nil { dropAnswers(in: message.paneID, composer: chat.composer) }
     }
 
-    /// Own answers typed for a question that is no longer asked go, unless their fate is still open.
+    /// Own answers typed for a question that is certainly over go, unless their fate is still open.
     private func dropAnswers(in paneID: String, composer: SyncChatComposer?) {
-        let now = composer?.ownAnswer == nil ? nil : Self.answerBox(paneID, question: composer?.question)
+        guard let composer else { return }
         let open = Set((Array(pending.values) + Array(givenUp.values)).map(\.box))
-        drafts = drafts.filter { box, _ in
-            box == paneID || Self.pane(ofBox: box) != paneID || box == now || open.contains(box)
+        let gone = drafts.keys.filter { box in
+            box != paneID && Self.pane(ofBox: box) == paneID && !open.contains(box)
+                && composer.isPast(question: String(box.dropFirst(paneID.count + 1)))
         }
+        for box in gone { drafts[box] = nil }
     }
 
     /// No answer came: the box is free again and says so, with the message back in it.
     private func giveUp(_ id: String) {
         guard var sent = pending.removeValue(forKey: id) else { return }
-        notices[sent.paneID] = .noAnswer(id: id, putBack: isBack(sent))
+        notices[sent.paneID] = .noAnswer(id: id, putBack: isBack(sent), answer: sent.action == .answer)
         // The same text typed again meanwhile is the person's next message: a late answer leaves it there.
         if let text = sent.text, !putBack(text, in: sent.box) { sent.text = nil }
         givenUp[id] = sent
@@ -181,22 +185,26 @@ final class ChatStore {
                 }
             }
             if !result.ok {
-                tell(.refused(.unsent), in: late.paneID)
-            } else if late.action == .send, rest == draft, !draft.isEmpty {
+                tell(.refused(.unsent, answer: late.action == .answer), in: late.paneID)
+            } else if late.action == .send || late.action == .answer, rest == draft, !draft.isEmpty {
                 // The box has something else: changed, typed since (also the same text again), or a later message that
                 // came back.
-                tell(.sentAfterAll, in: late.paneID)
-            } else if late.action == .send, rest.isEmpty {
+                tell(.sentAfterAll(answer: late.action == .answer), in: late.paneID)
+            } else if late.action == .send || late.action == .answer, rest.isEmpty {
                 // Also a second try with the same text the Mac refused meanwhile.
                 notices[late.paneID] = nil
-            } else if case .noAnswer(result.id, _)? = notices[late.paneID] {
+            } else if case .noAnswer(result.id, _, _)? = notices[late.paneID] {
                 notices[late.paneID] = nil
             }
             return
         }
         guard let sent = pending.removeValue(forKey: result.id), !result.ok else { return }
         if sent.sentBefore, result.refusal != .unsent { return }
-        notices[sent.paneID] = .refused(result.refusal ?? .other)
+        if sent.action == .answer, result.refusal != .unsent, let text = sent.text, !isBack(sent) || result.refusal == .questionChanged {
+            notices[sent.paneID] = .answerTooLate(text)
+            return
+        }
+        notices[sent.paneID] = .refused(result.refusal ?? .other, answer: sent.action == .answer)
         // Text that never reached the agent's input goes back to its pane's box; text left unsent there stays there.
         if result.refusal != .unsent, let text = sent.text { putBack(text, in: sent.box) }
     }
@@ -209,7 +217,7 @@ final class ChatStore {
             try? await Task.sleep(for: .milliseconds(700))
             guard let self, self.notices[paneID] == nil else { return }
             // Its box was emptied meanwhile (that message arrived too, or was sent): nothing left to warn about.
-            if notice == .sentAfterAll, (self.drafts[paneID] ?? "").isEmpty { return }
+            if notice == .sentAfterAll(), (self.drafts[paneID] ?? "").isEmpty { return }
             self.notices[paneID] = notice
         }
     }
@@ -241,7 +249,8 @@ final class ChatStore {
     /// Actions not answered may or may not have been done: their panes say so, and a message goes back to its box.
     func reconnected() -> ClientMessage? {
         for sent in pending.values {
-            notices[sent.paneID] = .connectionLost(putBack: isBack(sent))
+            // Whether an answer's question is still asked shows only with the first page: not promised.
+            notices[sent.paneID] = .connectionLost(putBack: sent.text != nil && sent.action != .answer)
             if let text = sent.text { putBack(text, in: sent.box) }
         }
         pending.removeAll()

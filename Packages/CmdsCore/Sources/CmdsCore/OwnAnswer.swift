@@ -13,6 +13,9 @@ public enum OwnAnswer {
         case control
         /// Claude Code's input takes Return after a backslash as a new line.
         case backslash
+        /// Reads on screen as a permission prompt or a check box: cmds could not tell the question from one, and would
+        /// leave the text there unsent.
+        case misread
     }
 
     /// Why `text` cannot be typed as it is; nil when it can.
@@ -22,7 +25,12 @@ public enum OwnAnswer {
         if text.count > limit { return .tooLong }
         let bad: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator]
         if text.unicodeScalars.contains(where: { bad.contains($0.properties.generalCategory) }) { return .control }
-        return words.hasSuffix("\\") ? .backslash : nil
+        if words.hasSuffix("\\") { return .backslash }
+        // Compared without spaces: the screen may break the text anywhere.
+        func squeezed(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace } }
+        let shown = squeezed(text)
+        return shown.hasPrefix("[]") || shown.hasPrefix("[✔]")
+            || AskDetector.claudePermission.contains { shown.contains(squeezed($0)) } ? .misread : nil
     }
 
     /// The question on Claude Code's screen that takes such an answer, and the number of its option for it: one question,

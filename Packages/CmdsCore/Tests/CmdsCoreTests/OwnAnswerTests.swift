@@ -11,6 +11,27 @@ final class OwnAnswerTests: XCTestCase {
         XCTAssertEqual(OwnAnswer.problem("a\nb"), .control)
         XCTAssertEqual(OwnAnswer.problem("a\u{1B}[B"), .control)
         XCTAssertEqual(OwnAnswer.problem("a\\ "), .backslash)
+        // Echoed on screen these would read as a permission prompt or a multiple choice.
+        XCTAssertEqual(OwnAnswer.problem("Yes, and don't ask  again"), .misread)
+        XCTAssertEqual(OwnAnswer.problem("[ ] blue"), .misread)
+        XCTAssertNil(OwnAnswer.problem("yes, and add tests"))
+    }
+
+    /// The longest answer, in Japanese in a narrow pane, is read back whole; without typing the rows stay limited.
+    func testALongAnswerIsReadBack() throws {
+        let columns = 60, text = String(repeating: "長い回答", count: OwnAnswer.limit / 4)
+        var rows: [String] = [], rest = Substring(text)
+        while !rest.isEmpty { rows.append(String(rest.prefix(25))); rest = rest.dropFirst(25) }
+        XCTAssertGreaterThan(rows.count, 15)
+        func screen(_ hint: String) -> String {
+            ([String(repeating: "─", count: columns), "  Ask · Color", "", "  Which color?", "", "    1. Red", "  ❯ 2. " + rows[0]]
+                + rows.dropFirst().map { "       " + $0 } + ["", "  ↑/↓ to navigate · \(hint) · esc to cancel"]).joined(separator: "\n")
+        }
+        let typed = try XCTUnwrap(ClaudeQuestionScreen.parse(screen("enter to submit"), columns: columns))
+        XCTAssertEqual(typed.options.last?.label.filter { !$0.isWhitespace }, text)
+        XCTAssertTrue(typed.editingOwnAnswer)
+        XCTAssertEqual(typed.question, "Which color?")
+        XCTAssertNil(ClaudeQuestionScreen.parse(screen("enter to select"), columns: columns))
     }
 
     func testOnlyASimpleQuestionTakesOne() throws {

@@ -30,6 +30,17 @@ final class SyncChatTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(SyncChatComposer.self, from: older).ownAnswer)
     }
 
+    /// What is typed for a question goes only when the question is certainly over, not in a passing state (#1282).
+    func testWhenAQuestionIsOver() {
+        func composer(_ state: String, _ question: String? = nil) -> SyncChatComposer { .init(agent: "claude", state: state, working: false, question: question) }
+        XCTAssertTrue(composer("ready").isPast(question: "Color?"))
+        XCTAssertTrue(composer("question", "Size?").isPast(question: "Color?"))
+        XCTAssertFalse(composer("question", "Color?").isPast(question: "Color?"))
+        for state in ["notAtPrompt", "typed", "otherMode", "notRunning", "working", "somethingNew"] {
+            XCTAssertFalse(composer(state).isPast(question: "Color?"), state)
+        }
+    }
+
     /// Errors name the refused request (#1001); an error without the field (older Macs) still reads.
     func testErrorNamesItsRequest() throws {
         let codec = SyncCodec()

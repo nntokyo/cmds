@@ -89,6 +89,9 @@ struct ChatPaneView: View {
         .onChange(of: client.status.isLive) { _, live in if live { client.openChat(pane.id) } }
         .alert(noticeText ?? "", isPresented: Binding(get: { client.chats.notices[pane.id] != nil },
                                                       set: { if !$0 { client.chats.notices[pane.id] = nil } })) {
+            if case .answerTooLate(let text)? = client.chats.notices[pane.id] {
+                Button("Copy Answer") { UIPasteboard.general.string = text }
+            }
             Button("OK", role: .cancel) {}
         }
     }
@@ -120,11 +123,14 @@ struct ChatPaneView: View {
         let box = ChatStore.answerBox(pane.id, question: question)
         let text = client.chats.drafts[box] ?? ""
         let problem = OwnAnswer.problem(text)
+        // Above the field, so it is in sight where the question's area ends.
+        if let note = problemText(problem) { Text(note).font(.footnote).foregroundStyle(.red) }
         HStack(spacing: 8) {
             TextField("Your own answer", text: Binding(get: { client.chats.drafts[box] ?? "" }, set: { client.chats.drafts[box] = $0 }))
                 .textFieldStyle(.roundedBorder)
                 .submitLabel(.send)
                 .onSubmit { sendAnswer(box, question: question) }
+                .accessibilityHint(Text(problemText(problem) ?? ""))
                 .accessibilityIdentifier("chat.answer")
             Button {
                 sendAnswer(box, question: question)
@@ -135,7 +141,8 @@ struct ChatPaneView: View {
             .accessibilityLabel(Text("Send Answer"))
             .accessibilityIdentifier("chat.answer.send")
         }
-        if let note = problemText(problem) { Text(note).font(.footnote).foregroundStyle(.red) }
+        // Another question gets a new field: what is still being typed does not go into it.
+        .id(box)
     }
 
     private func sendAnswer(_ box: String, question: String?) {
@@ -151,6 +158,7 @@ struct ChatPaneView: View {
         case .tooLong?: String(localized: "An answer has at most \(OwnAnswer.limit) characters.")
         case .control?: String(localized: "An answer is one line of plain text (no line breaks or joined emoji).")
         case .backslash?: String(localized: "An answer cannot end with a backslash.")
+        case .misread?: String(localized: "The Mac cannot type this answer safely, as it reads like a permission question. Switch to Terminal for it.")
         }
     }
 
@@ -256,13 +264,21 @@ struct ChatPaneView: View {
             String(localized: "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again (a message is back in the box).")
         case .connectionLost(false)?:
             String(localized: "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again.")
-        case .noAnswer(_, true)?:
+        case .noAnswer(_, true, answer: true)?:
+            String(localized: "The Mac has not answered, so your answer may not have been sent. Check the chat before sending it again (it is back in its box).")
+        case .noAnswer(_, true, _)?:
             String(localized: "The Mac has not answered, so it may not have been sent. Check the chat before sending it again (the message is back in the box).")
-        case .noAnswer(_, false)?:
+        case .noAnswer(_, false, _)?:
             String(localized: "The Mac has not answered, so it may not have been done. Check the chat before trying again.")
+        case .answerTooLate?:
+            String(localized: "The question was answered or changed in the meantime. Your answer was not sent.")
+        case .refused(.unsent, answer: true)?:
+            String(localized: "Your answer is typed under the agent's question but was not sent. Switch to Terminal to send it.")
+        case .sentAfterAll(answer: true)?:
+            String(localized: "The Mac has answered now: your earlier answer was sent.")
         case .sentAfterAll?:
             String(localized: "The Mac has answered now: your earlier message was sent. Check the chat before you send what is in the box.")
-        case .refused(let refusal)?: refusalText(refusal)
+        case .refused(let refusal, _)?: refusalText(refusal)
         }
     }
 
