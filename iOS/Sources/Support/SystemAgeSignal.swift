@@ -103,17 +103,20 @@ private struct SystemParentalConsent: ParentalConsentSource {
         guard #available(iOS 26.2, *) else { throw AgeSignals.Unavailable() }
         let question = PermissionQuestion(significantAppUpdateTopic: SignificantAppUpdateTopic(description: change))
         return try await AgeSignals.shared.present { controller in
-            guard #available(iOS 27.0, *) else {
-                // Does not say whether the question went out: taken as sent, and asked again after a while.
-                try await AskCenter.shared.ask(question, in: controller)
-                return .sent
+            // The iOS 27 SDK's call (Xcode 27, Swift 6.4); GitHub's runners still build with Xcode 26.
+            #if compiler(>=6.4)
+            if #available(iOS 27.0, *) {
+                switch try await AskCenter.shared.askSignificantChangePermission(for: question, permissionFlow: .askToApprove, in: controller) {
+                case .askToApprove(let didSend): return didSend ? .sent : .notSent
+                case .approveInPerson(let approved): return .answered(approved: approved)
+                case .cancel: return .notSent
+                @unknown default: return .notSent
+                }
             }
-            switch try await AskCenter.shared.askSignificantChangePermission(for: question, permissionFlow: .askToApprove, in: controller) {
-            case .askToApprove(let didSend): return didSend ? .sent : .notSent
-            case .approveInPerson(let approved): return .answered(approved: approved)
-            case .cancel: return .notSent
-            @unknown default: return .notSent
-            }
+            #endif
+            // Does not say whether the question went out: taken as sent, and asked again after a while.
+            try await AskCenter.shared.ask(question, in: controller)
+            return .sent
         }
     }
 
