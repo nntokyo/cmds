@@ -45,6 +45,58 @@ final class ScheduleRunTimingTests: XCTestCase {
     /// `sendText` to an agent: Claude Code or Codex, the user's pane.
     private let anyAgent = T.Expectation(agent: nil, startsAgent: false, ownsPane: false)
 
+    // MARK: macOS is late to tell what runs in the pane (#1311)
+
+    /// What the app sees then: no foreground, or a shell with "an agent may be there".
+    private func late(_ seconds: TimeInterval, _ base: T.Observation, foreground: PaneForeground = .unknown) -> T.Observation {
+        var o = base
+        o.foreground = foreground
+        o.agentOnTerminal = foreground == .shell
+        o.lateFor = seconds
+        return o
+    }
+
+    func testALateLookDoesNotEndARunForTheAgentInThePane() {
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: late(0, agent()), elapsed: 1, expect: anyAgent), .wait)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: late(T.lateWait - 1, agent()), elapsed: 300, expect: anyAgent), .wait)
+        // In time again: it goes on.
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: agent(), elapsed: 301, expect: anyAgent), .paste)
+        // Late for too long, or not known for another reason (an SSH pane): the usual rules.
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: late(T.lateWait, agent()), elapsed: 61, expect: anyAgent), .skip(.otherProgram))
+        var unknown = agent()
+        unknown.foreground = .unknown
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: unknown, elapsed: 1, expect: anyAgent), .skip(.otherProgram))
+    }
+
+    func testALateLookDoesNotEndARunForAShell() {
+        let user = T.Expectation(sessionID: "abc")
+        XCTAssertEqual(T.step(state: .waitingForPane, observation: late(0, shell, foreground: .shell), elapsed: 1, expect: user), .wait)
+        XCTAssertEqual(T.step(state: .waitingForPane, observation: shell, elapsed: 2, expect: user), .type)
+        XCTAssertEqual(T.step(state: .waitingForPane, observation: late(T.lateWait, shell, foreground: .shell), elapsed: 61, expect: user),
+                       .skip(.agentRunning))
+    }
+
+    func testReturnWaitsOutALateLook() {
+        XCTAssertEqual(T.step(state: .typing, observation: late(0, agent()), elapsed: 1), .wait)
+        XCTAssertEqual(T.step(state: .typing, observation: agent(), elapsed: 20), .enter)
+        XCTAssertEqual(T.step(state: .typing, observation: late(T.lateWait, agent()), elapsed: 61), .fail(.agentNotRunning))
+        // Seen in time that the agent is gone: no Return.
+        XCTAssertEqual(T.step(state: .typing, observation: shell, elapsed: 1), .fail(.agentNotRunning))
+        var closed = late(0, agent())
+        closed.paneExists = false
+        XCTAssertEqual(T.step(state: .typing, observation: closed, elapsed: 1), .fail(.paneClosed))
+    }
+
+    func testALateSpellIsTimedFromItsFirstLateLook() {
+        var spell = T.LateSpell()
+        let start = Date(timeIntervalSince1970: 1_000)
+        XCTAssertNil(spell.update(late: false, at: start))
+        XCTAssertEqual(spell.update(late: true, at: start + 1), 0)
+        XCTAssertEqual(spell.update(late: true, at: start + 31), 30)
+        XCTAssertNil(spell.update(late: false, at: start + 32))
+        XCTAssertEqual(spell.update(late: true, at: start + 90), 0)
+    }
+
     // MARK: A limited pane (#858)
 
     func testWaitsWhileThePanesAccountIsLimited() {

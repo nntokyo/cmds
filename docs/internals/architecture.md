@@ -932,7 +932,9 @@ kernel holds about the program without reading its memory, and were never seen l
 Late is not "no agent": the foreground is `.unknown`, cmds types nothing by itself, closing the pane asks first when the
 arguments are late (a pane started with a command asks only for an agent that reports), and an account switch waits; a pane whose agent last reported as Claude Code still moves to the other account with the rest. A report whose
 sender cannot be placed in time counts as not the pane's own; text sent into a pane that shows a question is refused then
-(`late`), since it may come from an agent. What cmds does for a new agent process is read on another
+(`late`), since it may come from an agent. A schedule run, and a queued line between its paste and Return, look again for up
+to a minute (`ScheduleRunTiming.lateWait`, timed by `LateSpell` from the first late look, #1311); after that they end by the
+usual rules. A queued line that is not pasted yet stays in its queue. What cmds does for a new agent process is read on another
 queue, and so are the options for resuming a session (`readLaunchFlags`); there an answer takes as long as macOS does.
 In a DEBUG build `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` makes macOS seem to take 20 s for the arguments of every `bash`, and
 `CMDS_DEBUG_SLOW_RECORDS=FILE` as many seconds as the file says for every process record, while the file is there.

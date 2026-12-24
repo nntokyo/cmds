@@ -21,6 +21,8 @@ final class ActiveScheduleRun {
     var automaticAccount = false
     /// The pane's screen and since when it has looked like that (reset on every state change).
     var screen = ScreenStability()
+    /// Since when macOS has been late to tell what runs in the pane (#1311).
+    var late = ScheduleRunTiming.LateSpell()
     var enterAt: Date?
     /// The prompt pasted and not yet sent, and since when Return waits for the box to hold only it (#858).
     var pasted: String?
@@ -243,7 +245,7 @@ extension ScheduleRunner {
             return o
         }
         let waitsToType = run.record.state == .waitingForPane || run.record.state == .waitingForAgent
-        o = pane.typingObservation(terminal, stability: &run.screen, checksAgentOnTerminal: waitsToType,
+        o = pane.typingObservation(terminal, stability: &run.screen, late: &run.late, checksAgentOnTerminal: waitsToType,
                                    enterAt: run.enterAt, now: now)
         // An instruction kept for the pane is being typed (`PaneQueueRunner`): wait for it.
         o.otherInputInProgress = controller.paneQueue.isTyping(in: pane)

@@ -9,12 +9,19 @@ extension Pane {
     /// `PaneReadiness.localStartDelay` to start. `group` is the process group it was read from; nil when it was not
     /// read (an SSH pane, a terminal still starting or without a process group): the foreground is then `.unknown`.
     func inputForeground(_ terminal: TerminalSurface, now: Date) -> (foreground: PaneForeground, group: pid_t?) {
+        let front = inputForegroundInTime(terminal, now: now)
+        return (front.foreground, front.group)
+    }
+
+    /// `inputForeground`, and whether `.unknown` only means that macOS was late (#1311): look again.
+    func inputForegroundInTime(_ terminal: TerminalSurface, now: Date) -> (foreground: PaneForeground, group: pid_t?, late: Bool) {
         guard ssh == nil, now.timeIntervalSince(terminalStartedAt) >= PaneReadiness.localStartDelay,
-              let leader = terminal.foregroundProcessGroupID else { return (.unknown, nil) }
+              let leader = terminal.foregroundProcessGroupID else { return (.unknown, nil, false) }
         // A pane started with a command: the command, not the `login` leading its group (#1018). Only for the rules
         // that read what runs in front; account switching and process attribution keep the group as it is.
-        let group = PaneProcessProbe.frontProcess(ofGroup: leader)
-        return (PaneProcessProbe.foreground(of: group), group)
+        guard let group = PaneProcessProbe.frontProcessInTime(ofGroup: leader) else { return (.unknown, leader, true) }
+        let (kind, late) = PaneProcessProbe.classifyInTime(pid: group)
+        return (PaneProcessProbe.foreground(kind), group, late)
     }
 
     /// The coding agent `inputForeground` finds in front, if any, from one look at the process (#1155).
@@ -95,11 +102,14 @@ enum PaneProcessProbe {
     /// Terminal multiplexers: closing the pane ends only the client; their sessions keep running (#919).
     static let multiplexers: Set<String> = ["tmux", "screen", "zellij"]
 
-    static func classify(pid: pid_t) -> Kind? {
-        guard let info = bsdInfo(pid) else { return nil }
+    static func classify(pid: pid_t) -> Kind? { classifyInTime(pid: pid).kind }
+
+    /// `classify`; `late`: nil only because macOS did not tell in time.
+    static func classifyInTime(pid: pid_t) -> (kind: Kind?, late: Bool) {
+        guard let info = bsdInfo(pid) else { return (nil, false) }
         switch look(at: pid) {
-        case .agent: return .agent
-        case .late: return nil // a shell running an agent's script would read as a plain shell
+        case .agent: return (.agent, false)
+        case .late: return (nil, true) // a shell running an agent's script would read as a plain shell
         case .noAgent: break
         }
         let name = withUnsafeBytes(of: info.pbi_comm) { raw in
@@ -107,7 +117,7 @@ enum PaneProcessProbe {
         }
         let shells = AgentProcessClassifier.shells.subtracting(["env", "timeout", "nice", "nohup"]).union(otherShells)
         let base = name.hasPrefix("-") ? String(name.dropFirst()) : name // login shells: `-zsh`
-        return shells.contains(base) ? .shell : .other
+        return (shells.contains(base) ? .shell : .other, false)
     }
 
     /// The process's short name as Activity Monitor shows it ("vim", "node"); nil when it cannot be read. Never its
@@ -123,8 +133,10 @@ enum PaneProcessProbe {
     }
 
     /// `classify` for the typing rules: `.unknown` when the process cannot be read.
-    static func foreground(of pid: pid_t) -> PaneForeground {
-        switch classify(pid: pid) {
+    static func foreground(of pid: pid_t) -> PaneForeground { foreground(classify(pid: pid)) }
+
+    static func foreground(_ kind: Kind?) -> PaneForeground {
+        switch kind {
         case .shell?: return .shell
         case .agent?: return .agent
         case .other?: return .other
@@ -213,12 +225,24 @@ enum PaneProcessProbe {
     /// `login` started by cmds (or cmds itself when the terminal runs the shell directly). A shell started from it
     /// (a script, `bash`, `sudo -s`, `su`) has another parent. False too when macOS is late (#1301): then nothing is
     /// typed or closed for now.
-    static func isOwnShell(_ group: pid_t) -> Bool {
-        guard let parent = ttyAndParent(group)?.parent else { return false }
+    static func isOwnShell(_ group: pid_t) -> Bool { isOwnShellInTime(group) ?? false }
+
+    /// `isOwnShell`, nil when a late record hides the answer.
+    static func isOwnShellInTime(_ group: pid_t) -> Bool? {
+        let parent: pid_t
+        switch place(of: group) {
+        case .at(_, let its): parent = its
+        case .gone: return false
+        case .late: return nil
+        }
         if parent == getpid() { return true }
         // `login` runs as root: its name comes from its record (proc_pidinfo cannot read another user's process).
-        guard parent > 1, case .found(let login) = records.program(parent) else { return false }
-        return login.parent == getpid() && login.name == "login"
+        guard parent > 1 else { return false }
+        switch records.program(parent) {
+        case .found(let login): return login.parent == getpid() && login.name == "login"
+        case .none: return false
+        case .late: return nil
+        }
     }
 
     /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones). True too when a program
@@ -343,8 +367,12 @@ enum PaneProcessProbe {
     }
 
     /// `pid` is the Antigravity CLI in its interactive UI (not `agy -p` or a subcommand, which never report), #595.
-    static func isInteractiveAntigravity(_ pid: pid_t) -> Bool {
-        guard agentKind(of: pid) == .antigravity, let arguments = argumentsInTime(pid, max: 6) else { return false }
+    static func isInteractiveAntigravity(_ pid: pid_t) -> Bool { isInteractiveAntigravityInTime(pid) ?? false }
+
+    /// `isInteractiveAntigravity`, nil when its arguments are late.
+    static func isInteractiveAntigravityInTime(_ pid: pid_t) -> Bool? {
+        guard agentKind(of: pid) == .antigravity else { return false }
+        guard let arguments = argumentsInTime(pid, max: 6) else { return nil }
         return AgentProcessClassifier.antigravityInteractive(arguments: arguments)
     }
 
@@ -353,9 +381,11 @@ enum PaneProcessProbe {
     /// `exec -l agy` without job control, so `login` (started by cmds) leads the group and the command is its child in
     /// that group: that child is returned. A plain pane's shell leads its own group and is returned as it is.
     /// `group` too when macOS is late (#1301): `login`, whose program cannot be read, so the foreground is `.unknown`.
-    static func frontProcess(ofGroup group: pid_t) -> pid_t {
-        let front = frontCommand(ofGroup: group) ?? group
-        return agentUnderOllama(front) ?? front
+    static func frontProcess(ofGroup group: pid_t) -> pid_t { frontProcessInTime(ofGroup: group) ?? group }
+
+    /// `frontProcess`, nil when macOS is late.
+    static func frontProcessInTime(ofGroup group: pid_t) -> pid_t? {
+        frontCommand(ofGroup: group).map { agentUnderOllama($0) ?? $0 }
     }
 
     /// The process in front of `group` is a coding agent; nil: late.

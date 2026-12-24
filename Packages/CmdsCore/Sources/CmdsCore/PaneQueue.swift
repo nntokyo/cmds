@@ -432,6 +432,7 @@ public enum PaneQueueTiming {
             case .unknown, .agent: return .hold(.notAtPrompt)
             }
         case .typing:
+            if o.isLate, o.paneExists, !o.personTyping { return .wait }
             guard o.paneExists, o.foreground == .shell, o.ownShell, !o.agentOnTerminal,
                   o.shellPrompt?.inInput == true, !o.personTyping else { return .end(.failed) }
             return elapsed >= ScheduleRunTiming.enterDelay ? .enter : .wait

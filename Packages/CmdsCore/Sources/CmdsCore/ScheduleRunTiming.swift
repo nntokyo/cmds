@@ -53,6 +53,10 @@ public enum ScheduleRunTiming {
     /// A pane the run did not create that runs another program this long is left alone (skipped).
     public static let otherProgramGrace: TimeInterval = 3
 
+    /// How long a run, or a queued line between its paste and Return, waits while macOS is late to tell what runs in the
+    /// pane (`Observation.lateFor`, #1311). After that the usual rules decide with what is known.
+    public static let lateWait: TimeInterval = 60
+
     /// What keeps the prompt of a run that waits for its agent back (`PaneLooks`). Not what cmds itself is about to end
     /// (a switch, a resume, other typing, the folder trust question it answers).
     public static func obstacle(_ o: Observation) -> PaneLooks.Obstacle {
@@ -139,12 +143,35 @@ public enum ScheduleRunTiming {
         public var sinceChoice: TimeInterval?
         /// Time left until the schedule's next firing (a recurring schedule); nil = none known.
         public var untilNextRun: TimeInterval?
+        /// macOS did not tell in time what runs in the pane (#1291, #1301), and how long that has gone on (`LateSpell`);
+        /// nil = it did. What the observation then says about the pane's programs is a guess on the safe side.
+        public var lateFor: TimeInterval?
+        /// Late, and not for too long: look again rather than decide.
+        public var isLate: Bool { lateFor.map { $0 < ScheduleRunTiming.lateWait } ?? false }
 
         public init() {}
 
         public subscript<Value>(dynamicMember keyPath: WritableKeyPath<PaneObservation, Value>) -> Value {
             get { pane[keyPath: keyPath] }
             set { pane[keyPath: keyPath] = newValue }
+        }
+    }
+
+    /// Since when the looks at a pane have been late without a break (`Observation.lateFor`).
+    public struct LateSpell: Equatable, Sendable {
+        private var since: Date?
+
+        public init() {}
+
+        /// Notes one look; returns how long the spell has lasted, nil when this look was in time.
+        public mutating func update(late: Bool, at now: Date) -> TimeInterval? {
+            guard late else {
+                since = nil
+                return nil
+            }
+            let start = since ?? now
+            since = start
+            return max(0, now.timeIntervalSince(start))
         }
     }
 
@@ -207,6 +234,11 @@ public enum ScheduleRunTiming {
     /// The next step of a run in `state`, which it entered `elapsed` ago.
     public static func step(state: ScheduleRunState, observation o: Observation, elapsed: TimeInterval,
                             expect: Expectation = Expectation()) -> Step {
+        switch state {
+        case .waitingForPane, .waitingForAgent, .typing:
+            if o.isLate, o.paneExists { return .wait }
+        default: break
+        }
         switch state {
         case .waitingForAccount:
             guard o.accountLimited else { return .proceed }
