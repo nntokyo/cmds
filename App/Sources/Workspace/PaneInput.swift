@@ -333,7 +333,8 @@ enum PaneProcessProbe {
 
     /// `KERN_PROCARGS2`, the arguments and environment a program was started with; empty when it cannot be read. macOS
     /// reads them from the program's memory, which may be swapped out: the main thread waits at most half a second, and
-    /// gets nil when the answer is late (#1291). Elsewhere it takes as long as it takes.
+    /// gets nil when the answer is late (#1291); a program that just answered at once is asked without that limit
+    /// (`BoundedRead`). Elsewhere it takes as long as it takes.
     private static func startData(_ pid: pid_t, room: Int) -> [UInt8]? {
         guard Thread.isMainThread else { return readStartData(pid, room: room) }
         return boundedStartData(pid) { readStartData(pid, room: room) }

@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself, 60 are made at a time and up to 180 kept, also when you come back to a chat, change its text size or many messages come at once.
   Page Up at the oldest message shown goes on into the earlier ones.
 - Chat (#1297): a chat at its newest message stays there when its pane is split or resized.
-- On a Mac under heavy load cmds no longer freezes for long when macOS is slow to tell how another program was started (#1291): it
+- On a Mac under heavy load cmds is less likely to freeze for long when macOS is slow to tell how another program was started (#1291): it
   goes on after half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
 
 ## [0.172.0] - 2026-12-25
