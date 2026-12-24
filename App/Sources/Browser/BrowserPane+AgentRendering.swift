@@ -22,6 +22,8 @@ final class AgentRendering {
     private var hostedAt: Date?
     private var endTimer: Timer?
     private(set) var until: Date?
+    /// The page is no longer kept rendering (`BrowserPane.settleHiddenPage`).
+    var onEnd: (() -> Void)?
     /// Agent calls still running on the page (`whileAgentWorks`): a script waiting longer than `linger` keeps the page
     /// rendering until it returns, and `linger` counts from then.
     private var running = 0
@@ -87,8 +89,10 @@ final class AgentRendering {
         endTimer = nil
         host?.release()
         host = nil
-        if until != nil, let webView { Self.setOcclusionDetection(webView, enabled: true) }
+        guard until != nil else { return }
+        if let webView { Self.setOcclusionDetection(webView, enabled: true) }
         until = nil
+        onEnd?()
     }
 
     /// WebKit's own switch; nothing happens when this WebKit does not have it.

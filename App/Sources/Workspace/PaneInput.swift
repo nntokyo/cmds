@@ -21,7 +21,8 @@ extension Pane {
     func agentInFront(_ terminal: TerminalSurface, now: Date) -> AgentKind? {
         guard ssh == nil, now.timeIntervalSince(terminalStartedAt) >= PaneReadiness.localStartDelay,
               let leader = terminal.foregroundProcessGroupID else { return nil }
-        let front = PaneProcessProbe.frontProcess(ofGroup: leader)
+        // Usually Claude Code or Antigravity itself, started from the shell: then nothing else is looked up.
+        let front = PaneProcessProbe.isOwnProgram(leader) ? leader : PaneProcessProbe.frontProcess(ofGroup: leader)
         // Another user's process (`su`, then `claude`) cannot be read: not this pane's agent, as in `classify`.
         return PaneProcessProbe.startDate(of: front) == nil ? nil : PaneProcessProbe.agentKind(of: front)
     }
@@ -197,10 +198,18 @@ enum PaneProcessProbe {
         return AgentProcessClassifier.otherAgentName(executablePath: executable, arguments: arguments(pid))
     }
 
+    /// `pid` is an agent's own program (`AgentProcessClassifier.agent(ownProgram:)`).
+    static func isOwnProgram(_ pid: pid_t) -> Bool { AgentProcessClassifier.agent(ownProgram: executablePath(pid)) != nil }
+
+    private static func executablePath(_ pid: pid_t) -> String {
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN) * 4) { path in
+            proc_pidpath(pid, path.baseAddress, UInt32(path.count)) > 0 ? String(cString: path.baseAddress!) : ""
+        }
+    }
+
     /// The coding agent `pid` is: Claude Code, a Codex session (not one of its helper commands), Antigravity, or nil.
     static func agentKind(of pid: pid_t) -> AgentKind? {
-        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        let executable = proc_pidpath(pid, &path, UInt32(path.count)) > 0 ? String(cString: path) : ""
+        let executable = executablePath(pid)
         if let agent = AgentProcessClassifier.agent(ownProgram: executable) { return agent }
         let arguments = arguments(pid)
         switch AgentProcessClassifier.agent(executablePath: executable, arguments: arguments) {

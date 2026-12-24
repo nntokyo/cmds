@@ -2,8 +2,8 @@ import AppKit
 import WebKit
 import CmdsCore
 
-// Tabs of browser panes: the page's icon for the tab bar, and background tabs restored with the session that load
-// only when first shown (docs/guide/workspaces-and-panes.md "Tabs").
+// Tabs of browser panes: the page's icon for the tab bar, and pages restored with the session that load only when
+// first shown (docs/guide/workspaces-and-panes.md "Tabs").
 extension BrowserPane {
     // MARK: - Loading later
 
