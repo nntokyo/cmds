@@ -113,14 +113,36 @@ final class ChatTests: XCTestCase {
     /// A Mac that does not answer: the message comes back to the box with a word about it, and leaves it again when the
     /// late answer says it was sent, so it is not sent twice (#1281).
     func testAMessageWithoutAnAnswerComesBack() throws {
+        let (app, field, alert) = try sendToASilentMac("push it")
+        defer { app.terminate() }
+        // The answer comes 12 s after sending.
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: alert)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed, "still says so after the answer")
+        XCTAssertNotEqual(field.value as? String, "push it", "a message that was sent is still in the box")
+    }
+
+    /// The same, the message changed in the box before the late answer: it stays, and the chat says the first was sent.
+    func testAChangedMessageStaysWhenTheAnswerComesLate() throws {
+        let (app, field, alert) = try sendToASilentMac("push it")
+        defer { app.terminate() }
+        alert.buttons.firstMatch.tap()
+        field.tap()
+        field.typeText(" now")
+        let changed = try XCTUnwrap(field.value as? String)
+        XCTAssertNotEqual(changed, "push it")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 15), "nothing says that it was sent")
+        XCTAssertTrue(app.alerts.firstMatch.label.contains("your earlier message was sent"), app.alerts.firstMatch.label)
+        XCTAssertEqual(field.value as? String, changed)
+    }
+
+    /// The mock's chat with `text` sent and given up (`-mockSilentChat`): the app, its message box and the alert.
+    private func sendToASilentMac(_ text: String) throws -> (app: XCUIApplication, field: XCUIElement, alert: XCUIElement) {
         #if !targetEnvironment(simulator)
         throw XCTSkip("simulator only")
         #endif
         let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
         app.launchArguments = ["-mock", "-mockSilentChat", "-noNotify", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        defer { app.terminate() }
-
         let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
         XCTAssertTrue(workspace.waitForExistence(timeout: 10))
         workspace.tap()
@@ -130,17 +152,13 @@ final class ChatTests: XCTestCase {
         let field = app.descendants(matching: .any).matching(identifier: "chat.message").firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
-        field.typeText("push it")
+        field.typeText(text)
         app.buttons["chat.send"].tap()
-
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 8), "waits without an end")
         XCTAssertTrue(alert.label.contains("The Mac has not answered"), alert.label)
-        XCTAssertEqual(field.value as? String, "push it", "the message is not back in the box")
-        // The answer comes 12 s after sending.
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: alert)
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed, "still says so after the answer")
-        XCTAssertNotEqual(field.value as? String, "push it", "a message that was sent is still in the box")
+        XCTAssertEqual(field.value as? String, text, "the message is not back in the box")
+        return (app, field, alert)
     }
 
     /// Reading earlier messages is not pulled back to the end; Latest goes there (#1028).

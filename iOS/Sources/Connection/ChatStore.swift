@@ -35,8 +35,10 @@ final class ChatStore {
         /// The connection dropped before the Mac answered: it may or may not have been done (#1028); `putBack`: a
         /// message went back into the box.
         case connectionLost(putBack: Bool)
-        /// The Mac is connected and did not answer in `answerTime` (#1281); `putBack` as above.
-        case noAnswer(putBack: Bool)
+        /// The Mac is connected and did not answer the action `id` in `answerTime` (#1281); `putBack` as above.
+        case noAnswer(id: String, putBack: Bool)
+        /// The answer to a message given up came after all: it was sent, and what is in the box now is something else.
+        case sentAfterAll
     }
 
     private(set) var chats: [String: Chat] = [:]
@@ -49,6 +51,8 @@ final class ChatStore {
     /// How long the message box waits for the Mac's answer. The Mac answers a message once the agent has taken it, a few
     /// seconds at most. Shorter with `-mockSilentChat`, whose Mac answers late.
     static let answerTime: Duration = ProcessInfo.processInfo.arguments.contains("-mockSilentChat") ? .seconds(2) : .seconds(30)
+    /// When a piece of a file last came: the Mac's answers wait behind those on a slow connection.
+    @ObservationIgnored var lastFilePiece: ContinuousClock.Instant?
     /// Per pane, so a result never lands in another pane's chat (#1028).
     var notices: [String: Notice] = [:]
     /// Each pane's message box: kept while the person looks at the terminal or another pane (#1028).
@@ -81,8 +85,20 @@ final class ChatStore {
         let id = UUID().uuidString
         pending[id] = Pending(action: action, paneID: paneID, text: text)
         Task { [weak self] in
-            try? await Task.sleep(for: Self.answerTime)
-            self?.giveUp(id)
+            var deadline = ContinuousClock.now + Self.answerTime
+            while true {
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                guard let self, self.pending[id] != nil else { return }
+                let now = ContinuousClock.now
+                if now - deadline > .seconds(2) {
+                    // The app was suspended meanwhile: the answer may be waiting to be read.
+                    deadline = now + .seconds(5)
+                } else if let piece = self.lastFilePiece, piece + Self.answerTime > now {
+                    deadline = piece + Self.answerTime
+                } else {
+                    return self.giveUp(id)
+                }
+            }
         }
         return .chatAction(.init(id: id, paneID: paneID, action: action, text: text, number: option?.number,
                                  label: option?.label, question: question))
@@ -114,21 +130,37 @@ final class ChatStore {
 
     /// No answer came: the box is free again and says so, with the message back in it.
     private func giveUp(_ id: String) {
-        guard let sent = pending.removeValue(forKey: id) else { return }
+        guard var sent = pending.removeValue(forKey: id) else { return }
+        notices[sent.paneID] = .noAnswer(id: id, putBack: sent.text != nil)
+        // The same text typed again meanwhile is the person's next message: a late answer leaves it there.
+        if let text = sent.text, !putBack(text, in: sent.paneID) { sent.text = nil }
         givenUp[id] = sent
-        notices[sent.paneID] = .noAnswer(putBack: sent.text != nil)
-        if let text = sent.text { putBack(text, in: sent.paneID) }
     }
 
     func receive(_ result: ServerMessage.ChatActionResult) {
         if let late = givenUp.removeValue(forKey: result.id), result.ok || result.refusal == .unsent {
-            // It did arrive: its text leaves the box again (typed text after it stays), and nothing is left to tell.
-            if let text = late.text, let draft = drafts[late.paneID] {
-                if draft == text { drafts[late.paneID] = "" }
-                if draft.hasPrefix(text + "\n") { drafts[late.paneID] = String(draft.dropFirst(text.count + 1)) }
+            // It did arrive: its text leaves the box again (other text stays), and nothing is left to tell.
+            let draft = drafts[late.paneID] ?? ""
+            var rest = draft
+            if let text = late.text {
+                if draft == text {
+                    rest = ""
+                } else if draft.hasPrefix(text + "\n") {
+                    rest = String(draft.dropFirst(text.count + 1))
+                } else if draft.hasSuffix("\n" + text) {
+                    rest = String(draft.dropLast(text.count + 1))
+                }
+                drafts[late.paneID] = rest
             }
-            if case .noAnswer? = notices[late.paneID] { notices[late.paneID] = nil }
-            if !result.ok { notices[late.paneID] = .refused(.unsent) }
+            if case .noAnswer(result.id, _)? = notices[late.paneID] { notices[late.paneID] = nil }
+            if !result.ok {
+                notices[late.paneID] = .refused(.unsent)
+            } else if late.text != nil, rest.isEmpty {
+                // Also a second try with the same text the Mac refused meanwhile.
+                notices[late.paneID] = nil
+            } else if late.text != nil, rest == draft, notices[late.paneID] == nil {
+                notices[late.paneID] = .sentAfterAll  // the text was changed in the box
+            }
             return
         }
         guard let sent = pending.removeValue(forKey: result.id), !result.ok else { return }
@@ -137,11 +169,13 @@ final class ChatStore {
         if result.refusal != .unsent, let text = sent.text { putBack(text, in: sent.paneID) }
     }
 
-    /// In front of what was typed since (nothing is written over).
-    private func putBack(_ text: String, in paneID: String) {
+    /// In front of what was typed since (nothing is written over). False when the box has just that text already.
+    @discardableResult
+    private func putBack(_ text: String, in paneID: String) -> Bool {
         let draft = drafts[paneID] ?? ""
-        if draft == text { return }
+        if draft == text { return false }
         drafts[paneID] = draft.isEmpty ? text : text + "\n" + draft
+        return true
     }
 
     /// The Mac answered a request with an error (errors carry no request id): Show Earlier may be asked again
@@ -158,6 +192,7 @@ final class ChatStore {
             if let text = sent.text { putBack(text, in: sent.paneID) }
         }
         pending.removeAll()
+        givenUp.removeAll()  // the Mac answers on the connection the action came on
         for key in chats.keys { chats[key]?.loaded = false; chats[key]?.loadingEarlier = false }
         return followed.map { .requestChat(.init(paneID: $0)) }
     }
