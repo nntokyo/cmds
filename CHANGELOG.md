@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier
-  takes about as long as the first. At most 400 messages are drawn at a time; Show Later, and Find, go on to the newer ones.
+  takes about as long as the first. About 400 messages are drawn at a time; Show Later, and Find, go on to the newer ones.
 
 ## [0.171.2] - 2026-12-24
 
