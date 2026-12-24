@@ -7,9 +7,9 @@ import CmdsCore
 /// - File: `pane-queue.json` in the support directory (`PaneQueue`); a damaged file is moved aside, a file that
 ///   cannot be read is never written over.
 /// - Typing: every `ScheduleRunTiming.tickInterval` while something waits, `PaneQueueTiming.step` decides from what
-///   the pane shows (the checks of a schedule run, `Pane.typingObservation`), less often while the agent reports work
-///   (`PaneQueueTiming.looks`). One instruction per pane at a time, typed once: paste, Return, then it leaves the
-///   queue whatever follows.
+///   the pane shows (the checks of a schedule run, `Pane.typingObservation`), less often while the agent reports work or
+///   something else stays in the way (`PaneLooks`). One instruction per pane at a time, typed once: paste, Return, then
+///   it leaves the queue whatever follows.
 /// - Never logs the text.
 @MainActor
 final class PaneQueueRunner {
@@ -21,9 +21,7 @@ final class PaneQueueRunner {
         var enterAt: Date?
         var screen = ScreenStability()
         var returnHeldSince: Date?
-        /// The last look at the pane, and the agent it saw (`PaneQueueTiming.looks`).
-        var lookedAt: Date?
-        var agent: AgentKind?
+        var looks = PaneLooks()
     }
 
     unowned let controller: AppController
@@ -291,13 +289,12 @@ final class PaneQueueRunner {
     private func step(_ item: PaneQueue.Item, tag: String, delivery: inout Delivery, now: Date) {
         let pane = pane(tag: tag).flatMap { $0.isClosing ? nil : $0 }
         let terminal = pane?.terminal
+        let report = pane?.looksReport ?? PaneLooks.Report()
         var observation = ScheduleRunTiming.Observation()
         if let pane, let terminal {
-            guard PaneQueueTiming.looks(phase: delivery.phase, hold: holds[tag], agent: delivery.agent,
-                                        activity: pane.agentActivity, sinceLook: delivery.lookedAt.map(now.timeIntervalSince)) else { return }
+            guard delivery.looks.due(at: now, report: report) else { return }
             observation = pane.typingObservation(terminal, stability: &delivery.screen, checksAgentOnTerminal: delivery.phase == .waiting,
                                                  enterAt: delivery.enterAt, now: now)
-            (delivery.lookedAt, delivery.agent) = (now, observation.agent)
             observation.otherInputInProgress = controller.scheduleRunner.active.contains { $0.record.pane == pane.id }
             switch observation.agent {
             case .claude?: observation.paneAccountLimited = controller.isOnLimitedAccount(pane, now: now)
@@ -314,6 +311,7 @@ final class PaneQueueRunner {
                                     shell: item.isShellCommand) {
         case .hold(let hold):
             holds[tag] = hold
+            delivery.looks.looked(at: now, report: report, saw: PaneQueueTiming.obstacle(hold, agent: observation.agent, report: report))
         case .wait:
             break
         case .paste:
@@ -355,6 +353,7 @@ final class PaneQueueRunner {
         delivery.phase = phase
         delivery.since = now
         delivery.screen.reset()
+        delivery.looks.reset()
     }
 
     private func end(_ item: PaneQueue.Item, _ outcome: PaneQueue.Outcome, now: Date, typedAt: Date? = nil,
@@ -382,6 +381,10 @@ final class PaneQueueRunner {
 }
 
 extension Pane {
+    /// What the agent reports now, for `PaneLooks`.
+    @MainActor
+    var looksReport: PaneLooks.Report { .init(activity: agentActivity, subagentRunning: hasRunningSubagent) }
+
     /// What a typing check sees in the pane (`ScheduleRunTiming.Observation`): a schedule run's and a queued
     /// instruction's. `checksAgentOnTerminal`: also list the terminal's processes for an agent behind a shell (before
     /// typing only; it lists every process). `enterAt`: when Return was pressed, to see the agent start.
