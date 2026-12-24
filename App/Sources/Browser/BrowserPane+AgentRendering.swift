@@ -41,13 +41,7 @@ final class AgentRendering {
         guard !closed else { return 0 }
         if self.webView !== webView { end() }
         self.webView = webView
-        for page in [webView] + frames where !uncovered.contains(page) {
-            uncovered.add(page)
-            if let window = page.window, !window.occlusionState.contains(.visible) {
-                uncoveredAt = ProcessInfo.processInfo.systemUptime
-            }
-            Self.setOcclusionDetection(page, enabled: false)
-        }
+        uncover([webView] + frames)
         hostOffScreen(webView)
         until = Date().addingTimeInterval(Self.linger)
         endTimer?.invalidate()
@@ -58,6 +52,23 @@ final class AgentRendering {
             }
         }
         return max(host?.paintTimeLeft ?? 0, uncoveredAt.map(OffscreenRenderHost.paintTimeLeft(since:)) ?? 0)
+    }
+
+    /// The responsive view's new `frames`, chosen by the person or the agent: they render for what is left of the time.
+    func framesAdded(_ frames: [WKWebView]) {
+        guard until != nil else { return }
+        uncover(frames)
+    }
+
+    /// `pages` render although their window is covered.
+    private func uncover(_ pages: [WKWebView]) {
+        for page in pages where !uncovered.contains(page) {
+            uncovered.add(page)
+            if let window = page.window, !window.occlusionState.contains(.visible) {
+                uncoveredAt = ProcessInfo.processInfo.systemUptime
+            }
+            Self.setOcclusionDetection(page, enabled: false)
+        }
     }
 
     /// Puts `webView` into an off-screen window when it is in none.
@@ -122,7 +133,7 @@ final class AgentRendering {
 
 extension BrowserPane {
     /// An agent works on this pane now (see `AgentRendering`). Waits a moment when the page was just put into an
-    /// off-screen window, so it has painted before the agent looks.
+    /// off-screen window, or told to ignore that its window is covered, so it has painted before the agent looks.
     func keepRenderingForAgent() async {
         noteAgentAction()
         // Again after a wait: devices chosen meanwhile brought new frames.
