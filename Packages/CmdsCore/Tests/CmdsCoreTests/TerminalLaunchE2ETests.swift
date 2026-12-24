@@ -17,7 +17,8 @@ final class TerminalLaunchE2ETests: XCTestCase {
         ])
         let commandID = try XCTUnwrap(command["id"]?.stringValue)
         defer { instance.closeWorkspace(commandID) }
-        XCTAssertEqual(text(of: ran), command["panes"]?.arrayValue?.first?["id"]?.stringValue, "the command ran, in its pane")
+        let commandPaneID = try XCTUnwrap(command["panes"]?.arrayValue?.first?["id"]?.stringValue)
+        XCTAssertEqual(text(of: ran), commandPaneID, "the command ran, in its pane")
 
         let (shellID, paneID) = try instance.createWorkspace(title: "e2e-shell")
         defer { instance.closeWorkspace(shellID) }
