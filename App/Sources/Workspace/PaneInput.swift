@@ -336,7 +336,8 @@ enum PaneProcessProbe {
 
     /// Commands Claude Code's Bash tool left running (`ClaudeBackgroundCommands`): the agent's children of that shape,
     /// whatever their age (a `run_in_background` dev server started a second ago counts), summarized for the note. A
-    /// child whose arguments cannot be read is skipped.
+    /// child whose arguments cannot be read is skipped; one whose arguments are late may be such a command, and counts
+    /// under its name (#1291).
     static func backgroundCommands(agentPID: pid_t) -> [String] {
         var children = [pid_t](repeating: 0, count: 256)
         let count = children.withUnsafeMutableBufferPointer {
@@ -345,7 +346,7 @@ enum PaneProcessProbe {
         guard count > 0 else { return [] }
         return children.prefix(Int(count)).compactMap { child in
             guard child > 0 else { return nil }
-            let args = arguments(child)
+            guard let args = argumentsInTime(child, max: 6) else { return name(of: child) ?? "?" }
             return ClaudeBackgroundCommands.isBashTool(args) ? ClaudeBackgroundCommands.summary(args) : nil
         }
     }

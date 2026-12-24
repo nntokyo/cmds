@@ -23,6 +23,16 @@ final class BoundedReadTests: XCTestCase {
         XCTAssertEqual(answer, "two")
     }
 
+    /// Many slow programs in one look: the first costs the limit, the others a tenth of it.
+    func testManyLateOnesTogether() {
+        let read = BoundedRead<Int, Int>(label: "test", limit: 1)
+        let release = DispatchSemaphore(value: 0)
+        let start = Date()
+        for key in 0..<8 { XCTAssertNil(read(key) { release.wait(); return key }) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 4)
+        for _ in 0..<8 { release.signal() }
+    }
+
     func testOpenQuestionsAreLimited() {
         let read = BoundedRead<Int, Int>(label: "test", limit: 0.01, maxPending: 3)
         let release = DispatchSemaphore(value: 0)
