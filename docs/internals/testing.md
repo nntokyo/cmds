@@ -92,7 +92,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `debug.window_png {png, background?, look?}` (#1129) draws the main window as it is into the file `png` (an absolute path;
   nothing on the screen changes; terminals and the sidebar's material may come out empty, so `background`, a hex
   colour such as `1e1e1e`, `#1E1E1E` or `0x1e1e1e`, default `1e1e1e`, goes under it) and gives `{width, height}`
-  (points), `{pixels_wide, pixels_high}` (the PNG) and `app_dark` (the app's own appearance); `look` (`light`, `dark`, `system`) sets the window's appearance first (#1106). Check the whole window
+  (points), `{pixels_wide, pixels_high}` (the PNG) and `app_dark` (the app's own appearance). `look` (`light`, `dark`,
+  `system`) chooses that in Settings › General (#1106); the window follows a moment later, so its picture takes a second
+  call. Check the whole window
   in both appearances with two instances: one started with `--args -NSRequiresAquaSystemAppearance YES` (the app in
   Light; the window itself stays dark, so a colour fixed for the app's appearance shows up there) and one without,
   which is Dark only while macOS is in Dark mode (`app_dark` says which you got).
@@ -222,10 +224,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   when it opens; in an instance that is not the active app, those that need a key window are missing.
   `terminals {query, run?}` runs Find in All Terminals (⇧⌘F) without showing the panel: its hits (title, detail,
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
-- `debug.chat {pane, show?, click_tool?, earlier?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?, text_size?, find?, find_next?, keys?, copy_buttons?, hover?, export?, context_menu?, context_pick?}` (DEBUG builds, #593): a
+- `debug.chat {pane, show?, click_tool?, earlier?, later?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?, text_size?, find?, find_next?, keys?, copy_buttons?, hover?, export?, context_menu?, context_pick?}` (DEBUG builds, #593): a
   Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
   tool call by id as a click does (`thinking`: the first thinking shown; the state's `kinds` has `images N` and
-  `thinking`), `earlier` as Show Earlier, `type` sets the message box's text, `send` presses Return
+  `thinking`), `earlier` as Show Earlier, `later` as Show Later (#1280), `type` sets the message box's text, `send` presses Return
   in it (`sent`), `pick` clicks an option of the agent's question, `stop` clicks Stop; returns `composer` (`blocked`,
   `question`, `working`, `draft`, `focused`, `cursor` (the box's insertion point), `responder` (the window's first
   responder's class), `conversationHasKeys` (a text of the conversation has the keys), `movedKeys` (each key moved

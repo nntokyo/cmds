@@ -257,6 +257,17 @@
         }
       }
     },
+    "About %lld more in messages not shown now; going past the oldest or newest match shows them": {
+      "comment": "chat view (#1280): find bar count tooltip; hits in messages behind Show Earlier and Show Later",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いま表示していないメッセージに約 %lld 件。いちばん古い、または新しい一致からさらに進むと表示します"
+          }
+        }
+      }
+    },
     "Copy From Here to the End": {
       "comment": "chat view (#1028): copies this message and all after it as Markdown",
       "localizations": {
@@ -15415,6 +15426,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "以前を表示"
+          }
+        }
+      }
+    },
+    "Show Later": {
+      "comment": "chat view (#1280): show newer messages again, after going far back",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以降を表示"
           }
         }
       }

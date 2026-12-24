@@ -482,6 +482,7 @@ extension APIServer {
             let type = try params.string("type"), send = try params.bool("send") ?? false
             let pick = try params.int("pick"), stop = try params.bool("stop") ?? false
             let clickTool = try params.string("click_tool"), earlier = try params.bool("earlier") ?? false
+            let later = try params.bool("later") ?? false // Show Later (#1280)
             let snapshot = try params.bool("snapshot") ?? false, dark = try params.bool("dark") ?? false
             // Snapshot options: `width` (pt, default 700), `top` (scrolled to the top, not the bottom), `copy`
             // (each text's selection copied through its field editor, as ⌘C does, onto a private pasteboard).
@@ -507,7 +508,7 @@ extension APIServer {
             let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
             Task { @MainActor in
                 await respond(id, to: connection) {
-                    try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier,
+                    try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier, later: later,
                                                         type: type, send: send, pick: pick, stop: stop,
                                                         snapshot: snapshot, dark: dark,
                                                         pasteFiles: pasteFiles, pastePNG: pastePNG,
@@ -852,7 +853,8 @@ extension APIServer {
             // Tests only (#1129): the main window drawn off screen as it is, written to `png` (nothing on the screen
             // changes), to check the whole window with the app in Light and in Dark. Terminals (Metal) and the
             // sidebar's material come out empty; `background` (hex, "1e1e1e", "#1E1E1E" or "0x1e1e1e") is drawn
-            // under it. `look` (`light` / `dark` / `system`): after choosing that in Settings › General (#1106).
+            // under it. `look` (`light` / `dark` / `system`): chooses that in Settings › General (#1106);
+            // the window follows a moment later, so its picture takes a second call.
             guard let path = try params.string("png"), let view = controller.window?.contentView else {
                 throw RPCError.invalidParams("png must be a file path")
             }

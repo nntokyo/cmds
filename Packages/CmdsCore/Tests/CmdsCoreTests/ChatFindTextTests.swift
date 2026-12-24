@@ -7,6 +7,10 @@ final class ChatFindTextTests: XCTestCase {
         XCTAssertEqual(ChatFindText.text(of: .prompt(text: "fix \u{1b}[1mit\u{1b}[0m", images: 0)), "fix it")
         XCTAssertEqual(ChatFindText.text(of: .reply(text: "**done**, see [docs](https://example.com) and `x`")), "done, see docs and x",
                        "a reply as drawn: no marks, no link address")
+        XCTAssertEqual(ChatFindText.text(of: .reply(text: "a\n```swift\nlet x\n```\nb")), "a\nlet x\nb", "the lines around code are not drawn (#1280)")
+        XCTAssertEqual(ChatFindText.text(of: .reply(text: "```python\ndef __init__(self):\n    [a](b)\n```")), "def __init__(self):\n    [a](b)", "code as it is")
+        XCTAssertEqual(ChatFindText.text(of: .reply(text: "# One **two**\n\n- `x`\n")), "One two\n\nx\n",
+                       "blocks without their marks; an empty line is drawn as one")
         let long = (1...100).map { "out \($0)" }.joined(separator: "\n")
         let drawn = ChatFindText.text(of: .command(name: "! seq", output: long))
         XCTAssertTrue(drawn.hasSuffix("out 40\n"), "only the lines drawn before Show All")
@@ -29,6 +33,12 @@ final class ChatFindTextTests: XCTestCase {
         let empty = try! NSRegularExpression(pattern: "x*")
         XCTAssertEqual(ChatFindText.count(in: "abc", needle: "x*", matchCase: true, expression: empty, limit: 10), 0, "empty matches")
         XCTAssertEqual(ChatFindText.count(in: "", needle: "a", matchCase: true, expression: nil, limit: 10), 0)
+    }
+
+    func testHitsOldestFirstWithinLimit() {
+        let items = (0..<5).map { ChatTranscript.Item.prompt(text: "error \($0)", images: 0) }
+        let hits = ChatFindText.hits(in: items[1...], needle: "error", matchCase: false, expression: nil, limit: 2, oldestFirst: true)
+        XCTAssertEqual(hits.map(\.item), [1, 2], "what is cut is the farthest from the shown items (#1280)")
     }
 
     func testHitsNewestFirstWithinLimit() {
