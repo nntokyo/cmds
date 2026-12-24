@@ -264,7 +264,7 @@ final class BrowserPane: NSView {
     }
 
     /// Only the start page itself: not a page loading, waiting to be loaded or failed.
-    private func updateStartPageLook() {
+    func updateStartPageLook() {
         guard showsStartPage, window != nil, startPageIsDark != WindowAppearance.mainWindowIsDark, addressField.stringValue.isEmpty,
               pendingURL == nil, loadFailure == nil, !webView.isLoading,
               webView.url == nil || webView.url?.absoluteString == "about:blank" else { return }
@@ -793,6 +793,7 @@ final class BrowserPane: NSView {
                     self?.checkSharedSignIn()
                     self?.scheduleBreakpointRefresh()
                     self?.refreshFavicon()
+                    self?.updateStartPageLook()  // chosen again while it loaded
                 }
             },
             NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
