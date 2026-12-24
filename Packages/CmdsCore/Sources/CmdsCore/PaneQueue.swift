@@ -147,7 +147,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
                     + "and Return could pick from its list instead; start the instruction with a word"
             case .remoteProgram:
                 return "ssh runs in this pane, so cmds cannot tell when the agent or shell on the other side is free: the instruction "
-                    + "would never be typed, and it is not kept. cmds send --if-empty types it at once if the input there is empty"
+                    + "would never be typed, and it is not kept. cmds send --if-empty --enter sends it at once if the input there is empty"
             case .shellLineBreak: return "a shell command is one line (no line breaks or tabs)"
             case .shellTooLong: return "a shell command is at most \(PaneQueue.maxShellCommandLength) characters"
             }

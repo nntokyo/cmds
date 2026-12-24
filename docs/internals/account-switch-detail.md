@@ -47,7 +47,9 @@ its text exactly. Equal text with no pending delivery is other text.
 - the target's live rows (not a view scrolled back over old output) show `choiceOnScreen`, a permission prompt or an
   account question.
 
-A person's `cmds send` from a terminal without an agent needs `--answer` there (#1305).
+Since #1305 every other sender is refused too while the agent in front shows a question or a dialog ("not typed (dialog): …"),
+also an agent that sends to its own pane. A person's `cmds send` from a terminal without an agent goes in with `--answer`. Ctrl-C
+or Esc alone, from the agent that opened the pane, still goes to a dialog.
 
 **agy** stays untyped (`hold → .otherProgram`). **Shells** keep `PaneReadiness.isShellReady`.
 

@@ -472,9 +472,10 @@ extension CLI {
                 details: """
                     Words are joined with spaces; `-` reads the text from stdin. --enter (-e) appends a newline (Return).
                     --if-empty types only into an empty input nobody has typed in for 10 seconds, so the text never joins
-                    what a person is writing; else it types nothing. A shell without cmds' shell integration counts as unknown.
+                    what a person is writing; else it types nothing. A shell without cmds' shell integration counts as unknown,
+                    and so does any pane for 1 second after a send.
                     `cmds queue add` waits for that instead.
-                    Without it the text goes in at once, but never while an input method is converting text in the pane, nor
+                    Without --if-empty the text goes in at once, but never while an input method is converting text in the pane, nor
                     while the agent there shows a question or a dialog. --answer: the text is meant for that question or
                     dialog. Only a person's terminal may use it: sent by an agent it changes nothing.
                     Exit code 4: nothing was typed, for one of these reasons; the message starts with "not typed (WORD)", where

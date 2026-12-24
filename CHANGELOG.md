@@ -17,8 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `cmds send` and `terminal_send` type nothing while an input method is converting text in the pane, or while the agent there
   shows a question or a dialog (#1305). `cmds send` then exits 4 and says why ("not typed (question): …"). A script that answers a
-  question for a person needs a new option. Before: `cmds send --pane p3 1`. Now: `cmds send --pane p3 --answer 1`. Sending to a
-  shell or a running program, and in several parts, works as before.
+  question for a person needs a new option. Before: `cmds send --pane p3 1`. Now: `cmds send --pane p3 --answer 1`. Only a
+  person's terminal may use `--answer`: a script that an agent runs is still refused. Otherwise, sending to a shell or a running
+  program works as before, also in several parts. One exception: send a numbered list for Codex or Antigravity in one go, with
+  `--enter`.
 - `cmds queue add` refuses a pane where `ssh` runs, and says so: such an instruction waited without an end (#1305).
 
 ### Fixed
