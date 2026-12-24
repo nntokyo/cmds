@@ -29,20 +29,28 @@ final class AgeSignals {
 
     struct Unavailable: Error {}
 
-    /// Shows a question of the system once the app shows no sheet, or after a minute over the one that is open.
+    /// Shows a question of the system as soon as the app shows no sheet, for ten minutes; then the next launch asks.
     func present<Answer>(_ question: (UIViewController) async throws -> Answer) async throws -> Answer {
-        for _ in 0..<120 {
-            if let root = Self.root, root.presentedViewController == nil, root.transitionCoordinator == nil {
+        for _ in 0..<600 {
+            if let root = Self.root, Self.isFree(root) {
                 questionShown = true
-                defer { questionShown = false }
+                Task { await releaseSheets(root) }
                 return try await question(root)
             }
-            try await Task.sleep(for: .milliseconds(500))
+            try await Task.sleep(for: .seconds(1))
         }
-        guard var top = Self.root else { throw Unavailable() }
-        while let next = top.presentedViewController { top = next }
-        guard top.transitionCoordinator == nil, !top.isBeingPresented, !top.isBeingDismissed else { throw Unavailable() }
-        return try await question(top)
+        throw Unavailable()
+    }
+
+    /// By what is on screen, not by the question's return: it returns before its sheet is gone, and a question that
+    /// never came up may not return at all. The first seconds are for the question to come up.
+    private func releaseSheets(_ root: UIViewController) async {
+        repeat { try? await Task.sleep(for: .seconds(2)) } while !Self.isFree(root)
+        questionShown = false
+    }
+
+    private static func isFree(_ controller: UIViewController) -> Bool {
+        controller.presentedViewController == nil && controller.transitionCoordinator == nil
     }
 
     private static var root: UIViewController? {

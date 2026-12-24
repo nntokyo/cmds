@@ -20,8 +20,9 @@ The app gives the ages 13, 16 and 18, so an answer is one of four groups: under 
 bounds counts as an answer without a group. An error is no answer: the next launch asks. The one exception is Apple's
 `notAvailable` in reply to the question, which it also gives when the person decides not to share: that counts as declined.
 
-The question comes when no sheet of the app is open, after a minute over the open one. The pairing sheet waits while the
-question is up (`AgeSignals.questionShown`).
+The question comes as soon as the app is in front without a sheet of its own; if that takes more than ten minutes, the
+next launch asks. The pairing sheet waits while the question is up (`AgeSignals.questionShown`), and comes at most a few
+seconds after it is gone, also when the question never came up.
 
 **Kept** of the question: when the person last shared a range, and that they declined where it is not known to be required
 (`ageSignal` in the app's preferences, `AgeSignalStore`). **Not kept, logged or sent**, not to the Mac either: the range and
@@ -52,6 +53,7 @@ to be done then:
 - the notice adults may have to get (`significantAppChangeRequiresAdultNotification`,
   `showSignificantUpdateAcknowledgment`);
 - not asking for a child who first installed the app with the change in it;
+- the two questions one after the other also when the app's view is made anew while the first is open;
 - a view that shows what is new as soon as the answer comes (`allowsChange` is not observed);
 - the state on the phone shows that a parent was asked, so that the person is a child: say so on the privacy page.
 
