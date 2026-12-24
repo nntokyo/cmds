@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier
+  takes about as long as the first. At most 400 messages are drawn at a time; Show Later, and Find, go on to the newer ones.
+
 ## [0.171.2] - 2026-12-24
 
 ### Changed
@@ -16,8 +21,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier
-  takes about as long as the first. At most 400 messages are drawn at a time; Show Later, and Find, go on to the newer ones.
 - Terminals (#1288): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), a new terminal
   runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead: SSH panes, commands given to
   `cmds new` and agents' reports to their pane did not work.
