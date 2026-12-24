@@ -89,4 +89,20 @@ extension NSView {
     /// The view's window, unless that is an off-screen one: a sheet there would wait for an answer from nobody. A page an
     /// agent works on takes the whole workspace into it, also the files and terminal panes beside the page (#1274).
     var windowForQuestions: NSWindow? { window is RenderOnlyWindow ? nil : window }
+
+    /// Shows `alert` as a sheet on `windowForQuestions`. For a pane of a workspace that is not shown: on the main window,
+    /// with the workspace's name, since "this terminal" is not the one in front. App-modal only without a main window:
+    /// that stops every terminal and every agent's call until someone answers.
+    func ask(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        if let window = windowForQuestions { return alert.beginSheetModal(for: window, completionHandler: completion) }
+        let controller = AppController.shared
+        if let workspace = controller.workspaces.first(where: { $0.panes.values.contains { isDescendant(of: $0.container) } }) {
+            alert.informativeText = [workspace.displayTitle, alert.informativeText].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        }
+        if let window = controller.window, window.isVisible || window.isMiniaturized {
+            alert.beginSheetModal(for: window, completionHandler: completion)
+        } else {
+            completion(alert.runModal())
+        }
+    }
 }
