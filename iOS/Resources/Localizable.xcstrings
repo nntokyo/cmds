@@ -1057,13 +1057,13 @@
         }
       }
     },
-    "The Mac has answered now: your earlier message was sent. What is in the box is not sent yet." : {
+    "The Mac has answered now: your earlier message was sent. Check the chat before you send what is in the box." : {
       "comment" : "phone chat (#1281)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac から返事が届きました。先ほどのメッセージは送られています。入力欄にあるものはまだ送られていません。"
+            "value" : "Mac から返事が届きました。先ほどのメッセージは送られています。入力欄にあるものを送る前に、チャットを確かめてください。"
           }
         }
       }

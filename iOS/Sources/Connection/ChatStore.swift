@@ -26,6 +26,8 @@ final class ChatStore {
         var paneID: String
         /// `send`: the message, put back into the pane's box if it did not reach the agent.
         var text: String?
+        /// The same message, sent before and given up, has arrived meanwhile: a refusal of this one is no matter.
+        var sentBefore = false
     }
 
     /// What the pane's chat tells once (an alert), then forgets.
@@ -152,11 +154,18 @@ final class ChatStore {
                 }
                 drafts[late.paneID] = rest
             }
+            // Sent again meanwhile: once is enough, so that one no longer comes back to the box.
+            if late.action == .send, let text = late.text {
+                for (id, again) in pending where again.paneID == late.paneID && again.text == text {
+                    pending[id]?.text = nil
+                    pending[id]?.sentBefore = true
+                }
+            }
             if !result.ok {
                 tell(.refused(.unsent), in: late.paneID)
             } else if late.action == .send, rest == draft, !draft.isEmpty {
                 // The box has something else: changed, typed since (also the same text again), or a later message that
-                // came back. Whatever it says about that one, what is in the box is not sent.
+                // came back.
                 tell(.sentAfterAll, in: late.paneID)
             } else if late.action == .send, rest.isEmpty {
                 // Also a second try with the same text the Mac refused meanwhile.
@@ -167,6 +176,7 @@ final class ChatStore {
             return
         }
         guard let sent = pending.removeValue(forKey: result.id), !result.ok else { return }
+        if sent.sentBefore, result.refusal != .unsent { return }
         notices[sent.paneID] = .refused(result.refusal ?? .other)
         // Text that never reached the agent's input goes back to its pane's box; text left unsent there stays there.
         if result.refusal != .unsent, let text = sent.text { putBack(text, in: sent.paneID) }
@@ -178,7 +188,10 @@ final class ChatStore {
         notices[paneID] = nil
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(700))
-            if let self, self.notices[paneID] == nil { self.notices[paneID] = notice }
+            guard let self, self.notices[paneID] == nil else { return }
+            // Its box was emptied meanwhile (that message arrived too, or was sent): nothing left to warn about.
+            if notice == .sentAfterAll, (self.drafts[paneID] ?? "").isEmpty { return }
+            self.notices[paneID] = notice
         }
     }
 

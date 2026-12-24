@@ -220,7 +220,7 @@ struct ChatPaneView: View {
         case .noAnswer(_, false)?:
             String(localized: "The Mac has not answered, so it may not have been done. Check the chat before trying again.")
         case .sentAfterAll?:
-            String(localized: "The Mac has answered now: your earlier message was sent. What is in the box is not sent yet.")
+            String(localized: "The Mac has answered now: your earlier message was sent. Check the chat before you send what is in the box.")
         case .refused(let refusal)?: refusalText(refusal)
         }
     }
