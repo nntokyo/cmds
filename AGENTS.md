@@ -40,7 +40,7 @@ scripts/ci/run-local.sh                                       # every job of CI,
 ```
 
 The scheme of the Mac app is `CmdsApp`, not `cmds`. The phone app is `CmdsCompanion`.
-Builds and full test runs are heavy: best one at a time; limits are in [Machine load](docs/internals/testing.md#machine-load).
+Builds and full test runs are heavy. Prefer one at a time; the limits are in [Machine load](docs/internals/testing.md#machine-load).
 
 ## Try a change
 
@@ -60,14 +60,14 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 
 ## Rules
 
-1. **Logic goes into CmdsCore with a test.** The app targets have no unit tests. See a new test fail without the change.
+1. **Logic goes into CmdsCore with a test.** The app targets have no unit tests. Make sure that a new test fails without your change.
 2. **Nothing slow on the main thread.** Windows, the socket and the state share it. Files, processes and network calls run
    elsewhere or have a time limit.
-3. **What repeats has an end.** A new timer, retry, watch or reload answers the four questions of
-   [Loops, repeats and limits](docs/internals/architecture.md#loops-repeats-and-limits), gets a row there and in
-   `scripts/ci/repeats.tsv`; `scripts/ci/repeats_check.py` compares them with the code.
-4. **Typing by itself goes through `PaneReadiness`.** Only at an empty prompt or into an idle agent. Never answer an agent's
-   permission question.
+3. **Everything that repeats must have an end.** For a new timer, retry, watch or reload, answer the four questions of
+   [Loops, repeats and limits](docs/internals/architecture.md#loops-repeats-and-limits), and add a row there and in
+   `scripts/ci/repeats.tsv`. `scripts/ci/repeats_check.py` compares them with the code.
+4. **Text that cmds types by itself goes through `PaneReadiness`.** Type only at an empty prompt or into an idle agent. Never
+   make cmds answer an agent's permission question.
 5. **The app and its clients may differ in version.** New fields of a file or message are optional; new functions of the
    phone's protocol are agreed through `features`.
 6. **An SSH server may call only what `RemoteAPIPolicy` allows**, for its own pane. A new method is refused there unless it is
@@ -75,8 +75,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 7. **Whether a program is cmds' own agent is never cached** under a key a caller can choose.
 8. **Texts are in English and Japanese** (String Catalogs, [localization.md](docs/internals/localization.md)). Code, comments,
    commits, pull requests and docs are in English; Japanese only in files that are already Japanese.
-9. **Docs move with the code**: the guide, `docs/reference` for commands, methods and variables, and a line under
-   `[Unreleased]` in `CHANGELOG.md`.
+9. **Update the docs in the same change as the code**: `docs/guide`, `docs/reference` for commands, methods and variables, and
+   a line under `[Unreleased]` in `CHANGELOG.md`.
 
 ## Do not touch
 
