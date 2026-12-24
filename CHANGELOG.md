@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Less work while nothing happens (#1155): listing the workspaces looks at each pane's program once, and answers to scripts
+  and agents are written in one pass: about half the processor time for each listing.
+
 ### Fixed
 
 - Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for
