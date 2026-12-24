@@ -249,7 +249,10 @@ and review notes (pairing needs a Mac: the reviewer can use **Try with demo data
    `EXPORT SUCCEEDED` only means the upload went through: App Store processing can still refuse the build. Check
    TestFlight › Build Uploads, where a failed build's reason shows when you click Failed (0.52.0: ITMS-90626, an App
    Intent description may not contain "Mac").
-2. In App Store Connect, add the version, fill in "What's New" in Japanese (primary) and English (U.S.), add the
+2. The first version that asks for the age range (#1263, [age-signal.md](age-signal.md)) also needs the privacy page to
+   say so (what is asked, that it is not kept or sent), and a ruling that it may be submitted. Decide for every version
+   whether it is a significant change (`AgeSignals.significantChange`).
+3. In App Store Connect, add the version, fill in "What's New" in Japanese (primary) and English (U.S.), add the
    processed build, update the last paragraph of the review notes ("New in X.Y.Z") and submit for review. Release is
    automatic after approval.
 

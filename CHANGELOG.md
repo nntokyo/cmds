@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is open, so macOS no longer draws the item again every second while agents work. Settings › Menu Bar says so under
   **Animate while agents work**. The numbers, the red dot and the assistant's dot are as before.
 
+### Added
+
+- iPhone app (#1263; comes with the next iPhone version, not with a Mac release): where the system says it is required, the
+  app asks for your age range at launch. It is neither stored nor sent, and nothing in the app changes with the answer.
+
 ## [0.170.0] - 2026-12-24
 
 0.169.1 was prepared but not released; its changes are in this version.

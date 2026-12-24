@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Asks the system for the person's age range where that is required (docs/internals/age-signal.md). -->
+	<key>com.apple.developer.declared-age-range</key>
+	<true/>
+</dict>
+</plist>
