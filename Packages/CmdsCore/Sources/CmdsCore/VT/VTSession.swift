@@ -316,6 +316,7 @@ public final class VTSession: @unchecked Sendable {
             terminal.cursorBlinkDefault = config.cursorBlinks
             terminal.cursorStyleDefault = config.cursorStyle
             terminal.colorReplies = config.colorReplies
+            terminal.behaviour = config.behaviour
             guard terminal.defaultColors != colors || terminal.isDark != isDark else { return }
             (terminal.defaultColors, terminal.isDark) = (colors, isDark)
             if terminal.reportsColorScheme { _ = enqueueWrite(terminal.colorSchemeReport) }
@@ -360,7 +361,15 @@ public final class VTSession: @unchecked Sendable {
     }
 
     /// Whether the program reports the mouse at all (else the view selects text).
-    public var reportsMouse: Bool { lock.withLock { terminal.mouseTracking != nil } }
+    public var reportsMouse: Bool { lock.withLock { terminal.reportsMouse } }
+
+    /// Whether a click goes to the program; with Shift most programs leave it to the selection.
+    public func reportsMouse(shift: Bool) -> Bool {
+        lock.withLock { terminal.reportsMouse && (!shift || terminal.capturesShift) }
+    }
+
+    /// The program tracks the mouse and does not get Shift, which takes the click back from it (`mouseModsWithCapture`).
+    public var shiftOverridesMouse: Bool { lock.withLock { terminal.mouseTracking != nil && !terminal.capturesShift } }
 
     /// Pasted text, framed or with newlines as returns as the terminal's mode asks. The viewport goes back to the
     /// output, as libghostty's paste always scrolls to the bottom.
@@ -371,7 +380,7 @@ public final class VTSession: @unchecked Sendable {
         let bytes = Array(text.utf8)
         // Checked and sent under one lock: without bracketed paste line breaks run commands.
         return lock.withLock {
-            guard !ifSafe || VTPaste.isSafe(bytes, bracketed: terminal.bracketedPaste) else { return false }
+            guard !ifSafe || terminal.isSafeToPaste(bytes) else { return false }
             terminal.screen.scrollViewport(.active)
             _ = enqueueWrite(terminal.paste(bytes))
             return true

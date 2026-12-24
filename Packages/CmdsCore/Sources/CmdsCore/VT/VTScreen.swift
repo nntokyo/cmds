@@ -264,6 +264,8 @@ public struct VTScreen: Sendable {
     var widest = 0
     /// What the shell draws anew after a resize (OSC 133;A;redraw=…).
     var shellRedrawsPrompt = PromptRedraw.all
+    /// How the shell takes clicks in its command line (OSC 133;A;click_events=…, cl=…).
+    var promptClicks = PromptClicks.none
     /// The command line ends at the end of the line (OSC 133;I): the next line is output again.
     var semanticEndsAtEOL = false
     /// The character printed last in a cell of its own, for REP (CSI b).

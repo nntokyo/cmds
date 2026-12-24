@@ -42,6 +42,8 @@ public struct VTUserConfig: Equatable, Sendable {
     /// `macos-option-as-alt`; nil: as `OptionAsAlt.standard` has it.
     public var optionAsAlt: VTKeyOptions.OptionAsAlt?
 
+    public var behaviour = VTBehaviour()
+
     /// `keybind`
     public var keybinds = VTKeybinds.standard
 
@@ -130,6 +132,42 @@ public struct VTUserConfig: Equatable, Sendable {
             change(\.balance) { ["false": Balance.none, "true": .balanced, "equal": .equal][$0] }
         case "window-padding-color":
             change(\.paddingColor) { ["background": .background, "extend": .extend, "extend-always": .always][$0] }
+        case "cursor-click-to-move": change(\.behaviour.clickMovesCursor)
+        case "mouse-reporting": change(\.behaviour.reportsMouse)
+        case "mouse-shift-capture":
+            change(\.behaviour.shiftCapture) { ["false": .no, "true": .yes, "never": .never, "always": .always][$0] }
+        case "mouse-scroll-multiplier":
+            if isEmpty {
+                behaviour.precisionMultiplier = standard.behaviour.precisionMultiplier
+                behaviour.discreteMultiplier = standard.behaviour.discreteMultiplier
+            } else if let value {
+                behaviour.setMultipliers(value)
+            }
+        case "mouse-hide-while-typing": change(\.behaviour.hidesPointerWhileTyping)
+        case "middle-click-action":
+            change(\.behaviour.middleClickPastes) { ["clipboard-paste": true, "primary-paste": false, "ignore": false][$0] }
+        case "right-click-action":
+            change(\.behaviour.rightClick) {
+                ["context-menu": .menu, "ignore": .ignore, "paste": .paste, "copy": .copy, "copy-or-paste": .copyOrPaste][$0]
+            }
+        case "click-repeat-interval":
+            change(\.behaviour.clickInterval) { Self.digits($0).flatMap { UInt32($0) }.map { $0 == 0 ? nil : Double($0) / 1000 } }
+        case "selection-clear-on-typing": change(\.behaviour.typingClearsSelection)
+        case "selection-clear-on-copy": change(\.behaviour.copyClearsSelection)
+        case "copy-on-select":
+            // `primary` is the clipboard for selections, which macOS does not have.
+            change(\.behaviour.selectionCopies) {
+                ["true": true, "clipboard": true, "both": true, "false": false, "none": false, "primary": false][$0]
+            }
+        case "selection-word-chars": change(\.behaviour.wordBoundaries, VTBehaviour.wordBoundaries)
+        case "scroll-to-bottom": change(\.behaviour.typingScrollsDown, VTBehaviour.scrollsOnKey)
+        case "clipboard-read": change(\.behaviour.clipboardRead, Self.access)
+        case "clipboard-write": change(\.behaviour.clipboardWrite, Self.access)
+        case "clipboard-trim-trailing-spaces": change(\.behaviour.copyTrims)
+        case "clipboard-paste-protection": change(\.behaviour.asksBeforePaste)
+        case "clipboard-paste-bracketed-safe": change(\.behaviour.trustsBracketedPaste)
+        case "link-url": change(\.behaviour.findsLinks)
+        case "link-osc8": change(\.behaviour.followsLinks)
         case "keybind": if let value { keybinds.add(value) }
         case "macos-option-as-alt":
             change(\.optionAsAlt) { ["false": .no, "true": .yes, "left": .left, "right": .right][$0] }
@@ -154,9 +192,9 @@ public struct VTUserConfig: Equatable, Sendable {
         paletteKeys.insert(number)
     }
 
-    private static let blanks = CharacterSet(charactersIn: " \t")
+    static let blanks = CharacterSet(charactersIn: " \t")
 
-    private static func bool(_ value: String) -> Bool? {
+    static func bool(_ value: String) -> Bool? {
         ["1": true, "t": true, "T": true, "true": true, "0": false, "f": false, "F": false, "false": false][value]
     }
 
@@ -174,12 +212,14 @@ public struct VTUserConfig: Equatable, Sendable {
         return Int(clamping: number)
     }
 
-    private static func number(_ value: String) -> Double? { digits(value).flatMap(Double.init) }
+    static func number(_ value: String) -> Double? { digits(value).flatMap(Double.init) }
 
     /// An opacity, 0 to 1.
     private static func alpha(_ value: String) -> UInt8? {
         number(value).flatMap { $0.isNaN ? nil : UInt8((min(max($0, 0), 1) * 255).rounded(.up)) }
     }
+
+    private static func access(_ value: String) -> VTBehaviour.Access? { ["ask": .ask, "allow": .allow, "deny": .deny][value] }
 
     private static func color(_ value: String) -> RGB? { VTColorSpec.parse(value.utf8) }
 

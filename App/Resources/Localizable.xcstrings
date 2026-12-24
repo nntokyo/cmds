@@ -5015,6 +5015,16 @@
         }
       }
     },
+    "A program in this terminal wants to write to the clipboard. Allow it?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このターミナルのプログラムがクリップボードに書き込もうとしています。許可しますか？"
+          }
+        }
+      }
+    },
     "A prompt needs a command that starts Claude Code.": {
       "localizations": {
         "ja": {

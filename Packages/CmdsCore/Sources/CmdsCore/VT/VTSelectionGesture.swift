@@ -255,14 +255,13 @@ extension VTSession {
     @discardableResult
     public func selectionPress(_ gesture: inout VTSelectionGesture, viewport: VTSelection.Point,
                                time: TimeInterval?, x: Double, y: Double, maxDistance: Double,
-                               repeatInterval: TimeInterval,
-                               boundaries: Set<Unicode.Scalar> = VTSelection.defaultWordBoundaries) -> Bool {
+                               repeatInterval: TimeInterval) -> Bool {
         updateTerminal { terminal in
             let old = terminal.screen.selection
             let point = Self.screenPoint(viewport, terminal.screen)
             let selection = gesture.press(terminal.screen, at: point, time: time, x: x, y: y,
                                           maxDistance: maxDistance, repeatInterval: repeatInterval,
-                                          boundaries: boundaries)
+                                          boundaries: terminal.behaviour.wordBoundaries)
             if let selection {
                 terminal.screen.selection = selection
             } else if gesture.clickCount == 1 {
@@ -275,13 +274,12 @@ extension VTSession {
     /// A move with the left button held (`VTSelectionGesture.drag`), also a Shift-click that extends the selection.
     @discardableResult
     public func selectionDrag(_ gesture: inout VTSelectionGesture, viewport: VTSelection.Point, x: Double,
-                              y: Double? = nil, rectangle: Bool, geometry: VTSelectionGesture.Geometry,
-                              boundaries: Set<Unicode.Scalar> = VTSelection.defaultWordBoundaries) -> Bool {
+                              y: Double? = nil, rectangle: Bool, geometry: VTSelectionGesture.Geometry) -> Bool {
         updateTerminal { terminal in
             let point = Self.screenPoint(viewport, terminal.screen)
             guard case .some(let selection) = gesture.drag(terminal.screen, at: point, x: x, y: y,
                                                            rectangle: rectangle, geometry: geometry,
-                                                           boundaries: boundaries)
+                                                           boundaries: terminal.behaviour.wordBoundaries)
             else { return false }
             let old = terminal.screen.selection
             terminal.screen.selection = selection
@@ -294,8 +292,7 @@ extension VTSession {
     /// pointer is now). A press whose screen is gone (the other screen is shown) ends the gesture and leaves the
     /// selection. Returns whether the viewport or the selection changed.
     public func selectionAutoscrollTick(_ gesture: inout VTSelectionGesture, viewport: VTSelection.Point, x: Double,
-                                        y: Double, rectangle: Bool, geometry: VTSelectionGesture.Geometry,
-                                        boundaries: Set<Unicode.Scalar> = VTSelection.defaultWordBoundaries) -> Bool {
+                                        y: Double, rectangle: Bool, geometry: VTSelectionGesture.Geometry) -> Bool {
         updateTerminal { terminal in
             guard gesture.clickCount > 0, gesture.autoscroll != .none else { return false }
             guard gesture.hasAnchor(on: terminal.screen) else {
@@ -308,7 +305,7 @@ extension VTSession {
             let point = Self.screenPoint(viewport, terminal.screen)
             guard case .some(let selection) = gesture.drag(terminal.screen, at: point, x: x, y: y,
                                                            rectangle: rectangle, geometry: geometry,
-                                                           boundaries: boundaries)
+                                                           boundaries: terminal.behaviour.wordBoundaries)
             else { return scrolled }
             let old = terminal.screen.selection
             terminal.screen.selection = selection
@@ -326,12 +323,11 @@ extension VTSession {
     /// A right click (`right-click-action = context-menu`): selects the word at the cell unless the selection
     /// already contains it.
     @discardableResult
-    public func selectWordUnlessSelected(viewport: VTSelection.Point,
-                                         boundaries: Set<Unicode.Scalar> = VTSelection.defaultWordBoundaries) -> Bool {
+    public func selectWordUnlessSelected(viewport: VTSelection.Point) -> Bool {
         updateTerminal { terminal in
             let point = Self.screenPoint(viewport, terminal.screen)
             if terminal.screen.selection?.contains(point) == true { return false }
-            guard let word = terminal.screen.selectWord(at: point, boundaries: boundaries) else { return false }
+            guard let word = terminal.screen.selectWord(at: point, boundaries: terminal.behaviour.wordBoundaries) else { return false }
             let old = terminal.screen.selection
             terminal.screen.selection = word
             return terminal.screen.selection != old

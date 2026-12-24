@@ -164,6 +164,7 @@ extension VTTerminal {
             screen.freshLine()
             screen.setSemantic(.prompt, continuation: Self.continuationPrompt(options))
             if byte == UInt8(ascii: "A"), let redraw = Self.promptRedraw(options) { screen.shellRedrawsPrompt = redraw }
+            if let clicks = Self.promptClicks(options), !screen.onAlternateScreen { screen.promptClicks = clicks }
         case UInt8(ascii: "P"): screen.setSemantic(.prompt, continuation: Self.continuationPrompt(options))
         case UInt8(ascii: "B"): screen.setSemantic(.input)
         case UInt8(ascii: "I"): screen.setSemantic(.input, endsAtEOL: true)
@@ -199,6 +200,19 @@ extension VTTerminal {
             return ["0": VTScreen.PromptRedraw.none, "1": .all, "last": .last][String(decoding: option.dropFirst(7), as: UTF8.self)]
         }
         return nil
+    }
+
+    /// The first `click_events=`, or without a valid one the first `cl=`. All that `cl` can be is the same here, as in libghostty.
+    private static func promptClicks(_ options: ArraySlice<UInt8>) -> VTScreen.PromptClicks? {
+        func value(_ name: String) -> String? {
+            options.split(separator: UInt8(ascii: ";")).first { $0.starts(with: name.utf8) }
+                .map { String(decoding: $0.dropFirst(name.utf8.count), as: UTF8.self) }
+        }
+        switch value("click_events=") {
+        case "1": return .absolute
+        case "2": return .relative
+        default: return value("cl=").flatMap { ["line", "m", "v", "w"].contains($0) ? .arrows : nil }
+        }
     }
 
     // MARK: OSC 8 links

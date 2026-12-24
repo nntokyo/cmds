@@ -538,7 +538,7 @@ final class GhosttyRuntime {
             let preview = items.first(where: { $0.mime.hasPrefix("text/plain") })
                 .map { String(decoding: $0.data, as: UTF8.self) } ?? ""
             view.presentConfirmation(
-                message: "A program in this terminal wants to write to the clipboard. Allow it?",
+                message: String(localized: "A program in this terminal wants to write to the clipboard. Allow it?"),
                 detail: preview
             ) { ok in if ok { apply() } }
         }
