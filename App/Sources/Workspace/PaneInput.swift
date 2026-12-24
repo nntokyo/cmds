@@ -13,15 +13,25 @@ extension Pane {
         return (front.foreground, front.group)
     }
 
-    /// `inputForeground`, and whether `.unknown` only means that macOS was late (#1311): look again.
-    func inputForegroundInTime(_ terminal: TerminalSurface, now: Date) -> (foreground: PaneForeground, group: pid_t?, late: Bool) {
+    /// `inputForeground` with the agent it is, all from one look. `late`: `.unknown` only means that macOS did not tell in
+    /// time (#1311): look again.
+    struct InputFront {
+        var foreground = PaneForeground.unknown
+        var group: pid_t?
+        var agent: AgentKind?
+        var late = false
+    }
+
+    func inputForegroundInTime(_ terminal: TerminalSurface, now: Date) -> InputFront {
         guard ssh == nil, now.timeIntervalSince(terminalStartedAt) >= PaneReadiness.localStartDelay,
-              let leader = terminal.foregroundProcessGroupID else { return (.unknown, nil, false) }
+              let leader = terminal.foregroundProcessGroupID else { return InputFront() }
         // A pane started with a command: the command, not the `login` leading its group (#1018). Only for the rules
         // that read what runs in front; account switching and process attribution keep the group as it is.
-        guard let group = PaneProcessProbe.frontProcessInTime(ofGroup: leader) else { return (.unknown, leader, true) }
-        let (kind, late) = PaneProcessProbe.classifyInTime(pid: group)
-        return (PaneProcessProbe.foreground(kind), group, late)
+        guard let group = PaneProcessProbe.frontProcessInTime(ofGroup: leader) else {
+            return InputFront(group: leader, late: true)
+        }
+        let (kind, agent, late) = PaneProcessProbe.classifyInTime(pid: group)
+        return InputFront(foreground: PaneProcessProbe.foreground(kind), group: group, agent: agent, late: late)
     }
 
     /// The coding agent `inputForeground` finds in front, if any, from one look at the process (#1155).
@@ -104,12 +114,12 @@ enum PaneProcessProbe {
 
     static func classify(pid: pid_t) -> Kind? { classifyInTime(pid: pid).kind }
 
-    /// `classify`; `late`: nil only because macOS did not tell in time.
-    static func classifyInTime(pid: pid_t) -> (kind: Kind?, late: Bool) {
-        guard let info = bsdInfo(pid) else { return (nil, false) }
+    /// `classify`, and which agent it is; `late`: nil only because macOS did not tell in time.
+    static func classifyInTime(pid: pid_t) -> (kind: Kind?, agent: AgentKind?, late: Bool) {
+        guard let info = bsdInfo(pid) else { return (nil, nil, false) }
         switch look(at: pid) {
-        case .agent: return (.agent, false)
-        case .late: return (nil, true) // a shell running an agent's script would read as a plain shell
+        case .agent(let agent): return (.agent, agent, false)
+        case .late: return (nil, nil, true) // a shell running an agent's script would read as a plain shell
         case .noAgent: break
         }
         let name = withUnsafeBytes(of: info.pbi_comm) { raw in
@@ -117,7 +127,7 @@ enum PaneProcessProbe {
         }
         let shells = AgentProcessClassifier.shells.subtracting(["env", "timeout", "nice", "nohup"]).union(otherShells)
         let base = name.hasPrefix("-") ? String(name.dropFirst()) : name // login shells: `-zsh`
-        return (shells.contains(base) ? .shell : .other, false)
+        return (shells.contains(base) ? .shell : .other, nil, false)
     }
 
     /// The process's short name as Activity Monitor shows it ("vim", "node"); nil when it cannot be read. Never its
@@ -367,11 +377,12 @@ enum PaneProcessProbe {
     }
 
     /// `pid` is the Antigravity CLI in its interactive UI (not `agy -p` or a subcommand, which never report), #595.
-    static func isInteractiveAntigravity(_ pid: pid_t) -> Bool { isInteractiveAntigravityInTime(pid) ?? false }
+    static func isInteractiveAntigravity(_ pid: pid_t) -> Bool {
+        agentKind(of: pid) == .antigravity && antigravityIsInteractiveInTime(pid) == true
+    }
 
-    /// `isInteractiveAntigravity`, nil when its arguments are late.
-    static func isInteractiveAntigravityInTime(_ pid: pid_t) -> Bool? {
-        guard agentKind(of: pid) == .antigravity else { return false }
+    /// `isInteractiveAntigravity` for a `pid` known to be the Antigravity CLI; nil when its arguments are late.
+    static func antigravityIsInteractiveInTime(_ pid: pid_t) -> Bool? {
         guard let arguments = argumentsInTime(pid, max: 6) else { return nil }
         return AgentProcessClassifier.antigravityInteractive(arguments: arguments)
     }

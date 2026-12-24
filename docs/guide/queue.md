@@ -69,7 +69,8 @@ Quitting cmds keeps the queue for the next launch.
 
 The lines below the waiting ones are the last 50 instructions that left the queue: `delivered` (typed, and the agent
 was seen starting on it), `unconfirmed` (typed with Return, the agent was not seen starting within 20 s), `failed` (the
-agent left the foreground between the paste and Return; nothing more was typed) or `cancelled`. An instruction is typed
+agent left the foreground between the paste and Return, someone typed there meanwhile, or macOS did not tell for a minute
+what runs there; nothing more was typed) or `cancelled`. An instruction is typed
 once and never again. `cmds queue cancel ID` takes out one that still waits.
 
 A pane where `ssh` runs is refused at `add`: cmds cannot tell when an agent on the other side is free. (A shell command,

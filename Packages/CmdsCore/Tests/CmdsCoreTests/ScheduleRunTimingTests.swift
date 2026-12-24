@@ -92,9 +92,39 @@ final class ScheduleRunTimingTests: XCTestCase {
         let start = Date(timeIntervalSince1970: 1_000)
         XCTAssertNil(spell.update(late: false, at: start))
         XCTAssertEqual(spell.update(late: true, at: start + 1), 0)
-        XCTAssertEqual(spell.update(late: true, at: start + 31), 30)
-        XCTAssertNil(spell.update(late: false, at: start + 32))
-        XCTAssertEqual(spell.update(late: true, at: start + 90), 0)
+        XCTAssertEqual(spell.update(late: true, at: start + 9), 8)
+        XCTAssertEqual(spell.update(late: true, at: start + 18), 17)
+        XCTAssertNil(spell.update(late: false, at: start + 19))
+        XCTAssertEqual(spell.update(late: true, at: start + 20), 0)
+        XCTAssertEqual(spell.update(late: true, at: start + 25), 5)
+        // The Mac slept, or its clock was set back.
+        XCTAssertEqual(spell.update(late: true, at: start + 3_600), 0)
+        XCTAssertEqual(spell.update(late: true, at: start + 3_602), 2)
+        XCTAssertEqual(spell.update(late: true, at: start + 100), 0)
+    }
+
+    func testNothingIsTypedOnALateLookHoweverLong() {
+        // The rest of the look says "ready": only one of its questions was late.
+        for seconds in [0, T.lateWait - 1, T.lateWait, 10 * T.lateWait] {
+            var ready = agent()
+            ready.lateFor = seconds
+            for state in [ScheduleRunState.typing, .waitingForAgent] {
+                XCTAssertEqual(T.step(state: state, observation: ready, elapsed: 700, expect: session),
+                               seconds < T.lateWait ? .wait : .fail(.agentNotRunning), "\(state) \(seconds)")
+            }
+            var prompt = shell
+            prompt.lateFor = seconds
+            XCTAssertEqual(T.step(state: .waitingForPane, observation: prompt, elapsed: 1, expect: owned),
+                           seconds < T.lateWait ? .wait : .fail(.shellNotReady), "\(seconds)")
+        }
+    }
+
+    func testAPersonAtTheKeysEndsALateWaitForReturn() {
+        var o = late(0, agent())
+        o.personTyping = true
+        XCTAssertEqual(T.step(state: .typing, observation: o, elapsed: 1), .fail(.inputChanged))
+        // Before the paste nothing is in the box yet: it waits.
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: o, elapsed: 1, expect: anyAgent), .wait)
     }
 
     // MARK: A limited pane (#858)

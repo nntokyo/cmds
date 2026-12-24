@@ -54,7 +54,7 @@ public enum ScheduleRunTiming {
     public static let otherProgramGrace: TimeInterval = 3
 
     /// How long a run, or a queued line between its paste and Return, waits while macOS is late to tell what runs in the
-    /// pane (`Observation.lateFor`, #1311). After that the usual rules decide with what is known.
+    /// pane (`Observation.lateFor`, #1311). After that the usual rules decide, and nothing is typed on a late look.
     public static let lateWait: TimeInterval = 60
 
     /// What keeps the prompt of a run that waits for its agent back (`PaneLooks`). Not what cmds itself is about to end
@@ -159,19 +159,24 @@ public enum ScheduleRunTiming {
 
     /// Since when the looks at a pane have been late without a break (`Observation.lateFor`).
     public struct LateSpell: Equatable, Sendable {
+        /// A longer gap between two looks (the Mac slept, the clock was set) starts the spell again.
+        public static let longestGap: TimeInterval = 10
         private var since: Date?
+        private var last: Date?
 
         public init() {}
 
         /// Notes one look; returns how long the spell has lasted, nil when this look was in time.
         public mutating func update(late: Bool, at now: Date) -> TimeInterval? {
+            let gap = last.map { now.timeIntervalSince($0) } ?? 0
+            last = now
             guard late else {
                 since = nil
                 return nil
             }
-            let start = since ?? now
+            let start = gap < 0 || gap > Self.longestGap ? now : since ?? now
             since = start
-            return max(0, now.timeIntervalSince(start))
+            return now.timeIntervalSince(start)
         }
     }
 
@@ -234,11 +239,27 @@ public enum ScheduleRunTiming {
     /// The next step of a run in `state`, which it entered `elapsed` ago.
     public static func step(state: ScheduleRunState, observation o: Observation, elapsed: TimeInterval,
                             expect: Expectation = Expectation()) -> Step {
+        let next = usualStep(state: state, observation: o, elapsed: elapsed, expect: expect)
+        guard o.lateFor != nil, o.paneExists else { return next }
         switch state {
-        case .waitingForPane, .waitingForAgent, .typing:
-            if o.isLate, o.paneExists { return .wait }
-        default: break
+        case .waitingForPane, .waitingForAgent: break
+        case .typing:
+            // A person at the keys may send or change the pasted text meanwhile.
+            if o.personTyping { return .fail(.inputChanged) }
+        default: return next
         }
+        if o.isLate { return .wait }
+        // Late for too long: the run may end or wait by the usual rules, but nothing is typed on such a look.
+        switch next {
+        case .type: return .fail(.shellNotReady)
+        case .paste, .enter, .answerTrust: return .fail(.agentNotRunning)
+        default: return next
+        }
+    }
+
+    /// `step` for a look that was in time.
+    private static func usualStep(state: ScheduleRunState, observation o: Observation, elapsed: TimeInterval,
+                                  expect: Expectation) -> Step {
         switch state {
         case .waitingForAccount:
             guard o.accountLimited else { return .proceed }

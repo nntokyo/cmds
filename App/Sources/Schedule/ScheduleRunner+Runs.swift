@@ -151,7 +151,7 @@ extension ScheduleRunner {
         guard run.looks.due(at: now, report: report) else { return }
         let observation = observe(run, now: now)
         run.looks.looked(at: now, report: report,
-                         saw: run.record.state == .waitingForAgent ? ScheduleRunTiming.obstacle(observation) : .passing)
+                         saw: observation.lateFor != nil ? .late : run.record.state == .waitingForAgent ? ScheduleRunTiming.obstacle(observation) : .passing)
         let decision = ScheduleRunTiming.step(state: run.record.state, observation: observation,
                                               elapsed: now.timeIntervalSince(run.stateSince), expect: run.expect)
         // The pane's account is at its limit (held, too long to wait, or handed over): a message for the agent waits in
