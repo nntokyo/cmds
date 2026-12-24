@@ -10,13 +10,20 @@ public enum ChatFindText {
     public static func text(of item: ChatTranscript.Item, outputLines: Int = 40, outputCharacters: Int = 10_000) -> String {
         switch item {
         case .prompt(let text, _): ChatStyledText.plain(text)
-        case .reply(let text): inline(ChatStyledText.withoutEscapes(text))
+        case .reply(let text): inline(withoutFences(ChatStyledText.withoutEscapes(text)))
         case .command(let name, let output):
             output.isEmpty ? "› " + ChatStyledText.plain(name)
                 : "› " + ChatStyledText.plain(name) + "\n" + start(ChatStyledText.withoutEscapes(output), lines: outputLines, characters: outputCharacters)
         case .notice(let text): ChatStyledText.plain(text)
         case .tool, .thinking, .compacted, .interrupted, .images: ""
         }
+    }
+
+    /// Without the lines that open and close code blocks: they are not drawn, and their language is often searched for.
+    static func withoutFences(_ markdown: String) -> String {
+        guard markdown.contains("```") else { return markdown }
+        return markdown.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.drop(while: { $0 == " " }).hasPrefix("```") }.joined(separator: "\n")
     }
 
     /// Markdown's text without its inline marks (`**`, `` ` ``) and link addresses, as a reply draws it.

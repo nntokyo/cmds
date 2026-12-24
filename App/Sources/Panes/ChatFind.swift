@@ -44,11 +44,12 @@ final class ChatFind {
     private var laterCache: HiddenCount?
     private struct HiddenCount {
         let key: HiddenKey
+        let count: Int
+        let last: ChatTranscript.Item?
         let result: [(item: Int, hits: Int)]
     }
     private struct HiddenKey: Equatable {
-        let path: String, needle: String, matchCase: Bool, regex: Bool, start: Int, count: Int
-        let last: ChatTranscript.Item?
+        let path: String, needle: String, matchCase: Bool, regex: Bool, start: Int
     }
 
     /// Enough to count and move through; a huge chat (or `.` over a long output) stays quick.
@@ -176,14 +177,23 @@ final class ChatFind {
         hits = found.flatMap { $0 }.reversed()
         if total < Self.maxHits {
             // Counted up to the whole cap once, then cut to what the shown hits leave (they change while the agent writes).
-            var left = Self.maxHits - total
             func count(_ items: ArraySlice<ChatTranscript.Item>, _ cache: inout HiddenCount?) -> [(item: Int, hits: Int)] {
                 let key = HiddenKey(path: view.path, needle: needle, matchCase: bar.matchCase, regex: expression != nil,
-                                    start: items.startIndex, count: items.count, last: items.last)
-                if cache?.key != key {
-                    cache = HiddenCount(key: key, result: ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase,
-                                                                            expression: expression, limit: Self.maxHits))
+                                    start: items.startIndex)
+                func hits(_ items: ArraySlice<ChatTranscript.Item>) -> [(item: Int, hits: Int)] {
+                    ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase, expression: expression, limit: Self.maxHits)
                 }
+                if let old = cache, old.key == key, old.count > 0, old.count <= items.count {
+                    // Only what came since, and the last one then, which may have grown.
+                    let from = items.startIndex + old.count - 1
+                    if old.count < items.count || old.last != items.last {
+                        cache = HiddenCount(key: key, count: items.count, last: items.last,
+                                            result: hits(items[from...]) + old.result.filter { $0.item < from })
+                    }
+                } else {
+                    cache = HiddenCount(key: key, count: items.count, last: items.last, result: hits(items))
+                }
+                var left = Self.maxHits - total
                 return (cache?.result ?? []).compactMap { entry in
                     guard left > 0 else { return nil }
                     defer { left -= min(left, entry.hits) }
@@ -207,20 +217,19 @@ final class ChatFind {
     }
 
     /// Draws the first of `items` (those around it with it) and selects its hit nearest to where the search comes from:
-    /// going `up` its last one. False when there is none (or the text, drawn, has no hit after all).
+    /// going `up` its last one. False when `items` is empty.
     private func reveal(_ items: [(item: Int, hits: Int)], up: Bool) -> Bool {
-        guard let view else { return false }
-        // Counts are estimates: after two items drawn without a hit, no more pages for this press.
-        for target in items.prefix(2) {
+        guard let view, !items.isEmpty else { return false }
+        // Counts are estimates: after two items drawn without a hit, the next press goes on from there.
+        var found: Int?
+        for target in items.prefix(2) where found == nil {
             view.showItems(around: target.item)  // searches again
-            let found = up ? hits.lastIndex { itemIndex(of: $0).map { $0 <= target.item } ?? false }
-                           : hits.firstIndex { itemIndex(of: $0).map { $0 >= target.item } ?? false }
-            guard let found else { continue }
-            index = found
-            tint()
-            return true
+            found = up ? hits.lastIndex { itemIndex(of: $0).map { $0 <= target.item } ?? false }
+                       : hits.firstIndex { itemIndex(of: $0).map { $0 >= target.item } ?? false }
         }
-        return false
+        index = found ?? (hits.isEmpty ? nil : up ? 0 : hits.count - 1)
+        tint()
+        return true
     }
 
     private func itemIndex(of hit: Hit) -> Int? { hit.field.flatMap { view?.itemIndex(of: $0) } }

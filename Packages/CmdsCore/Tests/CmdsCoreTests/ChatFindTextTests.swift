@@ -7,6 +7,7 @@ final class ChatFindTextTests: XCTestCase {
         XCTAssertEqual(ChatFindText.text(of: .prompt(text: "fix \u{1b}[1mit\u{1b}[0m", images: 0)), "fix it")
         XCTAssertEqual(ChatFindText.text(of: .reply(text: "**done**, see [docs](https://example.com) and `x`")), "done, see docs and x",
                        "a reply as drawn: no marks, no link address")
+        XCTAssertEqual(ChatFindText.text(of: .reply(text: "a\n```swift\nlet x\n```\nb")), "a\nlet x\nb", "the lines around code are not drawn (#1280)")
         let long = (1...100).map { "out \($0)" }.joined(separator: "\n")
         let drawn = ChatFindText.text(of: .command(name: "! seq", output: long))
         XCTAssertTrue(drawn.hasSuffix("out 40\n"), "only the lines drawn before Show All")

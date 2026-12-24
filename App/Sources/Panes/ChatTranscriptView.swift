@@ -643,7 +643,7 @@ final class ChatTranscriptView: NSView {
 
     /// Only `items[start..<end]`, all made again; the caller scrolls.
     private func draw(from start: Int, to end: Int?) {
-        let all = items, searches = searchesOnShow
+        let all = items, searches = searchesOnShow, hadKeys = hasKeyFocus
         itemViews.forEach { $0.removeFromSuperview() }
         itemViews = []
         firstShown = start
@@ -655,6 +655,12 @@ final class ChatTranscriptView: NSView {
         searchesOnShow = searches
         redrawing = false
         layoutSubtreeIfNeeded()
+        if hadKeys { keepKeys() }
+    }
+
+    /// The view with the keys (a selected text, Show Later) may be among those just removed: the message box gets them.
+    private func keepKeys() {
+        if !hasKeyFocus { focusMessageBox() }
     }
 
     /// Off while `draw` shows a page: its caller searches.
@@ -1082,34 +1088,30 @@ final class ChatTranscriptView: NSView {
     @objc private func showEarlier() {
         guard let first = firstShown, first > 0 else { return }
         let newFirst = max(0, first - Self.pageSize)
-        // The newest drawn ones make way: far below what is read.
-        let over = itemViews.count + (first - newFirst) - Self.maxDrawn
+        let hadKeys = hasKeyFocus, anchor = topAnchor()
+        // The newest drawn ones make way: those below what is read.
+        let over = min(itemViews.count + (first - newFirst) - Self.maxDrawn, itemViews.count - 1 - ((anchor?.item ?? first) - first))
         if over > 0 {
             itemViews.suffix(over).forEach { $0.removeFromSuperview() }
             itemViews.removeLast(over)
             endShown = first + itemViews.count
-            layoutSubtreeIfNeeded()
         }
         let added = (newFirst..<first).map { makeView(items[$0], at: $0) }
         let insertAt = stack.arrangedSubviews.firstIndex(of: earlier).map { $0 + 1 } ?? 0
         for (offset, view) in added.enumerated() { place(view, at: insertAt + offset) }
         itemViews.insert(contentsOf: added, at: 0)
         firstShown = newFirst
-        // The reading position stays: the document grows above it.
-        let before = scroll.documentView?.frame.height ?? 0
-        let offset = scroll.contentView.bounds.origin.y
         updateChrome()
-        layoutSubtreeIfNeeded()
-        let grown = (scroll.documentView?.frame.height ?? 0) - before
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: offset + grown))
+        // The reading position stays: the document grows above it.
+        if let anchor { scroll(toAnchor: anchor) }
+        if hadKeys { keepKeys() }
         if find.isOpen { find.search(keepPosition: true) }
-        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// The next page below, the oldest drawn ones making way; the reading position stays.
     @objc private func showLater() {
         guard let first = firstShown, let end = endShown else { return }
-        let anchor = topAnchor()
+        let hadKeys = hasKeyFocus, anchor = topAnchor()
         let newEnd = min(items.count, end + Self.pageSize)
         let over = max(0, min(itemViews.count + (newEnd - end) - Self.maxDrawn, anchor.map { $0.item - first } ?? 0))
         itemViews.prefix(over).forEach { $0.removeFromSuperview() }
@@ -1123,6 +1125,7 @@ final class ChatTranscriptView: NSView {
         updateChrome()
         if let anchor { scroll(toAnchor: anchor) }
         updateJumpButton()
+        if hadKeys { keepKeys() }
         if find.isOpen { find.search(keepPosition: true) }
     }
 
