@@ -43,8 +43,8 @@ extension Pane {
         // An SSH pane's processes are not here: what the agent there reports counts.
         let agent: AgentKind? = switch foreground {
         case .agent: group.flatMap(PaneProcessProbe.agentKind(of:)) ?? agentUsage?.agent ?? .other
-        // Late (#1301): there may be an agent, so its screen is read.
-        case .unknown: agentUsage?.agent ?? (agentInFrontInTime == nil ? .other : nil)
+        // Late (#1301): there may be an agent, so its screen is read; also when the answer came just now.
+        case .unknown: agentUsage?.agent ?? (agentInFrontInTime != false ? .other : nil)
         case .shell, .other: nil
         }
         let screen = terminal.visibleText()
