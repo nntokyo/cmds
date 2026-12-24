@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself, 60 are made at a time and up to 180 kept, also when you come back to a chat, change its text size or many messages come at once.
   Page Up at the oldest message shown goes on into the earlier ones.
 - Chat (#1297): a chat at its newest message stays there when its pane is split or resized.
+- On a Mac short of memory cmds no longer stands still when macOS is slow to tell how another program was started (#1291): it
+  goes on after half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
 
 ## [0.172.0] - 2026-12-25
 
@@ -27,8 +29,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- On a Mac short of memory cmds no longer stands still when macOS is slow to tell how another program was started (#1291): it
-  goes on after half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
 - Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
   the command ran. Before, the pane closed with the command.
 - Chat (#1280): cmds stops for a shorter time in long conversations. About 400 messages are drawn at a time; Show Later, and
