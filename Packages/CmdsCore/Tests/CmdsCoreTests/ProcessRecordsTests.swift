@@ -3,6 +3,13 @@ import Darwin
 import XCTest
 @testable import CmdsCore
 
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}
+
 final class ProcessRecordsTests: XCTestCase {
     private let records = ProcessRecords(limit: 5)
 
@@ -38,12 +45,17 @@ final class ProcessRecordsTests: XCTestCase {
         while !said.contains("\n"), case let data = out.fileHandleForReading.availableData, !data.isEmpty { said += String(decoding: data, as: UTF8.self) }
         let pids = said.split(whereSeparator: \.isWhitespace).compactMap { pid_t($0) }
         defer { pids.forEach { kill($0, SIGTERM) } }
-        XCTAssertEqual(pids.count, 2, said)
+        guard pids.count == 2 else { return XCTFail(said) }
         guard case .found(let shell) = records.program(pids[0]) else { return XCTFail("no record of the shell") }
         XCTAssertNotEqual(shell.tty, ProcessRecord.noTerminal)
         let there = try XCTUnwrap(records.onTerminal(shell.tty))
         XCTAssertEqual(Set(there.map(\.pid)), Set(pids))
-        for record in there { XCTAssertEqual(records.program(record.pid), .found(record)) }
+        for record in there {
+            guard case .found(let one) = records.program(record.pid) else { XCTFail("no record of \(record.pid)"); continue }
+            // Not the name: the shell's child may become `sleep` between the two questions.
+            XCTAssertEqual([one.pid, one.parent, one.group, one.tty], [record.pid, record.parent, record.group, record.tty])
+            XCTAssertEqual(one.startedAt, record.startedAt)
+        }
     }
 
     /// macOS does not answer: the main thread goes on after the limit, and late is not "none".
@@ -57,8 +69,24 @@ final class ProcessRecordsTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 3)
         release.signal()
         let deadline = Date().addingTimeInterval(5)
-        while slow.program(1) == .late, Date() < deadline { usleep(1000) }
-        XCTAssertEqual(slow.program(1), .none)
+        var answer = slow.program(1)
+        while answer == .late, Date() < deadline { usleep(1000); answer = slow.program(1) }
+        XCTAssertEqual(answer, .none)
+    }
+
+    /// One that was quick a moment ago has the limit too.
+    @MainActor
+    func testAQuickAnswerIsNoPromise() {
+        let slow = Flag()
+        let records = ProcessRecords(limit: 0.3) { _ in if slow.isSet { Thread.sleep(forTimeInterval: 3) }; return [] }
+        let deadline = Date().addingTimeInterval(5)
+        var answer = records.program(1)
+        while answer == .late, Date() < deadline { usleep(1000); answer = records.program(1) }
+        XCTAssertEqual(answer, .none)
+        slow.set()
+        let start = Date()
+        XCTAssertEqual(records.program(1), .late)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 
     /// No answer at all (an error) counts as late.

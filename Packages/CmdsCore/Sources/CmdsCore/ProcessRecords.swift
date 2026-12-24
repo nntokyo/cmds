@@ -33,6 +33,7 @@ public struct ProcessRecord: Equatable, Sendable {
 
 /// Reads process records. On the main thread for at most `limit` (`BoundedRead`): on a Mac under heavy load macOS once
 /// took 45 seconds for such an answer (#1291, #1301). Elsewhere it takes as long as macOS does.
+/// Every question on the main thread has the limit, also one answered at once a moment ago (`trust`): they are few.
 /// Late is always told apart from "no such program", and no answer is kept.
 public final class ProcessRecords: Sendable {
     public enum Question: Hashable, Sendable {
@@ -53,7 +54,7 @@ public final class ProcessRecords: Sendable {
 
     /// `read`: asks macOS; nil when it gives no answer, which counts as late.
     public init(limit: TimeInterval = 0.5, read: @escaping @Sendable (Question) -> [ProcessRecord]? = ProcessRecords.ask) {
-        bounded = BoundedRead(label: "tokyo.n-n.cmds.process-records", limit: limit)
+        bounded = BoundedRead(label: "tokyo.n-n.cmds.process-records", limit: limit, trust: 0)
         self.read = read
     }
 
@@ -81,22 +82,21 @@ public final class ProcessRecords: Sendable {
             var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
             var info = kinfo_proc()
             var size = stride
-            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return [] }
-            return [ProcessRecord(info)]
+            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return nil }
+            return size > 0 ? [ProcessRecord(info)] : [] // no such program: no error, but nothing told
         case .terminal(let tty):
             var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_TTY, tty]
-            // Programs may start between asking for the size and the records: then macOS says ENOMEM.
-            for _ in 0..<3 {
-                var size = 0
-                guard sysctl(&mib, 4, nil, &size, nil, 0) == 0 else { return nil }
-                let room = size / stride + 16
-                size = room * stride
-                var failed = false
+            // Asked for the size, macOS names room for every program on the Mac. A terminal has a few: more room only
+            // when it says that they do not fit.
+            for room in [64, 512, 4096] {
+                var size = room * stride
+                var error: Int32 = 0
                 let records = [kinfo_proc](unsafeUninitializedCapacity: room) { buffer, count in
-                    failed = sysctl(&mib, 4, buffer.baseAddress, &size, nil, 0) != 0
-                    count = failed ? 0 : size / stride
+                    error = sysctl(&mib, 4, buffer.baseAddress, &size, nil, 0) == 0 ? 0 : errno
+                    count = error == 0 ? size / stride : 0
                 }
-                if !failed { return records.map(ProcessRecord.init) }
+                if error == 0 { return records.map(ProcessRecord.init) }
+                guard error == ENOMEM else { return nil }
             }
             return nil
         }

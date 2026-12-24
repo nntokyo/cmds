@@ -923,14 +923,16 @@ for its process record. Every such question `PaneProcessProbe` asks on the main 
 | Process record (`KERN_PROC_PID`), also of another user's program | `login`, which starts a terminal's shell and runs as root | `ProcessRecords.program` (CmdsCore, #1301) |
 | The records of one terminal (`KERN_PROC_TTY`), one question instead of one for each program on the Mac | An agent behind a shell | `ProcessRecords.onTerminal` |
 
-A question answered within 5 ms in the last 2 seconds is asked on the main thread itself, without that limit (handing
-every question to another thread cost CPU); only that it was prompt is remembered, never its answer. `proc_pidinfo`,
+Arguments that came within 5 ms in the last 2 seconds are asked for on the main thread itself, without that limit (handing
+every such question to another thread cost CPU); only that they were prompt is remembered, never the answer. Records always
+have the limit. `proc_pidinfo`,
 `proc_pidpath` and `proc_listchildpids` have no limit: they are system calls of their own, not `sysctl`, copy what the
 kernel holds about the program without reading its memory, and were never seen late; they are asked on every report of an agent.
 
-Late is not "no agent": the foreground is `.unknown`, nothing is typed, closing the pane asks first and an account
-switch waits; a pane whose agent last reported as Claude Code still moves to the other account with the rest. A report whose
-sender cannot be placed in time counts as not the pane's own. What cmds does for a new agent process is read on another
+Late is not "no agent": the foreground is `.unknown`, cmds types nothing by itself, closing the pane asks first when the
+arguments are late (a pane started with a command asks only for an agent that reports), and an account switch waits; a pane whose agent last reported as Claude Code still moves to the other account with the rest. A report whose
+sender cannot be placed in time counts as not the pane's own; text sent into a pane that shows a question is refused then
+(`late`), since it may come from an agent. What cmds does for a new agent process is read on another
 queue, and so are the options for resuming a session (`readLaunchFlags`); there an answer takes as long as macOS does.
 In a DEBUG build `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` makes macOS seem to take 20 s for the arguments of every `bash`, and
 `CMDS_DEBUG_SLOW_RECORDS=FILE` as many seconds as the file says for every process record, while the file is there.

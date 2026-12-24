@@ -64,12 +64,18 @@ extension Pane {
         return (state, typing)
     }
 
+    /// An agent is in front here, whether or not it reports; nil when a late answer hides it (#1301).
+    var agentInFrontInTime: Bool? {
+        guard ssh == nil, let leader = terminal?.foregroundProcessGroupID else { return false }
+        return PaneProcessProbe.agentInFrontInTime(ofGroup: leader)
+    }
+
     /// A Claude Code subagent of the agent here is running.
     var hasRunningSubagent: Bool { subagents.contains { $0.info.state == .running } }
 
     /// The pane as the typing rules see it: `foreground`, the agent's activity and subagents, and `screen` (its
     /// visible text), tracked in `stability` (how long it has looked like this) and checked for an empty shell prompt.
-    /// `agentOnTerminal` is left to the caller (it lists every process).
+    /// `agentOnTerminal` is left to the caller (it asks for the terminal's programs).
     func inputObservation(_ terminal: TerminalSurface, screen: String, foreground: PaneForeground,
                           stability: inout ScreenStability, now: Date) -> PaneObservation {
         PaneObservation(foreground: foreground, activity: agentActivity, subagentRunning: hasRunningSubagent,
@@ -133,15 +139,30 @@ enum PaneProcessProbe {
     /// as a child of itself) or a command it started counts; another pane or a process outside cmds does not (#865).
     /// Checked on every report and never remembered (#1173): each report comes from a new `cmds` process, and a cache
     /// keyed on what a request says (pane, session, pid) is what #865 rules out.
+    /// False too when a late record hides the answer (#1301): the report is not taken as the pane's own.
     @MainActor
-    static func runs(_ pid: pid_t, inTerminalOf pane: Pane) -> Bool {
-        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID,
-              let paneTTY = ttyAndParent(group)?.tty, paneTTY != -1 else { return false }
+    static func runs(_ pid: pid_t, inTerminalOf pane: Pane) -> Bool { runsInTime(pid, inTerminalOf: pane) ?? false }
+
+    /// `runs`, nil when a late record hides the answer: for a guard that must not take that for "no" (#1301).
+    @MainActor
+    static func runsInTime(_ pid: pid_t, inTerminalOf pane: Pane) -> Bool? {
+        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID else { return false }
+        let paneTTY: dev_t
+        switch place(of: group) {
+        case .at(let tty, _): paneTTY = tty
+        case .gone: return false
+        case .late: return nil
+        }
+        guard paneTTY != ProcessRecord.noTerminal else { return false }
         var current = pid
         for _ in 0..<16 {
-            guard current > 1, let info = ttyAndParent(current) else { return false }
-            if info.tty == paneTTY { return true }
-            current = info.parent
+            guard current > 1 else { return false }
+            switch place(of: current) {
+            case .at(paneTTY, _): return true
+            case .at(_, let parent): current = parent
+            case .gone: return false
+            case .late: return nil
+            }
         }
         return false
     }
@@ -265,6 +286,7 @@ enum PaneProcessProbe {
 
     /// `late`: a program there whose arguments are late, or `pid` when the list of programs is.
     private static func claudeStart(onTerminalOf pid: pid_t, foregroundOnly: Bool, late: inout pid_t?) -> (pid: pid_t, startedAt: Date)? {
+        // Another user's (`su`, then `claude`) has no start date here: not this pane's agent.
         if agentKind(of: pid) == .claude { return startDate(of: pid).map { (pid, $0) } }
         guard !foregroundOnly else { return nil }
         guard let programs = programs(onTerminalOf: pid) else {
@@ -331,9 +353,22 @@ enum PaneProcessProbe {
     /// except in a pane started with a command (`cmds new -- agy`, #1018). There the shell that `login` starts runs
     /// `exec -l agy` without job control, so `login` (started by cmds) leads the group and the command is its child in
     /// that group: that child is returned. A plain pane's shell leads its own group and is returned as it is.
+    /// `group` too when macOS is late (#1301): `login`, whose program cannot be read, so the foreground is `.unknown`.
     static func frontProcess(ofGroup group: pid_t) -> pid_t {
-        let front = frontCommand(ofGroup: group)
+        let front = frontCommand(ofGroup: group) ?? group
         return agentUnderOllama(front) ?? front
+    }
+
+    /// The process in front of `group` is a coding agent; nil: late.
+    static func agentInFrontInTime(ofGroup group: pid_t) -> Bool? {
+        guard let command = frontCommand(ofGroup: group) else { return nil }
+        let front = agentUnderOllama(command) ?? command
+        guard startDate(of: front) != nil else { return false } // gone, or another user's
+        switch look(at: front) {
+        case .agent: return true
+        case .noAgent: return false
+        case .late: return nil
+        }
     }
 
     /// `ollama launch` runs the agent as a child in its own process group (#1121; no exec): the agent is what runs in
@@ -347,11 +382,15 @@ enum PaneProcessProbe {
         }
     }
 
-    /// `group` too when macOS is late (#1301): `login`, whose program cannot be read, so the foreground is `.unknown`.
-    private static func frontCommand(ofGroup group: pid_t) -> pid_t {
+    /// nil: late.
+    private static func frontCommand(ofGroup group: pid_t) -> pid_t? {
         // `login` runs as root: a leader `proc_pidinfo` tells about is the shell or a program itself.
-        guard bsdInfo(group) == nil, case .found(let leader) = records.program(group),
-              leader.parent == getpid(), leader.name == "login" else { return group }
+        guard bsdInfo(group) == nil else { return group }
+        switch records.program(group) {
+        case .found(let leader) where leader.parent == getpid() && leader.name == "login": break
+        case .late: return nil
+        default: return group
+        }
         var children = [pid_t](repeating: 0, count: 32)
         let count = children.withUnsafeMutableBytes { proc_listchildpids(group, $0.baseAddress, Int32($0.count)) }
         var command: pid_t?
@@ -361,7 +400,7 @@ enum PaneProcessProbe {
             } else {
                 switch records.program(child) { // another user's (`cmds new -- su`), or gone
                 case .found(let record) where record.group == group && !record.isZombie: break
-                case .late: return group
+                case .late: return nil
                 default: continue
                 }
             }
@@ -448,7 +487,7 @@ enum PaneProcessProbe {
     /// The options the `agent` in the pane started with that a resume repeats (`AgentLaunchFlags`, #919): read from
     /// the foreground process when it is that agent, else (Claude Code under a wrapper) from the Claude Code process on
     /// the same terminal. [] when it has none to keep, nil when no such process is found. Not for the main thread: it
-    /// may look at every process, and takes as long as macOS does (#1291).
+    /// may look at every program on the terminal, and takes as long as macOS does (#1291).
     static func launchFlags(onTerminalOf group: pid_t, agent: AgentKind) -> [String]? {
         var pid: pid_t? = agentKind(of: group) == agent ? group : nil
         if pid == nil, agent == .claude { pid = claudePID(onTerminalOf: group) }

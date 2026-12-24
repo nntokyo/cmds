@@ -133,6 +133,8 @@ public enum PaneSendGate {
         case question, dialog
         /// `ifEmpty`: the input is not empty, or cannot be read.
         case notEmpty = "not-empty", unreadable = "unknown"
+        /// The text may come from an agent, but macOS is slow to tell which program sends it (#1301).
+        case late
 
         /// "not typed (question): …": the word in brackets is for scripts and stays the same.
         public var message: String { "\(PaneSendGate.messageStart)\(rawValue)): \(reason)" }
@@ -145,6 +147,7 @@ public enum PaneSendGate {
             case .dialog: return "the agent in this pane shows a dialog or a menu instead of its input box; a person can send to it with --answer"
             case .notEmpty: return "the input holds text that was not sent"
             case .unreadable: return "cmds cannot tell whether the input is empty"
+            case .late: return "the pane shows a question or a dialog, and macOS is slow to tell which program sends this; try again in a moment"
             }
         }
     }

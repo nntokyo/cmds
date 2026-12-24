@@ -396,7 +396,7 @@ extension Pane {
 
     /// What a typing check sees in the pane (`ScheduleRunTiming.Observation`): a schedule run's and a queued
     /// instruction's. `checksAgentOnTerminal`: also list the terminal's processes for an agent behind a shell (before
-    /// typing only; it lists every process). `enterAt`: when Return was pressed, to see the agent start.
+    /// typing only). `enterAt`: when Return was pressed, to see the agent start.
     @MainActor
     func typingObservation(_ terminal: TerminalSurface, stability: inout ScreenStability, checksAgentOnTerminal: Bool,
                            enterAt: Date?, now: Date) -> ScheduleRunTiming.Observation {

@@ -524,12 +524,17 @@ final class AppController {
         // MCP is always an agent. Otherwise the process that really calls decides first: one running in an agent's
         // pane is that agent, whatever pane it declares; only when it runs in none does the declared pane count,
         // and then only when that pane runs an agent (a person's `cmds send` in a shell is theirs).
-        func agentCaller(unreported: Bool = false) -> String? {
-            openedBy ?? peer.flatMap { agentPane(runningProcess: $0, unreported: unreported)?.id }
-                ?? caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
+        // Asked only when the answer decides: a late one (#1301) refuses, it does not count as "no agent".
+        func agentCaller(unreported: Bool = false) throws -> String? {
+            if let openedBy { return openedBy }
+            let running = peer.map { agentPaneInTime(runningProcess: $0, unreported: unreported) }
+            if let pane = running?.pane { return pane.id }
+            if let caller, pane(id: caller)?.agentUsage != nil { return caller }
+            if running?.late == true { throw RPCError(code: 409, message: PaneSendGate.Refusal.late.message) }
+            return nil
         }
         // The live rows: a view scrolled back over old output does not show the prompt that waits (#965).
-        if AgentPromptOptions.asksThePerson(screen: live), let from = agentCaller(), target.id != from {
+        if AgentPromptOptions.asksThePerson(screen: live), let from = try agentCaller(), target.id != from {
             throw RPCError(code: 409, message: PaneSendGate.Refusal.question.message)
         }
         let now = Date()
@@ -538,7 +543,7 @@ final class AppController {
             let front = gate.ifEmpty ? .agent : target.inputForeground(terminal, now: now).foreground
             var input = front == .shell || front == .other ? (state: .unknown, personTyping: false) : target.inputState(terminal, live: live, now: now)
             if gate.ifEmpty, now.timeIntervalSince(target.textSentAt) < PaneSendGate.sentTextSettles { input.state = .unknown }
-            let answers = PaneSendGate.mayAnswer(asked: gate.answer, byAgent: gate.answer && agentCaller(unreported: true) != nil,
+            let answers = try PaneSendGate.mayAnswer(asked: gate.answer, byAgent: gate.answer && agentCaller(unreported: true) != nil,
                                                  opener: openedBy != nil, text: text)
             if let refusal = PaneSendGate.refusal(state: input.state, composing: target.isConverting(terminal, now: now),
                                                   personTyping: input.personTyping, ifEmpty: gate.ifEmpty, answer: answers) {
@@ -550,15 +555,23 @@ final class AppController {
     }
 
     /// The pane running an agent whose terminal `pid` runs in (a process started from that agent, its shell commands).
-    /// `unreported`: also one whose agent has not reported to cmds (looks at the process in front of every pane).
-    func agentPane(runningProcess pid: pid_t, unreported: Bool = false) -> Pane? {
-        for workspace in workspaces {
-            for pane in workspace.orderedPanes where pane.kind == .terminal {
-                guard pane.agentUsage != nil || (unreported && pane.terminal.flatMap { pane.agentInFront($0, now: Date()) } != nil) else { continue }
-                if PaneProcessProbe.runs(pid, inTerminalOf: pane) { return pane }
+    func agentPane(runningProcess pid: pid_t) -> Pane? { agentPaneInTime(runningProcess: pid, unreported: false).pane }
+
+    /// `agentPane`; `late`: none was found, but a late answer of macOS may hide it (#1301).
+    /// `unreported`: also one whose agent has not reported to cmds.
+    func agentPaneInTime(runningProcess pid: pid_t, unreported: Bool) -> (pane: Pane?, late: Bool) {
+        var late = false
+        for pane in workspaces.flatMap(\.orderedPanes) where pane.kind == .terminal && (unreported || pane.agentUsage != nil) {
+            switch PaneProcessProbe.runsInTime(pid, inTerminalOf: pane) {
+            case false?: continue
+            case nil: late = true
+            case true?: // it runs in no other pane
+                if pane.agentUsage != nil { return (pane, false) }
+                guard let agent = pane.agentInFrontInTime else { return (nil, true) }
+                return (agent ? pane : nil, false)
             }
         }
-        return nil
+        return (nil, late)
     }
 
     /// An instruction or reply for an agent as one paste, line breaks inside it (`TerminalSurface.pastePrompt`); the
