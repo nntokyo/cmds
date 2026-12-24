@@ -17,6 +17,13 @@ extension Pane {
         return (PaneProcessProbe.foreground(of: group), group)
     }
 
+    /// The coding agent `inputForeground` finds in front, if any, from one look at the process (#1155).
+    func agentInFront(_ terminal: TerminalSurface, now: Date) -> AgentKind? {
+        guard ssh == nil, now.timeIntervalSince(terminalStartedAt) >= PaneReadiness.localStartDelay,
+              let leader = terminal.foregroundProcessGroupID else { return nil }
+        return PaneProcessProbe.agentKind(of: PaneProcessProbe.frontProcess(ofGroup: leader))
+    }
+
     /// A Claude Code subagent of the agent here is running.
     var hasRunningSubagent: Bool { subagents.contains { $0.info.state == .running } }
 
@@ -192,6 +199,7 @@ enum PaneProcessProbe {
     static func agentKind(of pid: pid_t) -> AgentKind? {
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         let executable = proc_pidpath(pid, &path, UInt32(path.count)) > 0 ? String(cString: path) : ""
+        if let agent = AgentProcessClassifier.agent(ownProgram: executable) { return agent }
         let arguments = arguments(pid)
         switch AgentProcessClassifier.agent(executablePath: executable, arguments: arguments) {
         case .claude?: return .claude

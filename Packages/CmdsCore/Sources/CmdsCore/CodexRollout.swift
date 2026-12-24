@@ -617,6 +617,13 @@ public enum AgentProcessClassifier {
         return nil
     }
 
+    /// The agent whose own program `executablePath` is, whatever its arguments: the native Claude Code and Antigravity.
+    /// Saves reading the arguments (#1155). nil: they decide (an interpreter running a script, Codex and its roles).
+    public static func agent(ownProgram executablePath: String) -> AgentKind? {
+        if executablePath.contains("/claude/versions/") || executablePath.hasSuffix("/claude") { return .claude }
+        return executablePath.hasSuffix("/agy") ? .antigravity : nil
+    }
+
     /// Agent CLIs cmds has no other evidence for, by executable or script name, with the name the team board shows
     /// (#839, #841). One row per CLI; `agent(executablePath:arguments:)` is asked first.
     public static let otherAgents: [(names: Set<String>, display: String)] = [
