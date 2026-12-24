@@ -16015,12 +16015,12 @@
         }
       }
     },
-    "The input box held other text when Return was due, so nothing was sent. The text is still there.": {
+    "The input box changed, or someone typed there, before Return was due, so cmds did not press it. Check the pane.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Return の時点で入力欄にほかの文字があったため、何も送りませんでした。文字はそのまま残っています。"
+            "value": "Return を押す前に入力欄が変わったか、だれかがキーを打ったため、cmds は Return を押しませんでした。ペインを確かめてください。"
           }
         }
       }

@@ -91,10 +91,12 @@ final class ScheduleRunTimingTests: XCTestCase {
         var spell = T.LateSpell()
         let start = Date(timeIntervalSince1970: 1_000)
         XCTAssertNil(spell.update(late: false, at: start))
+        XCTAssertFalse(spell.sawLate)
         XCTAssertEqual(spell.update(late: true, at: start + 1), 0)
         XCTAssertEqual(spell.update(late: true, at: start + 9), 8)
         XCTAssertEqual(spell.update(late: true, at: start + 18), 17)
         XCTAssertNil(spell.update(late: false, at: start + 19))
+        XCTAssertTrue(spell.sawLate)
         XCTAssertEqual(spell.update(late: true, at: start + 20), 0)
         XCTAssertEqual(spell.update(late: true, at: start + 25), 5)
         // The Mac slept, or its clock was set back.
@@ -123,6 +125,17 @@ final class ScheduleRunTimingTests: XCTestCase {
         var o = late(0, agent())
         o.personTyping = true
         XCTAssertEqual(T.step(state: .typing, observation: o, elapsed: 1), .fail(.inputChanged))
+        o.lateFor = T.lateWait
+        XCTAssertEqual(T.step(state: .typing, observation: o, elapsed: 61), .fail(.inputChanged))
+        o.lateFor = 0
+        // Typed between a late look and one in time: they may have sent it themselves.
+        var after = agent()
+        after.personTyping = true
+        after.hadLateLook = true
+        XCTAssertEqual(T.step(state: .typing, observation: after, elapsed: 5), .fail(.inputChanged))
+        // Without a late look the input box decides (`returnCheck`), as before.
+        after.hadLateLook = false
+        XCTAssertEqual(T.step(state: .typing, observation: after, elapsed: 5), .enter)
         // Before the paste nothing is in the box yet: it waits.
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: o, elapsed: 1, expect: anyAgent), .wait)
     }

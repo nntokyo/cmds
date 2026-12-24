@@ -146,6 +146,8 @@ public enum ScheduleRunTiming {
         /// macOS did not tell in time what runs in the pane (#1291, #1301), and how long that has gone on (`LateSpell`);
         /// nil = it did. What the observation then says about the pane's programs is a guess on the safe side.
         public var lateFor: TimeInterval?
+        /// A look since the run or the queued line entered its state was late (`LateSpell.sawLate`).
+        public var hadLateLook = false
         /// Late, and not for too long: look again rather than decide.
         public var isLate: Bool { lateFor.map { $0 < ScheduleRunTiming.lateWait } ?? false }
 
@@ -163,6 +165,8 @@ public enum ScheduleRunTiming {
         public static let longestGap: TimeInterval = 10
         private var since: Date?
         private var last: Date?
+        /// Any look so far was late.
+        public private(set) var sawLate = false
 
         public init() {}
 
@@ -174,6 +178,7 @@ public enum ScheduleRunTiming {
                 since = nil
                 return nil
             }
+            sawLate = true
             let start = gap < 0 || gap > Self.longestGap ? now : since ?? now
             since = start
             return now.timeIntervalSince(start)
@@ -240,12 +245,12 @@ public enum ScheduleRunTiming {
     public static func step(state: ScheduleRunState, observation o: Observation, elapsed: TimeInterval,
                             expect: Expectation = Expectation()) -> Step {
         let next = usualStep(state: state, observation: o, elapsed: elapsed, expect: expect)
-        guard o.lateFor != nil, o.paneExists else { return next }
+        guard o.paneExists else { return next }
+        // A late look between paste and Return left a person time to send or change the pasted text.
+        if state == .typing, o.personTyping, o.lateFor != nil || o.hadLateLook { return .fail(.inputChanged) }
+        guard o.lateFor != nil else { return next }
         switch state {
-        case .waitingForPane, .waitingForAgent: break
-        case .typing:
-            // A person at the keys may send or change the pasted text meanwhile.
-            if o.personTyping { return .fail(.inputChanged) }
+        case .waitingForPane, .waitingForAgent, .typing: break
         default: return next
         }
         if o.isLate { return .wait }

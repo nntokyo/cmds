@@ -363,6 +363,7 @@ final class PaneQueueRunner {
         delivery.phase = phase
         delivery.since = now
         delivery.screen.reset()
+        delivery.late = ScheduleRunTiming.LateSpell()
         delivery.looks.reset()
     }
 
@@ -481,6 +482,7 @@ extension Pane {
         o.accountSwitchInProgress = accountSwitch.map { $0.isInProgress || $0.isResuming } ?? false
         o.resumeQueued = resumeRequestedAt != nil && resumeOffer != nil
         o.lateFor = late.update(late: isLate, at: now)
+        o.hadLateLook = late.sawLate
         if let enterAt, o.agent != .antigravity {
             o.promptSubmitted = agentActivity == .busy || agentSignals.workedSince(enterAt)
         }

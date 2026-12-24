@@ -226,6 +226,7 @@ extension ScheduleRunner {
         run.stateSince = now
         run.screen.reset()
         run.looks.reset()
+        run.late = ScheduleRunTiming.LateSpell()
         run.startDialogAt = nil
         run.choiceAt = nil
         log(run.record)
