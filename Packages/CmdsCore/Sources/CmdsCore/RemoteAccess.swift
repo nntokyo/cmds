@@ -69,6 +69,8 @@ public enum RemoteAPIPolicy {
             // A server's CLAUDE_CONFIG_DIR is not one of this Mac's accounts.
             object["configDir"] = nil
         }
+        // Only a person at the Mac answers an agent's question (#1305); a server's agent could call this too.
+        if method == "pane.send_text" { object["answer"] = nil }
         // Resuming is limited to the pane's own session (`pane` is pinned above); `all` would reach other panes.
         if method == "agent.resume" {
             switch object["all"] {

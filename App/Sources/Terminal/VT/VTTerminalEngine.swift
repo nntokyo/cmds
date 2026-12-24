@@ -35,6 +35,7 @@ final class VTTerminalSurface: TerminalSurface {
         guard let window = terminalView.window, window.isKeyWindow, window.firstResponder === terminalView else { return false }
         return terminalView.hasMarkedText()
     }
+    var holdsComposedText: Bool { terminalView.hasMarkedText() }
     func noteHumanInput() { terminalView.lastKeyDownAt = Date() }
 
     init(config: TerminalLaunchConfig) throws {

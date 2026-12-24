@@ -818,7 +818,8 @@ final class APIServer {
         case "pane.send_text":
             try controller.sendText(paneID: try params.string("pane"), text: try params.required("text"),
                                     openedBy: try params.string("openedBy"), caller: try params.string("caller"),
-                                    peer: requestPeer)
+                                    peer: requestPeer,
+                                    gate: (ifEmpty: try params.bool("ifEmpty") == true, answer: try params.bool("answer") == true))
             // The commands finished so far: `pane.wait_command` with `after` waits for the one just typed.
             return ["commandSeq": .number(Double(try controller.resolvePane(try params.string("pane")).lastCommand?.seq ?? 0))]
         case "pane.read_text":
@@ -828,6 +829,13 @@ final class APIServer {
             ]
             // Asked for (`withHistory`) with scrollback: the rows above the screen, so a reader can say why it got only a
             // screenful (#969). Only on request: the SSH helper's sed fallback reads `text` as the result's last key.
+            if try params.bool("withInput") == true {
+                let target = try controller.resolvePane(pane)
+                if let terminal = target.terminal {
+                    let input = target.inputState(terminal, now: Date())
+                    result["input"] = ["state": .string(input.state.rawValue), "personTyping": .bool(input.personTyping)]
+                }
+            }
             if scrollback != nil, try params.bool("withHistory") == true, let history = try controller.historyRowCount(paneID: pane) { result["history"] = .number(Double(history)) }
             return .object(result)
 

@@ -9,6 +9,8 @@ struct CLIError: Error {
         case usage = 2
         /// The app is not running / socket unreachable.
         case unavailable = 3
+        /// `cmds send`: nothing was typed, to keep out of a person's way (`PaneSendGate`, #1305).
+        case refused = 4
     }
 
     var message: String

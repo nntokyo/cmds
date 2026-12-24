@@ -27,6 +27,43 @@ extension Pane {
         return PaneProcessProbe.startDate(of: front) == nil ? nil : PaneProcessProbe.agentKind(of: front)
     }
 
+    /// An input method holds text here that is not on the screen yet.
+    func isConverting(_ terminal: TerminalSurface, now: Date) -> Bool {
+        PaneSendGate.isConverting(holdsText: terminal.holdsComposedText, hasKeyboard: terminal.isComposing,
+                                  keyAge: terminal.lastKeyDownAt.map { now.timeIntervalSince($0) })
+    }
+
+    /// What the pane's input shows, read off its live screen (#1305), and whether a person is typing here: an input method
+    /// holds text, or a key was pressed less than `ScheduleRunTiming.personTypingQuiet` ago.
+    /// `live`: its live screen, when the caller has read it.
+    func inputState(_ terminal: TerminalSurface, live given: String? = nil, now: Date) -> (state: PaneInputState, personTyping: Bool) {
+        let typing = isConverting(terminal, now: now)
+            || terminal.lastKeyDownAt.map { now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet } == true
+        let (foreground, group) = inputForeground(terminal, now: now)
+        // An SSH pane's processes are not here: what the agent there reports counts.
+        let agent: AgentKind? = switch foreground {
+        case .agent: group.flatMap(PaneProcessProbe.agentKind(of:)) ?? agentUsage?.agent ?? .other
+        case .unknown: agentUsage?.agent
+        case .shell, .other: nil
+        }
+        let screen = terminal.visibleText()
+        let live = given ?? terminal.liveScreenText() ?? screen
+        // The styles are those of the rows in view: of no use while the view is scrolled back.
+        let styled = live == screen ? terminal.visibleStyledRows() : nil
+        // What the shell itself reports: `cat a >` and `quote>` end like a prompt too. Without the integration: not known.
+        let atPrompt = foreground == .shell
+            ? terminal.shellPromptState.flatMap { $0.atPrompt ? $0.isEmptyCommandLine : nil } : nil
+        let rows = styled?.map(\.text) ?? live.components(separatedBy: "\n"), runs = styled?.map(\.runs)
+        // Claude Code on a server, reached with a plain `ssh` or not reporting to cmds.
+        if agent == nil, ssh != nil || group.map(PaneProcessProbe.isRemoteShell) == true {
+            return (PaneInputState.readRemote(rows: rows, runs: runs), typing)
+        }
+        let state = PaneInputState.read(agent: agent, rows: rows, runs: runs, atEmptyPrompt: atPrompt)
+        // The report of an agent that ended on a server stays for a while: its old box is not an input any more.
+        if ssh != nil, state.takesText || state == .typed, PaneInputState.boxIsStale(rows) { return (.unknown, typing) }
+        return (state, typing)
+    }
+
     /// A Claude Code subagent of the agent here is running.
     var hasRunningSubagent: Bool { subagents.contains { $0.info.state == .running } }
 
@@ -87,6 +124,9 @@ enum PaneProcessProbe {
         case nil: return .unknown
         }
     }
+
+    /// A client whose program runs on another machine: cmds sees neither the shell nor the agent there.
+    static func isRemoteShell(_ pid: pid_t) -> Bool { name(of: pid).map { ["ssh", "mosh-client"].contains($0) } ?? false }
 
     /// Whether `pid` runs in a local `pane`: it, or one of its parents, has the pane's terminal as its controlling
     /// terminal. A report sent by the pane's own agent (Claude Code starts its status-line command without a terminal,
