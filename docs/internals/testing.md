@@ -71,13 +71,13 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   forget it again.
 - `CMDS_SYNC_DISABLED=1` skips the iOS sync server (no Bonjour advert, no port). To test sync instead, see
   [below](#sync-against-an-isolated-instance).
-- Settings that live in `UserDefaults` (language, keep-awake, resume mode, compact sidebar) are kept in memory only;
+- Settings that live in `UserDefaults` (language, keep-awake, resume mode, compact sidebar, sync and Bluetooth switches) are kept in memory only;
   `CMDS_AGENT_RESUME` and `CMDS_SIDEBAR_COMPACT` set their initial values. The lid-close item is disabled.
 - cmds › Settings… (terminal font, sidebar text size, zoom) uses its own `UserDefaults` suite
   `tokyo.n-n.cmds.isolated.<first 16 hex digits of SHA-256 of the support directory path>`, read live, so a test can
   change it from outside: `defaults write tokyo.n-n.cmds.isolated.<hash> TerminalFontSize -float 20` (keys:
   `TerminalFontFamily`, `TerminalFontSize`, `SidebarTextSize` small/medium/large, `BrowserPageZoom`,
-  `PreviewPageZoom`). `defaults delete` the suite afterwards; an instance whose suite is empty removes it at quit (#1016), so write settings for its next launch only once it has exited. DEBUG builds open the window with
+  `PreviewPageZoom`). `defaults delete` the suite afterwards; an instance whose suite is empty removes it at quit (#1016), so write settings for its next launch only once it has exited. The suite also holds the close confirmation, the workspaces' CPU and memory, the last SSH host, recent shares, MCP registration and silenced status lines (#1298). Workspace and pane numbers are in `next-numbers.json` in the support folder. What macOS itself notes for the bundle identifier (the last folder of an open panel) is still shared. DEBUG builds open the window with
   `cmds rpc debug.show_settings` (→ `{"window"}`, its window number for `screencapture -l`). To check a layout without
   anything on the screen changing, prefer `cmds rpc debug.offscreen_snapshot '{"what": "settings", "tab": "agents"}'`
   or `{"what": "schedule_editor", "schedule": {…a Schedule…}}` (none: a new schedule), or `{"what": "passwords" |

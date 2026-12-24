@@ -117,8 +117,8 @@ final class AppController {
     private let subject = PassthroughSubject<StateChange, Never>()
     let usageSubject = PassthroughSubject<Void, Never>()
     /// IDs keep counting across launches (and instances), so a stale ID held by a script or the phone
-    /// never reaches a different pane after a restart. An isolated instance goes on from the numbers of the cmds in
-    /// use but keeps its own in its support folder (#1298).
+    /// never reaches a different pane after a restart. An isolated instance counts for itself, in its support
+    /// folder (#1298), from far above the numbers of the cmds in use: an ID never means a pane in both.
     private var nextWorkspaceNumber: Int {
         get { nextNumber("nextWorkspaceNumber") }
         set { setNextNumber(newValue, "nextWorkspaceNumber") }
@@ -133,14 +133,17 @@ final class AppController {
         .flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) } ?? [:]
 
     private func nextNumber(_ key: String) -> Int {
-        let shared = UserDefaults.standard.integer(forKey: key)
-        return max(1, shared, Self.isolatedNumbersFile == nil ? 0 : isolatedNumbers[key] ?? 0)
+        let shared = max(1, UserDefaults.standard.integer(forKey: key))
+        return Self.isolatedNumbersFile == nil ? shared : isolatedNumbers[key] ?? shared + 1_000_000
     }
 
     private func setNextNumber(_ number: Int, _ key: String) {
         guard let file = Self.isolatedNumbersFile else { return UserDefaults.standard.set(number, forKey: key) }
         isolatedNumbers[key] = number
-        try? JSONEncoder().encode(isolatedNumbers).write(to: URL(fileURLWithPath: file), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try JSONEncoder().encode(isolatedNumbers).write(to: URL(fileURLWithPath: file), options: .atomic)
+        } catch { NSLog("cmds: next numbers not saved: \(error.localizedDescription)") }
     }
     private var saveWorkItem: DispatchWorkItem?
     /// Polls panes with a queued agent-session resume until their shell prompt is ready (AppController+AgentSessions).

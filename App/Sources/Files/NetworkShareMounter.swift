@@ -30,7 +30,7 @@ enum NetworkShareMounter {
         }
     }
 
-    @MainActor static var recent: [String] { AppSettings.shared.defaults.stringArray(forKey: recentKey) ?? [] }
+    static var recent: [String] { AppSettings.shared.defaults.stringArray(forKey: recentKey) ?? [] }
 
     /// The local folder for `url`: its share mounted (or already mounted) and the rest of its path inside it.
     static func mount(_ url: URL) async throws -> String {

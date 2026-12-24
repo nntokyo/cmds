@@ -184,7 +184,7 @@ Info.plist keys are in `project.yml`).
   …/cmds.app/Contents/Resources/bin/cmds quit`; check with `identify` first that it is not the app in use) and check
   that the copy now has the newer version and a valid signature. Sparkle keeps its state in the `tokyo.n-n.cmds`
   defaults domain even for isolated instances: the test needs automatic download on there. The copy puts back what
-  Sparkle notes about its checks (#1298; copies up to 0.172.0 do not); compare the `SU*` keys before and after. Sparkle
+  Sparkle notes about its checks (#1298; copies up to 0.172.0 do not); compare the `SU*` keys before and after, delete those the test added and put back those it changed. Sparkle
   finds a waiting installer by the bundle identifier: quit the copy soon after the download, and not around the time
   the cmds in use makes its daily check. A feed edited after signing must be refused (no download).
 
