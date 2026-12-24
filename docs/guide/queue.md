@@ -72,7 +72,8 @@ was seen starting on it), `unconfirmed` (typed with Return, the agent was not se
 agent left the foreground between the paste and Return; nothing more was typed) or `cancelled`. An instruction is typed
 once and never again. `cmds queue cancel ID` takes out one that still waits.
 
-`cmds send` is unchanged: it types at once, whatever the pane is doing.
+`cmds send` types at once. It refuses while an input method is converting text in the pane, and while the agent there shows a
+question or a dialog; `cmds send --if-empty` also refuses when the input holds text or somebody typed in the last 10 seconds.
 
 ### Shell commands for a terminal pane
 

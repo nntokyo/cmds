@@ -27,6 +27,29 @@ extension Pane {
         return PaneProcessProbe.startDate(of: front) == nil ? nil : PaneProcessProbe.agentKind(of: front)
     }
 
+    /// What the pane's input shows, read off its live screen (#1305), and whether a person is typing here: an input method
+    /// holds text, or a key was pressed less than `ScheduleRunTiming.personTypingQuiet` ago.
+    func inputState(_ terminal: TerminalSurface, now: Date) -> (state: PaneInputState, personTyping: Bool) {
+        let typing = terminal.isComposing
+            || terminal.lastKeyDownAt.map { now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet } == true
+        let (foreground, group) = inputForeground(terminal, now: now)
+        // An SSH pane's processes are not here: what the agent there reports counts.
+        let agent: AgentKind? = switch foreground {
+        case .agent: group.flatMap(PaneProcessProbe.agentKind(of:)) ?? agentUsage?.agent ?? .other
+        case .unknown: agentUsage?.agent
+        case .shell, .other: nil
+        }
+        let screen = terminal.visibleText()
+        let live = terminal.liveScreenText() ?? screen
+        // The styles are those of the rows in view: of no use while the view is scrolled back.
+        let styled = live == screen ? terminal.visibleStyledRows() : nil
+        let atPrompt = foreground == .shell && live == screen
+            ? PaneReadiness.isAtEmptyPrompt(screen: screen, cursor: terminal.cursorPosition) : nil
+        let state = PaneInputState.read(agent: agent, rows: styled?.map(\.text) ?? live.components(separatedBy: "\n"),
+                                        runs: styled?.map(\.runs), atEmptyPrompt: atPrompt)
+        return (state, typing)
+    }
+
     /// A Claude Code subagent of the agent here is running.
     var hasRunningSubagent: Bool { subagents.contains { $0.info.state == .running } }
 

@@ -482,7 +482,8 @@ final class MCPServer {
             // With enter, no text presses Return alone.
             var text = enter && (arguments["text"] ?? .null) == .null ? "" : try argument(arguments, "text", allowEmpty: enter)
             if enter { text += "\n" }
-            let sent = try call("pane.send_text", ["pane": .string(pane), "text": .string(text), "openedBy": envPane.json],
+            let sent = try call("pane.send_text", ["pane": .string(pane), "text": .string(text), "openedBy": envPane.json,
+                                                   "ifEmpty": arguments["if_empty"]?.boolValue == true ? true : nil],
                                 Self.requestTimeout)
             if enter { commandSeqAtSend[pane] = sent["commandSeq"]?.intValue }
             return [Self.text("Typed into \(pane).")]

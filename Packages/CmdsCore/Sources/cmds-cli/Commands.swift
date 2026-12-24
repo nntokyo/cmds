@@ -467,16 +467,29 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             print(ScrollbackExport.summary(result))
         },
-        Command(name: "send", usage: "send [--pane P] [--enter] <text…|->",
+        Command(name: "send", usage: "send [--pane P] [--enter] [--if-empty] [--answer] <text…|->",
                 summary: "Type text into a terminal pane.",
-                details: "Words are joined with spaces; `-` reads the text from stdin. --enter (-e) appends a newline (Return).",
-                options: ["pane"], flags: ["enter"], aliases: ["e": "enter"]) { ctx in
-            guard !ctx.args.positionals.isEmpty else { throw CLIError.usage("usage: cmds send [--pane P] [--enter] <text…|->") }
+                details: """
+                    Words are joined with spaces; `-` reads the text from stdin. --enter (-e) appends a newline (Return).
+                    --if-empty types only into an empty input nobody has typed in for 10 seconds, so the text never joins
+                    what a person is writing; else it types nothing and exits 1. `cmds queue add` waits for that instead.
+                    Without it the text goes in at once, but never while an input method is converting text in the pane, nor
+                    while the agent there shows a question or a dialog. --answer: the text is meant for that question or
+                    dialog (not for agents: a permission question is the person's).
+                    """,
+                options: ["pane"], flags: ["enter", "if-empty", "answer"], aliases: ["e": "enter"]) { ctx in
+            guard !ctx.args.positionals.isEmpty else { throw CLIError.usage("usage: cmds send [--pane P] [--enter] [--if-empty] [--answer] <text…|->") }
             var text = ctx.args.positionals == ["-"] ? readStandardInput() : ctx.args.positionals.joined(separator: " ")
             if ctx.args.has("enter") { text += "\n" }
+            // An app from before --if-empty would ignore it and type: ask it something only a newer one answers.
+            if ctx.args.has("if-empty"), try ctx.call("pane.read_text", ["pane": ctx.pane.json, "withInput": true])["input"] == nil {
+                throw CLIError.failure("the cmds that is running does not know --if-empty; nothing was typed (update it, or use cmds queue add)")
+            }
             // The pane we run in, so the app refuses to answer another pane's permission prompt for the person (#858).
             let result = try ctx.call("pane.send_text", ["pane": ctx.pane.json, "text": .string(text),
-                                                         "caller": ctx.envPane.map(JSONValue.string) ?? .null])
+                                                         "caller": ctx.envPane.map(JSONValue.string) ?? .null,
+                                                         "ifEmpty": ctx.args.has("if-empty") ? true : nil,
+                                                         "answer": ctx.args.has("answer") ? true : nil])
             if ctx.json { ctx.printJSON(result) }
         },
         Command(name: "wait", usage: "wait [--pane P] [--after N] [--timeout S] [--lines N]",
@@ -529,7 +542,12 @@ extension CLI {
         },
         Command(name: "read", usage: "read [--pane P] [--scrollback N | --lines N]",
                 summary: "Print a terminal pane's visible text, or the last N lines including scrollback.",
-                details: "--lines is the same as --scrollback (the MCP tool terminal_read calls it lines).",
+                details: """
+                    --lines is the same as --scrollback (the MCP tool terminal_read calls it lines).
+                    --json: also "input": {"state", "personTyping"}, so nothing has to be typed to find out: empty, suggestion (the
+                    agent's pale hint in an empty box), typed (text that was not sent), question, dialog (Claude Code or
+                    Antigravity without its input box) or unknown.
+                    """,
                 options: ["pane", "scrollback", "lines"], aliases: ["n": "scrollback"]) { ctx in
             // A pane id must come with --pane: a bare one used to be ignored, so the focused pane was read (#61).
             try ctx.args.expectPositionals(0...0, usage: "cmds read [--pane P] [--scrollback N | --lines N]")
@@ -540,6 +558,7 @@ extension CLI {
                 "pane": ctx.pane.json,
                 "scrollback": (scrollback ?? lines).map { .number(Double($0)) },
                 "withHistory": (scrollback ?? lines) == nil ? nil : .bool(true),
+                "withInput": ctx.json ? true : nil,
             ])
             if ctx.json { return ctx.printJSON(result) }
             let text = result["text"]?.stringValue ?? ""

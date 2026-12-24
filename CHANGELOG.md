@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds read --json` tells what a pane's input shows (`input.state`: empty, a pale suggestion, text not sent, a question, a dialog)
+  and whether a person is typing there, so no script has to type something to find out. `cmds send --if-empty` and
+  `terminal_send` with `if_empty` type only into an empty input (#1305).
+
+### Changed
+
+- `cmds send` and `terminal_send` type nothing while an input method is converting text in the pane, or while the agent there
+  shows a question or a dialog. `cmds send --answer` is for a person who means to answer it (#1305).
+
 ### Fixed
 
 - Chat (#1280): cmds no longer stops for seconds in long conversations, however far back you went: each message is laid out by

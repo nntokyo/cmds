@@ -513,7 +513,10 @@ final class AppController {
     /// that hides its pane is not stopped).
     /// `peer`: the calling process (the socket's peer, #965). When it runs in an agent's pane, the call is that agent's
     /// whatever `caller` says: leaving out CMDS_PANE_ID, or declaring the target's own pane, does not get it past.
-    func sendText(paneID: String?, text: String, openedBy: String? = nil, caller: String? = nil, peer: pid_t? = nil) throws {
+    /// `gate`: the text comes from outside (`pane.send_text`, #1305): it stays out of a conversion in progress, and of an
+    /// agent's question or dialog unless `answer`; with `ifEmpty` it goes only into an empty input nobody types in.
+    func sendText(paneID: String?, text: String, openedBy: String? = nil, caller: String? = nil, peer: pid_t? = nil,
+                  gate: (ifEmpty: Bool, answer: Bool)? = nil) throws {
         try checkOpener(paneID, openedBy)
         let terminal = try terminal(for: paneID)
         let target = try resolvePane(paneID)
@@ -526,6 +529,13 @@ final class AppController {
             let agentCaller = openedBy ?? peer.flatMap { agentPane(runningProcess: $0)?.id } ?? declared
             if let from = agentCaller, target.id != from {
                 throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
+            }
+        }
+        if let gate {
+            let input = target.inputState(terminal, now: Date())
+            if let refusal = PaneSendGate.refusal(state: input.state, composing: terminal.isComposing, personTyping: input.personTyping,
+                                                  ifEmpty: gate.ifEmpty, answer: gate.answer) {
+                throw RPCError(code: 409, message: refusal.message)
             }
         }
         terminal.sendText(text)
