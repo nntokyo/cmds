@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Browser (#1286): while an agent's call waits for a page, takes a picture or runs a script, however long, cmds offers and fills
+  no saved password in that pane. Before, only the first 20 seconds counted.
 - Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while
   the command ran. Before, the pane closed with the command.
 - Chat (#1280): leaving a long conversation in which you went far back no longer stops cmds for seconds, and each Show Earlier

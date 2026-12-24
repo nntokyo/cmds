@@ -353,11 +353,11 @@ final class APIServer {
                         if method == "browser.seo" {
                             let report: SEOReport
                             do {
-                                report = try await browser.seoReport(crawl: crawl)
+                                report = try await browser.whileAgentWorks { try await browser.seoReport(crawl: crawl) }
                             } catch where BrowserPane.isCutOffByNavigation(error) {
                                 // The page changed under the check (it only reads): once more on the new page (#743).
                                 await browser.waitForPendingNavigation(upTo: AppController.browserLoadWait)
-                                report = try await browser.seoReport(crawl: crawl)
+                                report = try await browser.whileAgentWorks { try await browser.seoReport(crawl: crawl) }
                             }
                             if open {
                                 try self.controller.showDeveloperFile(SEOReport(facts: report.facts, pages: report.pages,
@@ -372,7 +372,9 @@ final class APIServer {
                             }
                             return value
                         }
-                        let source = try await browser.pageSource(rendered: rendered, fetchAgain: fetchAgain)
+                        let source = try await browser.whileAgentWorks {
+                            try await browser.pageSource(rendered: rendered, fetchAgain: fetchAgain)
+                        }
                         if open {
                             let header = source.notCached ? PageSource.notCachedNote
                                 : PageSource.headerLine(url: source.url, status: source.status, contentType: source.contentType,
