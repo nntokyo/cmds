@@ -734,14 +734,14 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   SyncSignInsE2ETests` checks ⋯ › Sign-ins on the phone (`SyncFeature.signIns`): the list carries no password (a
   marker password never appears in the frame), `deletePassword` removes exactly one item, a profile made from the
   phone can be chosen for a workspace (shared and automatic too), and any other action is refused.
-- A page an agent works on while its workspace is not shown (#1270): against an isolated instance,
-  `CMDS_BROWSER_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter BrowserAgentRenderingE2ETests`
-  (in `Packages/CmdsCore`) runs a script on the hidden page, shows its workspace, leaves it and checks that the next
-  script finds the page visible and drawing.
   `SignInsTests` (UI tests, `-mock`) check the list, search, Remove with its confirmation, a new profile, a refused
   name and the workspace picker; `-mockNoSignIns` the empty state. Touch ID prompts, the clipboard and the sheets are checked
   by hand. These debug methods let anything on a Debug build's socket add, overwrite and export that build's
   passwords without Touch ID: never save real passwords in cmds Dev.
+- A page an agent works on while its workspace is not shown (#1270): against an isolated instance,
+  `CMDS_BROWSER_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter BrowserAgentRenderingE2ETests`
+  (in `Packages/CmdsCore`) runs a script on the hidden page, shows its workspace, leaves it and checks that the next
+  script finds the page visible and drawing.
 
 - Browsing files panes (#26 phase 4): `SyncListingTests` (CmdsCore) covers the messages, paths, the listing (order,
   cap, hidden items, links, pipes, permissions) and the files sent, on a temporary folder. On the phone side, `-mock`
