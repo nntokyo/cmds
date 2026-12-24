@@ -198,10 +198,17 @@ final class SyncServer {
         UserDefaults.standard.register(defaults: [Self.enabledDefaultsKey: true])
     }
 
+    /// An isolated instance keeps its choice until it quits; the setting is that of the cmds in use (#1298).
+    private var isolatedChoice: Bool?
+
     var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.enabledDefaultsKey) }
+        get { isolatedChoice ?? UserDefaults.standard.bool(forKey: Self.enabledDefaultsKey) }
         set {
-            UserDefaults.standard.set(newValue, forKey: Self.enabledDefaultsKey)
+            if CmdsEnv.supportDirectoryOverride() != nil {
+                isolatedChoice = newValue
+            } else {
+                UserDefaults.standard.set(newValue, forKey: Self.enabledDefaultsKey)
+            }
             newValue ? start() : stop()
         }
     }

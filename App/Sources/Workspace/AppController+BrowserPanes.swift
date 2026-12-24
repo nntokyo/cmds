@@ -86,11 +86,14 @@ extension AppController {
     /// loaded first and waited for.
     func readyBrowser(paneID: String) async throws -> BrowserPane {
         let browser = try browser(paneID: paneID)
-        await browser.waitForPendingLoad()
-        // A navigation that has started (maybe by the agent's last click) would replace the document under the script:
-        // wait for it to commit a while (#743).
-        await browser.waitForPendingNavigation(upTo: Self.browserLoadWait)
-        await browser.keepRenderingForAgent()
+        // The wait belongs to the call (#1286).
+        await browser.whileAgentWorks {
+            await browser.waitForPendingLoad()
+            // A navigation that has started (maybe by the agent's last click) would replace the document under the
+            // script: wait for it to commit a while (#743).
+            await browser.waitForPendingNavigation(upTo: Self.browserLoadWait)
+            await browser.keepRenderingForAgent()
+        }
         return browser
     }
 
@@ -112,7 +115,7 @@ extension AppController {
         if failed != nil { browser.clearLoadFailure() }
         // The page loads and draws although the pane is not on screen.
         Task { await browser.keepRenderingForAgent() }
-        let problem = await browser.waitForNavigation(upTo: Self.browserNavigateWait)
+        let problem = await browser.whileAgentWorks { await browser.waitForNavigation(upTo: Self.browserNavigateWait) }
         return (problem, browser.currentURL?.absoluteString, browser.pageTitle)
     }
 
@@ -130,7 +133,8 @@ extension AppController {
 
     func browserSnapshot(paneID: String, request: BrowserSnapshotRequest = BrowserSnapshotRequest()) async throws
         -> [BrowserSnapshotImage] {
-        try await readyBrowser(paneID: paneID).snapshot(request)
+        let browser = try await readyBrowser(paneID: paneID)
+        return try await browser.whileAgentWorks { try await browser.snapshot(request) }
     }
 
     /// `browser.snapshot_tree` / `click` / `fill` / `wait_for` (#167).

@@ -45,13 +45,14 @@ environment reliably. How to use them together: [internals/testing.md](../intern
 
 | Variable | Effect |
 |---|---|
-| `CMDS_SUPPORT_DIR=<dir>` | Replaces `~/Library/Application Support/cmds` (`session.json`, `agent-history.json`, `sync-devices.json`, `claude-accounts.json`, `cmds.sock`, sync settings) and wins over an inherited `CMDS_SOCKET_PATH`. The instance also uses its own keychain items for the sync identity, keeps settings (language, keep-awake, resume mode, compact sidebar) in memory, leaves the saved window frames alone, never activates itself on launch and never runs `pmset` with privileges. |
+| `CMDS_SUPPORT_DIR=<dir>` | Replaces `~/Library/Application Support/cmds` (`session.json`, `agent-history.json`, `sync-devices.json`, `claude-accounts.json`, `cmds.sock`, sync settings) and wins over an inherited `CMDS_SOCKET_PATH`. The instance also uses its own keychain items for the sync identity, keeps settings (language, keep-awake, resume mode, compact sidebar, sync switches) in memory and others in a suite of its own, counts its workspaces and panes for itself (#1298), leaves the saved window frames alone, never activates itself on launch and never runs `pmset` with privileges. |
 | `CMDS_SYNC_DISABLED=1` | Do not start the iOS sync server (no Bonjour advert, no port, no Bluetooth). |
 | `CMDS_SYNC_PORT=<port>` | Sync listen port instead of `47823`; unlike the default it never falls back to another port when taken. |
 | `CMDS_SYNC_NO_BONJOUR=1` | Run the sync server without the Bonjour advert, so no phone discovers the instance. |
 | `CMDS_SYNC_NO_BLUETOOTH=1` | No Bluetooth peripheral (no advertising, no L2CAP channel). Use it for every test instance that does not test Bluetooth. |
 | `CMDS_SYNC_REMOTE_SSH_CONFIG=<file>` | Isolated instances only: remote access via SSH runs `ssh -F <file>`, so a test never reads `~/.ssh`. |
 | `CMDS_FILES_SSH_CONFIG=<file>` | Isolated instances only: files panes on SSH hosts run `ssh -F <file>` (and New Remote Files Pane… offers no hosts from `~/.ssh/config`), so a test never reads `~/.ssh`. |
+| `CMDS_DEBUG_SLOW_ARGUMENTS=NAME:SECONDS` | DEBUG builds only: macOS seems to take that long to tell the start arguments of every program of that name, e.g. `bash:20` (#1291). |
 | `CMDS_SYNC_TEST_PAIRING=1` | DEBUG builds with `CMDS_SUPPORT_DIR` only: listen on 127.0.0.1 only, keep pairing open without the window and write the pairing QR payload to `$CMDS_SUPPORT_DIR/sync-test-pairing.txt` (0600). |
 | `CMDS_SYNC_TEST_PAIRING=lan` | The same, but listening on the network and with this Mac's LAN address in the payload, so a real iPhone can pair with the isolated instance (#500). The firewall may ask about the Debug app once. |
 | `CMDS_SIDEBAR_COMPACT=1` | Isolated instances only (they never read the saved `UserDefaults` key `SidebarCompact`): start with the compact sidebar. |

@@ -117,14 +117,35 @@ final class AppController {
     private let subject = PassthroughSubject<StateChange, Never>()
     let usageSubject = PassthroughSubject<Void, Never>()
     /// IDs keep counting across launches (and instances), so a stale ID held by a script or the phone
-    /// never reaches a different pane after a restart.
+    /// never reaches a different pane after a restart. An isolated instance counts for itself, in its support
+    /// folder (#1298), from far above the numbers of the cmds in use: an ID never means a pane in both.
+    /// Two isolated instances may use the same numbers.
     private var nextWorkspaceNumber: Int {
-        get { max(1, UserDefaults.standard.integer(forKey: "nextWorkspaceNumber")) }
-        set { UserDefaults.standard.set(newValue, forKey: "nextWorkspaceNumber") }
+        get { nextNumber("nextWorkspaceNumber") }
+        set { setNextNumber(newValue, "nextWorkspaceNumber") }
     }
     private var nextPaneNumber: Int {
-        get { max(1, UserDefaults.standard.integer(forKey: "nextPaneNumber")) }
-        set { UserDefaults.standard.set(newValue, forKey: "nextPaneNumber") }
+        get { nextNumber("nextPaneNumber") }
+        set { setNextNumber(newValue, "nextPaneNumber") }
+    }
+    private static let isolatedNumbersFile = CmdsEnv.supportDirectoryOverride().map { ($0 as NSString).appendingPathComponent("next-numbers.json") }
+    private lazy var isolatedNumbers: [String: Int] = Self.isolatedNumbersFile
+        .flatMap { FileManager.default.contents(atPath: $0) }
+        .flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) } ?? [:]
+
+    private func nextNumber(_ key: String) -> Int {
+        let shared = max(1, UserDefaults.standard.integer(forKey: key))
+        return Self.isolatedNumbersFile == nil ? shared : isolatedNumbers[key] ?? shared + 1_000_000
+    }
+
+    private func setNextNumber(_ number: Int, _ key: String) {
+        guard let file = Self.isolatedNumbersFile else { return UserDefaults.standard.set(number, forKey: key) }
+        isolatedNumbers[key] = number
+        do {
+            try FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])  // as SocketServer makes it
+            try JSONEncoder().encode(isolatedNumbers).write(to: URL(fileURLWithPath: file), options: .atomic)
+        } catch { NSLog("cmds: next numbers not saved: \(error.localizedDescription)") }
     }
     private var saveWorkItem: DispatchWorkItem?
     /// Polls panes with a queued agent-session resume until their shell prompt is ready (AppController+AgentSessions).
@@ -608,7 +629,7 @@ final class AppController {
         let requester = String(localized: "The agent in “\(terminal)”", comment: "browser_sign_in sheet: who asks; argument: the terminal's title")
         let origin = browser.currentURL.flatMap(Self.origin(of:)) ?? "(no page)"
         do {
-            let result = try await browser.agentSignIn(requester: requester)
+            let result = try await browser.whileAgentWorks { try await browser.agentSignIn(requester: requester) }
             noteSignIn(origin: result.site.origin, outcome: result.submitted ? "submitted" : "filled", pane: pane.id, opener: openedBy)
             let text = String(localized: "An agent signed in to \(result.site.display) with a saved password",
                               comment: "sidebar status after browser_sign_in; argument: the site")

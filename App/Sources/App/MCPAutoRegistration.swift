@@ -32,8 +32,8 @@ enum MCPAutoRegistration {
     }
 
     static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue ? nil : false, forKey: enabledKey) }
+        get { AppSettings.shared.defaults.object(forKey: enabledKey) as? Bool ?? true }
+        set { AppSettings.shared.defaults.set(newValue ? nil : false, forKey: enabledKey) }
     }
 
     /// The `cmds` the agents start: this app's CLI by its full path, so the server starts also in terminals outside
@@ -89,7 +89,7 @@ enum MCPAutoRegistration {
         running = true
         lastCheck = Date()
         let targets = targets(accounts: accounts)
-        var previously = Set(UserDefaults.standard.stringArray(forKey: doneKey) ?? [])
+        var previously = Set(AppSettings.shared.defaults.stringArray(forKey: doneKey) ?? [])
         // 0.27.0 kept bare paths: they stand for the folder as it is now.
         for target in targets where previously.contains(target.file) {
             previously.remove(target.file)
@@ -115,7 +115,7 @@ enum MCPAutoRegistration {
                     again = false
                     DispatchQueue.main.async { run(accounts: AppController.shared.claudeAccounts.accounts) }
                 }
-                UserDefaults.standard.set(Array(previously.union(finished)).sorted(), forKey: doneKey)
+                AppSettings.shared.defaults.set(Array(previously.union(finished)).sorted(), forKey: doneKey)
                 if !added.isEmpty, done == nil { notify(added) }
                 done?(added, failed)
             }

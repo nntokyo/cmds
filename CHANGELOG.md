@@ -13,6 +13,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself, 60 are made at a time and up to 180 kept, also when you come back to a chat, change its text size or many messages come at once.
   Page Up at the oldest message shown goes on into the earlier ones.
 - Chat (#1297): a chat at its newest message stays there when its pane is split or resized.
+- Isolated instances (`CMDS_SUPPORT_DIR`, #1298) leave more of the cmds in use alone: they count their workspaces and
+  panes for themselves, an update test puts back the time of the last update check, and choices such as the last SSH host
+  are their own.
+- On a Mac under heavy load cmds is less likely to freeze for long when macOS is slow to tell how another program was started (#1291): it
+  goes on after half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
+- Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
+  however long, cmds offers and fills no saved password in that pane and a page's passkey request is refused. Before, only
+  the first 20 seconds counted.
 
 ## [0.172.0] - 2026-12-25
 

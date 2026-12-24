@@ -31,7 +31,7 @@ enum PortForwardFinder {
         var found: [PortForward] = []
         var unexplained = false
         for pid in ProcessScanner.allPIDs() where isSSH(pid) {
-            let (destination, forwards) = PortForward.parse(sshArguments: Array(arguments(pid).dropFirst()))
+            let (destination, forwards) = PortForward.parse(sshArguments: Array(PaneProcessProbe.arguments(pid, max: 64).dropFirst()))
             guard let destination, PortForward.hostName(ofDestination: destination) == wanted else { continue }
             let listening = ProcessScanner.listeningPorts(pid: pid)
             found += forwards.filter { listening.contains($0.localPort) }
@@ -48,17 +48,6 @@ enum PortForwardFinder {
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
         return (String(cString: path) as NSString).lastPathComponent == "ssh"
-    }
-
-    /// argv of the process (the user's own processes only).
-    private static func arguments(_ pid: pid_t) -> [String] {
-        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-        var size = 64 * 1024
-        var buffer = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [] }
-        return buffer.withUnsafeBytes { raw in
-            ProcessArguments.parse(UnsafeRawBufferPointer(rebasing: raw[0..<size]), maxArguments: 64)?.arguments ?? []
-        }
     }
 
     /// `LocalForward` lines of `ssh -G HOST` (reads the config, connects nowhere).

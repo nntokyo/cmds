@@ -18,7 +18,7 @@ enum SSHConnectSheet {
         host.usesDataSource = false
         host.addItems(withObjectValues: SSHConfigHosts.load())
         host.placeholderString = String(localized: "host, user@host or ~/.ssh/config alias")
-        host.stringValue = UserDefaults.standard.string(forKey: lastHostKey) ?? ""
+        host.stringValue = AppSettings.shared.defaults.string(forKey: lastHostKey) ?? ""
         let directory = NSTextField()
         directory.placeholderString = String(localized: "remote directory (optional, e.g. ~/src/app)")
         let title = NSTextField()
@@ -42,7 +42,7 @@ enum SSHConnectSheet {
             guard response == .alertFirstButtonReturn else { return }
             do {
                 let launch = try SSHLaunch(host: host.stringValue, remoteCwd: directory.stringValue)
-                UserDefaults.standard.set(launch.host, forKey: lastHostKey)
+                AppSettings.shared.defaults.set(launch.host, forKey: lastHostKey)
                 let name = title.stringValue.trimmingCharacters(in: .whitespaces)
                 try controller.createSSHWorkspace(launch, title: name.isEmpty ? nil : name)
             } catch {
@@ -76,7 +76,7 @@ enum RemoteFilesSheet {
         host.usesDataSource = false
         host.addItems(withObjectValues: CmdsEnv.filesSSHConfig() == nil ? SSHConfigHosts.load() : [])
         host.placeholderString = String(localized: "host, user@host, ~/.ssh/config alias or s3://bucket")
-        host.stringValue = UserDefaults.standard.string(forKey: lastHostKey)
+        host.stringValue = AppSettings.shared.defaults.string(forKey: lastHostKey)
             ?? controller.focusedPane?.ssh?.launch.host ?? ""
         let directory = NSTextField()
         directory.placeholderString = String(localized: "folder (optional, e.g. ~/src/app; default: home)")
@@ -98,7 +98,7 @@ enum RemoteFilesSheet {
                 if controller.focusedPane == nil { controller.createWorkspace() }
                 let info = try controller.openFolder(path: directory.stringValue.trimmingCharacters(in: .whitespaces),
                                                      host: host.stringValue.trimmingCharacters(in: .whitespaces))
-                if let pane = controller.pane(id: info.id), let files = pane.files { UserDefaults.standard.set(files.host, forKey: lastHostKey) }
+                if let pane = controller.pane(id: info.id), let files = pane.files { AppSettings.shared.defaults.set(files.host, forKey: lastHostKey) }
             } catch {
                 let failure = NSAlert()
                 failure.messageText = String(localized: "Cannot open the remote folder")

@@ -82,8 +82,8 @@ extension AppController {
     /// Folders whose own-status-line explanation the person turned off ("Do not ask again for this folder").
     private static let ownStatusLineSilencedKey = "ownStatusLineSilencedFolders"
     private static var ownStatusLineSilenced: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: ownStatusLineSilencedKey) ?? []) }
-        set { UserDefaults.standard.set(newValue.sorted(), forKey: ownStatusLineSilencedKey) }
+        get { Set(AppSettings.shared.defaults.stringArray(forKey: ownStatusLineSilencedKey) ?? []) }
+        set { AppSettings.shared.defaults.set(newValue.sorted(), forKey: ownStatusLineSilencedKey) }
     }
 
     /// Once per folder and run: cmds does not edit a status line of the person's own, so it says what to add, copies

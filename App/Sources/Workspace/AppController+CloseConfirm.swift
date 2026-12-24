@@ -14,7 +14,9 @@ extension Pane {
         switch PaneProcessProbe.foreground(of: group) {
         case .agent: return true
         case .other: return !PaneProcessProbe.multiplexers.contains(PaneProcessProbe.name(of: group) ?? "")
-        case .shell, .unknown: return false
+        case .shell: return false
+        // A program macOS does not tell about in time (#1291) may be at work; one that cannot be read is idle.
+        case .unknown: return PaneProcessProbe.startDate(of: group) != nil
         }
     }
 }
@@ -24,7 +26,7 @@ extension AppController {
     static let confirmClosingBusyPanesKey = "confirmClosingBusyPanes"
 
     static var confirmsClosingBusyPanes: Bool {
-        UserDefaults.standard.object(forKey: confirmClosingBusyPanesKey) as? Bool ?? true
+        AppSettings.shared.defaults.object(forKey: confirmClosingBusyPanesKey) as? Bool ?? true
     }
 
     /// Runs `close` at once when none of `panes` is busy (or asking is off); otherwise asks in a sheet on `window`
@@ -51,7 +53,7 @@ extension AppController {
         alert.suppressionButton?.title = String(localized: "Don't ask again", comment: "Asking before closing busy panes (#919)")
         let finish: (NSApplication.ModalResponse) -> Void = { response in
             if alert.suppressionButton?.state == .on, response == .alertFirstButtonReturn {
-                UserDefaults.standard.set(false, forKey: Self.confirmClosingBusyPanesKey)
+                AppSettings.shared.defaults.set(false, forKey: Self.confirmClosingBusyPanesKey)
             }
             if response == .alertFirstButtonReturn { close() }
         }

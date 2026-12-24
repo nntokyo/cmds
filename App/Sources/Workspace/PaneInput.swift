@@ -53,7 +53,11 @@ enum PaneProcessProbe {
 
     static func classify(pid: pid_t) -> Kind? {
         guard let info = bsdInfo(pid) else { return nil }
-        if isAgent(pid) { return .agent }
+        switch look(at: pid) {
+        case .agent: return .agent
+        case .late: return nil // a shell running an agent's script would read as a plain shell
+        case .noAgent: break
+        }
         let name = withUnsafeBytes(of: info.pbi_comm) { raw in
             String(cString: raw.bindMemory(to: CChar.self).baseAddress!)
         }
@@ -126,23 +130,32 @@ enum PaneProcessProbe {
         return name == "login"
     }
 
-    /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones).
-    static func agentOnTerminal(of pid: pid_t) -> Bool {
+    /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones). True too when a program
+    /// there is late (#1291): it may be one, so nothing is typed now.
+    static func agentOnTerminal(of pid: pid_t) -> Bool { agentOnTerminalInTime(of: pid) ?? true }
+
+    /// `agentOnTerminal`, nil when only a late program may be one: look again.
+    static func agentOnTerminalInTime(of pid: pid_t) -> Bool? {
         PerfProbe.measure("probe.agentOnTerminal") { agentOnTerminalNow(of: pid) }
     }
 
-    private static func agentOnTerminalNow(of pid: pid_t) -> Bool {
+    private static func agentOnTerminalNow(of pid: pid_t) -> Bool? {
         guard let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return false }
         let tty = info.kp_eproc.e_tdev
         let estimate = proc_listallpids(nil, 0)
         guard estimate > 0 else { return false }
         var pids = [pid_t](repeating: 0, count: Int(estimate) + 64)
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        var late = false
         for candidate in pids.prefix(Int(max(0, count))) where candidate > 0 {
             guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty else { continue }
-            if isAgent(candidate) { return true }
+            switch look(at: candidate) {
+            case .agent: return true
+            case .late: late = true
+            case .noAgent: break
+            }
         }
-        return false
+        return late ? nil : false
     }
 
     /// A Claude Code process: when it started and the `CLAUDE_CONFIG_DIR` it was started with (nil: not set).
@@ -157,7 +170,8 @@ enum PaneProcessProbe {
     static func claudeProcess(onTerminalOf pid: pid_t, foregroundOnly: Bool = false) -> ClaudeProcess? {
         guard let (found, startedAt) = claudeStart(onTerminalOf: pid, foregroundOnly: foregroundOnly) else { return nil }
         let variable = ClaudeAccounts.configDirVariable
-        let configDir = environment(found, names: [variable])[variable].flatMap { $0.isEmpty ? nil : $0 }
+        guard let environment = environment(found, names: [variable]) else { return nil } // late: its account is not known
+        let configDir = environment[variable].flatMap { $0.isEmpty ? nil : $0 }
         return ClaudeProcess(pid: found, startedAt: startedAt, configDir: configDir)
     }
 
@@ -166,7 +180,21 @@ enum PaneProcessProbe {
         claudeStart(onTerminalOf: pid, foregroundOnly: false)?.pid
     }
 
+    /// The background commands (`backgroundCommands`) of the Claude Code on the same terminal as `pid`, for ending it. A
+    /// program that is late may be that Claude Code: then it counts as a command, by its name.
+    static func backgroundCommands(onTerminalOf pid: pid_t) -> [String] {
+        var late: pid_t?
+        if let claude = claudeStart(onTerminalOf: pid, foregroundOnly: false, late: &late) { return backgroundCommands(agentPID: claude.pid) }
+        return late.map { [name(of: $0) ?? "?"] } ?? []
+    }
+
     private static func claudeStart(onTerminalOf pid: pid_t, foregroundOnly: Bool) -> (pid: pid_t, startedAt: Date)? {
+        var late: pid_t?
+        return claudeStart(onTerminalOf: pid, foregroundOnly: foregroundOnly, late: &late)
+    }
+
+    /// `late`: a program there whose arguments are late.
+    private static func claudeStart(onTerminalOf pid: pid_t, foregroundOnly: Bool, late: inout pid_t?) -> (pid: pid_t, startedAt: Date)? {
         if agentKind(of: pid) == .claude { return kinfo(pid).map { (pid, startedAt($0)) } }
         guard !foregroundOnly, let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return nil }
         let tty = info.kp_eproc.e_tdev
@@ -176,7 +204,10 @@ enum PaneProcessProbe {
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
         var found: (pid: pid_t, startedAt: Date)?
         for candidate in pids.prefix(Int(max(0, count))) where candidate > 0 {
-            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty, agentKind(of: candidate) == .claude else { continue }
+            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty else { continue }
+            let look = look(at: candidate)
+            if look == .late { late = candidate }
+            guard look == .agent(.claude) else { continue }
             let started = startedAt(other)
             if found == nil || started < found!.startedAt { found = (candidate, started) }
         }
@@ -209,21 +240,29 @@ enum PaneProcessProbe {
 
     /// The coding agent `pid` is: Claude Code, a Codex session (not one of its helper commands), Antigravity, or nil.
     static func agentKind(of pid: pid_t) -> AgentKind? {
+        if case .agent(let kind) = look(at: pid) { return kind }
+        return nil
+    }
+
+    /// What one look at a process says; `late`: macOS did not tell its arguments in time (#1291).
+    private enum Look: Equatable { case agent(AgentKind), noAgent, late }
+
+    private static func look(at pid: pid_t) -> Look {
         let executable = executablePath(pid)
-        if let agent = AgentProcessClassifier.agent(ownProgram: executable) { return agent }
-        let arguments = arguments(pid)
+        if let agent = AgentProcessClassifier.agent(ownProgram: executable) { return .agent(agent) }
+        guard let arguments = argumentsInTime(pid, max: 6) else { return .late }
         switch AgentProcessClassifier.agent(executablePath: executable, arguments: arguments) {
-        case .claude?: return .claude
-        case .codex?: return AgentProcessClassifier.codexRole(arguments: arguments) == .session ? .codex : nil
-        case .antigravity?: return .antigravity
-        default: return nil
+        case .claude?: return .agent(.claude)
+        case .codex?: return AgentProcessClassifier.codexRole(arguments: arguments) == .session ? .agent(.codex) : .noAgent
+        case .antigravity?: return .agent(.antigravity)
+        default: return .noAgent
         }
     }
 
     /// `pid` is the Antigravity CLI in its interactive UI (not `agy -p` or a subcommand, which never report), #595.
     static func isInteractiveAntigravity(_ pid: pid_t) -> Bool {
-        guard agentKind(of: pid) == .antigravity else { return false }
-        return AgentProcessClassifier.antigravityInteractive(arguments: arguments(pid))
+        guard agentKind(of: pid) == .antigravity, let arguments = argumentsInTime(pid, max: 6) else { return false }
+        return AgentProcessClassifier.antigravityInteractive(arguments: arguments)
     }
 
     /// The process in front of a pane's terminal (for `inputForeground`), from its foreground process group `group`: the group's leader,
@@ -282,21 +321,49 @@ enum PaneProcessProbe {
         return info
     }
 
-    /// The variables `names` of the process's environment (its own processes only, as for `arguments`).
-    private static func environment(_ pid: pid_t, names: [String]) -> [String: String] {
-        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-        var size = 256 * 1024
-        var buffer = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [:] }
-        return buffer.withUnsafeBytes { raw in
-            ProcessArguments.parse(UnsafeRawBufferPointer(rebasing: raw[0..<size]), maxArguments: 0,
-                                   environmentNames: names)?.environment ?? [:]
+    /// The variables `names` of the process's environment (its own processes only, as for `arguments`); nil: late.
+    private static func environment(_ pid: pid_t, names: [String]) -> [String: String]? {
+        startData(pid, room: 256 * 1024).map { data in
+            data.withUnsafeBytes { ProcessArguments.parse($0, maxArguments: 0, environmentNames: names)?.environment ?? [:] }
         }
     }
 
+    /// The questions to macOS about a program's start (`startData`) the main thread waits for.
+    private static let boundedStartData = BoundedRead<pid_t, [UInt8]>(label: "tokyo.n-n.cmds.process-arguments", limit: 0.5)
+
+    /// `KERN_PROCARGS2`, the arguments and environment a program was started with; empty when it cannot be read. macOS
+    /// reads them from the program's memory, which may be swapped out: the main thread waits at most half a second, and
+    /// gets nil when the answer is late (#1291); a program that just answered at once is asked without that limit
+    /// (`BoundedRead`). Elsewhere it takes as long as it takes.
+    private static func startData(_ pid: pid_t, room: Int) -> [UInt8]? {
+        guard Thread.isMainThread else { return readStartData(pid, room: room) }
+        return boundedStartData(pid) { readStartData(pid, room: room) }
+    }
+
+    private static func readStartData(_ pid: pid_t, room: Int) -> [UInt8] {
+        #if DEBUG
+        if let slow = slowPrograms, (executablePath(pid) as NSString).lastPathComponent == slow.name { Thread.sleep(forTimeInterval: slow.seconds) }
+        #endif
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = room
+        return [UInt8](unsafeUninitializedCapacity: room) { buffer, count in
+            count = sysctl(&mib, 3, buffer.baseAddress, &size, nil, 0) == 0 ? size : 0
+        }
+    }
+
+    #if DEBUG
+    /// `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20`: macOS seems to take 20 s to tell the arguments of every `bash` (#1291).
+    private static let slowPrograms: (name: String, seconds: TimeInterval)? = {
+        let parts = (ProcessInfo.processInfo.environment["CMDS_DEBUG_SLOW_ARGUMENTS"] ?? "").split(separator: ":")
+        guard parts.count == 2, let seconds = TimeInterval(parts[1]) else { return nil }
+        return (String(parts[0]), seconds)
+    }()
+    #endif
+
     /// Commands Claude Code's Bash tool left running (`ClaudeBackgroundCommands`): the agent's children of that shape,
     /// whatever their age (a `run_in_background` dev server started a second ago counts), summarized for the note. A
-    /// child whose arguments cannot be read is skipped.
+    /// child whose arguments cannot be read is skipped; one whose arguments are late may be such a command, and counts
+    /// under its name (#1291).
     static func backgroundCommands(agentPID: pid_t) -> [String] {
         var children = [pid_t](repeating: 0, count: 256)
         let count = children.withUnsafeMutableBufferPointer {
@@ -305,14 +372,15 @@ enum PaneProcessProbe {
         guard count > 0 else { return [] }
         return children.prefix(Int(count)).compactMap { child in
             guard child > 0 else { return nil }
-            let args = arguments(child)
+            guard let args = argumentsInTime(child, max: 6) else { return name(of: child) ?? "?" }
             return ClaudeBackgroundCommands.isBashTool(args) ? ClaudeBackgroundCommands.summary(args) : nil
         }
     }
 
     /// The options the `agent` in the pane started with that a resume repeats (`AgentLaunchFlags`, #919): read from
     /// the foreground process when it is that agent, else (Claude Code under a wrapper) from the Claude Code process on
-    /// the same terminal. [] when it has none to keep, nil when no such process is found.
+    /// the same terminal. [] when it has none to keep, nil when no such process is found. Not for the main thread: it
+    /// may look at every process, and takes as long as macOS does (#1291).
     static func launchFlags(onTerminalOf group: pid_t, agent: AgentKind) -> [String]? {
         var pid: pid_t? = agentKind(of: group) == agent ? group : nil
         if pid == nil, agent == .claude { pid = claudePID(onTerminalOf: group) }
@@ -320,13 +388,13 @@ enum PaneProcessProbe {
         return AgentLaunchFlags.kept(agent: agent, arguments: arguments(pid, max: 64))
     }
 
-    static func arguments(_ pid: pid_t, max: Int = 6) -> [String] {
-        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-        var size = 64 * 1024
-        var buffer = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [] }
-        return buffer.withUnsafeBytes { raw in
-            ProcessArguments.parse(UnsafeRawBufferPointer(rebasing: raw[0..<size]), maxArguments: max)?.arguments ?? []
+    /// The first `max` arguments of the user's own process; [] when they cannot be read, or not in time.
+    static func arguments(_ pid: pid_t, max: Int = 6) -> [String] { argumentsInTime(pid, max: max) ?? [] }
+
+    /// `arguments`, nil when the answer is late: for a decision that must not take it for another program (#1291).
+    static func argumentsInTime(_ pid: pid_t, max: Int) -> [String]? {
+        startData(pid, room: 64 * 1024).map { data in
+            data.withUnsafeBytes { ProcessArguments.parse($0, maxArguments: max)?.arguments ?? [] }
         }
     }
 }

@@ -74,14 +74,31 @@ final class Updater: NSObject {
         if testFeedURL != nil { controller.updater.checkForUpdatesInBackground() }
     }
 
+    /// What Sparkle notes about its checks in the defaults of the bundle identifier, which a test copy shares with the
+    /// cmds in use (#1298): the values from before the test.
+    private static let checkKeys = ["SULastCheckTime", "SUInitialFailedFeedSigningValidationDate"]
+    private var checksOfTheAppInUse = Updater.checkKeys.map { UserDefaults.standard.object(forKey: $0) }
+
+    /// Puts them back in a test copy; Sparkle itself goes on with the time it remembers. A check the cmds in use makes
+    /// during the test is not kept: that app remembers its time too, and checks earlier at most after its next start.
+    private nonisolated func keepChecksOfTheAppInUse() {
+        guard testFeedURL != nil else { return }
+        // Sparkle calls its delegate on the main thread.
+        MainActor.assumeIsolated { putBackChecksOfTheAppInUse() }
+    }
+
+    private func putBackChecksOfTheAppInUse() {
+        for (key, value) in zip(Self.checkKeys, checksOfTheAppInUse) { UserDefaults.standard.set(value, forKey: key) }
+    }
+
     var checksAutomatically: Bool {
         get { updater?.automaticallyChecksForUpdates ?? false }
-        set { updater?.automaticallyChecksForUpdates = newValue }
+        set { if testFeedURL == nil { updater?.automaticallyChecksForUpdates = newValue } }
     }
 
     var installsAutomatically: Bool {
         get { updater?.automaticallyDownloadsUpdates ?? false }
-        set { updater?.automaticallyDownloadsUpdates = newValue }
+        set { if testFeedURL == nil { updater?.automaticallyDownloadsUpdates = newValue } }
     }
 
     @objc func checkForUpdates(_ sender: Any?) {
@@ -120,10 +137,20 @@ extension Updater: SPUUpdaterDelegate {
         testFeedURL
     }
 
+    /// Asked right after Sparkle noted the time of a check, and before it installs: a test copy puts that back at once.
+    nonisolated func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        keepChecksOfTheAppInUse()
+    }
+
+    nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
+        keepChecksOfTheAppInUse()
+    }
+
     /// A background check that failed without a network is tried again (`UpdateCheckRetry`): Sparkle would wait a day.
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         let background = updateCheck == .updatesInBackground
         let failure = error.map { $0 as NSError }
+        keepChecksOfTheAppInUse()
         Task { @MainActor in self.checkFinished(background: background, error: failure) }
     }
 
