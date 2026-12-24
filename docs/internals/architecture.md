@@ -848,6 +848,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Energy saver shutting down an idle device (`FailedShutdowns`) | 20 minutes without use | 3 shutdowns that failed in a row, 20 minutes apart; the device then stays on, as the device list shows (each failure is in the log) | a device command that uses it |
 | Device live view | a capture that failed | 5 in a row, or the device stopped | Resume, or the file opened again |
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
+| Phone chat waiting for the Mac's answer (`ChatStore.action`) | a message, a pick or Stop sent; one wait for each | gives up once after 30 s; later only while pieces of a file come from the Mac (30 s after the last one), or 5 s after the app was suspended. It sends nothing again; ends with the answer, a new connection or the giving up | the person sends again |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 

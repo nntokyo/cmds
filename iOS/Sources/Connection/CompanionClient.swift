@@ -530,6 +530,7 @@ final class CompanionClient {
             if isAppActive { AttentionNotifier.shared.speak(title: note.title, body: note.body, macName: macName) }
 
         case .file(let piece):
+            chats.lastFilePiece = .now
             send(previewFiles.receive(piece))
 
         case .scrollback(let rows):
