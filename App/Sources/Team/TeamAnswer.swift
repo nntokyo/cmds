@@ -16,6 +16,13 @@ extension AppController {
     /// Reads while waiting for a key to show (every `answerCheckInterval`, about 3 s in all).
     static let answerCheckInterval: TimeInterval = 0.15
     static let answerChecks = 20
+    /// Late looks (macOS did not tell what runs in the pane, #1312) an answer waits out in all, `PaneLooks.interval` each.
+    static let lateAnswerChecks = 3
+
+    /// macOS did not tell in time what runs in the pane: nothing is known, so nothing is typed.
+    private static func lateLook(_ pane: Pane) -> RPCError {
+        .invalidParams("macOS did not tell in time what runs in \(pane.id); try again")
+    }
 
     /// `from`: the caller's pane, verified (`APIServer.callerPane`); `peer`: the calling process. `label`: the option's
     /// label as the board showed it (with `choice`).
@@ -106,12 +113,13 @@ extension AppController {
                             target: Int, keys: String, text: String?, typed: inout Bool, columns: Int? = nil,
                             person: Date? = nil) async throws -> (now: ClaudeQuestionScreen, answer: String) {
         let fixed = Self.fixedLabels(first, own: first.ownAnswerNumber)
+        var lateLeft = Self.lateAnswerChecks
         if !keys.isEmpty { terminal.typeText(keys) }
         // On "Type something else" Claude Code takes text at once ("enter to submit"), before any is typed.
         let own = target == first.ownAnswerNumber
         // Either hint until the cursor is there: the agent may draw the move later than the first look.
         var now = try await waitForQuestion(pane, question: wanted, fixed: fixed, of: first, typing: nil, columns: columns,
-                                            person: person) { screen in
+                                            person: person, lateLeft: &lateLeft) { screen in
             screen.options.first(where: \.selected)?.number == target && screen.editingOwnAnswer == own
         }
         var answer = now.options.first { $0.number == target }?.label ?? ""
@@ -120,7 +128,7 @@ extension AppController {
             terminal.typeText(text)
             do {
                 now = try await waitForQuestion(pane, question: wanted, fixed: fixed, of: first, typing: true, columns: columns,
-                                                person: person) { screen in
+                                                person: person, lateLeft: &lateLeft) { screen in
                     screen.editingOwnAnswer && screen.options.first(where: \.selected).map {
                         $0.number == target && Self.sameWords($0.label, text)
                     } == true
@@ -131,7 +139,8 @@ extension AppController {
             answer = text
         }
         // The last look before Return: still the same question, the cursor on the answer, nobody else typing.
-        let last = try answerableQuestion(pane, question: wanted, typing: text != nil, columns: columns, person: person)
+        let last = try await answerableQuestionWaiting(pane, question: wanted, typing: text != nil, columns: columns, person: person,
+                                                       lateLeft: &lateLeft)
         guard Self.fixedLabels(last, own: first.ownAnswerNumber) == fixed,
               let selected = last.options.first(where: \.selected), selected.number == target,
               text.map({ Self.sameWords(selected.label, $0) }) ?? true else {
@@ -144,12 +153,37 @@ extension AppController {
     /// Claude Code in the foreground, asking `question` as a question (never a permission prompt), with nothing else
     /// typing into the pane. `typing`: the cursor is on the own answer, which takes text ("enter to submit"); nil: either.
     /// `columns`: the terminal's width when `question` was read with it. `person`: see `typeAnswer`.
+    /// Throws when it is late.
     private func answerableQuestion(_ pane: Pane, question: String, typing: Bool? = false, columns: Int? = nil,
                                     person: Date? = nil) throws -> ClaudeQuestionScreen {
+        guard let screen = try answerableQuestionInTime(pane, question: question, typing: typing, columns: columns, person: person) else {
+            throw Self.lateLook(pane)
+        }
+        return screen
+    }
+
+    /// `answerableQuestion` while an answer is on its way in: a late look is taken again while `lateLeft` lasts. Between the
+    /// look it returns and what the caller types next nothing else runs.
+    private func answerableQuestionWaiting(_ pane: Pane, question: String, typing: Bool?, columns: Int?, person: Date?,
+                                           lateLeft: inout Int) async throws -> ClaudeQuestionScreen {
+        while lateLeft > 0 {
+            if let screen = try answerableQuestionInTime(pane, question: question, typing: typing, columns: columns, person: person) {
+                return screen
+            }
+            lateLeft -= 1
+            try await Task.sleep(nanoseconds: UInt64(PaneLooks.interval * 1_000_000_000))
+        }
+        return try answerableQuestion(pane, question: question, typing: typing, columns: columns, person: person)
+    }
+
+    /// `answerableQuestion`; nil: late.
+    private func answerableQuestionInTime(_ pane: Pane, question: String, typing: Bool?, columns: Int?,
+                                          person: Date?) throws -> ClaudeQuestionScreen? {
         guard let terminal = pane.terminal else { throw RPCError.invalidParams("the pane has no terminal") }
         let now = Date()
-        let (foreground, group) = pane.inputForeground(terminal, now: now)
-        guard foreground == .agent, group.flatMap(PaneProcessProbe.agentKind(of:)) == .claude else {
+        let front = pane.inputForegroundInTime(terminal, now: now)
+        if front.late { return nil }
+        guard front.foreground == .agent, front.agent == .claude else {
             throw RPCError.invalidParams("Claude Code is not in front in \(pane.id)")
         }
         if pane.isSwitchingAccount { throw RPCError.invalidParams("an account switch is moving \(pane.id)'s session") }
@@ -176,11 +210,12 @@ extension AppController {
 
     /// Reads the screen until `done`; throws when the question changes or the time is up.
     private func waitForQuestion(_ pane: Pane, question: String, fixed: [String], of first: ClaudeQuestionScreen,
-                                 typing: Bool?, columns: Int? = nil, person: Date? = nil,
+                                 typing: Bool?, columns: Int? = nil, person: Date? = nil, lateLeft: inout Int,
                                  done: (ClaudeQuestionScreen) -> Bool) async throws -> ClaudeQuestionScreen {
         for _ in 0..<Self.answerChecks {
             try await Task.sleep(nanoseconds: UInt64(Self.answerCheckInterval * 1_000_000_000))
-            let screen = try answerableQuestion(pane, question: question, typing: typing, columns: columns, person: person)
+            let screen = try await answerableQuestionWaiting(pane, question: question, typing: typing, columns: columns, person: person,
+                                                             lateLeft: &lateLeft)
             guard Self.fixedLabels(screen, own: first.ownAnswerNumber) == fixed, screen.heading == first.heading else {
                 throw RPCError.invalidParams("\(pane.id)'s question changed; nothing was answered")
             }

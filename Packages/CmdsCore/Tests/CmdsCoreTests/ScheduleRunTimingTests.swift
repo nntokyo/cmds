@@ -105,6 +105,18 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(spell.update(late: true, at: start + 100), 0)
     }
 
+    func testALateSpellIsLookedAtEveryTwoSeconds() {
+        var spell = T.LateSpell()
+        let start = Date(timeIntervalSince1970: 1_000)
+        XCTAssertTrue(spell.due(at: start))
+        _ = spell.update(late: true, at: start)
+        XCTAssertFalse(spell.due(at: start + 1.9))
+        XCTAssertTrue(spell.due(at: start + 2))
+        XCTAssertTrue(spell.due(at: start - 5), "the clock was set back")
+        _ = spell.update(late: false, at: start + 2)
+        XCTAssertTrue(spell.due(at: start + 2.1))
+    }
+
     func testNothingIsTypedOnALateLookHoweverLong() {
         // The rest of the look says "ready": only one of its questions was late.
         for seconds in [0, T.lateWait - 1, T.lateWait, 10 * T.lateWait] {

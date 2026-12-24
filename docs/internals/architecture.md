@@ -835,7 +835,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Chat table drawn for its width (`ChatTableWidth`) | the text's width, which its own height changes through a scroll bar that takes room | no limit needed: it is drawn again for a wider place only from 24 points on, more than a scroll bar takes | — |
 | Queued lines (`PaneQueue`) | the agent free | typed once; `enteredAt` is saved before Return, so a line is never typed after a restart too; confirmation gives up after 20 s. The screen is read every 0.3 s, every 2 s while something stays in the way (`PaneLooks`, #1264). While macOS is late to tell what runs there: every 2 s, between paste and Return for up to 60 s (`lateWait`, #1311) | — |
 | Told to go on after a restart (`RestartNotes`) | cmds starts and the agent or its jobs were cut off | 3 restarts in a row (saved with the session), then a notification | the agent worked and is idle, an hour or more after it was told |
-| Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front | a new switch |
+| Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front; while macOS is late to tell whether Claude Code quit, a look every 2 s and up to 60 s more (`lateWait`, #1312) | a new switch |
 | Shell started again under a cut-off agent (`ShellRestart`, `ShellRestartCount`) | the shell ended while its agent ran | once in 60 s (sooner: the pane closes); the agent is resumed by itself 3 times in a row, then only offered, with a notification | an hour without a restart, or a person resumes it |
 | Limit message on screen (`SeenLimitLines`) | the scan of the screen: records the limit, offers or makes the account switch | once for each line: it is new again only when its limit is over and one more of it appears while the agent works; in a resumed session that has not worked, only the line of the limit the account still has; not looked at while the view is scrolled up | the next limit |
 | Automatic account switch | a limit just hit | no count: a limited account is left out until its reset, so at most one switch for each other account until then; with none left, an offer | a limit's reset |
@@ -934,7 +934,9 @@ arguments are late (a pane started with a command asks only for an agent that re
 sender cannot be placed in time counts as not the pane's own; text sent into a pane that shows a question is refused then
 (`late`), since it may come from an agent. A schedule run, and a queued line between its paste and Return, look again for up
 to a minute (`ScheduleRunTiming.lateWait`, timed by `LateSpell` from the first late look, #1311); after that the usual
-rules decide, and nothing is typed on a late look. A queued line that is not pasted yet stays in its queue. What cmds does for a new agent process is read on another
+rules decide, and nothing is typed on a late look. A queued line that is not pasted yet stays in its queue. An
+account switch that is quitting Claude Code neither presses Ctrl-C nor gives up during such a minute, and `cmds team answer`
+waits out three late looks in all, 2 s each (#1312). What cmds does for a new agent process is read on another
 queue, and so are the options for resuming a session (`readLaunchFlags`); there an answer takes as long as macOS does.
 In a DEBUG build `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` makes macOS seem to take 20 s for the arguments of every `bash`, and
 `CMDS_DEBUG_SLOW_RECORDS=FILE` as many seconds as the file says for every process record, while the file is there.

@@ -44,8 +44,11 @@ public enum ClaudeAccountSwitchTiming {
         case giveUp
     }
 
-    /// While quitting: `attempts` sent so far (`quit` each), the last one `sinceLast` ago.
-    public static func quitStep(attempts: Int, sinceLast: TimeInterval, agentInForeground: Bool) -> QuitStep {
+    /// While quitting: `attempts` sent so far (`quit` each), the last one `sinceLast` ago. `lateFor`: how long macOS has
+    /// been late to tell what runs in the pane (`ScheduleRunTiming.LateSpell`, #1312): Claude Code may be gone already.
+    public static func quitStep(attempts: Int, sinceLast: TimeInterval, agentInForeground: Bool,
+                                lateFor: TimeInterval? = nil) -> QuitStep {
+        if let lateFor, lateFor < ScheduleRunTiming.lateWait { return .wait }
         if agentInForeground, attempts < maxAttempts, sinceLast >= retryGap { return .retry }
         if attempts >= maxAttempts, sinceLast >= giveUpAfter { return .giveUp }
         if sinceLast >= elsewhereLimit { return .giveUp }

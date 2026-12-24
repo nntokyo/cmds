@@ -7284,6 +7284,16 @@
         }
       }
     },
+    "macOS did not tell in time whether Claude Code quit. Look at the pane, then try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Codeが終了したかどうか、macOSから時間内に答えがありませんでした。ペインを確かめてから、もう一度試してください。"
+          }
+        }
+      }
+    },
     "Claude Code did not quit. Quit it yourself, then try again.": {
       "localizations": {
         "ja": {

@@ -114,6 +114,15 @@ enum PaneProcessProbe {
 
     static func classify(pid: pid_t) -> Kind? { classifyInTime(pid: pid).kind }
 
+    /// Whether the shell is back in front of a terminal, for an account switch: what `group` is and, for a shell, whether an
+    /// agent still runs on its terminal (nil: not asked, or late). `late`: macOS did not tell one of them in time.
+    static func shellIsBack(_ group: pid_t) -> (foreground: PaneForeground, agentThere: Bool?, late: Bool) {
+        let (kind, _, late) = classifyInTime(pid: group)
+        guard kind == .shell else { return (foreground(kind), nil, late) }
+        let agent = agentOnTerminalInTime(of: group)
+        return (.shell, agent, agent == nil)
+    }
+
     /// `classify`, and which agent it is; `late`: nil only because macOS did not tell in time.
     static func classifyInTime(pid: pid_t) -> (kind: Kind?, agent: AgentKind?, late: Bool) {
         guard let info = bsdInfo(pid) else { return (nil, nil, false) }

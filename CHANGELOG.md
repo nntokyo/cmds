@@ -38,7 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself. It is one question to macOS now, not one for each program on the Mac. When macOS is too slow to tell whether an
   agent sends a text into a question, `cmds send` types nothing and exits 4 ("not typed (late): …").
 - A schedule run, or a queued line that is already in the input box, no longer ends because macOS was slow once to tell what
-  runs in the pane (#1311): cmds looks again for up to a minute.
+  runs in the pane (#1311): cmds looks again for up to a minute. An account switch no longer says then that Claude Code did not
+  quit, and `cmds team answer` does not stop halfway (#1312).
 - Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
   however long, cmds does not offer to save a password in that pane, the key button fills no saved one, and a page's passkey
   request is refused. Before, only the first 20 seconds counted.

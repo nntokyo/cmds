@@ -170,6 +170,13 @@ public enum ScheduleRunTiming {
 
         public init() {}
 
+        /// Whether to look now: after a late look only once `PaneLooks.interval` is over, since each may hold the main
+        /// thread for half a second.
+        public func due(at now: Date) -> Bool {
+            guard since != nil, let last, now >= last else { return true }
+            return now.timeIntervalSince(last) >= PaneLooks.interval
+        }
+
         /// Notes one look; returns how long the spell has lasted, nil when this look was in time.
         public mutating func update(late: Bool, at now: Date) -> TimeInterval? {
             let gap = last.map { now.timeIntervalSince($0) } ?? 0
