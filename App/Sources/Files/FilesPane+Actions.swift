@@ -469,12 +469,8 @@ extension FilesPane {
         present(alert) { _ in }
     }
 
-    /// As a sheet on the window (modal when the pane is not in one).
+    /// As a sheet on the window, or on the main one while the pane's workspace is not shown.
     func present(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
-        if let window {
-            alert.beginSheetModal(for: window, completionHandler: completion)
-        } else {
-            completion(alert.runModal())
-        }
+        ask(alert, completion: completion)
     }
 }

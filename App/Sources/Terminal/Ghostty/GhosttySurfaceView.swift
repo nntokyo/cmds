@@ -907,19 +907,20 @@ final class GhosttySurfaceView: NSView {
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = String(detail.prefix(2000))
-        alert.addButton(withTitle: String(localized: "Allow"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
+        let allow = alert.addButton(withTitle: String(localized: "Allow"))
+        let cancel = alert.addButton(withTitle: String(localized: "Cancel"))
+        if windowForQuestions == nil {
+            // Asked in the main window over another workspace: a Return meant for what is typed there must not allow it.
+            allow.keyEquivalent = ""
+            cancel.keyEquivalent = "\r"
+        }
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             MainActor.assumeIsolated {
                 self?.alertShowing = false
                 completion(resp == .alertFirstButtonReturn)
             }
         }
-        if let window {
-            alert.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            finish(alert.runModal())
-        }
+        ask(alert, completion: finish)
     }
 }
 

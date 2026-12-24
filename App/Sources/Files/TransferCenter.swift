@@ -102,7 +102,7 @@ final class TransferCenter {
 
     private func askConflict(jobID: Int, name: String, isFolder: Bool, several: Bool,
                              reply: @escaping @Sendable (TransferJob.Resolution, Bool) -> Void) {
-        if let pane = askers[jobID]?(), pane.window != nil {
+        if let pane = askers[jobID]?(), pane.windowForQuestions != nil {
             pane.askConflict(name: name, isFolder: isFolder, several: several, reply: reply)
             return
         }
@@ -122,7 +122,7 @@ final class TransferCenter {
             RemoteEdits.postNotice(title: String(localized: "“\(name)” changed on the server"),
                                    body: String(localized: "Choose in cmds whether to upload your version."))
         }
-        if let pane = askers[jobID]?(), pane.window != nil {
+        if let pane = askers[jobID]?(), pane.windowForQuestions != nil {
             pane.askSaveConflict(name: name, reply: reply)
             return
         }

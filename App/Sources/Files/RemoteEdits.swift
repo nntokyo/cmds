@@ -268,7 +268,7 @@ final class RemoteEdits {
         let detail = reasons.joined(separator: "\n") + "\n\n"
             + String(localized: "Your changes stay in the edited copy. Save it again, or retry in Window › Transfers.")
         if !NSApp.isActive { Self.postNotice(title: title, body: reasons.first ?? "") }
-        if let pane = session.pane, pane.window != nil {
+        if let pane = session.pane, pane.windowForQuestions != nil {
             pane.showError(title, detail: detail)
         }
     }
