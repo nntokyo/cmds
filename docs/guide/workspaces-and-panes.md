@@ -545,8 +545,8 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   exact origin (scheme, host, port), so `www.example.com` and `example.com:8443` are other sites. Only the page
   itself and its pop-ups, never a frame of another site inside it.
 - **Agents**: a password is never offered for saving after an agent's clicks or typing (only your own events count),
-  and never offered or filled while an agent works on the pane (from the start of a browser tool until 20
-  seconds after it is done). No API, CLI
+  and never offered or filled while an agent works on the pane (from the start of a tool that reads the
+  page or acts on it until 20 seconds after it is done). No API, CLI
   command, MCP tool or iPhone message reads or lists one. The scripts that watch the form and fill it run apart from
   the page's own scripts and the agent tools, so a page cannot call them.
 - **Agents signing in** (#510): the MCP tool `browser_sign_in` lets an agent sign in with a saved password, in a

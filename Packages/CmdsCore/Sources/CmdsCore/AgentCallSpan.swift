@@ -8,18 +8,16 @@ public struct AgentCallSpan: Equatable, Sendable {
 
     /// Calls that have not returned.
     public private(set) var running = 0
-    /// The end of the time after the last call; nil once that is over (`ended`), or before any.
-    public private(set) var until: Date?
+    /// The end of the time after the last call.
+    private var until = Date.distantPast
 
     public init() {}
 
     public mutating func callStarted() { running += 1 }
-    /// `extend` tells when the time after it counts from.
-    public mutating func callEnded() { running = max(0, running - 1) }
-    /// `linger` counts from `now`.
-    public mutating func extend(from now: Date) { until = now.addingTimeInterval(Self.linger) }
-    /// Nothing is kept any longer; calls still running count.
-    public mutating func end() { until = nil }
+    public mutating func callEnded(at now: Date) {
+        running = max(0, running - 1)
+        until = now.addingTimeInterval(Self.linger)
+    }
 
-    public func isActive(at now: Date) -> Bool { running > 0 || until.map { now < $0 } ?? false }
+    public func isActive(at now: Date) -> Bool { running > 0 || now < until }
 }

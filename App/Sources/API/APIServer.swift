@@ -402,7 +402,10 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) {
                         let browser = try await self.controller.readyBrowser(paneID: pane)
-                        return ["matchFound": .bool(await browser.find(text, backwards: backwards, caseSensitive: caseSensitive))]
+                        let found = await browser.whileAgentWorks {
+                            await browser.find(text, backwards: backwards, caseSensitive: caseSensitive)
+                        }
+                        return ["matchFound": .bool(found)]
                     }
                 }
             case "browser.snapshot":

@@ -608,7 +608,7 @@ final class AppController {
         let requester = String(localized: "The agent in “\(terminal)”", comment: "browser_sign_in sheet: who asks; argument: the terminal's title")
         let origin = browser.currentURL.flatMap(Self.origin(of:)) ?? "(no page)"
         do {
-            let result = try await browser.agentSignIn(requester: requester)
+            let result = try await browser.whileAgentWorks { try await browser.agentSignIn(requester: requester) }
             noteSignIn(origin: result.site.origin, outcome: result.submitted ? "submitted" : "filled", pane: pane.id, opener: openedBy)
             let text = String(localized: "An agent signed in to \(result.site.display) with a saved password",
                               comment: "sidebar status after browser_sign_in; argument: the site")
