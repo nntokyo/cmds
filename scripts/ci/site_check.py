@@ -10,6 +10,7 @@ Offline:
 - every page in site/public is well-formed HTML (tags balanced);
 - site/public/download/appcast.xml carries a valid feed signature (SUPublicEDKey from project.yml), one item whose
   enclosure is https://github.com/nntokyo/cmds/releases/download/vX.Y.Z/cmds-X.Y.Z.dmg;
+- the feed says who gets the version when (rollout_problems): in groups, or everyone at once as a critical update;
 - every download and release link on the pages points at that version, and the byte counts shown are the
   enclosure's length.
 
@@ -26,6 +27,7 @@ release the check then never downloads. Exit status 0 when every check passes, 1
 import argparse
 import base64
 import datetime
+import email.utils
 import hashlib
 import html.parser
 import json
@@ -91,6 +93,58 @@ def public_key():
     return base64.b64decode(match.group(1))
 
 
+# Up to this build the feed had no rollout; an old feed must stay usable for the way back (docs/internals/release.md).
+LAST_BUILD_WITHOUT_ROLLOUT = 202
+ROLLOUT_HOURS = range(1, 25)
+
+
+def rollout_problems(text, now=None):
+    """What is wrong with how a feed hands its version out (#1302). Without the interval or a date Sparkle can read,
+    Sparkle would silently give the version to everyone at once."""
+    build = re.search(r"<sparkle:version>(\d+)<", text)
+    if build and int(build.group(1)) <= LAST_BUILD_WITHOUT_ROLLOUT:
+        return []
+    interval = re.findall(r"<sparkle:phasedRolloutInterval>([^<]*)<", text)
+    critical = re.search(r"<sparkle:criticalUpdate\b", text)
+    problems = []
+    date = re.search(r"<pubDate>([A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} (?:GMT|[+-]\d{4}))</pubDate>", text)
+    try:
+        published = email.utils.parsedate_to_datetime(date.group(1)) if date else None
+    except ValueError:
+        published = None
+    if published is None:
+        problems.append("no pubDate Sparkle can read: everyone would get the version at once")
+    elif published > (now or datetime.datetime.now(datetime.timezone.utc)) + datetime.timedelta(minutes=5):
+        problems.append(f"pubDate {date.group(1)} is in the future: nobody would get the version by itself until then")
+    if critical and interval:
+        problems.append("both a critical update and a phased rollout: a critical update goes to everyone at once")
+    elif not critical and not interval:
+        problems.append("neither sparkle:phasedRolloutInterval nor sparkle:criticalUpdate: everyone would get the version at once")
+    elif interval and (len(interval) != 1 or not re.fullmatch(r"[1-9]\d*", interval[0]) or int(interval[0]) % 3600
+                       or int(interval[0]) // 3600 not in ROLLOUT_HOURS):
+        problems.append(f"sparkle:phasedRolloutInterval {interval}: whole hours in seconds expected, 1 to 24 hours")
+    return problems
+
+
+def check_rollout_rule():
+    """The rule itself, on small feeds: each fault must be found."""
+    now = datetime.datetime(2026, 12, 25, 12, tzinfo=datetime.timezone.utc)
+    build, date = "<sparkle:version>203</sparkle:version>", "<pubDate>Fri, 25 Dec 2026 11:00:00 GMT</pubDate>"
+    phased, critical = "<sparkle:phasedRolloutInterval>14400</sparkle:phasedRolloutInterval>", "<sparkle:criticalUpdate />"
+    good = [build + date + phased, build + date + critical, "<sparkle:version>202</sparkle:version>"]
+    bad = [build + date, build + phased, build + critical, build + date + phased + critical,
+           build + date + phased.replace("14400", "0"), build + date + phased.replace("14400", "4h"),
+           build + date + phased.replace("14400", "4"), build + date + phased + phased,
+           build + date.replace("25 Dec 2026", "26 Dec 2026").replace("Fri", "Sat") + phased,
+           build + "<pubDate>2026-12-25T11:00:00Z</pubDate>" + phased]
+    for text in good:
+        if rollout_problems(text, now):
+            fail(f"rollout rule: refuses {text}")
+    for text in bad:
+        if not rollout_problems(text, now):
+            fail(f"rollout rule: accepts {text}")
+
+
 def read_appcast(key):
     raw = APPCAST.read_bytes()
     match = re.search(rb"<!-- sparkle-signatures:\nedSignature: (\S+)\nlength: (\d+)\n-->\s*$", raw)
@@ -122,6 +176,8 @@ def read_appcast(key):
     expected = f"https://github.com/{REPO}/releases/download/v{item['version']}/cmds-{item['version']}.dmg"
     if item["url"] != expected:
         fail(f"appcast.xml: enclosure {item['url']}, expected {expected}")
+    for problem in rollout_problems(text):
+        fail(f"appcast.xml: {problem}")
     return item
 
 
@@ -257,7 +313,13 @@ def main():
     parser.add_argument("--write-download-files", metavar="DIR", help="with --release or --dmg: write latest.json, SHA256SUMS")
     parser.add_argument("--dmg-cache", metavar="DIR", help="with --release: keep the DMG in DIR and download it only when the release asset changed")
     parser.add_argument("--built-dmg-dir", metavar="DIR", help="with --dmg-cache: use DIR's copy of the DMG when it has the release asset's digest")
+    parser.add_argument("--rollout", metavar="FEED", help="only check how this feed hands its version out (make-appcast.sh)")
     args = parser.parse_args()
+    check_rollout_rule()
+    if args.rollout:
+        for problem in rollout_problems(Path(args.rollout).read_text(encoding="utf-8")):
+            fail(f"{args.rollout}: {problem}")
+        return 1 if failures else 0
     if args.write_download_files and not (args.release or args.dmg):
         parser.error("--write-download-files needs --release or --dmg")
     if args.dmg_cache and not args.release:
