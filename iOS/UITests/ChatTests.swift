@@ -115,9 +115,9 @@ final class ChatTests: XCTestCase {
     func testAMessageWithoutAnAnswerComesBack() throws {
         let (app, field, alert) = try sendToASilentMac("push it")
         defer { app.terminate() }
-        // The answer comes 12 s after sending.
+        // The answer comes 20 s after sending.
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: alert)
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed, "still says so after the answer")
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 30), .completed, "still says so after the answer")
         XCTAssertNotEqual(field.value as? String, "push it", "a message that was sent is still in the box")
     }
 
@@ -130,7 +130,7 @@ final class ChatTests: XCTestCase {
         field.typeText(" now")
         let changed = try XCTUnwrap(field.value as? String)
         XCTAssertNotEqual(changed, "push it")
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 15), "nothing says that it was sent")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 30), "nothing says that it was sent")
         XCTAssertTrue(app.alerts.firstMatch.label.contains("your earlier message was sent"), app.alerts.firstMatch.label)
         XCTAssertEqual(field.value as? String, changed)
     }
@@ -155,7 +155,7 @@ final class ChatTests: XCTestCase {
         field.typeText(text)
         app.buttons["chat.send"].tap()
         let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 8), "waits without an end")
+        XCTAssertTrue(alert.waitForExistence(timeout: 15), "waits without an end")
         XCTAssertTrue(alert.label.contains("The Mac has not answered"), alert.label)
         XCTAssertEqual(field.value as? String, text, "the message is not back in the box")
         return (app, field, alert)

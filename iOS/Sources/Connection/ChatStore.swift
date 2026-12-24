@@ -152,14 +152,17 @@ final class ChatStore {
                 }
                 drafts[late.paneID] = rest
             }
-            if case .noAnswer(result.id, _)? = notices[late.paneID] { notices[late.paneID] = nil }
             if !result.ok {
-                notices[late.paneID] = .refused(.unsent)
-            } else if late.text != nil, rest.isEmpty {
+                tell(.refused(.unsent), in: late.paneID)
+            } else if late.action == .send, rest == draft, !draft.isEmpty {
+                // The box has something else: changed, typed since (also the same text again), or a later message that
+                // came back. Whatever it says about that one, what is in the box is not sent.
+                tell(.sentAfterAll, in: late.paneID)
+            } else if late.action == .send, rest.isEmpty {
                 // Also a second try with the same text the Mac refused meanwhile.
                 notices[late.paneID] = nil
-            } else if late.text != nil, rest == draft, notices[late.paneID] == nil {
-                notices[late.paneID] = .sentAfterAll  // the text was changed in the box
+            } else if case .noAnswer(result.id, _)? = notices[late.paneID] {
+                notices[late.paneID] = nil
             }
             return
         }
@@ -167,6 +170,16 @@ final class ChatStore {
         notices[sent.paneID] = .refused(result.refusal ?? .other)
         // Text that never reached the agent's input goes back to its pane's box; text left unsent there stays there.
         if result.refusal != .unsent, let text = sent.text { putBack(text, in: sent.paneID) }
+    }
+
+    /// Tells `notice`; an alert on screen goes first, as one that is up may keep its old words.
+    private func tell(_ notice: Notice, in paneID: String) {
+        guard notices[paneID] != nil else { return notices[paneID] = notice }
+        notices[paneID] = nil
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            if let self, self.notices[paneID] == nil { self.notices[paneID] = notice }
+        }
     }
 
     /// In front of what was typed since (nothing is written over). False when the box has just that text already.

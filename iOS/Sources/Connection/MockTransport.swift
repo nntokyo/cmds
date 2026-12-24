@@ -183,7 +183,7 @@ final class MockTransport: SyncTransport {
         case .chatAction(let action):
             let (result, page) = chat.act(action)
             // `-mockSilentChat`: later than the phone waits (`ChatStore.answerTime`, #1281).
-            let wait = ProcessInfo.processInfo.arguments.contains("-mockSilentChat") ? 12 : 0.3
+            let wait = ProcessInfo.processInfo.arguments.contains("-mockSilentChat") ? 20 : 0.3
             deliver(after: wait, .message(.chatActionResult(result)))
             if let page { deliver(after: wait + 0.05, .message(.chat(page))) }
         case .requestSignIns(let request):
