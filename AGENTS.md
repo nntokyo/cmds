@@ -100,7 +100,7 @@ update when it quits. For a serious bug after a release, follow
 | What happens | What to do |
 |---|---|
 | The build is green, but the app did not change | The scheme was `cmds`; use `CmdsApp` |
-| The app does not build in a new worktree | `vendor/GhosttyKit.xcframework` is missing: run `scripts/build-ghostty.sh`, or link the one of the main checkout |
+| The app does not build in a new worktree | `vendor/GhosttyKit.xcframework` is missing: run `scripts/build-ghostty.sh`, which links what the main checkout has. Do not link only the xcframework: the app then has no shell integration and themes (#1315) |
 | The CLI answers from the wrong cmds | The `CMDS_…` variables of the terminal you are in; see above |
 | CI fails in `repeats` | A timer, delay or watch was added or removed; see rule 3 |
 | A changelog line ends up under a published version after a merge | Move it to `[Unreleased]` |

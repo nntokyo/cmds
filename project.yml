@@ -222,6 +222,12 @@ targets:
         script: |
           set -e
           SRC="$SRCROOT/vendor/ghostty/zig-out/share"
+          if [ ! -d "$SRC/ghostty/shell-integration" ] || [ ! -d "$SRC/terminfo" ]; then
+            # A release without them has no shell integration, terminfo and themes (#1315): it is not built.
+            if [ "$CONFIGURATION" = Release ]; then KIND=error; else KIND=warning; fi
+            echo "$KIND: vendor/ghostty/zig-out/share is missing: run scripts/build-ghostty.sh"
+            [ "$KIND" = warning ] || exit 1
+          fi
           DST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           mkdir -p "$DST"
           for d in ghostty terminfo; do

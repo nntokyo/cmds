@@ -51,6 +51,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   window, Dashboard, Agent Turns, Schedules, Transfers; #1163): AppKit keeps them in the app's shared defaults domain,
   so its windows open centred. It also does not activate itself on launch (it never takes keyboard focus from the app
   in use). Its terminals get the resolved absolute path.
+- Before a release, start it with an empty environment (`env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin open …`):
+  `open` hands on the variables of the terminal it runs in, and `GHOSTTY_RESOURCES_DIR` of the cmds in use hid that 0.172.0
+  had no terminal resources of its own (#1315).
 - Start it with `open -g -n` as above, not by running the binary from a terminal: a binary started that way still
   came to the front once, in front of the app in use. `scripts/upgrade-rehearsal.sh` starts its instance the same way.
 - Debug builds are a separate app to macOS (#236): bundle identifier `tokyo.n-n.cmds.dev` (widget

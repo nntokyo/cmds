@@ -98,7 +98,9 @@ notifications. Check them on the signed build before publishing it.
    profile is missing.
 3. GhosttyKit built in the checkout with `scripts/build-ghostty.sh` (`vendor/GhosttyKit.xcframework` with cmds'
    libghostty patches, and `vendor/ghostty/zig-out/share`; README "Build from source"): without `zig-out/share` the
-   app would ship without terminfo and shell integration, and the script refuses to continue.
+   app would ship without terminfo, shell integration and themes, as 0.172.0 did (#1315). A Release build, `build-dmg.sh`,
+   `make-appcast.sh` and `deploy-site.sh` stop then (`scripts/release/check-app-resources.sh`). A new worktree has neither:
+   run `scripts/build-ghostty.sh` there, which links those of the main checkout; do not link only the xcframework.
 
 ### Mac app
 
