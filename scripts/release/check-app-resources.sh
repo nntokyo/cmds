@@ -12,7 +12,8 @@ case "$1" in
   *.dmg)
     mnt=$(mktemp -d)
     trap 'hdiutil detach "$mnt" >/dev/null 2>&1 || true; rmdir "$mnt" 2>/dev/null || true' EXIT
-    hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$1" >/dev/null 2>&1 || { echo "cannot open $1" >&2; exit 1; }
+    hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$1" >/dev/null 2>&1 || { echo "cannot open $1 (already open in the Finder? eject it)" >&2; exit 1; }
+    [ -d "$mnt/cmds.app" ] || { echo "$1 did not open at $mnt (already open in the Finder? eject it), or has no cmds.app" >&2; exit 1; }
     app="$mnt/cmds.app" ;;
 esac
 res="$app/Contents/Resources"
@@ -24,7 +25,7 @@ for f in ghostty/shell-integration/zsh/ghostty-integration ghostty/shell-integra
 done
 [ -z "$missing" ] || {
   echo "$1 lacks files its terminal needs:$missing" >&2
-  echo "(was vendor/ghostty/zig-out/share missing in the checkout it was built in? scripts/build-ghostty.sh makes or links it)" >&2
+  echo "(was vendor/ghostty/zig-out/share missing in the checkout it was built in? docs/internals/release.md, Prerequisites)" >&2
   exit 1
 }
 echo "terminal resources complete: $(basename "$1")"

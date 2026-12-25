@@ -47,11 +47,13 @@ Builds and full test runs are heavy. Prefer one at a time; the limits are in [Ma
 Start an isolated instance; never test in the cmds you or someone else works in:
 
 ```sh
+env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
 open -g -n --env CMDS_SUPPORT_DIR=/tmp/cmds-test --env CMDS_SYNC_DISABLED=1 --env CMDS_AGENT_RESUME=never \
   build/dd/Build/Products/Debug/cmds.app
 cmds --socket /tmp/cmds-test/cmds.sock ls
 ```
 
+- Keep the `env -i …`: `open` hands your terminal's variables on, and they can hide what the app itself lacks (#1315).
 - Do not run `cmds.app/Contents/MacOS/cmds` directly: without the variables it opens the real workspaces and resumes agents.
 - Inside a cmds terminal, unset `CMDS_SOCKET_PATH`, `CMDS_CLI_PATH`, `CMDS_PANE_ID` and `CMDS_WORKSPACE_ID` before you use the
   test instance's CLI.
@@ -100,7 +102,7 @@ update when it quits. For a serious bug after a release, follow
 | What happens | What to do |
 |---|---|
 | The build is green, but the app did not change | The scheme was `cmds`; use `CmdsApp` |
-| The app does not build in a new worktree | `vendor/GhosttyKit.xcframework` is missing: run `scripts/build-ghostty.sh`, which links what the main checkout has. Do not link only the xcframework: the app then has no shell integration and themes (#1315) |
+| The app does not build in a new worktree | `vendor/GhosttyKit.xcframework` is missing. Link both parts of the main checkout: `ln -s <main>/vendor/ghostty/macos/GhosttyKit.xcframework vendor/` and `mkdir -p vendor/ghostty/zig-out && ln -s <main>/vendor/ghostty/zig-out/share vendor/ghostty/zig-out/share`. With only the first, the app has no shell integration, terminfo and themes (#1315). To build them instead (heavy): `GHOSTTY_DIR=<main>/vendor/ghostty scripts/build-ghostty.sh` |
 | The CLI answers from the wrong cmds | The `CMDS_…` variables of the terminal you are in; see above |
 | CI fails in `repeats` | A timer, delay or watch was added or removed; see rule 3 |
 | A changelog line ends up under a published version after a merge | Move it to `[Unreleased]` |

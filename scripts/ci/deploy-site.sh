@@ -31,7 +31,8 @@ while [ $# -gt 0 ]; do
 done
 [ -z "$dmg" ] || [ -n "$offline" ] || { echo "--dmg needs --offline" >&2; exit 2; }
 
-[ -z "$(git status --porcelain -- site scripts/ci)" ] || { echo "site/ or scripts/ci/ has uncommitted changes" >&2; exit 1; }
+[ -z "$(git status --porcelain -- site scripts/ci scripts/release/check-app-resources.sh)" ] ||
+  { echo "site/, scripts/ci/ or scripts/release/check-app-resources.sh has uncommitted changes" >&2; exit 1; }
 if [ -n "$offline" ]; then
   [ "$(git branch --show-current)" = master ] || { echo "--offline deploys only the master branch" >&2; exit 1; }
   git merge-base --is-ancestor origin/master HEAD ||
@@ -66,7 +67,11 @@ sum=$(sed -n "s/^\([0-9a-f]\{64\}\) .*cmds-$version\.dmg\$/\1/p" site/public/dow
 checked=
 for f in ${dmg:+"$dmg"} "build/release/cmds-$version.dmg" "build/ci-dmg/cmds-$version.dmg"; do
   [ -n "$sum" ] && [ -f "$f" ] && [ "$(shasum -a 256 "$f" | cut -c1-64)" = "$sum" ] || continue
-  scripts/release/check-app-resources.sh "$f"
+  if ! scripts/release/check-app-resources.sh "$f"; then
+    # Versions before 0.169.0 have no fonts of their own, and the way back must not wait.
+    [ -n "$way_back" ] || exit 1
+    echo "warning: put back all the same (--way-back)" >&2
+  fi
   checked=1
   break
 done
