@@ -127,8 +127,10 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
   the copy a missing choice counts as none: nothing is kept until the person chooses again. An
   item another program made can be written but neither read nor deleted by cmds, so a new choice is read back before it counts. The file is deleted before the
-  Keychain is asked anything. `lock` lets only one cmds use the folder. A cookie whose protection (HttpOnly, SameSite, domain)
-  would not come back the same is left out.
+  Keychain is asked anything. `lock` lets only one cmds use the folder. When the protection of one cookie (`HttpOnly`, `Secure`,
+  SameSite, domain, partition) would not come back the same, its whole site is left out. A site is the registered name
+  (`SessionCookieCopy.Site`); an ending the short list lacks makes the group larger, not smaller. A site's cookies are put back
+  in one go, so the time limit cannot fall between them. The log has only how many sites were put back or left out.
   AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
   task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an

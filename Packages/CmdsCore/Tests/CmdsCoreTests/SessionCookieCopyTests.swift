@@ -105,6 +105,7 @@ final class SessionCookieCopyTests: XCTestCase {
         XCTAssertEqual(names([("a.example.co.jp", "account", true), ("b.example.co.jp", "reports", false)]), [])
         XCTAssertEqual(names([("example.com", "account", false), ("example.org", "other", true)]), ["other"], "another site")
         XCTAssertEqual(names([("a.example.co.jp", "account", false), ("another.co.jp", "other", true)]), ["other"], "another site")
+        XCTAssertEqual(names([(".go.fr", "account", true), ("www.go.fr", "reports", false)]), [], "no ending of its country")
         XCTAssertEqual(names([("127.0.0.1", "account", false), ("10.0.0.1", "other", true)]), ["other"], "another address")
     }
 
@@ -120,5 +121,54 @@ final class SessionCookieCopyTests: XCTestCase {
         let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start),
                                      found: hosts.map { (.init(store: nil, name: "sid", domain: $0, path: "/"), Data("x".utf8)) }, earlier: [:])
         XCTAssertEqual(SessionCookieCopy.bySite(copy.cookies).map(\.count).sorted(), [1, 3])
+    }
+
+    private func cookie(_ name: String, _ more: [String: Any] = ["Discard": "TRUE"]) throws -> HTTPCookie {
+        let all = ["Name": name, "Value": "v-\(name)", "Domain": "example.com", "Path": "/"].merging(more) { $1 }
+        return try XCTUnwrap(HTTPCookie(properties: Dictionary(uniqueKeysWithValues: all.map { (HTTPCookiePropertyKey($0.key), $0.value) })))
+    }
+
+    private func described(_ cookies: [HTTPCookie]) -> Set<String> {
+        Set(cookies.map { "\($0.name)=\($0.value) \($0.domain)\($0.path) secure \($0.isSecure) httpOnly \($0.isHTTPOnly) undated \($0.isSessionOnly) "
+            + "\($0.sameSitePolicy?.rawValue ?? "-") \($0.properties?[HTTPCookiePropertyKey("StoragePartition")] ?? "-")" })
+    }
+
+    /// The cookies the new version puts back when `before` was in the browser as the old one quit.
+    private func afterAnUpdate(_ before: [HTTPCookie]) throws -> [HTTPCookie] {
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start),
+                                     found: SessionCookieCopy.found(in: before, store: nil), earlier: [:])
+        return try SessionCookieCopy(file: copy.sealed(with: key), key: key)
+            .usable(now: start + 5, build: "206", keepsAfterQuit: false).compactMap(\.httpCookie)
+    }
+
+    /// The bug of #1338: only the cookie with Secure came back.
+    func testAPairWithAndWithoutSecureComesBackAsItWas() throws {
+        let pair = try [cookie("account", ["Discard": "TRUE", "Secure": "TRUE", "HttpOnly": "TRUE", "SameSite": "lax"]),
+                        cookie("reports", ["Discard": "TRUE", "HttpOnly": "TRUE"]), cookie("plain", ["Discard": "TRUE", "SameSite": "strict"])]
+        XCTAssertEqual(pair.map(\.isSecure), [true, false, false])
+        XCTAssertEqual(try described(afterAnUpdate(pair)), described(pair))
+    }
+
+    func testPartitionsComeBack() throws {
+        let both = try ["https://example.com", "https://example.org"].map {
+            try cookie("p", ["Discard": "TRUE", "Secure": "TRUE", "StoragePartition": $0])
+        }
+        try XCTSkipIf(both[0].properties?[HTTPCookiePropertyKey("StoragePartition")] == nil, "this macOS has no partitioned cookies")
+        XCTAssertEqual(try described(afterAnUpdate(both)), described(both))
+    }
+
+    func testDatedCookiesAreLeftToWebKit() throws {
+        let dated = try cookie("dated", ["Expires": Date(timeIntervalSinceNow: 86400), "Secure": "TRUE"])
+        XCTAssertEqual(SessionCookieCopy.found(in: [dated], store: nil).count, 0)
+    }
+
+    /// A copy an older version wrote, with a time for each cookie: a site still ends as a whole.
+    func testAnOlderCopyEndsSiteBySite() throws {
+        let old = SessionCookieCopy(header: .init(reason: .quit, build: "211", created: start), kept: [
+            .init(identity: identity("old"), firstKept: start - 7 * 86400 + 10, properties: Data("x".utf8)),
+            .init(identity: identity("new"), firstKept: start, properties: Data("x".utf8)),
+        ])
+        XCTAssertEqual(try old.usable(now: start + 5, build: "212", keepsAfterQuit: true).count, 2)
+        XCTAssertEqual(try old.usable(now: start + 20, build: "212", keepsAfterQuit: true).count, 0)
     }
 }

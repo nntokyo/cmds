@@ -53,17 +53,20 @@ public struct SessionCookieCopy: Equatable, Sendable {
         let store: UUID?
         let name: String
 
-        /// Endings under which names are registered one level deeper (`example.co.jp`). One that is missing here only makes
-        /// more hosts count as one site.
-        private static let secondLevel: Set<String> = ["ac", "co", "com", "ed", "edu", "go", "gob", "gov", "gr", "lg", "mil", "ne", "net", "or", "org"]
+        /// Endings under which names are registered. One that is missing here only makes more hosts count as one site; a wrong
+        /// one would tear a site apart.
+        private static let longEndings: Set<String> = [
+            "ac.jp", "co.jp", "ed.jp", "go.jp", "gr.jp", "lg.jp", "ne.jp", "or.jp", "ac.uk", "co.uk", "gov.uk", "org.uk",
+            "com.au", "net.au", "org.au", "co.nz", "co.kr", "or.kr", "com.br", "com.cn", "com.hk", "com.mx", "com.sg", "com.tr", "com.tw",
+            "co.id", "co.il", "co.in", "co.th", "co.za",
+        ]
 
         static func name(of domain: String) -> String {
             let host = domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
             let labels = host.split(separator: ".")
             // An address in numbers is a host of its own.
             guard labels.count > 2, !host.contains(":"), labels.last?.allSatisfy(\.isNumber) == false else { return host }
-            let deeper = labels[labels.count - 1].count == 2 && secondLevel.contains(String(labels[labels.count - 2]))
-            return labels.suffix(deeper ? 3 : 2).joined(separator: ".")
+            return labels.suffix(longEndings.contains(labels.suffix(2).joined(separator: ".")) ? 3 : 2).joined(separator: ".")
         }
     }
 
@@ -77,6 +80,9 @@ public struct SessionCookieCopy: Equatable, Sendable {
         public init(identity: Identity, firstKept: Date, properties: Data) {
             (self.identity, self.firstKept, self.properties) = (identity, firstKept, properties)
         }
+
+        /// The cookie to put back. Nil: it cannot be made again, or would live on by itself.
+        public var httpCookie: HTTPCookie? { SessionCookieCopy.cookie(from: properties).flatMap { $0.isSessionOnly ? $0 : nil } }
     }
 
     public enum Refusal: Error, Equatable {
@@ -104,6 +110,37 @@ public struct SessionCookieCopy: Equatable, Sendable {
     public let header: Header
     public let cookies: [Cookie]
 
+    /// The undated cookies among a store's `cookies`, whether they have `Secure` or not (#1338): WebKit forgets just these when
+    /// cmds ends. Without `properties`: one that would not come back as it was.
+    public static func found(in cookies: [HTTPCookie], store: UUID?) -> [(identity: Identity, properties: Data?)] {
+        cookies.filter(\.isSessionOnly).map {
+            (Identity(store: store, name: $0.name, domain: $0.domain, path: $0.path), properties(of: $0))
+        }
+    }
+
+    /// `cookie` as a property list, if the same cookie can be made of it again: no protection may get lost.
+    private static func properties(of cookie: HTTPCookie) -> Data? {
+        let plain = Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).map { ($0.key.rawValue, $0.value) })
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0),
+              let again = Self.cookie(from: data),
+              again.isSessionOnly, again.isSecure == cookie.isSecure, again.isHTTPOnly == cookie.isHTTPOnly,
+              again.sameSitePolicy == cookie.sameSitePolicy, partition(again) == partition(cookie),
+              again.name == cookie.name, again.value == cookie.value, again.domain == cookie.domain, again.path == cookie.path,
+              again.portList == cookie.portList else { return nil }
+        return data
+    }
+
+    private static func cookie(from data: Data) -> HTTPCookie? {
+        guard let plain = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+        return HTTPCookie(properties: Dictionary(uniqueKeysWithValues: plain.map { (HTTPCookiePropertyKey($0.key), $0.value) }))
+    }
+
+    /// The site whose pages a partitioned cookie is kept for: the embedding one. WebKit gives it, and takes it back (tried on
+    /// macOS 27.4).
+    private static func partition(_ cookie: HTTPCookie) -> String? {
+        cookie.properties?.first { $0.key.rawValue.localizedCaseInsensitiveContains("partition") }.map { "\($0.key.rawValue)=\($0.value)" }
+    }
+
     /// `found`: every undated cookie; without `properties`, one that would not come back as it was. `earlier`: when the cookies
     /// put back at this launch were first kept. A site with a cookie that cannot be kept, or kept too long, is left out whole.
     public init(header: Header, found: [(identity: Identity, properties: Data?)], earlier: [Identity: Date]) {
@@ -119,10 +156,15 @@ public struct SessionCookieCopy: Equatable, Sendable {
         }
     }
 
+    public static func siteCount(_ identities: [Identity]) -> Int { Set(identities.map(\.site)).count }
+
     /// `cookies` site by site, to put each site back whole.
     public static func bySite(_ cookies: [Cookie]) -> [[Cookie]] {
         Array(Dictionary(grouping: cookies, by: \.identity.site).values)
     }
+
+    /// Cookies as another version kept them (tests).
+    init(header: Header, kept: [Cookie]) { (self.header, cookies) = (header, kept) }
 
     /// The file's bytes.
     public func sealed(with key: SymmetricKey) throws -> Data {
@@ -171,9 +213,11 @@ public struct SessionCookieCopy: Equatable, Sendable {
             guard keepsAfterQuit else { throw Refusal.notChosen }
             guard age < Self.quitLimit else { throw Refusal.tooOld }
         }
-        return cookies.filter {
-            let kept = now.timeIntervalSince($0.firstKept)
-            return kept > -Self.clockTolerance && kept < Self.cookieLimit
-        }
+        return Self.bySite(cookies).filter { site in
+            site.allSatisfy {
+                let kept = now.timeIntervalSince($0.firstKept)
+                return kept > -Self.clockTolerance && kept < Self.cookieLimit
+            }
+        }.flatMap { $0 }
     }
 }

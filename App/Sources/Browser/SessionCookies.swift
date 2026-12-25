@@ -86,21 +86,28 @@ final class SessionCookies {
     private func putBack(_ cookies: [SessionCookieCopy.Cookie], choice read: Choice?) async {
         // Not over a choice made in the settings window meanwhile.
         choice = choice ?? read
+        var written = 0
         for site in SessionCookieCopy.bySite(cookies) {
-            // Too late: a page may have signed in anew meanwhile. Not asked within a site: its cookies come back together.
+            // Too late: a page may have signed in anew meanwhile.
             guard !isReady else { break }
-            let values = site.compactMap { Self.cookie(from: $0.properties) }.filter(\.isSessionOnly)
+            let values = site.compactMap(\.httpCookie)
             // A profile removed since has no store to fill.
             guard values.count == site.count, let store = BrowserProfiles.openStore(withID: site[0].identity.store) else { continue }
-            for value in values { await store.httpCookieStore.setCookie(value) }
+            // All of a site at once, with no wait between them: so the time limit cannot let a page load, or website data be
+            // deleted, with half of them put back (#1338). WebKit does what is asked of it later, a load or a deletion, after them.
             for cookie in site { firstKept[cookie.identity] = cookie.firstKept }
+            await withCheckedContinuation { (all: CheckedContinuation<Void, Never>) in
+                let group = DispatchGroup()
+                for value in values {
+                    group.enter()
+                    store.httpCookieStore.setCookie(value) { group.leave() }
+                }
+                group.notify(queue: .main) { all.resume() }
+            }
+            written += 1
         }
+        if !cookies.isEmpty { NSLog("cmds: short sign-ins of \(written) sites put back") }
         open()
-    }
-
-    private static func cookie(from data: Data) -> HTTPCookie? {
-        guard let properties = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
-        return HTTPCookie(properties: Dictionary(uniqueKeysWithValues: properties.map { (HTTPCookiePropertyKey($0.key), $0.value) }))
     }
 
     private func open() {
@@ -166,7 +173,10 @@ final class SessionCookies {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
             let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: firstKept)
             let vault = vault
+            let left = SessionCookieCopy.siteCount(found.map(\.identity)) - SessionCookieCopy.siteCount(copy.cookies.map(\.identity))
             DispatchQueue.global(qos: .userInitiated).async {
+                // Numbers only, never which sites.
+                if left > 0 { NSLog("cmds: short sign-ins of \(left) sites are not kept") }
                 vault.write(copy)
                 RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { SessionCookies.shared.finishQuit() } }
                 CFRunLoopWakeUp(CFRunLoopGetMain())
@@ -175,22 +185,7 @@ final class SessionCookies {
         }
         store.httpCookieStore.getAllCookies { cookies in
             MainActor.assumeIsolated {
-                var found = found
-                // Those without Secure too (#1338); each comes back just as it was.
-                for cookie in cookies where cookie.isSessionOnly {
-                    let plain = Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).map { ($0.key.rawValue, $0.value) })
-                    // One of a page inside another site's page is no part of the site's own sign-in (and its partition is not
-                    // part of the public properties).
-                    guard !plain.keys.contains(where: { $0.localizedCaseInsensitiveContains("partition") }) else { continue }
-                    // One that would come back with less protection cannot be kept, nor can its site then.
-                    let data = (try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0)).flatMap { data in
-                        Self.cookie(from: data).flatMap { same in
-                            same.isHTTPOnly == cookie.isHTTPOnly && same.isSecure == cookie.isSecure && same.isSessionOnly
-                                && same.sameSitePolicy == cookie.sameSitePolicy && same.domain == cookie.domain && same.path == cookie.path ? data : nil
-                        }
-                    }
-                    found.append((.init(store: id, name: cookie.name, domain: cookie.domain, path: cookie.path), data))
-                }
+                let found = found + SessionCookieCopy.found(in: cookies, store: id)
                 self.collect(stores.dropFirst(), found: found, reason: reason)
             }
         }
