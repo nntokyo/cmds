@@ -116,25 +116,44 @@ public enum BrowserPasswords {
         const cmdsPasswordFields = (scope) => [...scope.querySelectorAll("input[type=password]")].filter(cmdsVisible);
         const cmdsNamesUser = (i) => /username|email/.test(i.autocomplete || "") || i.getAttribute("type") === "email"
           || /user|login|mail|account|(^|[-_ ])id$/i.test([i.name, i.id].join(" ")) || /メール|ユーザー|アカウント|ID/.test(i.placeholder);
-        const cmdsLabel = (b) => [b.innerText, b.value, b.alt, b.getAttribute("aria-label"), b.title]
-          .filter((s) => typeof s === "string").join(" ").trim();
+        const cmdsLabels = (b) => [b.innerText, b.value, b.alt, b.getAttribute("aria-label"), b.title]
+          .filter((s) => typeof s === "string" && s.trim()).map((s) => s.replace(/\s+/g, " ").trim());
+        const cmdsIsHost = (words) => words.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length > 1 && location.hostname.split(".").includes(w));
         // Buttons that sign in elsewhere or in another way, unless the page is that provider's own.
-        const cmdsOtherWay = (label) => /ゲスト|パスキー|ワンタイム|別の|他の|(認証|確認)コード|\b(guest|passkey|another|different|other ways?|one.time|code|qr|sms)\b/i.test(label)
-          || [...label.matchAll(/\b(google|apple|facebook|line|yahoo|amazon|github|gitlab|microsoft|twitter|discord|slack|sso|x(?=で|ログイン))(?![a-z])/gi)]
-            .some((m) => !location.hostname.split(".").includes(m[1].toLowerCase()));
-        // Buttons that do something else with a password: a new account, closing one, changing it, an eye.
-        const cmdsOtherUse = (label) => /登録する|会員登録|新規|作成|削除|退会|解約|解除|変更|更新|保存|再設定|忘れ|できない|お困り|表示|検索|キャンセル|戻る|ログアウト|\b(sign.?up|register|create|join|delet\w*|remov\w*|clos\w*|deactivat\w*|cancel|change|update|save|reset|forg[eo]t|show|hide|reveal|back|search|help|(log|sign).?out)\b/i.test(label);
-        const cmdsSaysSignIn = (b) => { const label = cmdsLabel(b); return !cmdsOtherWay(label) && !cmdsOtherUse(label)
-          && /ログイン|サインイン|認証|確認|続ける|続行|次へ|進む|送信|log.?in|sign.?in|continue|confirm|verify|next|submit/i.test(label); };
+        const cmdsOtherWay = (label) => {
+          if (/ゲスト|パスキー|ワンタイム|別の|他の|(認証|確認)コード|\b(guest|passkey|another|different|other ways?|one.time|code|qr|sms)\b/i.test(label)) return true;
+          const names = [...label.matchAll(/\b(google|apple|facebook|line|yahoo|amazon|github|gitlab|microsoft|twitter|discord|slack|sso|saml)(?![a-z])/gi)].map((m) => m[1]);
+          const japanese = label.match(/(.+?)で(ログイン|サインイン|ログオン|続ける|続行)/);
+          if (japanese && !/(メール|アドレス|^ID|[^A-Za-z ]ID|パスワード|内容|情報|番号|名)$/i.test(japanese[1])) names.push(japanese[1]);
+          const english = label.match(/\b(?:with|using|via) (?:an? |your )?(.+)/i);
+          if (english && !/^(e-?mail|password|id|user ?name|phone|account)\b/i.test(english[1])) names.push(english[1]);
+          return names.some((name) => !cmdsIsHost(name));
+        };
+        // Buttons that do something else with a password: a new account, closing one, changing it, paying, an eye.
+        const cmdsOtherUse = (label) => /登録(?!済)|新規|作成|削除|退会|解約|解除|変更|更新|保存|再設定|購入|支払|決済|振込|送金|注文|申し?込|連携|停止|忘れ|できない|お困り|表示|検索|キャンセル|戻る|ログアウト|\b(sign.?up|register|create|join|delet\w*|remov\w*|clos\w*|deactivat\w*|cancel|change|update|save|reset|pay\w*|purchase|buy|order|transfer|authorize|forg[eo]t|show|hide|reveal|back|search|help|(log|sign).?out)\b/i.test(label);
+        const cmdsBare = (label) => label.replace(/[^\p{L}\p{N} ]/gu, "").trim();
+        // Words any button may have ("confirm") count only when the button says nothing else.
+        const cmdsSaysSignIn = (b) => {
+          const labels = cmdsLabels(b), all = labels.join(" ");
+          if (!all || cmdsOtherWay(all) || cmdsOtherUse(all)) return false;
+          return /ログイン|ログオン|サインイン|\b(log|sign).?[io]n\b/i.test(all)
+            || /^((パスワード|本人)を?)?(確認|認証|送信|続ける|続行|次へ|進む)(する)?$|^(確認|同意)して(続ける|続行|次へ|進む)(する)?$|^(continue|next|submit|confirm|verify)( (your )?password)?$/i.test(cmdsBare(labels[0]));
+        };
+        const cmdsOnlySaysSignIn = (b) => cmdsSaysSignIn(b) && /^(ログイン|ログオン|サインイン)(する)?$|^(log|sign).?[io]n$/i.test(cmdsBare(cmdsLabels(b)[0]));
         // A form's own button that says nothing (an arrow) or nothing in particular.
-        const cmdsSaysNothing = (b) => /^(go|ok|enter|done|はい|決定|完了)?$/i.test(cmdsLabel(b).replace(/[^\p{L}\p{N} ]/gu, "").trim());
+        const cmdsSaysNothing = (b) => /^(go|ok|enter|done|はい|決定|完了)?$/i.test(cmdsBare(cmdsLabels(b).join(" ")));
         // Also a disabled one: many pages enable it once something was typed.
         const cmdsButtons = (scope) => [...scope.querySelectorAll("button, input[type=submit], input[type=image], input[type=button], [role=button]")]
           .filter(cmdsShown);
-        // The buttons of a form, or those around a field without one: not another form's, nor the page's header or footer.
+        // Another form's, or in a header, footer or menu that is neither around the field nor in its dialog.
+        const cmdsApart = (el, field) => {
+          const part = el.closest("form, header, footer, nav");
+          return !!part && !part.contains(field) && (part.tagName === "FORM" || !part.closest("dialog, [role=dialog]")?.contains(field));
+        };
+        // The buttons of a form, or those around a field without one.
         const cmdsButtonsOf = (field, scope) => field.form
           ? cmdsButtons(document).filter((b) => b.form === field.form || field.form.contains(b))
-          : cmdsButtons(scope).filter((b) => !b.closest("form, header, footer, nav"));
+          : cmdsButtons(scope).filter((b) => !cmdsApart(b, field));
         const cmdsAfterFirst = (field, buttons) => [
           ...buttons.filter((b) => field.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
           ...buttons.filter((b) => !(field.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING))];
@@ -144,7 +163,8 @@ public enum BrowserPasswords {
           for (let el = field.parentElement; el; el = el.parentElement) if (cmdsButtonsOf(field, el).some(cmdsSaysSignIn)) return el;
           return document;
         };
-        const cmdsUserField = (pw) => {
+        // `strict`: nobody looks at what is filled in, so only a field that is clearly the user name. Else any text field before.
+        const cmdsUserField = (pw, strict = false) => {
           const near = (scope, wanted) => {
             const inputs = cmdsTextInputs(scope).filter((i) => i.autocomplete !== "one-time-code" && wanted(i));
             const named = inputs.find((i) => /username|email/.test(i.autocomplete || ""));
@@ -156,11 +176,11 @@ public enum BrowserPasswords {
           if (scope !== document) { const user = near(scope, () => true); if (user || pw.form) return user; }
           // Without a form it may be outside the part with the button: then only a field that says it is one.
           for (let el = pw.parentElement; el; el = el.parentElement) {
-            if (cmdsPasswordFields(el).length > 1) return null;
-            const user = near(el, (i) => cmdsNamesUser(i) && !i.closest("form, header, footer, nav"));
+            if (strict && cmdsPasswordFields(el).length > 1) return null;
+            const user = near(el, (i) => cmdsNamesUser(i) && !cmdsApart(i, pw));
             if (user) return user;
           }
-          return null;
+          return strict ? null : near(document, () => true);
         };
         const cmdsLoneUserField = (scope) => cmdsTextInputs(scope).find((i) =>
           /username|email/.test(i.autocomplete || "") || (i.getAttribute("type") || "") === "email");
@@ -275,7 +295,7 @@ public enum BrowserPasswords {
         if (all.length && !fields.length) return { problem: "changePassword" };
         if (fields.length > 1) return { problem: "unclear" };
         const pw = fields[0] || null;
-        const user = pw ? cmdsUserField(pw) : cmdsLoneUserField(document)
+        const user = pw ? cmdsUserField(pw, true) : cmdsLoneUserField(document)
           || cmdsTextInputs(document).find((i) => /webauthn/.test(i.autocomplete || ""));
         const field = pw || user;
         if (!field) return { problem: "noForm" };
@@ -294,7 +314,7 @@ public enum BrowserPasswords {
           const own = buttons.filter((b) => form && b.form === form && (b.type === "submit" || b.type === "image"));
           const silent = own.filter(cmdsSaysNothing);
           sendable = !!form && !buttons.length;
-          return own.find(cmdsSaysSignIn) || (silent.length === 1 && own.every((b) => b === silent[0] || cmdsOtherWay(cmdsLabel(b))) && silent[0]) || buttons.find(cmdsSaysSignIn) || null;
+          return own.find(cmdsOnlySaysSignIn) || own.find(cmdsSaysSignIn) || (silent.length === 1 && own.every((b) => b === silent[0] || cmdsOtherWay(cmdsLabels(b).join(" "))) && silent[0]) || buttons.find(cmdsOnlySaysSignIn) || buttons.find(cmdsSaysSignIn) || null;
         };
         let button = findButton();
         if (!button && !sendable) return { problem: "noButton" };
@@ -352,6 +372,16 @@ public enum BrowserPasswords {
         try {
           if (button) button.click(); else HTMLFormElement.prototype.requestSubmit.call(form);
         } finally { window.removeEventListener("submit", last); }
+        // A page that takes its form away and, when the sign-in fails later, draws it again with the password: not for a minute.
+        if (pw) {
+          let gone = false;
+          const again = new MutationObserver(() => {
+            const held = cmdsHolding(password);
+            if (!held.length) gone = true; else if (gone) held.forEach((i) => cmdsSet(i, ""));
+          });
+          again.observe(document.documentElement, { childList: true, subtree: true });
+          setTimeout(() => again.disconnect(), 60000);
+        }
         if (elsewhere) return refuse("otherSite");
         if (untaken) return refuse("notReady");
         return { user: !!(user && username), password: !!pw, submitted: true };
@@ -381,17 +411,17 @@ public enum BrowserPasswords {
     /// while it signs in and draws it again, filled, when that fails: gone counts only after `quiet` seconds.
     /// `samePage`: whether the document typed into is still shown; `look(empty)`: `leftoverScript`, nil without an answer.
     @MainActor
-    public static func clearPassword(within limit: TimeInterval = 10, quiet: TimeInterval = 3, every pause: TimeInterval = 0.3,
+    public static func clearPassword(within limit: TimeInterval = 10, quiet: TimeInterval = 3, every pause: TimeInterval = 0.3, now: () -> Date = { Date() },
                                      samePage: () -> Bool, look: (_ empty: Bool) async -> Bool?) async -> PasswordCleared {
-        let start = Date()
+        let start = now()
         var goneSince: Date?
         while samePage() {
-            if Date().timeIntervalSince(start) >= limit { break }
+            if now().timeIntervalSince(start) >= limit { break }
             switch await look(false) {
             case false?:
-                let since = goneSince ?? Date()
+                let since = goneSince ?? now()
                 goneSince = since
-                if Date().timeIntervalSince(since) >= quiet { return .movedOn }
+                if now().timeIntervalSince(since) >= quiet { return .movedOn }
             case true?, nil: goneSince = nil
             }
             try? await Task.sleep(for: .seconds(pause))

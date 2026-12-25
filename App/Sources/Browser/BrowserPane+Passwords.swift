@@ -217,6 +217,12 @@ extension BrowserPane {
         throw RPCError(code: 409, message: "cmds is signing in with a saved password in this pane: try again in a moment")
     }
 
+    /// For `agentSignIn`, itself one of the calls.
+    private func checkNoOtherCallRuns() throws {
+        guard agentRendering.runningCalls > 1 else { return }
+        throw RPCError(code: 409, message: "another command is still running on this pane: wait for it, then try again")
+    }
+
     /// `browser.sign_in`: the agent `requester` asks to sign in with a saved password. The user approves in a sheet and
     /// picks the account, then confirms with Touch ID or the Mac's password (always, whatever the fill setting); cmds
     /// fills the form and sends it. The password never leaves the app. Errors say why not (the agent sees them).
@@ -232,6 +238,9 @@ extension BrowserPane {
         guard BrowserPageDelegate.isOnScreen(window) else {
             throw RPCError(code: 409, message: "the browser pane is not on screen: ask the user to show it, then try again")
         }
+        try checkNoOtherCallRuns()
+        // The page the user is asked about: another one, also of the same site or in another login profile, is asked about anew.
+        let page = webView, commits = pageDelegate.commits
         guard let username = await pageDelegate.askAgentSignIn(site: site, usernames: usernames, requester: requester,
                                                                in: webView) else {
             throw RPCError(code: 403, message: "the user did not allow the sign-in")
@@ -239,19 +248,16 @@ extension BrowserPane {
         guard await Self.confirmAgentSignIn(site) else {
             throw RPCError(code: 403, message: "the user did not confirm with Touch ID or the Mac's password")
         }
-        guard passwordSite == site else { throw RPCError(code: 409, message: "the page changed while the user was asked") }
+        guard passwordSite == site, webView === page, pageDelegate.commits == commits, !isTornDown else { throw RPCError(code: 409, message: "the page changed while the user was asked") }
         guard let password = BrowserPasswordStore.password(for: site, username: username) else {
             throw RPCError(code: 500, message: "the saved password could not be read from the Keychain")
         }
         // Until the page has moved on or the field is empty again, other calls on the pane are refused (`AppController.browser`),
-        // and none that began before may still run in the page (this one counts as one).
+        // and none that began before may still run in the page.
         try checkNoSignInRuns()
-        guard agentRendering.runningCalls <= 1 else {
-            throw RPCError(code: 409, message: "another command is still running on this pane: wait for it, then try again")
-        }
+        try checkNoOtherCallRuns()
         passwords.isSigningIn = true
         defer { passwords.isSigningIn = false }
-        let page = webView, commits = pageDelegate.commits
         let result = try? await page.callScript(BrowserPasswords.signInScript,
                                                 arguments: ["origin": site.origin, "username": username, "password": password],
                                                 in: PanePasswords.world, until: Date().addingTimeInterval(8))

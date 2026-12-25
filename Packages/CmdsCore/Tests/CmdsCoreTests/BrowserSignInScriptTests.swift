@@ -75,18 +75,30 @@ final class BrowserSignInScriptTests: XCTestCase {
                        sent: page.sent.map { "\($0.httpMethod ?? "") \($0.url?.absoluteString ?? "")" })
     }
 
-    private func assertRefused(_ outcome: Outcome, _ problem: BrowserPasswords.SignInProblem, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(outcome.problem, problem.rawValue, file: file, line: line)
-        XCTAssertFalse(outcome.submitted, file: file, line: line)
-        XCTAssertEqual(outcome.sent, [], "nothing leaves the page", file: file, line: line)
-        XCTAssertFalse(outcome.fields.contains(password), "the password is in no field", file: file, line: line)
+    /// Several pages side by side: most of the time goes into waiting (a page not on screen gets its timers once a second).
+    private func assertRefused(_ pages: [(html: String, problem: BrowserPasswords.SignInProblem)], file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for page in pages {
+                group.addTask { @MainActor in self.assertRefused(try await self.signIn(page.html), page.problem, page.html, file: file, line: line) }
+            }
+            try await group.waitForAll()
+        }
+    }
+
+    private func assertRefused(_ outcome: Outcome, _ problem: BrowserPasswords.SignInProblem, _ page: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(outcome.problem, problem.rawValue, page, file: file, line: line)
+        XCTAssertFalse(outcome.submitted, page, file: file, line: line)
+        XCTAssertEqual(outcome.sent, [], "nothing leaves the page \(page)", file: file, line: line)
+        XCTAssertFalse(outcome.fields.contains(password), "the password is in no field \(page)", file: file, line: line)
     }
 
     func testPasswordNeverGoesIntoTheAddress() async throws {
         let fields = #"<input name=login id=user autocomplete=username><input type=password name=password id=pw>"#
-        assertRefused(try await signIn("<form>\(fields)<button id=ok>ログイン</button></form>"), .notReady)
-        assertRefused(try await signIn("<form method=post action=/in>\(fields)<button id=ok formmethod=get>Sign in</button></form>"), .notReady)
-        assertRefused(try await signIn("<form>\(fields)</form>"), .notReady)
+        try await assertRefused([
+            ("<form>\(fields)<button id=ok>ログイン</button></form>", .notReady),
+            ("<form method=post action=/in>\(fields)<button id=ok formmethod=get>Sign in</button></form>", .notReady),
+            ("<form>\(fields)</form>", .notReady),
+        ])
         // Nor when the page keeps the event from the last check, or sends the form itself.
         for script in ["document.forms[0].addEventListener('submit', (e) => e.stopImmediatePropagation())",
                        "document.forms[0].addEventListener('submit', (e) => { e.preventDefault(); e.target.submit(); })"] {
@@ -123,7 +135,9 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(page.values["search"], "")
         assertRefused(try await signIn(top + "<div><input type=password id=pw><button id=eye>Show</button></div>"), .noButton)
         for (own, others) in [("メールアドレスでログイン", ["LINEログイン", "Googleで続ける"]), ("Sign in with email", ["GitHub Login", "SSO login"]),
-                              ("Sign in to Backlog", ["Create an account", "Continue as guest"]), ("→", [])] {
+                              ("Sign in to Backlog", ["Create an account", "Continue as guest"]), ("→", []),
+                              ("ログオン", ["楽天でログイン", "dアカウントでログイン"]), ("会員IDでログイン", ["PayPayでログイン"]),
+                              ("Continue", ["Continue with X", "Sign in with LinkedIn", "Log in with SAML"])] {
             let buttons = others.map { "<button id=other>\($0)</button>" }.joined()
             let page = try await signIn("<form method=post action=/in>\(buttons)<input type=password id=pw>\(buttons)<button id=ok>\(own)</button>\(buttons)</form>")
             XCTAssertEqual(page.log, ["click ok", "submit"], own)
@@ -131,21 +145,27 @@ final class BrowserSignInScriptTests: XCTestCase {
         // Without a form: never a button of the header, the footer or another form.
         assertRefused(try await signIn("<header><button id=other>ログイン</button></header><form><button id=news>送信</button></form>"
             + "<div><input type=password id=pw></div><footer><button id=foot>次へ</button></footer>"), .noButton)
+        // The footer of the field's own dialog is no page footer.
+        let dialog = try await signIn("<div role=dialog><div><input type=password id=pw></div><footer><button id=ok>ログイン</button></footer></div>")
+        XCTAssertEqual(dialog.log, ["click ok"])
         let inForm = try await signIn("<form method=post action=/in><button id=other>Sign in with Apple</button><input id=user><input type=password id=pw><button type=button id=eye>show</button><button id=ok>Go</button></form>")
         XCTAssertEqual(inForm.log, ["click ok", "submit"])
     }
 
     func testChangingAPasswordIsRefused() async throws {
-        assertRefused(try await signIn("<form method=post><input type=password id=pw><input type=password id=n autocomplete=new-password><button id=ok>変更</button></form>"), .changePassword)
-        assertRefused(try await signIn("<form method=post><input type=password id=pw><input type=password id=n><input type=password id=m><button id=ok>Save</button></form>"), .changePassword)
-        assertRefused(try await signIn("<form method=post><input type=password id=n autocomplete=new-password><button id=ok>Create account</button></form>"), .changePassword)
+        try await assertRefused([
+            ("<form method=post><input type=password id=pw><input type=password id=n autocomplete=new-password><button id=ok>変更</button></form>", .changePassword),
+            ("<form method=post><input type=password id=pw><input type=password id=n><input type=password id=m><button id=ok>Save</button></form>", .changePassword),
+            ("<form method=post><input type=password id=n autocomplete=new-password><button id=ok>Create account</button></form>", .changePassword),
+        ])
     }
 
     /// Forms with one password field that are no sign-in.
     func testNewAccountsAndClosingOnesAreNotSent() async throws {
-        for label in ["Create account", "登録する", "アカウントを削除", "退会する", "変更する", "Confirm deletion", "Save"] {
-            assertRefused(try await signIn("<form method=post action=/x><input type=email><input type=password id=pw><button>\(label)</button></form>"), .noButton)
-        }
+        try await assertRefused(["Create account", "登録する", "アカウントを削除", "退会する", "変更する", "Confirm deletion", "Save", "支払いを確認", "振込を確認",
+                                 "購入を確認する", "Confirm payment", "Submit order", "停止を続ける", "Purge and continue", "確認して注文"].map {
+            ("<form method=post action=/x><input type=email><input type=password id=pw><button>\($0)</button></form>", .noButton)
+        })
     }
 
     /// A page that draws its field again, with what it was given.
@@ -179,10 +199,44 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(left, [password.count, 0])
     }
 
+    /// Taken away while it signs in, drawn again with the password later than cmds waits.
+    func testFieldDrawnAgainLaterIsEmptied() async throws {
+        let page = await page("<div id=r><input type=password id=pw><button>Sign in</button></div>")
+        _ = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password], in: nil,
+            contentWorld: .world(name: BrowserPasswords.worldName))
+        let value = try await page.view.callAsyncJavaScript("""
+            const v = pw.value, turn = () => new Promise((next) => setTimeout(next, 50));
+            r.innerHTML = "…"; await turn();
+            r.innerHTML = "<input type=password id=pw>"; pw.value = v; await turn();
+            return [v.length, pw.value.length];
+            """, arguments: [:], in: nil, contentWorld: .page) as? [Int]
+        XCTAssertEqual(value, [password.count, 0])
+    }
+
+    /// The offer to save after the person's own new account: a page without a form, two password fields, nothing named.
+    func testOfferToSaveKeepsTheUserName() async throws {
+        final class Messages: NSObject, WKScriptMessageHandler {
+            var bodies: [[String: Any]] = []
+            func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+                bodies.append(message.body as? [String: Any] ?? [:])
+            }
+        }
+        let page = Page(), messages = Messages(), world = WKContentWorld.world(name: BrowserPasswords.worldName)
+        page.view.configuration.userContentController.add(messages, contentWorld: world, name: BrowserPasswords.handlerName)
+        await page.load("<div><input id=a value=me><input type=password id=b value=new><input type=password id=c value=new><button id=ok>登録する</button></div>")
+        _ = try await page.view.callAsyncJavaScript(BrowserPasswords.captureScript(trustScripted: true) + "\nok.click(); return true;",
+                                                    arguments: [:], in: nil, contentWorld: world)
+        try await Task.sleep(for: .milliseconds(100))
+        let offer = messages.bodies.first { $0["kind"] as? String == "submit" }
+        XCTAssertEqual(offer?["username"] as? String, "me")
+    }
+
     func testClearPasswordWaitsForAFormDrawnAgain() async {
         func clear(_ answers: [Bool?], pages: Int = .max) async -> (BrowserPasswords.PasswordCleared, emptied: Int) {
-            var rest = answers, looks = 0, emptied = 0
-            let result = await BrowserPasswords.clearPassword(within: 0.5, quiet: 0.2, every: 0.02, samePage: { looks < pages }, look: { empty in
+            var rest = answers, looks = 0, emptied = 0, clock = Date(timeIntervalSince1970: 0)
+            let result = await BrowserPasswords.clearPassword(within: 0.5, quiet: 0.2, every: 0, now: { clock += 0.02; return clock },
+                                                              samePage: { looks < pages }, look: { empty in
                 looks += 1
                 if empty { emptied += 1 }
                 return rest.count > 1 ? rest.removeFirst() : rest[0]
@@ -205,9 +259,11 @@ final class BrowserSignInScriptTests: XCTestCase {
 
     func testAnotherSiteIsRefused() async throws {
         let fields = "<input id=user><input type=password id=pw>"
-        assertRefused(try await signIn("<form method=post action=https://other.test/x>\(fields)<button id=ok>Sign in</button></form>"), .otherSite)
-        assertRefused(try await signIn("<form method=post action=/in>\(fields)<button id=ok formaction=https://other.test/x>Sign in</button></form>"), .otherSite)
-        assertRefused(try await signIn("<base href=https://other.test/><form method=post action=in>\(fields)<button id=ok>Sign in</button></form>"), .otherSite)
+        try await assertRefused([
+            ("<form method=post action=https://other.test/x>\(fields)<button id=ok>Sign in</button></form>", .otherSite),
+            ("<form method=post action=/in>\(fields)<button id=ok formaction=https://other.test/x>Sign in</button></form>", .otherSite),
+            ("<base href=https://other.test/><form method=post action=in>\(fields)<button id=ok>Sign in</button></form>", .otherSite),
+        ])
         // A field named "action" hides the form's property.
         assertRefused(try await signIn("<form method=post action=https://other.test/x><input type=hidden name=action value=/in>\(fields)<button id=ok>Sign in</button></form>"), .otherSite)
         // Changed while it is sent.
@@ -217,11 +273,13 @@ final class BrowserSignInScriptTests: XCTestCase {
 
     func testUnclearPages() async throws {
         let form = "<form method=post><input type=password><button>Sign in</button></form>"
-        assertRefused(try await signIn(form + form), .unclear)
-        assertRefused(try await signIn("<p>Hello</p><button>Sign in</button>"), .noForm)
-        assertRefused(try await signIn("<form method=post><input id=user autocomplete=username readonly value=someone><input type=password id=pw><button>Sign in</button></form>"), .otherAccount)
-        assertRefused(try await signIn("<form method=post><input type=email disabled value=someone@site.test><input type=password id=pw><button>Sign in</button></form>"), .otherAccount)
-        assertRefused(try await signIn("<form method=post><input id=user required><input id=code required><input type=password id=pw><button>Sign in</button></form>"), .notAccepted)
+        try await assertRefused([
+            (form + form, .unclear),
+            ("<p>Hello</p><button>Sign in</button>", .noForm),
+            ("<form method=post><input id=user autocomplete=username readonly value=someone><input type=password id=pw><button>Sign in</button></form>", .otherAccount),
+            ("<form method=post><input type=email disabled value=someone@site.test><input type=password id=pw><button>Sign in</button></form>", .otherAccount),
+            ("<form method=post><input id=user required><input id=code required><input type=password id=pw><button>Sign in</button></form>", .notAccepted),
+        ])
     }
 
     func testUserNamePageOfATwoStepSignIn() async throws {

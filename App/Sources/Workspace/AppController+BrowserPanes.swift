@@ -181,6 +181,7 @@ extension AppController {
     func browserWatch(paneID: String, change: BrowserWatchChange) throws -> JSONValue {
         let pane = try resolvePane(paneID)
         guard let browser = pane.browser else { throw RPCError.invalidParams("pane \(pane.id) is not a browser") }
+        try browser.checkNoSignInRuns()
         return try browser.applyWatch(change, defaultFolder: defaultWatchFolder(for: pane))
     }
 
