@@ -30,7 +30,7 @@ App/Sources/Browser/BrowserPane+DevTools.swift	1	one shot: 0.4 s wait for a file
 App/Sources/Browser/BrowserPane+Device.swift	1	one shot, replaced by a newer one: breakpoint label 0.25 s after a load or resize
 App/Sources/Browser/BrowserPane+Favicon.swift	5	deferred page loaded once; 3 polls for a load, each with a deadline
 App/Sources/Browser/BrowserPane+LoadErrors.swift	3	table: CrashReloads
-App/Sources/Browser/BrowserPane+Passwords.swift	2	one shot: drops the save-password offer after 120 s; DEBUG: a 0.3 s wait
+App/Sources/Browser/BrowserPane+Passwords.swift	3	one shot: drops the save-password offer after 120 s; DEBUG: a 0.3 s wait; the page an agent signs in to is waited for 10 s at most (#1343)
 App/Sources/Browser/BrowserPane+Point.swift	1	one shot: gives up an agent's request to point at its timeout
 App/Sources/Browser/BrowserPane+Profile.swift	1	once: loads the page again when the pane's login profile changes
 App/Sources/Browser/BrowserPane+Snapshot.swift	3	once for a snapshot: one load, its 30 s timeout, 0.6 s to settle
