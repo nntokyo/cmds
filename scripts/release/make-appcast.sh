@@ -3,7 +3,7 @@
 #
 #   scripts/release/make-appcast.sh [--critical "REASON"] build/release/cmds-X.Y.Z.dmg [notes.html]
 #
-# A version goes out in Sparkle's 7 groups, one more every 4 hours from pubDate on (sparkle:phasedRolloutInterval, #1302),
+# A version goes out in Sparkle's 7 groups, one more every hour from pubDate on (sparkle:phasedRolloutInterval, #1302),
 # so write the feed right before the deploy. --critical gives it to everyone at once, and people cannot skip it: only for a
 # fix when a published version does not start, loses data or has a security hole; the reason must be given, and it is
 # printed, not published. A feed that says neither is not written.
@@ -119,7 +119,7 @@ else:
             flush(); out.append(f"<p>{inline(line.strip())}</p>")
     flush()
     notes = "\n".join(out)
-rollout = "<sparkle:criticalUpdate></sparkle:criticalUpdate>" if e["CRITICAL"] else "<sparkle:phasedRolloutInterval>14400</sparkle:phasedRolloutInterval>"
+rollout = "<sparkle:criticalUpdate></sparkle:criticalUpdate>" if e["CRITICAL"] else "<sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>"
 notes = notes.replace("]]>", "]]]]><![CDATA[>")  # cannot end the CDATA section early
 
 feed = f"""<?xml version="1.0" encoding="utf-8"?>
@@ -155,4 +155,4 @@ mv "$out.tmp" "$out.tmp.xml"
 grep -q 'sparkle-signatures:' "$out.tmp.xml" || { rm -f "$out.tmp.xml"; echo "the feed was not signed" >&2; exit 1; }
 python3 -I scripts/ci/site_check.py --rollout "$out.tmp.xml" || { echo "the feed was not written" >&2; exit 1; }
 mv "$out.tmp.xml" "$out"
-echo "$out: cmds $version ($build), $length bytes, $url, $([ -n "$critical" ] && echo "critical, everyone at once: $critical" || echo 'in 7 groups, 4 hours apart')"
+echo "$out: cmds $version ($build), $length bytes, $url, $([ -n "$critical" ] && echo "critical, everyone at once: $critical" || echo 'in 7 groups, 1 hour apart')"
