@@ -7,15 +7,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.173.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.173.0</link>
-      <sparkle:version>211</sparkle:version>
-      <sparkle:shortVersionString>0.173.0</sparkle:shortVersionString>
+      <title>cmds 0.173.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.173.1</link>
+      <sparkle:version>213</sparkle:version>
+      <sparkle:shortVersionString>0.173.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 25 Dec 2026 16:14:12 GMT</pubDate>
+      <pubDate>Fri, 25 Dec 2026 17:11:41 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.172.2 からの変更</h2>
+<h2>0.173.0 からの変更</h2>
+<ul>
+<li>cmds の更新のあと、サイトによってはログアウトになったり、ログイン済みと扱われるのにページが使えなくなったりすることがある問題を直しました（#1338）。サイトの短いログイン（ブラウザを終了するとログアウトになるもの）の一部だけを引き継いでいたためです。これからは、サイトごとに、まとめて引き継ぐか、まったく引き継がないかのどちらかにします。https を使わない通信でも送られるログインも、引き継ぐようになります。引き継ぎたくない場合は、設定 › ブラウザの「短いログインを残す」で「しない」を選んでください。</li>
+<li><strong>0.172.2 か 0.173.0 からこの版に更新するときは、この問題が 1 回だけ起きることがあります。</strong>ログインを保存するのは、更新前の版だからです。ログイン済みと扱われるのに使えないサイトや、ログインし直しても使えないサイトは、そのサイトで一度ログアウトしてから、ログインし直してください。これで直る見込みです。</li>
+<li>note にログインしていなくても、ログイン済みと扱っていた問題を直しました（#1335）。これからは、note にログインしているかどうかを表示しません。note へのログイン自体に影響はありません。共有のデータで note に投稿する前に、アカウントを確かめてください。</li>
+</ul>
+<h2>0.173.0 で入った変更（0.172.2 以前から更新する方は、こちらもご覧ください）</h2>
 <ul>
 <li>ブラウザペインに「一時的」なデータを追加しました（#1331）。どのサイトにもログインしていない状態でページを開けます。Cookie やログインは残らず、それを使う最後のペインを閉じると消えます。ブラウザペインの人のマークのメニューか、<code>cmds browser open --temporary</code> で使えます。</li>
 <li>エージェントが確認のたびにログインプロファイルを増やさないようにしました（#1331）。エージェントが知らない名前を指定すると、新しく作ると明示しないかぎり断ります。いまあるプロファイルとログインはそのままです。</li>
@@ -23,7 +29,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <h2>0.172.2 で入った変更（0.172.1 以前から更新する方は、こちらもご覧ください）</h2>
 <ul>
 <li>ログインプロファイルを削除したときに cmds が落ちることがある不具合を直しました（#1325）。</li>
-<li>ブラウザを終了するとログアウトになるサイトのログインを、多くの場合、cmds の更新のときに引き継ぎます（最長 7 日）。引き継ぐのは 0.172.2 以降からの更新です。0.172.1 以前からの更新では引き継がれません。終了するたびに残すかどうかは、設定 › ブラウザで選べます（#1314）。</li>
+<li>ブラウザを終了するとログアウトになるサイトのログインを、多くの場合、cmds の更新のときに引き継ぎます（最長 7 日）。引き継ぐのは 0.172.2 以降からの更新です。0.172.1 以前からの更新では引き継がれません。0.172.2 と 0.173.0 からの更新には、「0.173.0 からの変更」に書いた問題があります。終了するたびに残すかどうかは、設定 › ブラウザで選べます（#1314）。</li>
 <li>別のログインプロファイルでログイン済みのサイトを開くと、そのことを知らせて切り替えられます（#1314）。</li>
 <li>キューや予約の文が、エージェントの入力欄が見つからずに待っているときに、ペインで知らせます（#1320）。</li>
 </ul>
@@ -52,7 +58,13 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.172.2</h2>
+<h2>Changes since 0.173.0</h2>
+<ul>
+<li>Fixed: after an update of cmds, some sites could sign you out, or treat you as signed in while their pages did not work (#1338). cmds carried over only a part of a site's short sign-in (one that ends when the browser quits). Now it carries over all of it, or none. This includes sign-ins that a site also sends without https. If you do not want that, choose Never in Settings › Browser.</li>
+<li><strong>When you update to this version from 0.172.2 or 0.173.0, this problem can still happen once,</strong> because the version you update from saves the sign-ins. If a site takes you for signed in but does not work, or still does not work after you sign in again, sign out there first, then sign in. We expect that to fix it.</li>
+<li>Fixed: cmds treated note as signed in when it was not (#1335). cmds no longer says whether you are signed in to note. In the shared data, check the account before you post there.</li>
+</ul>
+<h2>Changes that came with 0.173.0 (if you update from 0.172.2 or earlier, read these too)</h2>
 <ul>
 <li>Browser panes can use temporary data (#1331): the page opens signed in nowhere. Cookies and sign-ins are not kept; they are gone when the last pane using them closes. Choose it in the person menu of a browser pane, or with <code>cmds browser open --temporary</code>.</li>
 <li>Agents no longer add a login profile for every check (#1331). When an agent gives a name that no profile has, cmds refuses it unless the agent asks for a new profile. Your existing profiles and sign-ins stay as they are.</li>
@@ -60,7 +72,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <h2>Changes that came with 0.172.2 (if you update from 0.172.1 or earlier, read these too)</h2>
 <ul>
 <li>Fixed: cmds could crash when you deleted a login profile (#1325).</li>
-<li>For sites that sign you out when the browser quits, cmds now carries the sign-in over a cmds update in most cases, for up to 7 days. This works when you update from 0.172.2 or later, not from an earlier version. In Settings › Browser you can choose whether to keep these sign-ins every time cmds quits (#1314).</li>
+<li>For sites that sign you out when the browser quits, cmds now carries the sign-in over a cmds update in most cases, for up to 7 days. This works when you update from 0.172.2 or later, not from an earlier version. Updates from 0.172.2 and 0.173.0 have the problem described under “Changes since 0.173.0”. In Settings › Browser you can choose whether to keep these sign-ins every time cmds quits (#1314).</li>
 <li>When you open a site that is signed in in another login profile, cmds tells you and lets you switch (#1314).</li>
 <li>When queued or scheduled text waits because the agent's input box is not found, the pane tells you (#1320).</li>
 </ul>
@@ -90,10 +102,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.173.0/cmds-0.173.0.dmg" length="29140367" type="application/octet-stream" sparkle:edSignature="9rNHyvnJF7oyf0OBhy1s71k68RvxaEde1Lia72xVHZUmqgdj1Lj62IyTIMLKGrHRZ72/w8oxPuzyfL2moLavCA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.173.1/cmds-0.173.1.dmg" length="29173255" type="application/octet-stream" sparkle:edSignature="YGOGL3bJomcSedhbVJzBkpG4eaHPG00gKqiIVxjMs3ECLkeaNKX1ov2+4g54BAFL0eZ+toHBug9ht4J6byqKAg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 9ulK6x0QH4AjwaP5SJzgxsBOZY2DcCusL9Od3OhqsiOS+y8tpliOCV9aCTZzHcYnl1k4cjHgpmrt32S0JxAPDg==
-length: 12051
+edSignature: PbjBVThyiStFRfPc4hI1x8JYq/DNT3dXTCMz6TI4IivB41BwzTCfXgKROPtHgRjSMyANSOUMw3P6DNvyC1RFBw==
+length: 14991
 -->
