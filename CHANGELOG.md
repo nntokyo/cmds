@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.173.0] - 2026-12-26
+Mac only; no iPhone/iPad release.
+
 ### Added
 
 - Browser (#1331): pages with **temporary** data, for a look as a first-time or signed-out visitor: signed in nowhere, not listed
