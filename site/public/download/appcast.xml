@@ -7,36 +7,38 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.172.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.172.0</link>
-      <sparkle:version>202</sparkle:version>
-      <sparkle:shortVersionString>0.172.0</sparkle:shortVersionString>
+      <title>cmds 0.171.2</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.171.2</link>
+      <sparkle:version>200</sparkle:version>
+      <sparkle:shortVersionString>0.171.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 24 Dec 2026 16:22:58 GMT</pubDate>
+      <pubDate>Thu, 24 Dec 2026 13:18:41 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
+<h3>変更</h3>
 <ul>
-<li>設定 › 一般 › メインウインドウ（#1106）：メインウインドウを明るい表示にしたり、システムに合わせたりできます。選ばないかぎり、これまでどおり暗いままです。ターミナルは <code>theme = light:名前,dark:名前</code> の合う側に切り替わります。</li>
+<li>何もしていないときの負荷を減らしました（#1155）：ワークスペースの一覧を求められたときの処理が約半分の時間で済みます。</li>
 </ul>
 <h3>修正</h3>
 <ul>
-<li>チャット（#1280）：長い会話で cmds が止まる時間を短くしました。一度に表示するのは約 400 件で、「以前を表示」「以降を表示」と検索で、すべてのメッセージにたどり着けます。1,000 件を超えるようなとても長い会話では、まだ数秒、まれに十数秒止まることがあります。続けて直しています。</li>
-<li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
+<li>ターミナル（#1288）：Ghostty の設定で外観ごとのテーマ（<code>theme = light:名前,dark:名前</code>）を使っていると、新しい端末でコマンドが実行されず、cmds の環境変数も渡らない問題を直しました。0.169.0 からの不具合で、SSH のペインやエージェントの状態表示も動きませんでした。</li>
+<li>ブラウザ（#1274）：複数の画面サイズを並べた表示で、ウインドウが隠れているとエージェントの画面取得が終わらないことがある問題を直しました。</li>
+<li>ファイルとターミナル（#1274）：表示していないワークスペースのペインからの確認（同じ名前のファイル、クリップボードを求めるプログラム）を、メインウインドウにワークスペース名つきで表示します。これまでは、答えるまですべてのターミナルとエージェントが止まったり、見えない場所に表示されたりしました。</li>
 </ul>
-<h3>Added</h3>
+<h3>Changed</h3>
 <ul>
-<li>Settings › General › Main window (#1106): the main window can be light, or follow the system. It stays dark unless you choose otherwise. Terminals take their side of <code>theme = light:NAME,dark:NAME</code> with it.</li>
+<li>Less work while nothing happens (#1155): listing the workspaces takes about half the processor time.</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Chat (#1280): cmds stops for a shorter time in long conversations. About 400 messages are drawn at a time; Show Earlier, Show Later and Find reach all of them. In a very long conversation (over a thousand messages) it can still stop for a few seconds, rarely for more than ten; we are working on that.</li>
-<li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
+<li>Terminals (#1288): with a theme for each appearance in the Ghostty config (<code>theme = light:NAME,dark:NAME</code>), a new terminal runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead; SSH panes and agents' reports did not work either.</li>
+<li>Browser (#1274): with several devices side by side, an agent's snapshot of a page whose window is covered no longer waits for ever.</li>
+<li>Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it was answered, or opened where nobody could see it.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.172.0/cmds-0.172.0.dmg" length="28347341" type="application/octet-stream" sparkle:edSignature="l/qZ2ecpfSCJ4eEeicF/01EQfMKtUnBNaNlATU3ZkvLOpNWahCeAGF8pI3ftHYY9RWqz1fv8zNKV2ij7pV7QBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.171.2/cmds-0.171.2.dmg" length="28863562" type="application/octet-stream" sparkle:edSignature="jyjVl4WXytj+7Waa0LAaUWOF8woevjEKOhRimtGIilxpuWPb/gRBVu1Oxzr5CSPtMKgey2FsYe+BOv1syOwSDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: t/qmLcJZ65zz6v55pJuBJiIzefxFrsRXBMlxbIzDGUhFVtOkYr/dtr9mGKiGaHHVLIBifurPuyy+CfwbPt0wDA==
-length: 3071
+edSignature: cear0mL+76E/FWH+Q2o5rLDqK9+6CoA+WD23aOMI41z9XpemrkBmXscCyUHrgdqqVX5/9PZe+W3PNVtncZveBA==
+length: 3443
 -->

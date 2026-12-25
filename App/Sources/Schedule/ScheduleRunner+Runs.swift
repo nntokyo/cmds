@@ -21,6 +21,8 @@ final class ActiveScheduleRun {
     var automaticAccount = false
     /// The pane's screen and since when it has looked like that (reset on every state change).
     var screen = ScreenStability()
+    /// Since when macOS has been late to tell what runs in the pane (#1311).
+    var late = ScheduleRunTiming.LateSpell()
     var enterAt: Date?
     /// The prompt pasted and not yet sent, and since when Return waits for the box to hold only it (#858).
     var pasted: String?
@@ -149,7 +151,7 @@ extension ScheduleRunner {
         guard run.looks.due(at: now, report: report) else { return }
         let observation = observe(run, now: now)
         run.looks.looked(at: now, report: report,
-                         saw: run.record.state == .waitingForAgent ? ScheduleRunTiming.obstacle(observation) : .passing)
+                         saw: observation.lateFor != nil ? .late : run.record.state == .waitingForAgent ? ScheduleRunTiming.obstacle(observation) : .passing)
         let decision = ScheduleRunTiming.step(state: run.record.state, observation: observation,
                                               elapsed: now.timeIntervalSince(run.stateSince), expect: run.expect)
         // The pane's account is at its limit (held, too long to wait, or handed over): a message for the agent waits in
@@ -224,6 +226,7 @@ extension ScheduleRunner {
         run.stateSince = now
         run.screen.reset()
         run.looks.reset()
+        run.late = ScheduleRunTiming.LateSpell()
         run.startDialogAt = nil
         run.choiceAt = nil
         log(run.record)
@@ -243,7 +246,7 @@ extension ScheduleRunner {
             return o
         }
         let waitsToType = run.record.state == .waitingForPane || run.record.state == .waitingForAgent
-        o = pane.typingObservation(terminal, stability: &run.screen, checksAgentOnTerminal: waitsToType,
+        o = pane.typingObservation(terminal, stability: &run.screen, late: &run.late, checksAgentOnTerminal: waitsToType,
                                    enterAt: run.enterAt, now: now)
         // An instruction kept for the pane is being typed (`PaneQueueRunner`): wait for it.
         o.otherInputInProgress = controller.paneQueue.isTyping(in: pane)

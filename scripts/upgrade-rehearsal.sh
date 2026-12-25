@@ -36,8 +36,10 @@ done
 chmod 600 "$dir"/*.json
 
 unset CMDS_PANE_ID CMDS_WORKSPACE_ID CMDS_SOCKET_PATH
-# In the background (open -g): a test instance must never come to the front.
-open -g -n --env CMDS_AGENT_RESUME=ask --env CMDS_SUPPORT_DIR="$dir" --env CMDS_SYNC_DISABLED=1 --env CMDS_SYNC_NO_BONJOUR=1 --env CMDS_SYNC_NO_BLUETOOTH=1 "$app"
+# In the background (open -g): a test instance must never come to the front. With an empty environment: `open` hands its own
+# on, and a cmds terminal's GHOSTTY_RESOURCES_DIR would hide that the app has no resources of its own (#1315).
+env -i HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+  open -g -n --env CMDS_AGENT_RESUME=ask --env CMDS_SUPPORT_DIR="$dir" --env CMDS_SYNC_DISABLED=1 --env CMDS_SYNC_NO_BONJOUR=1 --env CMDS_SYNC_NO_BLUETOOTH=1 "$app"
 cleanup() {
   "$cli" --socket "$dir/cmds.sock" quit >/dev/null 2>&1 || true; sleep 2
   if ! $keep && [ -n "$dir" ] && [ "${dir#"$base"/cmds-rehearsal.}" != "$dir" ]; then rm -rf "$dir"; fi

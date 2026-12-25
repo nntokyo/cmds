@@ -68,4 +68,12 @@ final class PaneLooksTests: XCTestCase {
     func testTheIntervalFitsTheShortestTimeLimit() {
         XCTAssertLessThan(L.interval + 2 * tick, ScheduleRunTiming.handOverLead)
     }
+
+    func testLateLooksAreTwoSecondsApartFromTheFirst() {
+        var looks = PaneLooks()
+        let start = Date(timeIntervalSince1970: 1_000)
+        looks.looked(at: start, report: .init(), saw: .late)
+        XCTAssertFalse(looks.due(at: start + 0.3, report: .init()))
+        XCTAssertTrue(looks.due(at: start + PaneLooks.interval, report: .init()))
+    }
 }

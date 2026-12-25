@@ -479,7 +479,7 @@ extension CLI {
                     while the agent there shows a question or a dialog. --answer: the text is meant for that question or
                     dialog. Only a person's terminal may use it: sent by an agent it changes nothing.
                     Exit code 4: nothing was typed, for one of these reasons; the message starts with "not typed (WORD)", where
-                    WORD is converting, person-typing, question, dialog, not-empty or unknown.
+                    WORD is converting, person-typing, question, dialog, not-empty, unknown or late.
                     Before:  cmds send --pane p3 1            (answered a question on screen)
                     Now:     cmds send --pane p3 --answer 1
                     """,

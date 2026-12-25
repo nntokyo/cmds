@@ -20,6 +20,7 @@ final class PaneQueueRunner {
         var since: Date
         var enterAt: Date?
         var screen = ScreenStability()
+        var late = ScheduleRunTiming.LateSpell()
         var returnHeldSince: Date?
         var looks = PaneLooks()
     }
@@ -301,8 +302,8 @@ final class PaneQueueRunner {
         var observation = ScheduleRunTiming.Observation()
         if let pane, let terminal {
             guard delivery.looks.due(at: now, report: report) else { return }
-            observation = pane.typingObservation(terminal, stability: &delivery.screen, checksAgentOnTerminal: delivery.phase == .waiting,
-                                                 enterAt: delivery.enterAt, now: now)
+            observation = pane.typingObservation(terminal, stability: &delivery.screen, late: &delivery.late, checksAgentOnTerminal: delivery.phase == .waiting,
+                                                 checksOwnShell: item.isShellCommand, enterAt: delivery.enterAt, now: now)
             observation.otherInputInProgress = controller.scheduleRunner.active.contains { $0.record.pane == pane.id }
             switch observation.agent {
             case .claude?: observation.paneAccountLimited = controller.isOnLimitedAccount(pane, now: now)
@@ -320,9 +321,9 @@ final class PaneQueueRunner {
         case .hold(let seen):
             let hold = seen == .otherProgram && pane.map(Self.runsRemoteShell) == true ? .remoteProgram : seen
             holds[tag] = hold
-            delivery.looks.looked(at: now, report: report, saw: PaneQueueTiming.obstacle(hold, agent: observation.agent, report: report))
+            delivery.looks.looked(at: now, report: report, saw: observation.lateFor != nil ? .late : PaneQueueTiming.obstacle(hold, agent: observation.agent, report: report))
         case .wait:
-            break
+            if observation.lateFor != nil { delivery.looks.looked(at: now, report: report, saw: .late) }
         case .paste:
             guard let terminal else { return }
             // A recovery line (#904) only while the error it answers is still there.
@@ -362,6 +363,7 @@ final class PaneQueueRunner {
         delivery.phase = phase
         delivery.since = now
         delivery.screen.reset()
+        delivery.late = ScheduleRunTiming.LateSpell()
         delivery.looks.reset()
     }
 
@@ -396,29 +398,43 @@ extension Pane {
 
     /// What a typing check sees in the pane (`ScheduleRunTiming.Observation`): a schedule run's and a queued
     /// instruction's. `checksAgentOnTerminal`: also list the terminal's processes for an agent behind a shell (before
-    /// typing only; it lists every process). `enterAt`: when Return was pressed, to see the agent start.
+    /// typing only). `checksOwnShell`: also whether the shell is the pane's own (a queued shell command). `enterAt`: when Return was pressed, to see the agent start. `late`: how long macOS has been late to
+    /// tell what runs there (#1311).
     @MainActor
-    func typingObservation(_ terminal: TerminalSurface, stability: inout ScreenStability, checksAgentOnTerminal: Bool,
-                           enterAt: Date?, now: Date) -> ScheduleRunTiming.Observation {
+    func typingObservation(_ terminal: TerminalSurface, stability: inout ScreenStability,
+                           late: inout ScheduleRunTiming.LateSpell, checksAgentOnTerminal: Bool,
+                           checksOwnShell: Bool = false, enterAt: Date?, now: Date) -> ScheduleRunTiming.Observation {
         var o = ScheduleRunTiming.Observation()
-        let (foreground, group) = inputForeground(terminal, now: now)
+        let front = inputForegroundInTime(terminal, now: now)
+        let (foreground, group) = (front.foreground, front.group)
+        var isLate = front.late
         let screen = terminal.visibleText()
         o.pane = inputObservation(terminal, screen: screen, foreground: foreground, stability: &stability, now: now)
         o.personTyping = terminal.isComposing
             || terminal.lastKeyDownAt.map { now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet } == true
         if foreground == .shell, let group, checksAgentOnTerminal {
-            o.agentOnTerminal = PaneProcessProbe.agentOnTerminal(of: group)
+            let agent = PaneProcessProbe.agentOnTerminalInTime(of: group)
+            o.agentOnTerminal = agent ?? true
+            isLate = isLate || agent == nil
         }
         // For queued shell commands (#841): the pane's own shell, and its prompt as the shell reported it.
         if foreground == .shell, let group {
-            o.ownShell = PaneProcessProbe.isOwnShell(group)
+            if checksOwnShell {
+                let own = PaneProcessProbe.isOwnShellInTime(group)
+                o.ownShell = own ?? false
+                isLate = isLate || own == nil
+            }
             o.shellPrompt = terminal.shellPromptState
             o.shellIntegration = lastCommand != nil || o.shellPrompt?.atPrompt == true
         }
         if foreground == .agent {
             // Which agent: its process, else what it reports. `agy -p` or `agy update` is a command, not its UI.
-            o.agent = group.flatMap(PaneProcessProbe.agentKind(of:)) ?? agentUsage?.agent
-            if o.agent == .antigravity, let group, !PaneProcessProbe.isInteractiveAntigravity(group) { o.agent = .other }
+            o.agent = front.agent ?? agentUsage?.agent
+            if o.agent == .antigravity, let group {
+                let interactive = PaneProcessProbe.antigravityIsInteractiveInTime(group)
+                if interactive != true { o.agent = .other }
+                isLate = isLate || interactive == nil
+            }
             o.choiceOnScreen = ScheduleRunTiming.showsChoice(screen: screen)
             o.workingOnScreen = PaneReadiness.showsWorking(screen: screen)
             if o.agent == .antigravity {
@@ -465,6 +481,8 @@ extension Pane {
         // Nothing is typed while a switch quits Claude Code or resumes the session (#858).
         o.accountSwitchInProgress = accountSwitch.map { $0.isInProgress || $0.isResuming } ?? false
         o.resumeQueued = resumeRequestedAt != nil && resumeOffer != nil
+        o.lateFor = late.update(late: isLate, at: now)
+        o.hadLateLook = late.sawLate
         if let enterAt, o.agent != .antigravity {
             o.promptSubmitted = agentActivity == .busy || agentSignals.workedSince(enterAt)
         }

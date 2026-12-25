@@ -833,9 +833,9 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Automatic compaction (`ContextWatch`) | the context figure at the threshold, agent idle 5 minutes | 3 tries, 30 minutes apart, 2 hours after one that ran | the pane's own agent reports a figure more than 10 points below the threshold |
 | Carry on after API and network errors (`Recovery`) | the error on screen for 3 minutes | 3 lines an hour, 6 in a row | 30 minutes idle with the input box on screen and no error, or a person typing in the pane |
 | Chat table drawn for its width (`ChatTableWidth`) | the text's width, which its own height changes through a scroll bar that takes room | no limit needed: it is drawn again for a wider place only from 24 points on, more than a scroll bar takes | — |
-| Queued lines (`PaneQueue`) | the agent free | typed once; `enteredAt` is saved before Return, so a line is never typed after a restart too; confirmation gives up after 20 s. The screen is read every 0.3 s, every 2 s while something stays in the way (`PaneLooks`, #1264) | — |
+| Queued lines (`PaneQueue`) | the agent free | typed once; `enteredAt` is saved before Return, so a line is never typed after a restart too; confirmation gives up after 20 s. The screen is read every 0.3 s, every 2 s while something stays in the way (`PaneLooks`, #1264). While macOS is late to tell what runs there: every 2 s, between paste and Return for up to 60 s (`lateWait`, #1311) | — |
 | Told to go on after a restart (`RestartNotes`) | cmds starts and the agent or its jobs were cut off | 3 restarts in a row (saved with the session), then a notification | the agent worked and is idle, an hour or more after it was told |
-| Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front | a new switch |
+| Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front; while macOS is late to tell whether Claude Code quit, a look every 2 s and up to 60 s more (`lateWait`, #1312) | a new switch |
 | Shell started again under a cut-off agent (`ShellRestart`, `ShellRestartCount`) | the shell ended while its agent ran | once in 60 s (sooner: the pane closes); the agent is resumed by itself 3 times in a row, then only offered, with a notification | an hour without a restart, or a person resumes it |
 | Limit message on screen (`SeenLimitLines`) | the scan of the screen: records the limit, offers or makes the account switch | once for each line: it is new again only when its limit is over and one more of it appears while the agent works; in a resumed session that has not worked, only the line of the limit the account still has; not looked at while the view is scrolled up | the next limit |
 | Automatic account switch | a limit just hit | no count: a limited account is left out until its reset, so at most one switch for each other account until then; with none left, an offer | a limit's reset |
@@ -843,7 +843,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Stall notice (`StallNotice`) | a pane found stalled, once a minute | no count: one waiting line for each stall and 10 in all, told again after an hour at the earliest (a full context only once; an idle agent too, unless asked for) | the stall is over |
 | Deleted file in a preview (`FileWatcher`) | the file is gone | no count: a look at the path, one pending, until it can be opened or the pane closes; loaded again at the deletion, when it can be opened, and once when it is there but cannot be read | — |
 | `git` and `gh` in the sidebar | the metadata scan, for folders on show | no count: `git` every 15 s for a folder, 5 minutes after one that did not answer; `gh` every 2 minutes for a branch, 10 after a failure, 2 at a time; both only read, and give up after 2 and 15 s | — |
-| Schedules | the schedule's time (see [Schedules](#schedules)) | one run; typed once, Return once | the next time |
+| Schedules | the schedule's time (see [Schedules](#schedules)) | one run; typed once, Return once; while macOS is late to tell what runs in the pane, a look every 2 s for up to 60 s (`lateWait`, #1311) | the next time |
 | GPU frame of the own terminal engine (`VTScreenRenderer`) | a frame that could not be drawn | 5 more tries, 100 ms apart | the next change to draw |
 | Lock at a password prompt, own terminal engine (`VTScreenRenderer.watchPrompt`) | an image shown while the program hides what is typed | no count: a look every 200 ms, one pending at a time; ends when the program shows its keys again, the images are released or the pane is gone. It only reads the terminal's mode, and draws once at the end | the next such image |
 | Animation of an image, own terminal engine (`VTScreenRenderer.play`) | an image shown with an animation in the viewport that has a next frame | no count: as long as the program said (for ever, if it said so), 120 frames a second at most, one pending at a time; ends when the animation is over, stopped, deleted or scrolled away, with the images (a pane nobody sees) or the pane | the next image that shows it |
@@ -914,14 +914,32 @@ dSYM. To try it,
 `debug.block_main {seconds}` holds the main thread of a DEBUG build.
 
 On a Mac under heavy load macOS once took 45 seconds to answer a `sysctl` about another program (#1291), most likely the one
-for its process record. What cmds does then for a new agent process is read on another queue. macOS reads the arguments and
-environment a program was started with (`KERN_PROCARGS2`) from that program's memory, which may be swapped out, so `PaneProcessProbe` lets the main thread wait for them half a second at most
-(`BoundedRead`; until the answer is there, the same program is late at once and others get 50 ms). A program that answered within 5 ms in the last 2 seconds is asked on the main thread itself, without
-that limit (handing every question to another thread cost CPU); only that it was prompt is remembered, never its answer.
-Process records (`kinfo`) are still read on the main thread without a limit. Late is not "no agent": the foreground is
-`.unknown`, nothing is typed, and closing the pane asks first, an account
-switch waits. The options for resuming a session are read on another queue
-(`readLaunchFlags`). `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` in a DEBUG build makes macOS seem to take 20 s for every `bash`.
+for its process record. Every such question `PaneProcessProbe` asks on the main thread now has a limit of half a second
+(`BoundedRead`; until the answer is there, the same question is late at once and others get 50 ms):
+
+| Question | Asked for | Read by |
+|---|---|---|
+| Arguments and environment (`KERN_PROCARGS2`), from the program's memory, which may be swapped out | Which agent a program is, its account, its background commands | `startData` |
+| Process record (`KERN_PROC_PID`), also of another user's program | `login`, which starts a terminal's shell and runs as root | `ProcessRecords.program` (CmdsCore, #1301) |
+| The records of one terminal (`KERN_PROC_TTY`), one question instead of one for each program on the Mac | An agent behind a shell | `ProcessRecords.onTerminal` |
+
+Arguments that came within 5 ms in the last 2 seconds are asked for on the main thread itself, without that limit (handing
+every such question to another thread cost CPU); only that they were prompt is remembered, never the answer. Records always
+have the limit. `proc_pidinfo`,
+`proc_pidpath` and `proc_listchildpids` have no limit: they are system calls of their own, not `sysctl`, copy what the
+kernel holds about the program without reading its memory, and were never seen late; they are asked on every report of an agent.
+
+Late is not "no agent": the foreground is `.unknown`, cmds types nothing by itself, closing the pane asks first when the
+arguments are late (a pane started with a command asks only for an agent that reports), and an account switch waits; a pane whose agent last reported as Claude Code still moves to the other account with the rest. A report whose
+sender cannot be placed in time counts as not the pane's own; text sent into a pane that shows a question is refused then
+(`late`), since it may come from an agent. A schedule run, and a queued line between its paste and Return, look again for up
+to a minute (`ScheduleRunTiming.lateWait`, timed by `LateSpell` from the first late look, #1311); after that the usual
+rules decide, and nothing is typed on a late look. A queued line that is not pasted yet stays in its queue. An
+account switch that is quitting Claude Code neither presses Ctrl-C nor gives up during such a minute, and `cmds team answer`
+waits out three late looks in all, 2 s each (#1312). What cmds does for a new agent process is read on another
+queue, and so are the options for resuming a session (`readLaunchFlags`); there an answer takes as long as macOS does.
+In a DEBUG build `CMDS_DEBUG_SLOW_ARGUMENTS=bash:20` makes macOS seem to take 20 s for the arguments of every `bash`, and
+`CMDS_DEBUG_SLOW_RECORDS=FILE` as many seconds as the file says for every process record, while the file is there.
 
 ## iOS companion sync
 
