@@ -5,7 +5,9 @@
    scripts/ci/repeats.tsv. A number that differs fails: answer the four questions (trigger, stop, re-entrancy, limit), add the
    answer to the design's table when it can repeat, then run this script with --update and write in the file's note what
    it is ("once: …" or the table's row).
-2. Each guard is still called by the app and still has its test, so a loop cannot come back by a guard being left out.
+2. No page of a browser pane loads before the sign-ins kept over a restart are back (#1314): the browser's sources make
+   `PaneWebView`, never a plain `WKWebView`.
+3. Each guard is still called by the app and still has its test, so a loop cannot come back by a guard being left out.
 
 Usage: repeats_check.py [--update]
 """
@@ -104,6 +106,9 @@ def main():
             problems.append(f"{path}: {number} places act later or again, {old} are listed")
         elif note.startswith("TODO") or not note.strip():
             problems.append(f"{path}: its note in scripts/ci/repeats.tsv is not written")
+    for path in sorted((ROOT / "App/Sources/Browser").rglob("*.swift")):
+        if re.search(r"\bWKWebView(?:\.init)?\(", code(path.read_text(encoding="utf-8"))):
+            problems.append(f"{path.relative_to(ROOT)}: makes a WKWebView; use PaneWebView, which waits for the kept sign-ins (#1314)")
     tests = "\n".join(code(p.read_text(encoding="utf-8")) for p in (ROOT / TESTS).glob("*.swift"))
     for path, call, test in GUARDS:
         file = ROOT / path

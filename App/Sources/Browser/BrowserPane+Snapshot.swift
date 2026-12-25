@@ -167,7 +167,7 @@ private final class CaptureWebView: NSObject, WKNavigationDelegate {
 
     init(size: ViewportSize, configuration: WKWebViewConfiguration, userAgent: String?, appearance: NSAppearance?) {
         let frame = NSRect(x: 0, y: 0, width: size.width, height: size.height)
-        webView = WKWebView(frame: frame, configuration: configuration)
+        webView = PaneWebView(frame: frame, configuration: configuration)
         webView.customUserAgent = userAgent
         webView.appearance = appearance
         window = RenderOnlyWindow(offscreenAt: NSPoint(x: -30_000, y: -30_000), size: frame.size)
