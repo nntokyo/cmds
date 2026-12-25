@@ -8,9 +8,10 @@ extension BrowserPane {
     /// store loads the page again there. Back / forward history is lost, like a suspended tab.
     func setProfile(_ name: String?) {
         guard name != profile else { return }
-        let page = pendingURL == nil ? (loadFailure?.url ?? webView.url) : nil
+        let page = pendingURL == nil ? currentURL : nil
         profile = name
         sharedSignIn = nil
+        signedOutSite = nil
         replaceWebView(dataStore: BrowserProfiles.store(for: name))
         if let page, Self.isWebPage(page) {
             if page.isFileURL {

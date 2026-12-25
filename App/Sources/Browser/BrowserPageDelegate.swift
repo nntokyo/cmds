@@ -183,7 +183,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         let size = BrowserPopupSize.clamped(width: features.width?.doubleValue, height: features.height?.doubleValue,
                                             available: screen)
         // WebKit requires the configuration it passes (it links the new page to its opener).
-        let child = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        let child = PaneWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
         child.customUserAgent = opener.customUserAgent
         child.appearance = opener.appearance
         child.allowsMagnification = true
@@ -388,6 +388,10 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
                windowChain.opens(url, for: pane) {
                 NSWorkspace.shared.open(url)
             }
+            return decisionHandler(.cancel)
+        }
+        // A script that leaves the empty page before the last run's sign-ins are back (`PaneWebView` holds cmds' own loads).
+        if !SessionCookies.shared.isReady, ["http", "https"].contains(navigationAction.request.url?.scheme?.lowercased()) {
             return decisionHandler(.cancel)
         }
         if navigationAction.targetFrame?.isMainFrame == true, webView === pane?.webView {

@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Debug builds and isolated instances are never reopened by macOS at login ("Reopen windows when logging
         // back in", #247): it would start them without the environment they were started with.
         if CmdsEnv.isDevelopmentBuild || CmdsEnv.supportDirectoryOverride() != nil { NSApp.disableRelaunchOnLogin() }
+        // Before the first pane: pages wait for the sign-ins kept over the restart (#1314).
+        SessionCookies.shared.restoreAtLaunch()
         windowController = MainWindowController(controller: controller)
         router = CommandRouter(controller: controller, windowController: windowController)
         NSApp.mainMenu = MainMenu.build(router: router)
@@ -174,6 +176,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var quitWithoutConfirmation = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Asked again while the sign-ins are written: the first answer ends cmds, nothing is asked once more.
+        if SessionCookies.shared.isSaving { return .terminateLater }
+        let answer = quitAnswer()
+        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s.
+        guard answer == .terminateNow,
+              SessionCookies.shared.saveBeforeQuit({ sender.reply(toApplicationShouldTerminate: true) }) else { return answer }
+        return .terminateLater
+    }
+
+    private func quitAnswer() -> NSApplication.TerminateReply {
         let edited = RemoteEdits.shared.namesNotUploaded
         if !edited.isEmpty, !Self.quitWithoutConfirmation {
             let alert = NSAlert()

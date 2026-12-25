@@ -1,5 +1,6 @@
 import AppKit
 import CmdsCore
+import LocalAuthentication
 
 /// The tabs of Settings.
 enum SettingsTab: String {
@@ -52,6 +53,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let bookmarkSourcePopup = NSPopUpButton()
     private let chromeProfilePopup = NSPopUpButton()
     private let suspendTabsPopup = NSPopUpButton()
+    private let keepSignInsPopup = NSPopUpButton()
     private let longCommandPopup = NSPopUpButton()
     /// Why Chrome's bookmarks cannot be shown (empty when they can), and the button to Privacy & Security.
     private let chromeProblemNote = SettingsWindowController.note("")
@@ -313,6 +315,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 : String(localized: "After \(minutes) minutes", comment: "Settings › Browser › Suspend background tabs"))
             suspendTabsPopup.lastItem?.representedObject = minutes
         }
+        for choice in [SessionCookies.Choice.afterUpdates, .always, .never] {
+            keepSignInsPopup.addItem(withTitle: Self.keepSignInsTitle(choice))
+            keepSignInsPopup.lastItem?.representedObject = choice.rawValue
+        }
+        keepSignInsPopup.target = self
+        keepSignInsPopup.action = #selector(keepSignInsChanged)
         suspendTabsPopup.target = self
         suspendTabsPopup.action = #selector(suspendTabsChanged)
         for seconds in LongCommand.choices {
@@ -389,6 +397,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, workspaceProfilesCheckbox],
             [NSGridCell.emptyContentView, workspaceProfilesNote],
             [NSGridCell.emptyContentView, loginProfilesButton],
+            [Self.label(String(localized: "Keep short sign-ins:", comment: "Settings › Browser › Sign-ins (#1314)")), keepSignInsPopup],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "Some sites sign you out whenever the browser quits. cmds can carry these sign-ins over a restart, encrypted and for one use. Doing so whenever cmds quits is less safe: whoever opens cmds within 3 days, an agent too, is still signed in. A sign-in is kept for 7 days at most. One you signed out of does not come back, and after a crash you sign in again.", comment: "Settings › Browser › Sign-ins (#1314)"))],
             [Self.header(String(localized: "Passwords", comment: "Settings › Browser: section")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, offerPasswordsCheckbox],
             [NSGridCell.emptyContentView, passwordAuthCheckbox],
@@ -894,6 +904,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             suspendTabsPopup.lastItem?.representedObject = minutes
         }
         suspendTabsPopup.selectItem(at: max(0, suspendTabsPopup.indexOfItem(withRepresentedObject: minutes)))
+        keepSignInsPopup.isEnabled = SessionCookies.shared.isAvailable
+        keepSignInsPopup.selectItem(at: keepSignInsPopup.indexOfItem(withRepresentedObject: (SessionCookies.shared.choice ?? .never).rawValue))
         let seconds = settings.longCommandSeconds
         if longCommandPopup.indexOfItem(withRepresentedObject: seconds) < 0 {
             longCommandPopup.addItem(withTitle: Self.longCommandTitle(seconds))
@@ -1114,6 +1126,31 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         formatter.allowedUnits = [.hour, .minute, .second]
         let span = formatter.string(from: TimeInterval(seconds)) ?? "\(seconds) s"
         return String(localized: "After \(span) or more", comment: "Settings › General › Notify when a command finishes; argument like 30 seconds")
+    }
+
+    private static func keepSignInsTitle(_ choice: SessionCookies.Choice) -> String {
+        switch choice {
+        case .afterUpdates: String(localized: "After an update of cmds", comment: "Settings › Browser › Keep short sign-ins")
+        case .always: String(localized: "Whenever cmds quits or the Mac restarts", comment: "Settings › Browser › Keep short sign-ins")
+        case .never: String(localized: "Never", comment: "Settings › Browser › Keep short sign-ins")
+        }
+    }
+
+    /// The weaker choice needs the person: Touch ID or the Mac's password.
+    @objc private func keepSignInsChanged() {
+        guard let new = (keepSignInsPopup.selectedItem?.representedObject as? String).flatMap(SessionCookies.Choice.init),
+              new != SessionCookies.shared.choice else { return }
+        keepSignInsPopup.isEnabled = false
+        Task { @MainActor in
+            let reason = String(localized: "keep browser sign-ins whenever cmds quits",
+                                comment: "Touch ID prompt; macOS shows it after “cmds is trying to”")
+            var allowed = true
+            if new == .always {
+                allowed = (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
+            }
+            if allowed, !(await SessionCookies.shared.choose(new)) { NSSound.beep() }
+            refresh()
+        }
     }
 
     @objc private func suspendTabsChanged() {

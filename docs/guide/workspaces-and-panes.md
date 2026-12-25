@@ -462,7 +462,10 @@ signed in like the pages beside it.
 When a page in the **shared** data is on a site signed in there (X, Amazon, GitHub, Google, note, Facebook, Instagram,
 LinkedIn, told by their sign-in cookies), the pane says "Shared sign-ins: X is signed in here for every workspace,
 maybe as another workspace's account" with **Use This Workspace's Profile**, and agents get the same warning with
-`browser_url` and every page action. Profiles and their sign-ins are kept across relaunches, and Export / Import Workspaces
+`browser_url` and every page action. When such a site is signed **out** in the pane's profile but signed in in another
+profile used since cmds started, the pane names that profile and offers **Switch Profile**. Agents are not told which: they
+get a warning to ask you, and not to switch by themselves. Profiles and their sign-ins are kept across relaunches
+([short ones](#sign-ins-that-end-when-cmds-quits) with limits), and Export / Import Workspaces
 keep each pane's profile name (the sign-ins themselves stay on the Mac).
 
 - The person button left of the address bar shows the pane's profile (just the icon for the shared data). Its menu
@@ -488,6 +491,29 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
   (Default)** or a profile; panes already open keep theirs. A profile made with an old name after a rename starts
   empty: it never gets the renamed profile's sign-ins. Renaming and the workspace choice are only in this window, not
   in the CLI, the API or MCP.
+
+### Sign-ins that end when cmds quits
+
+Some sites give their sign-in no date, which means "until the browser quits". WebKit forgets these when cmds ends, so you
+had to sign in again after each restart. **Settings › Browser › Keep short sign-ins** says when cmds carries them over:
+
+| Choice | What happens |
+|---|---|
+| **After an update of cmds** (at first) | kept over the restart in which cmds installs its own update, if the new version starts within 1 hour |
+| **Whenever cmds quits or the Mac restarts** | kept over every normal quit, if cmds starts again within 3 days. This is less safe: whoever opens cmds in that time, an agent too, is still signed in. Choosing it needs Touch ID or your password |
+| **Never** | they end with cmds |
+
+- The copy is encrypted, readable only by your Mac user, left out of backups, and used once: it is deleted before a sign-in
+  is put back, or when it is too old at the next launch. A site you signed out of before cmds quit stays signed out.
+- A sign-in is carried on for 7 days at most, counted from the first restart it was kept over, then you sign in again.
+  Signing in again earlier does not start the 7 days anew. If you sign in again after they are
+  over, that sign-in is kept only after one more restart of cmds.
+- After a crash, Force Quit or a power cut you sign in again. So you do on sites that also allow their sign-in without
+  https: cmds does not copy those.
+- The choice is made in this window only: cmds has no command, socket method or MCP tool for it. A program that
+  runs as you can still delete or damage the choice; then nothing is kept until you choose again.
+  If cmds only beeps when you choose, another program has put its own entry there: delete the entry that begins with
+  "cmds keeps browser sign-ins after quitting" in the app Keychain Access, then choose again.
 
 ### Pages that do not load, sign-in and crashes
 

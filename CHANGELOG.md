@@ -7,6 +7,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.172.2] - 2026-12-26
+Mac only; no iPhone/iPad release.
+
+### Added
+
+- Browser (#1314): when a site such as X or GitHub is signed out in a pane's login profile but signed in in another one, the pane
+  says which and offers to switch. Agents are only told to ask you.
+- When cmds has not found an agent's input box for 3 minutes and text waits for it, the pane says so, with how many queued
+  instructions wait, and one notification tells you to check the pane (#1320). Before, only `cmds queue list` gave the reason.
+
+### Fixed
+
+- Browser (#1314): most sign-ins that a site keeps only until the browser quits survive the restart of a cmds update, for up
+  to 7 days (not those that a site also sends without https). In Settings › Browser › Keep short sign-ins you can also keep
+  them whenever cmds quits (less safe, off at first), or never. The update to this version itself does not keep them yet: the
+  version before has to do it, so it works from the next update on.
+- Browser (#1325): removing a login profile no longer ends cmds when no browser pane was opened since cmds started.
+
 ## [0.172.1] - 2026-12-25
 
 ### Added

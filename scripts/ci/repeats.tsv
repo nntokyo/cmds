@@ -45,6 +45,7 @@ App/Sources/Browser/ChromeBookmarksBar.swift	3	no timer: bar rebuilt when the bo
 App/Sources/Browser/DirectoryWatcher.swift	1	table: ReloadGuard (the watch itself)
 App/Sources/Browser/OffscreenRenderHost.swift	1	one shot: 0.5 s wait to paint before a snapshot off screen
 App/Sources/Browser/ResponsiveView.swift	6	table: FrameBounce; file:// page: one reload per change of the file (FileSignature); Reload by a person
+App/Sources/Browser/SessionCookies.swift	2	one shots of 3 s, one at launch and one at quit (a Timer: the main queue may stand still then): pages load, or cmds ends, without the kept sign-ins
 App/Sources/Dashboard/ConsoleViewController.swift	3	3 s timer while the console shows, no reads out of view; one shots 0.15 s and 3.1 s
 App/Sources/Dashboard/ConsoleWorkspaces.swift	1	one shot: looks 15 s after a Start whether the agent runs
 App/Sources/Dashboard/DashboardWindowController.swift	3	3 s timer to windowWillClose, no reads out of view; one shots 0.15 s and 3.1 s

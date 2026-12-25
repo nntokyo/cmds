@@ -29,4 +29,12 @@ final class SharedSignInTests: XCTestCase {
         let amazon = try XCTUnwrap(SharedSignIn.site(forHost: "www.amazon.co.jp"))
         XCTAssertTrue(SharedSignIn.isSignedIn(amazon, cookies: [("at-acbjp", ".amazon.co.jp")]))
     }
+
+    func testAnAgentIsToldToAskAndNotToSwitch() {
+        let warning = SharedSignIn.warning(signedOut: "X", shared: nil)
+        XCTAssertEqual(warning, "X seems to be signed out in this pane's login profile. If the task needs an account, do not switch "
+            + "the profile yourself: ask the user which login profile to use.")
+        XCTAssertTrue(SharedSignIn.warning(signedOut: nil, shared: "X")?.contains("shared browser sign-ins") == true)
+        XCTAssertNil(SharedSignIn.warning(signedOut: nil, shared: nil))
+    }
 }

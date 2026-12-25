@@ -30,6 +30,10 @@ final class Updater: NSObject {
     private(set) var status = Status.starting
     /// The version Sparkle downloaded and installs when cmds quits (`cmds doctor`).
     private(set) var readyOnQuit: String?
+    /// Sparkle is about to replace cmds now (Install and Relaunch).
+    private var isInstalling = false
+    /// Whether another version of cmds takes this one's place when it quits now (`SessionCookies`).
+    var installsAtQuit: Bool { readyOnQuit != nil || isInstalling }
     private nonisolated let testFeedURL: String?
     private var controller: SPUStandardUpdaterController?
     /// Tries made since a daily check failed without a network (`UpdateCheckRetry`).
@@ -144,6 +148,7 @@ extension Updater: SPUUpdaterDelegate {
 
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
         keepChecksOfTheAppInUse()
+        MainActor.assumeIsolated { isInstalling = true }
     }
 
     /// A background check that failed without a network is tried again (`UpdateCheckRetry`): Sparkle would wait a day.
@@ -155,6 +160,8 @@ extension Updater: SPUUpdaterDelegate {
     }
 
     private func checkFinished(background: Bool, error: NSError?) {
+        // An installation that was given up: the next quit is a usual one again.
+        if error != nil { isInstalling = false }
         retryTimer?.invalidate()
         retryTimer = nil
         guard background, let error, let delay = UpdateCheckRetry.retryDelay(after: error, attempt: retryAttempts) else {

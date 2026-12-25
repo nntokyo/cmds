@@ -116,6 +116,26 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   Paths are filtered by `BrowserWatch.isIgnored` (the `file://` page's own folder
   is exempt from the folder rules) and a `WatchDebounce` (0.3 s trailing, 2 s ceiling) schedules `reload()` (all
   frames in the responsive view). Not saved in session.json or bundles; no sync protocol change.
+- **Sign-ins kept over a restart** (#1314; `Browser/SessionCookies.swift`, rules and file format in
+  `CmdsCore/SessionCookieCopy.swift`, file and key in `SessionCookieVault.swift`): WebKit forgets cookies without a date when the process ends. `applicationShouldTerminate`
+  copies the undated `Secure` ones of all stores, when Sparkle installs at this quit or the person chose every quit, into
+  `session-cookies/copy` (AES-GCM; 0600 in a 0700 folder; no backup). Its key, made for each copy, is in the Keychain. At launch
+  file and key are deleted **before** a cookie is put back, so a copy works once; age, build and choice are checked by the pure
+  type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`
+  refuses a plain `WKWebView` there). Launch and quit each wait 3 s at most; every failure means "sign in again", never an old
+  sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
+  Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
+  the copy a missing choice counts as none: nothing is kept until the person chooses again. An
+  item another program made can be written but neither read nor deleted by cmds, so a new choice is read back before it counts. The file is deleted before the
+  Keychain is asked anything. `lock` lets only one cmds use the folder. A cookie whose protection (HttpOnly, SameSite, domain)
+  would not come back the same is left out.
+  AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
+  task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
+  Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
+  isolated one, for its login profiles only, never for the shared data.
+- **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`
+  the person's notice names the other profile; `warning` for agents never does, or a page's text could steer an agent into another
+  account. Only stores already open are asked.
 - **Browser screenshots** (`Browser/BrowserPane+Snapshot.swift`, params and answer in `CmdsCore/BrowserSnapshot.swift`;
   #169): the visible page is `takeSnapshot`. `takeSnapshot` paints only what is on screen (a rect below the fold comes
   out blank), so a full page or an element is WebKit's PDF of the view (`pdf(configuration:)`; no rect = the whole
@@ -840,6 +860,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Limit message on screen (`SeenLimitLines`) | the scan of the screen: records the limit, offers or makes the account switch | once for each line: it is new again only when its limit is over and one more of it appears while the agent works; in a resumed session that has not worked, only the line of the limit the account still has; not looked at while the view is scrolled up | the next limit |
 | Automatic account switch | a limit just hit | no count: a limited account is left out until its reset, so at most one switch for each other account until then; with none left, an offer | a limit's reset |
 | Schedule at a limit's reset (`ScheduleCalendar`) | the reset of a recorded limit | one run for each reset (a repeating one: the resets after the last one handled); its own work may use the limit up again, as with any schedule that repeats: it ends with the schedule's end date or by turning it off | the next reset |
+| Bar and notification for text that waits for an input box (`InputBoxWait`) | each look of the queue and of a run that waits | one notification for each wait; coming and going of the box or of the text is no new wait | text typed into the pane, or 12 hours without such a wait |
 | Stall notice (`StallNotice`) | a pane found stalled, once a minute | no count: one waiting line for each stall and 10 in all, told again after an hour at the earliest (a full context only once; an idle agent too, unless asked for) | the stall is over |
 | Deleted file in a preview (`FileWatcher`) | the file is gone | no count: a look at the path, one pending, until it can be opened or the pane closes; loaded again at the deletion, when it can be opened, and once when it is there but cannot be read | — |
 | `git` and `gh` in the sidebar | the metadata scan, for folders on show | no count: `git` every 15 s for a folder, 5 minutes after one that did not answer; `gh` every 2 minutes for a branch, 10 after a failure, 2 at a time; both only read, and give up after 2 and 15 s | — |

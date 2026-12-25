@@ -137,7 +137,8 @@ A schedule types only where it may, and only once:
   itself (#775). Once you have
   answered and the session is there, the prompt goes in ("continue" after an account switch or a restart included).
   A screen with neither a question nor an input box cmds can read is waited for 30 minutes only, then the run fails
-  ("the agent's input box was not found"), so it does not hold the pane for hours. Claude Code's question about a
+  ("the agent's input box was not found"), so it does not hold the pane for hours. After 3 minutes
+  the pane shows a bar and one notification asks you to check it. Claude Code's question about a
   session of another account (resumed under a different login: exit, change login or copy it) fails the run at once,
   with that reason, so you are told and choose in the pane (#787). A prompt Claude Code answers with its expired
   sign-in line ("Please run /login"; read from the session's transcript within 5 seconds of Return) fails the run

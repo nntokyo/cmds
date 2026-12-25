@@ -34,7 +34,10 @@ enum BrowserProfiles {
 
     /// The data store of `name` (listed from then on), or the default one for nil.
     static func store(for name: String?) -> WKWebsiteDataStore {
-        guard let name else { return .default() }
+        guard let name else {
+            usesSharedStore = true
+            return .default()
+        }
         let known = catalog.contains(name)
         let identifier = catalog.store(for: name)
         if !known { save() }
@@ -42,6 +45,25 @@ enum BrowserProfiles {
         let store = WKWebsiteDataStore(forIdentifier: identifier)
         stores[name] = store
         return store
+    }
+
+    /// Whether a pane used the shared data since the launch.
+    private static var usesSharedStore = false
+
+    /// The stores in use since the launch, by identifier (nil: the shared data): only these can hold undated cookies.
+    static func openStores(withShared: Bool) -> [(id: UUID?, store: WKWebsiteDataStore)] {
+        let profiles: [(id: UUID?, store: WKWebsiteDataStore)] = stores.compactMap { name, store in
+            catalog.stores[name].map { ($0, store) }
+        }
+        return withShared && usesSharedStore ? [(nil, .default())] + profiles : profiles
+    }
+
+    static func name(ofStore id: UUID) -> String? { catalog.stores.first { $0.value == id }?.key }
+
+    /// The store of a listed profile (nil: the shared data); nil when no profile has it any more.
+    static func openStore(withID id: UUID?) -> WKWebsiteDataStore? {
+        guard let id else { return store(for: nil) }
+        return name(ofStore: id).map { store(for: $0) }
     }
 
     /// Lists a new profile without opening its store; false when the name is taken.
@@ -66,10 +88,14 @@ enum BrowserProfiles {
     /// before each attempt, and no pane can move to the profile meanwhile (`isRemoving`). When WebKit refuses (a web
     /// view of the profile is still alive), the profile stays listed and the error is thrown.
     static func remove(_ name: String, unused: () -> Bool) async throws {
+        await SessionCookies.shared.ready()
         try checkStoresAreKnown()
         guard let identifier = catalog.stores[name] else { throw RPCError.notFound("no profile named \"\(name)\"") }
         guard removing.insert(name).inserted else { throw RPCError.invalidParams("profile \"\(name)\" is being removed") }
         defer { removing.remove(name) }
+        // WebKit's class method below does not start WebKit: before any store or web view exists in this run, its answer
+        // has no main run loop to go to and the app ends (#1325). Any store starts it.
+        _ = WKWebsiteDataStore.default()
         // A pane closed just before keeps the store busy in WebKit's network process for a moment: try for a few
         // seconds before giving up. Each try checks that the name still means the same store and nothing uses it.
         var attempt = 0
@@ -119,6 +145,7 @@ enum BrowserProfiles {
 
     /// Deletes every kind of data of `sites` (their names) in `store`: their sign-ins there end.
     static func removeData(of sites: Set<String>, in store: WKWebsiteDataStore) async {
+        await SessionCookies.shared.ready()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let records = await store.dataRecords(ofTypes: types).filter { sites.contains($0.displayName) }
         guard !records.isEmpty else { return }
