@@ -16,6 +16,7 @@ setting a person changes there meanwhile. Dates keep whole seconds.
 Its exit status is COMMAND's. `--domain NAME` is for the tests of this program (test_update_test.py).
 """
 import argparse
+import contextlib
 import fcntl
 import os
 import plistlib
@@ -32,16 +33,12 @@ OLD = 6 * 3600
 
 def defaults(*arguments):
     """In a session of its own: Ctrl-C in the terminal does not end it halfway."""
-    return subprocess.run(["/usr/bin/defaults", *arguments], capture_output=True, check=True, start_new_session=True).stdout
+    return subprocess.run(["/usr/bin/defaults", *arguments], stdout=subprocess.PIPE, check=True, start_new_session=True).stdout
 
 
 def settings(domain):
-    """The domain's SU* keys; an error when they cannot be read, so that nothing is ever taken for "none"."""
-    found = {key: value for key, value in plistlib.loads(defaults("export", domain, "-")).items() if key.startswith("SU")}
-    if not found:
-        # `defaults export` answers with nothing for a domain it does not know: never delete by such an answer.
-        sys.exit(f"{domain} has no SU* setting: it was not read, or cmds never ran here")
-    return found
+    """The domain's SU* keys. None: also what `defaults export` answers for a domain it does not know."""
+    return {key: value for key, value in plistlib.loads(defaults("export", domain, "-")).items() if key.startswith("SU")}
 
 
 def put_back(domain, before):
@@ -101,19 +98,28 @@ def main():
     left = finish(options.domain)
     if left is not None:
         print(f"put back from a test that was cut off: {', '.join(left) or 'nothing had changed'}", file=sys.stderr)
+    before = settings(options.domain)
+    if not before:
+        # Never delete by such an answer afterwards.
+        sys.exit(f"{options.domain} has no SU* setting: it was not read, or cmds never ran here")
     child = None
     pending = []
+
+    def tell(number):
+        # The whole group: a shell alone would wait for the program it runs, or leave it running.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(child.pid, number)
 
     def stop(number, _frame):
         if child is None:
             pending.append(number)
         elif child.poll() is None:
-            child.send_signal(number)
+            tell(number)
 
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, stop)
     part = file.with_suffix(".part")
-    part.write_bytes(plistlib.dumps(settings(options.domain)))
+    part.write_bytes(plistlib.dumps(before))
     part.rename(file)
 
     status = 127
@@ -121,7 +127,7 @@ def main():
         # In a session of its own: Ctrl-C reaches it once, through `stop`.
         child = subprocess.Popen(command, start_new_session=True)
         for number in pending:
-            child.send_signal(number)
+            tell(number)
         status = child.wait()
     except OSError as error:
         print(f"{command[0]}: {error.strerror}", file=sys.stderr)

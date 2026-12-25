@@ -107,6 +107,24 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(127, run.returncode)
         self.assertEqual(self.before, self.read())
 
+    def test_a_stop_reaches_what_a_script_runs(self):
+        for number in (signal.SIGINT, signal.SIGTERM):
+            run = self.start(self.change + f"sleep 15; defaults write {self.domain} SULate x")
+            self.wait_until_changed()
+            time.sleep(0.3)
+            begin = time.time()
+            run.send_signal(number)
+            run.communicate(timeout=30)
+            self.assertLess(time.time() - begin, 10)
+            self.check_put_back()
+            self.defaults("write", "Other", "mine")
+
+    def test_every_setting_deleted(self):
+        run = self.start(f"defaults delete {self.domain}")
+        error = run.communicate()[1]
+        self.assertEqual(0, run.returncode, error)
+        self.assertEqual({k: v for k, v in self.before.items() if k != "Other"}, self.read())
+
     def test_killed_and_put_back_by_the_next_one(self):
         run = self.start(self.change + "exec sleep 2")
         self.wait_until_changed()
