@@ -2,34 +2,76 @@ import CmdsCore
 import Foundation
 
 extension MCPServer {
+    /// `profile`, `temporary` and `newProfile` of browser_open and browser_profile. A name no profile has is refused by the
+    /// app unless `newProfile` is true (#1331): agents made one for every check. An older app ignores that and makes it.
+    /// Returns whether temporary data was asked for.
+    private func addProfile(_ arguments: JSONValue, to params: inout [String: JSONValue?]) throws -> Bool {
+        let temporary = try flag("temporary", in: arguments)
+        let newProfile = try flag("newProfile", in: arguments)
+        if let profile = arguments["profile"]?.stringValue {
+            guard !temporary || profile.isEmpty else { throw ToolError(message: "give either profile or temporary, not both") }
+            if !temporary {
+                params["profile"] = .string(try toolArguments { try BrowserProfile.change(profile) ?? "" })
+                params["newProfile"] = .bool(newProfile)
+            }
+        }
+        if temporary { params["temporary"] = .bool(true) }
+        return temporary
+    }
+
+    /// A `"true"` in quotes read as no would open a page meant to be temporary in the sign-ins that are kept.
+    private func flag(_ key: String, in arguments: JSONValue) throws -> Bool {
+        switch arguments[key] {
+        case nil, .null?: return false
+        case .bool(let value)?: return value
+        default: throw ToolError(message: "\(key) must be true or false")
+        }
+    }
+
+    private static func createdProfileNote(_ result: JSONValue) -> String {
+        guard let name = result["createdProfile"]?.stringValue else { return "" }
+        return " Made the login profile \"\(name)\"; it is kept until the user removes it."
+    }
+
     /// The browser_* tools; nil for another tool.
     func runBrowserTool(_ name: String, _ arguments: JSONValue) throws -> [JSONValue]? {
         switch name {
         case "browser_open":
             var params: [String: JSONValue?] = ["pane": envPane.json, "url": .string(try argument(arguments, "url")),
                                                 "focus": .bool(false), "reuse": .bool(true)]
-            if let profile = arguments["profile"]?.stringValue {
-                params["profile"] = .string(try toolArguments { try BrowserProfile.change(profile) ?? "" })
-            }
+            let temporary = try addProfile(arguments, to: &params)
             let result = try call("browser.open", params, Self.requestTimeout)
             let id = try recordOpenedPane(result)
             lastBrowserPane = id
+            if temporary {
+                guard let name = result["profile"]?.stringValue, BrowserProfile.isTemporary(name) else {
+                    throw ToolError(message: "Opened browser pane \(id), but this cmds app has no temporary data (update cmds): "
+                                    + "the page may use sign-ins that are kept. Close it with close_pane if it must not.")
+                }
+                return [Self.text("Opened browser pane \(id) with temporary data, signed in nowhere. It is gone when its last pane "
+                                  + "closes. To open another page with the same data, pass profile \"\(name)\".")]
+            }
             if case .string(let wanted)?? = params["profile"], !wanted.isEmpty, result["profile"]?.stringValue != wanted {
                 throw ToolError(message: "Opened browser pane \(id), but this cmds app has no login profiles (update cmds): "
                                 + "the page uses the shared data.")
             }
-            return [Self.text("Opened browser pane \(id).")]
+            return [Self.text("Opened browser pane \(id)." + Self.createdProfileNote(result))]
         case "browser_profile":
             guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
             let target = nonEmpty(arguments["pane"]?.stringValue) ?? envPane
             var params: [String: JSONValue?] = ["pane": .string(target), "openedBy": .string(envPane)]
-            if let profile = arguments["profile"]?.stringValue {
-                params["profile"] = .string(try toolArguments { try BrowserProfile.change(profile) ?? "" })
-            }
+            let temporary = try addProfile(arguments, to: &params)
             let result = try newMethod("browser.profile") { try call("browser.profile", params, Self.requestTimeout) }
             let state = try decode(result, as: BrowserProfileState.self, what: "profile")
+            if temporary, !BrowserProfile.isTemporary(state.profile) {
+                throw ToolError(message: "This cmds app has no temporary data (update cmds): nothing was changed.")
+            }
             let whose = target == envPane ? "Pages opened from your terminal use" : "\(target) uses"
-            var lines = ["\(whose) the login profile \(BrowserProfile.label(state.profile))."]
+            var lines = [state.automatic == true
+                ? "No login profile is set for your terminal: pages you open use the one of your workspace. Nothing needs to be set."
+                : BrowserProfile.isTemporary(state.profile)
+                ? "\(whose) temporary data (\(BrowserProfile.label(state.profile))), gone when its last pane closes."
+                : "\(whose) the login profile \(BrowserProfile.label(state.profile))." + Self.createdProfileNote(result)]
             lines.append(state.profiles.isEmpty ? "No named profiles yet."
                          : "Profiles: " + state.profiles.map { "\"\($0)\"" }.joined(separator: ", "))
             return [Self.text(lines.joined(separator: "\n"))]

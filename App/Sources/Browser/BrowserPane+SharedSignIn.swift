@@ -10,7 +10,8 @@ extension BrowserPane {
     nonisolated(unsafe) static var testSites: [SharedSignIn.Site] = []
 
     func checkSharedSignIn() {
-        guard let url = webView.url, let site = SharedSignIn.site(forHost: url.host, extra: Self.testSites) else {
+        // Temporary data is signed out on purpose: nothing to say, and no other profile to offer (#1331).
+        guard !BrowserProfile.isTemporary(profile), let url = webView.url, let site = SharedSignIn.site(forHost: url.host, extra: Self.testSites) else {
             sharedSignIn = nil
             signedOutSite = nil
             return

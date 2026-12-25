@@ -33,6 +33,41 @@ final class BrowserProfileTests: XCTestCase {
         XCTAssertThrowsError(try BrowserProfile.change("   "))
     }
 
+    func testTemporaryNamesAreToldFromProfiles() throws {
+        let name = BrowserProfile.newTemporaryName()
+        XCTAssertTrue(BrowserProfile.isTemporary(name))
+        XCTAssertNotEqual(name, BrowserProfile.newTemporaryName())
+        XCTAssertEqual(try BrowserProfile.change(name), name, "carried like any name: tabs, the saved session")
+        for other in [nil, "", "temporary", "temporary:", "temporary:work", "temporary:1234567", "temporary:123456789",
+                      "temporary:1234567G", "Temporary:12345678", "x temporary:12345678"] {
+            XCTAssertFalse(BrowserProfile.isTemporary(other), other ?? "nil")
+        }
+        XCTAssertThrowsError(try BrowserProfile.checkCanBeKept(name))
+        XCTAssertNoThrow(try BrowserProfile.checkCanBeKept("temporary"))
+    }
+
+    func testAnUnknownNameMakesAProfileOnlyWhenWanted() throws {
+        func ask(_ raw: String?, temporary: Bool = false, newProfile: Bool? = nil) throws -> String?? {
+            try BrowserProfile.requested(raw, temporary: temporary, newProfile: newProfile) { $0 == "work" }
+        }
+        XCTAssertEqual(try ask(nil), .none)
+        XCTAssertEqual(try ask(nil, newProfile: false), .none)
+        XCTAssertEqual(try ask("", newProfile: false), .some(nil))
+        XCTAssertEqual(try ask(" work ", newProfile: false), .some("work"))
+        XCTAssertEqual(try ask("new"), .some("new"), "scripts and older clients go on as before")
+        XCTAssertEqual(try ask("new", newProfile: true), .some("new"))
+        XCTAssertThrowsError(try ask("new", newProfile: false)) { error in
+            let message = (error as? RPCError)?.message ?? ""
+            XCTAssertTrue(message.contains("temporary: true") && message.contains("newProfile: true"), message)
+            XCTAssertFalse(message.contains("work"), "which profiles exist is not told here")
+        }
+        let temporary = try XCTUnwrap(try XCTUnwrap(try ask(nil, temporary: true, newProfile: false)))
+        XCTAssertTrue(BrowserProfile.isTemporary(temporary))
+        XCTAssertEqual(try ask(temporary, newProfile: false), .some(temporary), "a second page with the same data")
+        XCTAssertThrowsError(try ask("work", temporary: true))
+        XCTAssertThrowsError(try ask("", temporary: true))
+    }
+
     func testIdentifiersComeFromTheNameAlone() {
         let id = BrowserProfile.identifier(for: "work")
         XCTAssertEqual(id, BrowserProfile.identifier(for: "work"))

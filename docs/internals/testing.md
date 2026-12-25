@@ -204,6 +204,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   after a relaunch panes and cookies come back. `debug.browser {pane}` also returns `profile`, the toolbar button
   (`profileButton`, `profileButtonFrame`, `profileToolTip`) and `profileMenu`. `cmds mcp` with `CMDS_PANE_ID` set
   checks `browser_profile` refuses panes not opened from that terminal.
+- Temporary browser data (#1331): with the same page, two `cmds browser open --temporary` see nothing of each other; passing the
+  returned `temporary:…` name as `--profile` shares the data; a background tab suspended and shown again still sends its
+  cookie; after the last pane closed the name starts empty; after a relaunch the first request has no cookie. `cmds
+  browser profile` and `browser-profile-stores.json` never list the name.
 - Browser load failures, sign-in, crashes and find (#338): serve on 127.0.0.1 a page, a `302` loop to itself, a `401`
   with `WWW-Authenticate: Basic realm="…"` and the same page over TLS with a self-signed certificate (`openssl req
   -x509 …`); navigate to those and to a port nothing listens on. `debug.browser {pane, loadErrorAction?, findAction?,

@@ -79,7 +79,7 @@ public enum SharedSignIn {
         }
         return shared.map {
             "This page uses the shared browser sign-ins, where \($0) is signed in for every workspace (maybe as another workspace's account). "
-                + "Check the account before acting, or use a login profile of your own (browser_profile)."
+                + "Check the account before acting. For a check that needs no account, open the page with browser_open and temporary: true."
         }
     }
 }

@@ -48,7 +48,7 @@ final class MCPServer {
         page beside the terminal; give files to a page with browser_upload. Use Chrome only when the user asks for it, \
         when the page needs the user's Chrome sign-ins or saved passwords (cmds browser panes do not share them), or for \
         what the browser_* tools cannot do (native dialogs). To keep this session's sign-ins apart from other sessions' (or share them), set a \
-        login profile with browser_profile. For front-end work, browser_console, browser_network, browser_source and browser_seo give the \
+        login profile with browser_profile; for a check that needs a clean browser, open the page with temporary: true rather than a new profile. For front-end work, browser_console, browser_network, browser_source and browser_seo give the \
         page's console and errors, its fetch/XHR requests (failing API calls), its HTML and an SEO check. When it is unclear which element of a page the user means, ask them \
         to click it with browser_point (you get its selector and source line). Show generated files (images, PDFs, Markdown reports, diffs) with open_file, and a folder to browse with the user as a tree with open_file on the folder. Run a dev \
         server or another long-running command in a terminal pane beside yours with terminal_split, read its output \

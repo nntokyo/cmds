@@ -469,20 +469,25 @@ get a warning to ask you, and not to switch by themselves. Profiles and their si
 keep each pane's profile name (the sign-ins themselves stay on the Mac).
 
 - The person button left of the address bar shows the pane's profile (just the icon for the shared data). Its menu
-  moves the pane to **Shared (Default)**, another profile or a **New Profile…**; the page loads again in that profile
+  moves the pane to **Shared (Default)**, **Temporary** (below), another profile or a **New Profile…**; the page loads again in that profile
   (Back / Forward start over). Pop-ups, the responsive view and screenshots use the pane's profile.
 - New tabs and pages opened from a browser pane keep its profile. A terminal pane has a profile too: the one of the
   pages opened from it by command (`cmds browser open`, an agent's `browser_open`); until one is set (also `--shared`)
   they use the workspace's profile when it has one, else the shared data. Links from other apps, port clicks in the
   sidebar and a new browser split (⌘⇧B) next to a terminal do the same, never using one an agent chose for its
   terminal. With the setting off, all of these use the shared data.
-- `cmds browser profile [--pane P] [NAME | --shared]` shows or sets the profile of a browser pane or of the pages a
+- **Temporary data** is for a look at a page as a first-time or signed-out visitor: signed in nowhere, not listed as a
+  profile, and gone when its last pane closes. Tabs opened from such a pane share it; pages you open yourself elsewhere in
+  the workspace do not. A tab suspended in the background keeps it. After a relaunch the pane is still there, with empty data. Choose **Temporary** in the person
+  menu, or use `cmds browser open --temporary <url>` or `cmds browser profile --temporary`.
+- `cmds browser profile [--pane P] [NAME | --shared | --temporary]` shows or sets the profile of a browser pane or of the pages a
   terminal opens; `cmds browser open --profile NAME <url>` opens one page in a profile; `cmds browser profile --remove
   NAME` deletes a profile's cookies and storage (refused while a pane uses it). A name is at most 64 characters; `""`
-  (or `--shared`) means the shared data, and a name of spaces alone is refused.
-- Agents set it with the MCP tool `browser_profile` ([AI agents](ai-agents.md#mcp-server)): an agent session that
-  names a profile of its own keeps its sign-ins apart from other sessions'; naming the same profile as another session
-  shares them.
+  (or `--shared`) means the shared data, and a name of spaces alone is refused. A name no profile has makes a new one,
+  and the command says so.
+- Agents set it with the MCP tool `browser_profile` ([AI agents](ai-agents.md#mcp-server)): naming the same profile as
+  another session shares its sign-ins. A name no profile has is refused unless the agent asks for a new profile
+  (`newProfile`), so agents do not leave one behind for every check; for those they have `temporary`.
 - **Settings › Browser › Login Profiles…** (also **Manage Login Profiles…** in the person menu) lists the profiles with
   the panes that use each, and has **New…**, **Rename…** (the sign-ins stay, and the panes, workspaces and terminals
   using it follow without reloading), **Remove…** (deletes its cookies and storage; refused while a pane uses it) and

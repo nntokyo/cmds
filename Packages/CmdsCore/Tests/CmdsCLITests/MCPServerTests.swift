@@ -210,6 +210,46 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(callTool(server, "browser_open", #"{"url":"https://example.com","profile":"   "}"#)?["isError"], .bool(true))
     }
 
+    func testAgentsMakeAProfileOnlyOnPurposeAndCanUseTemporaryData() {
+        let server = server()
+        let page = #""url":"https://example.com""#
+        replies["browser.open"] = .object(["id": "p9", "profile": "seo-check"])
+        _ = callTool(server, "browser_open", "{\(page),\"profile\":\"seo-check\"}")
+        XCTAssertEqual(requests.last?.params["newProfile"] ?? nil, .bool(false))
+        replies["browser.open"] = .object(["id": "p9", "profile": "seo-check", "createdProfile": "seo-check"])
+        XCTAssertTrue(text(callTool(server, "browser_open", "{\(page),\"profile\":\"seo-check\",\"newProfile\":true}"))?
+            .contains("Made the login profile \"seo-check\"") == true)
+        XCTAssertEqual(requests.last?.params["newProfile"] ?? nil, .bool(true))
+        _ = callTool(server, "browser_open", "{\(page)}")
+        XCTAssertNil(requests.last?.params["newProfile"] ?? nil)
+
+        replies["browser.open"] = .object(["id": "p9", "profile": "temporary:0a1b2c3d"])
+        XCTAssertTrue(text(callTool(server, "browser_open", "{\(page),\"temporary\":true}"))?.contains("temporary:0a1b2c3d") == true)
+        XCTAssertEqual(requests.last?.params["temporary"] ?? nil, .bool(true))
+        XCTAssertNil(requests.last?.params["profile"] ?? nil)
+        let count = requests.count
+        XCTAssertEqual(callTool(server, "browser_open", "{\(page),\"temporary\":true,\"profile\":\"a\"}")?["isError"], .bool(true))
+        XCTAssertEqual(requests.count, count)
+
+        for bad in [#""temporary":"true""#, #""temporary":1"#, #""profile":"a","newProfile":"true""#] {
+            XCTAssertEqual(callTool(server, "browser_open", "{\(page),\(bad)}")?["isError"], .bool(true), bad)
+        }
+        XCTAssertEqual(requests.count, count)
+
+        // Nothing set for the terminal: not "shared", which reads as a reason to make a profile.
+        replies["browser.profile"] = .object(["pane": "p1", "profiles": .array([]), "automatic": true])
+        let automatic = text(callTool(server, "browser_profile", "{}"))
+        XCTAssertTrue(automatic?.contains("the one of your workspace") == true && automatic?.contains("shared") == false, automatic ?? "")
+
+        // An older app ignores `temporary`: never silently a page with kept sign-ins.
+        replies["browser.open"] = .object(["id": "p9", "profile": "work"])
+        XCTAssertEqual(callTool(server, "browser_open", "{\(page),\"temporary\":true}")?["isError"], .bool(true))
+        replies["browser.profile"] = .object(["pane": "p1", "profiles": .array([])])
+        XCTAssertEqual(callTool(server, "browser_profile", #"{"temporary":true}"#)?["isError"], .bool(true))
+        replies["browser.profile"] = .object(["pane": "p1", "profile": "temporary:0a1b2c3d", "profiles": .array([])])
+        XCTAssertTrue(text(callTool(server, "browser_profile", #"{"temporary":true}"#))?.contains("temporary data") == true)
+    }
+
     func testBrowserOpenSaysWhenTheAppHasNoProfiles() {
         let server = server()
         replies["browser.open"] = .object(["id": "p9"])  // an older app: no `profile` in its answer
