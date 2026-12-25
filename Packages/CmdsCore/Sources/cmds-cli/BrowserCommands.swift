@@ -170,34 +170,45 @@ extension CLI {
         print(BrowserWatch.summary(result))
     }
 
+    /// Says on stderr that a name made a new profile, so one made by a typing mistake or for a single check is noticed.
+    static func noteCreatedProfile(_ result: JSONValue) {
+        guard let name = result["createdProfile"]?.stringValue else { return }
+        FileHandle.standardError.write(Data(("cmds: made the login profile \"\(name)\"; it is kept until you remove it "
+            + "(for a single check, use --temporary)\n").utf8))
+    }
+
     /// `cmds browser profile`: login profiles (docs/guide/workspaces-and-panes.md "Login profiles").
     static let browserProfileCommand = Command(
         name: "browser profile",
-        usage: "browser profile [--pane P] [NAME | --shared] | --remove NAME",
+        usage: "browser profile [--pane P] [NAME | --shared | --temporary] | --remove NAME",
         summary: "Show or set the login profile of a browser pane, or of the pages a terminal opens.",
         details: """
             A login profile keeps its own cookies, storage and sign-ins; pages without one share the default data.
             Panes with the same profile share their sign-ins. The pane (default: the current one) is a browser pane,
             which then loads its page again in the profile, or a terminal pane, whose `cmds browser open` and agents'
             browser_open pages use the profile from then on. NAME (at most \(BrowserProfile.maxLength) characters) is
-            created when first used; --shared goes back to the default data. Without either, prints the profile and the
+            created when first used; --shared goes back to the default data; --temporary uses new data that is not kept:
+            not listed, and gone when its last pane closes or cmds restarts. Without any, prints the profile and the
             existing ones. --remove NAME deletes a profile's cookies and storage (refused while a pane uses it).
             """,
-        options: ["pane", "remove"], flags: ["shared"]
+        options: ["pane", "remove"], flags: ["shared", "temporary"]
     ) { ctx in
-        let usage = "cmds browser profile [--pane P] [NAME | --shared] | --remove NAME"
+        let usage = "cmds browser profile [--pane P] [NAME | --shared | --temporary] | --remove NAME"
         try ctx.args.expectPositionals(0...1, usage: usage)
         let unsupported = "this cmds app has no login profiles; update cmds"
         if let name = ctx.args[option: "remove"] {
-            guard ctx.args.positionals.isEmpty, !ctx.args.has("shared") else { throw CLIError.usage(usage) }
+            guard ctx.args.positionals.isEmpty, !ctx.args.has("shared"), !ctx.args.has("temporary") else { throw CLIError.usage(usage) }
             let result = try callNewMethod(ctx, "browser.profile_remove", ["profile": .string(name)], unsupported: unsupported)
             if ctx.json { return ctx.printJSON(result) }
             return print("removed \"\(name)\"")
         }
-        if ctx.args.has("shared"), !ctx.args.positionals.isEmpty { throw CLIError.usage(usage) }
+        let choices = [ctx.args.has("shared"), ctx.args.has("temporary"), !ctx.args.positionals.isEmpty]
+        guard choices.filter({ $0 }).count <= 1 else { throw CLIError.usage(usage) }
         var params: [String: JSONValue?] = ["pane": ctx.pane.json]
         if ctx.args.has("shared") {
             params["profile"] = .string("")
+        } else if ctx.args.has("temporary") {
+            params["temporary"] = .bool(true)
         } else if let raw = ctx.args.positionals.first {
             guard let name = try usageError({ try BrowserProfile.validated(raw) }) else {
                 throw CLIError.usage("the profile name is empty; use --shared for the default data")
@@ -205,6 +216,10 @@ extension CLI {
             params["profile"] = .string(name)
         }
         let result = try callNewMethod(ctx, "browser.profile", params, unsupported: unsupported)
+        if ctx.args.has("temporary"), !BrowserProfile.isTemporary(result["profile"]?.stringValue) {
+            throw CLIError.failure("this cmds app has no temporary data (update cmds): nothing was changed")
+        }
+        noteCreatedProfile(result)
         if ctx.json { return ctx.printJSON(result) }
         let state = try result.decode(BrowserProfileState.self)
         print("\(state.pane): \(BrowserProfile.label(state.profile))")

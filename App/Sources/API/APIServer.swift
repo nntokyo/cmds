@@ -849,15 +849,19 @@ final class APIServer {
                                      level: try notificationLevel(params))
 
         case "browser.open":
-            return try .from(controller.openBrowser(paneID: try params.string("pane"), url: try params.required("url"),
-                                                    focus: try params.bool("focus") ?? true,
-                                                    recordOpener: try params.string("pane") != nil,
-                                                    tabs: try params.bool("tab"), reuse: try params.bool("reuse") ?? false,
-                                                    profile: try profileChange(params)))
+            return try withCreatedProfile(params) { profile in
+                try .from(controller.openBrowser(paneID: try params.string("pane"), url: try params.required("url"),
+                                                 focus: try params.bool("focus") ?? true,
+                                                 recordOpener: try params.string("pane") != nil,
+                                                 tabs: try params.bool("tab"), reuse: try params.bool("reuse") ?? false,
+                                                 profile: profile))
+            }
         case "browser.profile":
             // `profile` absent: just reports; "": back to the shared data.
-            return try .from(controller.browserProfile(paneID: try params.string("pane"), change: try profileChange(params),
-                                                       openedBy: try params.string("openedBy")))
+            return try withCreatedProfile(params) { change in
+                try .from(controller.browserProfile(paneID: try params.string("pane"), change: change,
+                                                    openedBy: try params.string("openedBy")))
+            }
         case "browser.get_url":
             let location = try controller.browserLocation(paneID: try browserPaneID(params))
             var result: [String: JSONValue] = ["url": location.url.map { .string($0) } ?? .null, "title": .string(location.title)]
@@ -971,10 +975,22 @@ final class APIServer {
     }
 
     /// `profile` of `browser.open` / `browser.profile`: absent → nil (unchanged, or the asking pane's); "" → the shared
-    /// data (`.some(nil)`); a name → that profile.
+    /// data (`.some(nil)`); a name → that profile; `temporary` → new temporary data; `newProfile: false` refuses a name no
+    /// profile has (#1331).
     private func profileChange(_ params: Params) throws -> String?? {
-        guard let raw = try params.string("profile") else { return nil }
-        return .some(try BrowserProfile.change(raw))
+        try BrowserProfile.requested(try params.string("profile"), temporary: try params.bool("temporary") ?? false,
+                                     newProfile: try params.bool("newProfile"), isKnown: BrowserProfiles.names.contains)
+    }
+
+    /// `call` with the profile asked for; its answer says when that made a new profile (`createdProfile`: its name).
+    private func withCreatedProfile(_ params: Params, _ call: (String??) throws -> JSONValue) throws -> JSONValue {
+        let change = try profileChange(params)
+        let before = BrowserProfiles.names
+        let result = try call(change)
+        guard case .some(.some(let name)) = change, !before.contains(name), BrowserProfiles.names.contains(name),
+              case .object(var object) = result else { return result }
+        object["createdProfile"] = .string(name)
+        return .object(object)
     }
 
     /// `pane` if given; otherwise the focused browser pane of `workspace` (default: selected), else its first browser pane.

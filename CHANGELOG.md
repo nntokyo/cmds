@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Browser (#1331): pages with **temporary** data, for a look as a first-time or signed-out visitor: signed in nowhere, not listed
+  as a login profile, gone when the last pane using it closes. In the person menu of a browser pane, `cmds browser open
+  --temporary`, `cmds browser profile --temporary`, and `temporary` in the MCP tools `browser_open` and `browser_profile`.
+
+### Changed
+
+- Agents no longer leave a login profile behind for every check (#1331): `browser_open` and `browser_profile` refuse a name no
+  profile has, and say what to do instead, unless the agent asks for a new one (`newProfile`). `cmds browser open --profile` and
+  `cmds browser profile` still make it, and now say so. Existing profiles and their sign-ins stay as they are.
+
 ## [0.172.2] - 2026-12-26
 Mac only; no iPhone/iPad release.
 

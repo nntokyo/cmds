@@ -136,6 +136,10 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`
   the person's notice names the other profile; `warning` for agents never does, or a page's text could steer an agent into another
   account. Only stores already open are asked.
+- **Temporary browser data** (#1331): a profile name `temporary:` and 8 hex digits stands for a non-persistent
+  `WKWebsiteDataStore`. `BrowserProfiles` keeps only a weak reference; the web views own it, so it goes with the last one.
+  It is never in the catalog, the session cookies kept over a restart or the "signed in elsewhere" notice. The name is
+  saved with the session; an app older than this feature would restore it as an ordinary, listed profile.
 - **Browser screenshots** (`Browser/BrowserPane+Snapshot.swift`, params and answer in `CmdsCore/BrowserSnapshot.swift`;
   #169): the visible page is `takeSnapshot`. `takeSnapshot` paints only what is on screen (a rect below the fold comes
   out blank), so a full page or an element is WebKit's PDF of the view (`pdf(configuration:)`; no rect = the whole

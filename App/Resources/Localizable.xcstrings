@@ -78,6 +78,27 @@
         }
       }
     },
+    "Temporary": {
+      "comment": "Browser pane: data that is not kept (#1331)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時的"
+          }
+        }
+      }
+    },
+    "Temporary data: its cookies and sign-ins are gone when its last pane closes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時的なデータ：最後のペインを閉じると、Cookie とログインは消えます"
+          }
+        }
+      }
+    },
     "This pane’s shell ended %lld times in a row while its agent ran. Resume it from the bar at the top of the pane.": {
       "comment": "notification (#1217)",
       "localizations": {

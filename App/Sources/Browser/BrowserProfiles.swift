@@ -32,12 +32,29 @@ enum BrowserProfiles {
     /// The store identifier of a listed profile (nil: not listed), without listing it.
     static func storeID(of name: String) -> UUID? { catalog.stores[name] }
 
-    /// The data store of `name` (listed from then on), or the default one for nil.
+    /// The stores of temporary data (`BrowserProfile.isTemporary`), in memory only. The web views keep them: with the last
+    /// one the data goes. Never in `stores`, so its sign-ins are neither carried over a restart nor offered elsewhere.
+    private final class WeakStore {
+        weak var store: WKWebsiteDataStore?
+        init(_ store: WKWebsiteDataStore) { self.store = store }
+    }
+    private static var temporaryStores: [String: WeakStore] = [:]
+
+    private static func temporaryStore(_ name: String) -> WKWebsiteDataStore {
+        if let store = temporaryStores[name]?.store { return store }
+        temporaryStores = temporaryStores.filter { $0.value.store != nil }
+        let store = WKWebsiteDataStore.nonPersistent()
+        temporaryStores[name] = WeakStore(store)
+        return store
+    }
+
+    /// The data store of `name` (listed from then on, unless temporary), or the default one for nil.
     static func store(for name: String?) -> WKWebsiteDataStore {
         guard let name else {
             usesSharedStore = true
             return .default()
         }
+        if BrowserProfile.isTemporary(name) { return temporaryStore(name) }
         let known = catalog.contains(name)
         let identifier = catalog.store(for: name)
         if !known { save() }
@@ -69,7 +86,7 @@ enum BrowserProfiles {
     /// Lists a new profile without opening its store; false when the name is taken.
     @discardableResult
     static func create(_ name: String) -> Bool {
-        guard !catalog.contains(name) else { return false }
+        guard !BrowserProfile.isTemporary(name), !catalog.contains(name) else { return false }
         _ = catalog.store(for: name)
         save()
         return true

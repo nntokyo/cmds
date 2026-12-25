@@ -29,6 +29,18 @@ final class PaneArgumentCLITests: XCTestCase {
                        CLIError.Code.unavailable.rawValue)
     }
 
+    /// Temporary data (#1331) and a profile exclude each other: never a page in the one when the other was meant.
+    func testTemporaryAndAProfileExcludeEachOther() {
+        let usage = CLIError.Code.usage.rawValue, unavailable = CLIError.Code.unavailable.rawValue
+        XCTAssertEqual(exitCode(["browser", "open", "--temporary", "--profile", "a", "https://example.com"]), usage)
+        XCTAssertEqual(exitCode(["browser", "open", "--temporary", "--profile", "", "https://example.com"]), usage)
+        XCTAssertEqual(exitCode(["browser", "profile", "--temporary", "--shared"]), usage)
+        XCTAssertEqual(exitCode(["browser", "profile", "--temporary", "work"]), usage)
+        XCTAssertEqual(exitCode(["browser", "profile", "--temporary", "--remove", "work"]), usage)
+        XCTAssertEqual(exitCode(["browser", "open", "--temporary", "https://example.com"]), unavailable)
+        XCTAssertEqual(exitCode(["browser", "profile", "--temporary"]), unavailable)
+    }
+
     func testBrowserReadsRejectABarePaneID() {
         XCTAssertEqual(exitCode(["browser", "url", "p2"]), CLIError.Code.usage.rawValue)
         XCTAssertEqual(exitCode(["browser", "snapshot", "p2"]), CLIError.Code.usage.rawValue)

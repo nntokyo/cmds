@@ -37,18 +37,25 @@ extension BrowserPane {
     }
 
     func updateProfileButton() {
-        profileButton.title = profile ?? ""
+        profileButton.title = profile.map(Self.profileTitle) ?? ""
         profileButton.imagePosition = profile == nil ? .imageOnly : .imageLeading
         profileButton.isBordered = profile != nil  // a pane in a profile stands out; the shared data is a plain icon
-        profileButton.toolTip = profile.map { String(localized: "Login profile: \($0)") }
+        profileButton.toolTip = BrowserProfile.isTemporary(profile)
+            ? String(localized: "Temporary data: its cookies and sign-ins are gone when its last pane closes")
+            : profile.map { String(localized: "Login profile: \($0)") }
             ?? String(localized: "Login profile: shared (default)")
+    }
+
+    /// A profile's name as shown: temporary data has no name of its own.
+    static func profileTitle(_ name: String) -> String {
+        BrowserProfile.isTemporary(name) ? String(localized: "Temporary", comment: "Browser pane: data that is not kept (#1331)") : name
     }
 
     @objc func profileButtonClicked(_ sender: NSButton) {
         popUpToolbarMenu(profileMenu(), below: sender)
     }
 
-    /// Shared (default), every profile, and New Profile…; the pane's is checked.
+    /// Shared (default), Temporary, every profile, and New Profile…; the pane's is checked.
     func profileMenu() -> NSMenu {
         let menu = NSMenu()
         func item(_ title: String, _ name: String?) -> NSMenuItem {
@@ -59,7 +66,11 @@ extension BrowserPane {
             return item
         }
         menu.addItem(item(String(localized: "Shared (Default)"), nil))
-        for name in Set(BrowserProfiles.names + [profile].compactMap { $0 }).sorted() { menu.addItem(item(name, name)) }
+        let temporary = BrowserProfile.isTemporary(profile)
+        menu.addItem(item(String(localized: "Temporary", comment: "Browser pane: data that is not kept (#1331)"),
+                          temporary ? profile : BrowserProfile.newTemporaryName()))
+        let own = temporary ? nil : profile
+        for name in Set(BrowserProfiles.names + [own].compactMap { $0 }).sorted() { menu.addItem(item(name, name)) }
         menu.addItem(.separator())
         let new = NSMenuItem(title: String(localized: "New Profile…"), action: #selector(newProfileChosen(_:)), keyEquivalent: "")
         new.target = self
@@ -92,6 +103,7 @@ extension BrowserPane {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         do {
             guard let name = try BrowserProfile.validated(field.stringValue) else { return }
+            try BrowserProfile.checkCanBeKept(name)
             setProfile(name)
         } catch {
             let problem = NSAlert()
