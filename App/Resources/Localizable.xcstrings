@@ -2056,6 +2056,17 @@
         }
       }
     },
+    "Switch Profile": {
+      "comment": "browser pane notice (#1314)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロファイルを切り替える"
+          }
+        }
+      }
+    },
     "Switching": {
       "comment": "Dashboard window (#1036)",
       "localizations": {
@@ -2140,6 +2151,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%@」"
+          }
+        }
+      }
+    },
+    "Some sites sign you out whenever the browser quits. cmds can carry these sign-ins over a restart, encrypted and for one use. Doing so whenever cmds quits is less safe: whoever opens cmds within 3 days, an agent too, is still signed in. A sign-in is kept for 7 days at most. One you signed out of does not come back, and after a crash you sign in again.": {
+      "comment": "Settings › Browser › Sign-ins (#1314)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザを終了するたびにログアウトになるサイトがあります。cmds は、このログインを暗号化して 1 回だけ再起動のあとに引き継げます。「cmds を終了するたび」は安全性が下がります。3 日以内に cmds を開いた人は、エージェントも含めて、ログインしたままになるためです。引き継ぐのは最長 7 日間です。ログアウトしたサイトのログインは戻りません。cmds が異常終了したときは、ログインし直してください。"
           }
         }
       }
@@ -3604,6 +3626,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "このペインでは %@ が動いていません。CLI を表示して起動してください。"
+          }
+        }
+      }
+    },
+    "%@ is signed in in the shared sign-ins, not in this pane's login profile.": {
+      "comment": "browser pane notice (#1314); argument: a site such as X",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ は共有のログインでログイン済みです。このペインのログインプロファイルではログインしていません。"
+          }
+        }
+      }
+    },
+    "%@ is signed in in the login profile “%@”, not in this pane's.": {
+      "comment": "browser pane notice (#1314); arguments: a site such as X, a profile's name",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ はログインプロファイル「%2$@」でログイン済みです。このペインのプロファイルではログインしていません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ is signed in in the login profile “%2$@”, not in this pane's."
           }
         }
       }
@@ -5322,6 +5372,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "エージェントの状況"
+          }
+        }
+      }
+    },
+    "After an update of cmds": {
+      "comment": "Settings › Browser › Keep short sign-ins",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds のアップデートのあと"
           }
         }
       }
@@ -10795,6 +10856,17 @@
         }
       }
     },
+    "Keep short sign-ins:": {
+      "comment": "Settings › Browser › Sign-ins (#1314)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "短いログインを残す："
+          }
+        }
+      }
+    },
     "Keep the Mac awake for scheduled runs": {
       "comment": "Settings › Agents › Schedules",
       "localizations": {
@@ -10812,6 +10884,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "サーバの版を残す"
+          }
+        }
+      }
+    },
+    "keep browser sign-ins whenever cmds quits": {
+      "comment": "Touch ID prompt; macOS shows it after “cmds is trying to”",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds を終了するたびにブラウザのログインを残すことを許可"
           }
         }
       }
@@ -20766,6 +20849,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "タイミング："
+          }
+        }
+      }
+    },
+    "Whenever cmds quits or the Mac restarts": {
+      "comment": "Settings › Browser › Keep short sign-ins",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds を終了するたび、Mac を再起動するたび"
           }
         }
       }
