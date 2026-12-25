@@ -788,7 +788,7 @@ extension CLI {
             ])
             ctx.printResult(result, field: "id")
         },
-        Command(name: "browser open", usage: "browser open [--pane P] [--no-focus] [--reuse] [--profile NAME] <url>",
+        Command(name: "browser open", usage: "browser open [--pane P] [--no-focus] [--reuse] [--profile NAME | --temporary] <url>",
                 summary: "Open a page in a new browser tab of the workspace, or a browser split to the right of a pane (default: the current one).",
                 details: """
                     With Settings › General › Open new pages in tabs (on by default) the page becomes a tab of the
@@ -797,17 +797,26 @@ extension CLI {
                     again in its tab, and beyond 10 tabs opened this way the oldest ones in the background close.
                     --profile NAME opens the page in that login profile ("" for the shared default; see
                     `cmds browser profile`); without it, the pane's profile (a terminal's for the pages it opens).
+                    --temporary opens it with new data that is not kept: signed in nowhere, not listed as a profile, and
+                    gone when its last pane closes. For checks.
                     Prints the pane id.
                     """,
-                options: ["pane", "profile"], flags: ["no-focus", "reuse"]) { ctx in
-            try ctx.args.expectPositionals(1...1, usage: "cmds browser open [--pane P] [--no-focus] [--reuse] [--profile NAME] <url>")
+                options: ["pane", "profile"], flags: ["no-focus", "reuse", "temporary"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds browser open [--pane P] [--no-focus] [--reuse] [--profile NAME | --temporary] <url>")
             let profile = try ctx.args[option: "profile"].map { raw in
                 JSONValue.string(try usageError { try BrowserProfile.change(raw) } ?? "")
             }
+            let temporary = ctx.args.has("temporary")
+            guard !temporary || profile == nil else { throw CLIError.usage("give either --profile or --temporary, not both") }
             let result = try ctx.call("browser.open", ["pane": ctx.pane.json, "url": .string(ctx.args.positionals[0]),
                                                        "focus": ctx.args.has("no-focus") ? false : nil,
                                                        "reuse": ctx.args.has("reuse") ? true : nil,
-                                                       "profile": profile])
+                                                       "profile": profile, "temporary": temporary ? true : nil])
+            if temporary, !BrowserProfile.isTemporary(result["profile"]?.stringValue) {
+                throw CLIError.failure("opened \(result["id"]?.stringValue ?? "the page"), but this cmds app has no temporary data "
+                                       + "(update cmds): the page may use sign-ins that are kept")
+            }
+            noteCreatedProfile(result)
             if case .string(let wanted)? = profile, !wanted.isEmpty, result["profile"]?.stringValue != wanted {
                 throw CLIError.failure("opened \(result["id"]?.stringValue ?? "the page"), but this cmds app has no login "
                                        + "profiles (update cmds): the page uses the shared data")

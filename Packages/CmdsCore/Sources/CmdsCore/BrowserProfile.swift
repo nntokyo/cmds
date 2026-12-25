@@ -47,6 +47,48 @@ public enum BrowserProfile {
 
     /// How a profile is named to people: the name, or "shared" for none.
     public static func label(_ name: String?) -> String { name.map { "\"\($0)\"" } ?? "shared (default)" }
+
+    // MARK: - Temporary data (#1331)
+
+    /// Names that stand for data kept only in memory: never listed, gone when the last pane using it closes, and empty
+    /// after a relaunch. A name, so that panes, tabs and the saved session carry it like any profile's.
+    public static let temporaryPrefix = "temporary:"
+
+    /// A name nobody uses yet: `temporary:` and 8 hex digits.
+    public static func newTemporaryName() -> String {
+        temporaryPrefix + String(format: "%08x", UInt32.random(in: .min ... .max))
+    }
+
+    public static func isTemporary(_ name: String?) -> Bool {
+        guard let name, name.hasPrefix(temporaryPrefix) else { return false }
+        let digits = name.dropFirst(temporaryPrefix.count)
+        return digits.count == 8 && digits.allSatisfy { "0123456789abcdef".contains($0) }
+    }
+
+    /// Refuses a temporary name where a profile that is kept is made or renamed.
+    public static func checkCanBeKept(_ name: String) throws {
+        guard isTemporary(name) else { return }
+        throw RPCError.invalidParams("\"\(name)\" stands for temporary data; choose another name for a profile")
+    }
+
+    /// What `browser.open` / `browser.profile` ask for: nil: nothing (the pane's own); `.some(nil)`: the shared data; else
+    /// a name. `newProfile`: whether an unknown name may make a profile; nil (scripts, clients from before #1331) may,
+    /// `false` (agents, `cmds mcp`) gets an error that says what to do instead. It does not list the profiles.
+    public static func requested(_ raw: String?, temporary: Bool, newProfile: Bool?,
+                                 isKnown: (String) -> Bool) throws -> String?? {
+        if temporary {
+            guard raw == nil else { throw RPCError.invalidParams("give either profile or temporary, not both") }
+            return .some(newTemporaryName())
+        }
+        guard let raw else { return nil }
+        guard let name = try change(raw) else { return .some(nil) }
+        guard newProfile != false || isTemporary(name) || isKnown(name) else {
+            throw RPCError.invalidParams("there is no login profile \"\(name)\", and none was made. For a check or a page that needs no "
+                + "sign-in kept, pass temporary: true instead of profile. To keep sign-ins under this name from now on, pass "
+                + "newProfile: true too. If you meant a profile that exists, check its name")
+        }
+        return .some(name)
+    }
 }
 
 /// `browser.profile`'s answer: the profile of a browser pane or of the pages a terminal opens, and the known profiles.

@@ -12,7 +12,8 @@ extension SkillCatalog {
             1. Find the URL: `list_ports` for a dev server already running in the workspace; otherwise start one (skill \
             `dev-server`) or use the file:// path of a static page.
             2. `browser_open` it (once; later pages go to the same pane with `browser_navigate`). Wait with \
-            `browser_wait_for` for text or an element that only shows once the page is ready.
+            `browser_wait_for` for text or an element that only shows once the page is ready. To see it as a first-time or \
+            signed-out visitor, open it with `temporary: true`; do not make a login profile for a check.
             3. `browser_console`: fix the errors and unhandled rejections your change caused; mention the ones that were \
             there before.
             4. `browser_network` with `failed: true`: failing API calls (4xx/5xx, CORS, requests that never answered).
@@ -105,8 +106,9 @@ extension SkillCatalog {
 
             ## Steps
 
-            1. `browser_profile`: a profile name of your own keeps this session's sign-ins apart from other sessions; \
-            the name another session uses shares its sign-ins. Set it before opening the page.
+            1. `browser_profile` shows the login profile your pages use; the workspace's own is usually right. Only when \
+            this session's sign-ins must stay apart and be kept, make one with `newProfile: true` before opening the page. \
+            For a test sign-in you will not need again, open the page with `temporary: true`: nothing is left behind.
             2. `browser_sign_in` on the sign-in page: the user allows it in cmds, picks the account and confirms with \
             Touch ID; cmds fills and sends the form. You never get the password. It needs a pane opened from your \
             terminal, shown on screen, on a site with a saved password (https or this Mac's localhost).

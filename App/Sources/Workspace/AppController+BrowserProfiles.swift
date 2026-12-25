@@ -36,13 +36,17 @@ extension AppController {
     /// it was set to (`browser_profile`, `cmds browser profile`); only when there is neither, the workspace's own
     /// (`workspaceBrowserProfile`). Before, the workspace's own was made beside a profile its panes used, and a page
     /// opened from the menu came up signed out.
-    /// A profile chosen for the workspace in Settings › Browser › Login Profiles… comes first.
+    /// A profile chosen for the workspace in Settings › Browser › Login Profiles… comes first. Temporary data is never
+    /// passed on this way: a page the user opens beside an agent's check keeps its sign-ins.
     func defaultBrowserProfile(for workspaceID: String) -> String? {
         if let chosen = workspace(id: workspaceID)?.chosenBrowserProfile { return chosen }
         if let workspace = workspace(id: workspaceID) {
             let panes = workspace.orderedPanes.sorted { $0.focusedAt > $1.focusedAt }
-            if let browser = panes.lazy.compactMap(\.browser).first { return browser.profile }
-            if let profile = panes.first(where: { $0.kind == .terminal && $0.browserProfile != nil })?.browserProfile {
+            if let browser = panes.lazy.compactMap(\.browser).first(where: { !BrowserProfile.isTemporary($0.profile) }) {
+                return browser.profile
+            }
+            if let profile = panes.lazy.filter({ $0.kind == .terminal }).compactMap(\.browserProfile)
+                .first(where: { !BrowserProfile.isTemporary($0) }) {
                 return profile
             }
         }
@@ -114,6 +118,7 @@ extension AppController {
     /// `browser.profile_create`: lists a new, empty profile.
     func createBrowserProfile(_ raw: String) throws -> [String] {
         guard let name = try BrowserProfile.validated(raw) else { throw RPCError.invalidParams("missing param: profile") }
+        try BrowserProfile.checkCanBeKept(name)
         guard BrowserProfiles.create(name) else { throw RPCError.invalidParams("a profile named \"\(name)\" already exists") }
         return BrowserProfiles.names
     }
@@ -125,6 +130,7 @@ extension AppController {
             throw RPCError.invalidParams("missing param: profile or name")
         }
         guard old != new else { return BrowserProfiles.names }
+        try BrowserProfile.checkCanBeKept(new)
         try BrowserProfiles.rename(old, to: new)
         for workspace in workspaces {
             if workspace.browserProfile == old { workspace.browserProfile = new }
