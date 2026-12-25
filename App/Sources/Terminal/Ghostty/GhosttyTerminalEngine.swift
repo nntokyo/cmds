@@ -32,6 +32,7 @@ final class GhosttyTerminalSurface: TerminalSurface {
         guard let window = surfaceView.window, window.isKeyWindow, window.firstResponder === surfaceView else { return false }
         return surfaceView.hasMarkedText()
     }
+    var holdsComposedText: Bool { surfaceView.hasMarkedText() }
     func noteHumanInput() { surfaceView.noteHumanInput() }
     private(set) var title: String
     /// Titles handed to the main queue and not delivered yet (`handleTitle`).
@@ -534,6 +535,7 @@ final class FallbackSurface: TerminalSurface {
     var lastKeyDownAt: Date? { nil }
     var lastKeyWasReturn: Bool { false }
     var isComposing: Bool { false }
+    var holdsComposedText: Bool { false }
     func noteHumanInput() {}
     let view: NSView
     private let textView: NSTextView

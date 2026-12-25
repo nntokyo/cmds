@@ -9,6 +9,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.172.1] - 2026-12-26
 
+### Added
+
+- `cmds read --json` tells what a pane's input shows (`input.state`: empty, a pale suggestion, text not sent, a question, a dialog)
+  and whether a person is typing there, so no script has to type something to find out. `cmds send --if-empty` and
+  `terminal_send` with `if_empty` type only into an empty input (#1305).
+
+### Changed
+
+- `cmds send` and `terminal_send` type nothing while an input method is converting text in the pane, or while the agent there
+  shows a question or a dialog (#1305). `cmds send` then exits 4 and says why ("not typed (question): …"). A script that answers a
+  question for a person needs a new option. Before: `cmds send --pane p3 1`. Now: `cmds send --pane p3 --answer 1`. Only a
+  person's terminal may use `--answer`: a script that an agent runs is still refused. Otherwise, sending to a shell or a running
+  program works as before, also in several parts. One exception: send a numbered list for Codex or Antigravity in one go, with
+  `--enter`.
+- `cmds queue add` refuses a pane where `ssh` runs, and says so: such an instruction waited without an end (#1305).
+
 ### Fixed
 
 - Chat (#1280): cmds no longer stops for seconds in long conversations, however far back you went: each message is laid out by
@@ -20,9 +36,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   are their own.
 - On a Mac under heavy load cmds is less likely to freeze for long when macOS is slow to tell how another program was started (#1291): it
   goes on after half a second, and reads what a session needs for resuming beside its windows. Once it took 45 seconds.
+- The same limit holds for the list of programs on a terminal (#1301), which cmds reads before it types into a pane by
+  itself. It is one question to macOS now, not one for each program on the Mac. When macOS is too slow to tell whether an
+  agent sends a text into a question, `cmds send` types nothing and exits 4 ("not typed (late): …").
+- A schedule run, or a queued line that is already in the input box, no longer ends because macOS was slow once to tell what
+  runs in the pane (#1311): cmds looks again for up to a minute. An account switch no longer says then that Claude Code did not
+  quit, and `cmds team answer` does not stop halfway (#1312).
 - Browser (#1286): while an agent's call waits for a page or for you to point at something, takes a picture or runs a script,
   however long, cmds does not offer to save a password in that pane, the key button fills no saved one, and a page's passkey
   request is refused. Before, only the first 20 seconds counted.
+- Browser (#1306): a damaged list of login profiles is moved aside and kept (`browser-profile-stores.json.corrupt-<time>`), and
+  one that cannot be read is left as it is; profiles cannot be renamed or removed until it can. Before, cmds took it for empty
+  and wrote over it, and which sign-ins belong to a renamed profile was lost. A renamed profile still starts signed out until
+  the list is put back.
 
 ## [0.172.0] - 2026-12-25
 

@@ -23,7 +23,7 @@ enum ScheduleStrings {
         case .agentNotRunning: return String(localized: "No agent was running in the pane.")
         case .differentSession: return String(localized: "The pane was running a different session.")
         case .ambiguousSession: return String(localized: "Several panes hold the session.")
-        case .inputChanged: return String(localized: "The input box held other text when Return was due, so nothing was sent. The text is still there.")
+        case .inputChanged: return String(localized: "The input box changed, or someone typed there, before Return was due, so cmds did not press it. Check the pane.")
         case .sessionMovedOn: return String(localized: "The pane went on with another session, so nothing was resumed elsewhere.")
         case .movedToOtherAccount: return String(localized: "The session had moved to another account.")
         case .notClaude: return String(localized: "The agent in the pane is not Claude Code.")

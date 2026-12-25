@@ -21,6 +21,8 @@ extension CLI {
                     are kept). At most \(PaneQueue.maxPerPane) instructions wait per pane, each up to \
                     \(ScheduleLimits.maxPromptBytes / 1024) KiB. Prints the instruction's id and its place in the pane's
                     queue. See what waits and why with `cmds queue list`.
+                    A pane where ssh runs is refused: cmds cannot tell when an agent on the other side is free.
+                    Use `cmds send --if-empty --enter` there.
                     --shell keeps a one-line shell command for a terminal pane instead (#841): typed only into the
                     pane's own shell when the shell reports an empty command line through its shell integration and
                     the screen has settled, with no agent on the terminal, and Return only when the prompt line ends
