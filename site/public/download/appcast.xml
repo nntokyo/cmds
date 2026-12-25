@@ -7,15 +7,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.172.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.172.1</link>
-      <sparkle:version>205</sparkle:version>
-      <sparkle:shortVersionString>0.172.1</sparkle:shortVersionString>
+      <title>cmds 0.172.2</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.172.2</link>
+      <sparkle:version>210</sparkle:version>
+      <sparkle:shortVersionString>0.172.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 25 Dec 2026 07:20:41 GMT</pubDate>
+      <pubDate>Fri, 25 Dec 2026 15:42:30 GMT</pubDate>
       <sparkle:phasedRolloutInterval>14400</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.172.0 からの変更</h2>
+<h2>0.172.1 からの変更</h2>
+<ul>
+<li>ログインプロファイルを削除したときに cmds が落ちることがある不具合を直しました（#1325）。</li>
+<li>ブラウザを終了するとログアウトになるサイトのログインを、多くの場合、cmds の更新のときに引き継ぎます（最長 7 日）。この版への更新では引き継がれず、次の更新から効きます。終了するたびに残すかどうかは、設定 › ブラウザで選べます（#1314）。</li>
+<li>別のログインプロファイルでログイン済みのサイトを開くと、そのことを知らせて切り替えられます（#1314）。</li>
+<li>キューや予約の文が、エージェントの入力欄が見つからずに待っているときに、ペインで知らせます（#1320）。</li>
+</ul>
+<h2>0.172.1 で入った変更（0.172.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>変更</h3>
 <ul>
 <li>文の送信（#1305）：日本語などの変換中や、エージェントが質問や確認の画面を出している間は、<code>cmds send</code> やエージェントから送った文を入れないようにしました。<code>cmds send</code> は理由を表示し、終了コード 4 で終わります。質問に答えるスクリプトは、<code>cmds send --answer</code> に書き換えてください。<code>--answer</code> は人の端末からだけ使えます。エージェントが動かすスクリプトからは使えません。</li>
@@ -40,7 +47,14 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.172.0</h2>
+<h2>Changes since 0.172.1</h2>
+<ul>
+<li>Fixed: cmds could crash when you deleted a login profile (#1325).</li>
+<li>For sites that sign you out when the browser quits, cmds now carries the sign-in over a cmds update in most cases, for up to 7 days. The update to this version does not carry it over yet; it works from the next update on. In Settings › Browser you can choose whether to keep these sign-ins every time cmds quits (#1314).</li>
+<li>When you open a site that is signed in in another login profile, cmds tells you and lets you switch (#1314).</li>
+<li>When queued or scheduled text waits because the agent's input box is not found, the pane tells you (#1320).</li>
+</ul>
+<h2>Changes that came with 0.172.1 (if you update from 0.172.0 or earlier, read these too)</h2>
 <h3>Changed</h3>
 <ul>
 <li>Sending text (#1305): while an input method is converting text, or while an agent shows a question or a dialog, text sent by <code>cmds send</code> or by an agent is no longer typed. <code>cmds send</code> says why and exits with code 4. Scripts that answer a question now need <code>cmds send --answer</code>. It works only from a person's terminal, not from a script that an agent runs.</li>
@@ -66,10 +80,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.172.1/cmds-0.172.1.dmg" length="29057297" type="application/octet-stream" sparkle:edSignature="G1pJGIlZLPHkpguccD99fNGJxKwGfGHHc3RlXSFeP4x9suBikL+XW0v5BN21LKnWMNY0CNCSX/yQTgncE4J9Dg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.172.2/cmds-0.172.2.dmg" length="29130528" type="application/octet-stream" sparkle:edSignature="vj4ls0sjrI8zY45GBNmaUINm3JTbY5GqDZMXTSMkpprOYZF5Shfy2PZuY9jywO36X+tvYklQDhMz/QAG6QEoAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: LhWrANHdbyyL0g4/l62lOlLdIAsrEAKZPnxlb0kG9zMwQ4nAD6+e2LIV5R0rrpg0mPB/LmAR9rbGYlFdgHAWAQ==
-length: 8884
+edSignature: FMWM0XtoqL6YV6Olw2ThJfJMLZDCu+fQpiE7Dh7HnN2GLqu92HF3GfQKj5HM3HxncJYQaTzS0wYHSgDDm9tnBw==
+length: 10568
 -->
