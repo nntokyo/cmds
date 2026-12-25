@@ -1144,8 +1144,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         Task { @MainActor in
             let reason = String(localized: "keep browser sign-ins whenever cmds quits",
                                 comment: "Touch ID prompt; macOS shows it after “cmds is trying to”")
-            let allowed = new != .always
-                || (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
+            var allowed = true
+            if new == .always {
+                allowed = (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
+            }
             if allowed, !(await SessionCookies.shared.choose(new)) { NSSound.beep() }
             refresh()
         }
