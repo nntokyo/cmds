@@ -178,7 +178,7 @@ Info.plist keys are in `project.yml`).
 - **Where it runs**: only in builds signed with the Developer ID (releases). Debug and local Release builds and
   isolated instances (`CMDS_SUPPORT_DIR`) never update themselves; `CMDS_UPDATE_FEED_URL` points an isolated instance
   at a test feed and makes it check at launch.
-- **Who gets it when**: in groups over a day, or everyone at once ([Phased rollout](#phased-rollout)).
+- **Who gets it when**: in groups over 6 hours, or everyone at once ([Phased rollout](#phased-rollout)).
 - **Tools**: `generate_keys`, `sign_update`, `generate_appcast` are in
   `build/<derived data>/SourcePackages/artifacts/sparkle/Sparkle/bin/` after any build.
 - **End-to-end test** (before a release that changes the updater): export the release candidate (Developer ID) and a
@@ -275,7 +275,7 @@ After the bad version is installed, a Mac gets the fix when that version checks 
 it by hand from the website. If the bad version may not start, say so on the release page and the website, next to the download
 of the previous version.
 
-Tested on 2026-12-25 with a test feed (#1302), 0.171.2 installed and 0.172.0 as the new version:
+Tested on 2026-12-25 with a test feed (#1302), 0.171.2 installed and 0.172.0 as the new version, with 4 hours between the groups:
 
 | Situation | Result |
 |---|---|
