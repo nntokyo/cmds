@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Browser (#1325): removing a login profile no longer ends cmds when no browser pane was opened since cmds started.
+
 ## [0.172.1] - 2026-12-25
 
 ### Added
