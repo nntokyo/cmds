@@ -506,10 +506,12 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 - The copy is encrypted, readable only by your Mac user, left out of backups, and used once: it is deleted before a sign-in
   is put back, or when it is too old at the next launch. A site you signed out of before cmds quit stays signed out.
 - A sign-in is carried on for 7 days at most, counted from the first restart it was kept over, then you sign in again.
-  Signing in again earlier does not start the 7 days anew.
+  Signing in again earlier does not start the 7 days anew. If you sign in again after they are
+  over, that sign-in is kept only after one more restart of cmds.
 - After a crash, Force Quit or a power cut you sign in again. So you do on sites that also allow their sign-in without
   https: cmds does not copy those.
-- The choice is made in this window only: no command, socket method or MCP tool changes it.
+- The choice is made in this window only: cmds has no command, socket method or MCP tool for it. A program that
+  runs as you can still delete or damage the choice; then nothing is kept until you choose again.
 
 ### Pages that do not load, sign-in and crashes
 

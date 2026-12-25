@@ -26,6 +26,8 @@ public struct SessionCookieVault: Sendable {
 
     private let directory: URL
     private let file: URL
+    /// Lies there once the person has chosen: a choice that is gone from the Keychain then is no choice, not the usual one.
+    private let chosen: URL
     private let keyService: String
     private let choiceService: String
     private let keychain: any SessionCookieKeychain
@@ -34,15 +36,37 @@ public struct SessionCookieVault: Sendable {
         self.directory = directory
         self.keychain = keychain
         file = directory.appendingPathComponent("copy")
+        chosen = directory.appendingPathComponent("chosen")
         keyService = "cmds browser sign-in copy (\(namespace))"
         choiceService = "cmds keeps browser sign-ins after quitting (\(namespace))"
     }
 
     public var hasCopy: Bool { (try? FileManager.default.attributesOfItem(atPath: file.path)) != nil }
 
+    /// Holds the folder for this process: with two cmds on one support folder, the second neither uses nor writes a copy.
+    /// The descriptor stays open until the process ends; nil: another one has it, or the folder cannot be made.
+    public func lock() -> Int32? {
+        guard (try? makeDirectory()) != nil else { return nil }
+        let descriptor = Darwin.open(directory.appendingPathComponent("lock").path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { return nil }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            return nil
+        }
+        return descriptor
+    }
+
     /// Deletes the copy and its key, then gives its cookies if they may be used now. Nothing when it cannot be deleted.
-    public func take(build: String, choice: Choice?, now: Date = Date()) -> [SessionCookieCopy.Cookie] {
+    /// The file goes first, before the Keychain is asked anything (`choice` too): a Keychain that does not answer must not
+    /// leave a copy for the launch after this one.
+    public func take(build: String, now: Date = Date(), choice: () -> Choice?) -> [SessionCookieCopy.Cookie] {
         let data = hasCopy ? try? read() : nil
+        try? FileManager.default.removeItem(at: file)
+        let choice = choice()
+        guard !hasCopy else {
+            _ = clear()
+            return []
+        }
         var key: Data?
         if let data, let header = try? SessionCookieCopy.header(of: data),
            case .found(let found) = keychain.read(keyService, header.id.uuidString) { key = found }
@@ -62,12 +86,7 @@ public struct SessionCookieVault: Sendable {
         do {
             let data = try copy.sealed(with: key)
             guard data.count <= SessionCookieCopy.maximumSize else { return NSLog("cmds: too many browser sign-ins to keep") }
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-            var folder = directory
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try folder.setResourceValues(values)
+            try makeDirectory()
             guard keychain.write(keyService, copy.header.id.uuidString, key.withUnsafeBytes { Data($0) }) else {
                 return NSLog("cmds: browser sign-ins are not kept: the Keychain did not take the key")
             }
@@ -83,11 +102,19 @@ public struct SessionCookieVault: Sendable {
         }
     }
 
+    private func makeDirectory() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        var folder = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+    }
+
     /// Whether neither a copy nor a key is left.
     private func clear() -> Bool {
-        let keysGone = keychain.deleteAll(keyService)
         if hasCopy { try? FileManager.default.removeItem(at: file) }
-        return !hasCopy && keysGone
+        return keychain.deleteAll(keyService) && !hasCopy
     }
 
     private func read() throws -> Data {
@@ -97,10 +124,11 @@ public struct SessionCookieVault: Sendable {
         return try handle.read(upToCount: SessionCookieCopy.maximumSize + 1) ?? Data()
     }
 
-    /// Without one: after updates. Nil when the Keychain cannot be read, or holds something else.
+    /// Without one: after updates. Nil when the Keychain cannot be read or holds something else, and when the person had
+    /// chosen and the choice is gone (another program can delete it, or write over it, which makes it unreadable).
     public func choice() -> Choice? {
         switch keychain.read(choiceService, "choice") {
-        case .missing: .afterUpdates
+        case .missing: FileManager.default.fileExists(atPath: chosen.path) ? nil : .afterUpdates
         case .unreadable: nil
         case .found(let data): String(data: data, encoding: .utf8).flatMap(Choice.init)
         }
@@ -109,6 +137,9 @@ public struct SessionCookieVault: Sendable {
     /// A choice that is not `always` also ends a copy still lying there. False: the choice stays as it was.
     public func setChoice(_ choice: Choice) -> Bool {
         guard choice == .always || clear() else { return false }
-        return keychain.write(choiceService, "choice", Data(choice.rawValue.utf8))
+        guard keychain.write(choiceService, "choice", Data(choice.rawValue.utf8)) else { return false }
+        try? makeDirectory()
+        try? Data().write(to: chosen)
+        return true
     }
 }

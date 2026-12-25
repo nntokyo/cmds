@@ -160,6 +160,8 @@ extension Updater: SPUUpdaterDelegate {
     }
 
     private func checkFinished(background: Bool, error: NSError?) {
+        // An installation that was given up: the next quit is a usual one again.
+        if error != nil { isInstalling = false }
         retryTimer?.invalidate()
         retryTimer = nil
         guard background, let error, let delay = UpdateCheckRetry.retryDelay(after: error, attempt: retryAttempts) else {

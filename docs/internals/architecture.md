@@ -124,8 +124,10 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`
   refuses a plain `WKWebView` there). Launch and quit each wait 3 s at most; every failure means "sign in again", never an old
   sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
-  Limit: a program running as the user, in a terminal of cmds or outside, can still do what the user can, such as delete the
-  choice, which is then "after updates" again.
+  Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
+  the copy a missing choice counts as none: nothing is kept until the person chooses again. The file is deleted before the
+  Keychain is asked anything. `lock` lets only one cmds use the folder. A cookie whose protection (HttpOnly, SameSite, domain)
+  would not come back the same is left out.
   AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
   task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an

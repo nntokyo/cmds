@@ -6,14 +6,17 @@ final class SessionCookieVaultTests: XCTestCase {
     private final class Keychain: SessionCookieKeychain, @unchecked Sendable {
         var items: [String: [String: Data]] = [:]
         var refusesWrites = false, refusesDeletes = false, unreadable = false
+        var onRead: (() -> Void)?, onWrite: (() -> Void)?
 
         func read(_ service: String, _ account: String) -> SessionCookieKeychainAnswer {
-            unreadable ? .unreadable : items[service]?[account].map { .found($0) } ?? .missing
+            onRead?()
+            return unreadable ? .unreadable : items[service]?[account].map { .found($0) } ?? .missing
         }
 
         func write(_ service: String, _ account: String, _ data: Data) -> Bool {
             if refusesWrites { return false }
             items[service, default: [:]][account] = data
+            onWrite?()
             return true
         }
 
@@ -50,29 +53,29 @@ final class SessionCookieVaultTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? Int, 0o700)
         XCTAssertEqual(keychain.keys, 1)
         let old = try Data(contentsOf: file)
-        XCTAssertEqual(vault.take(build: "1", choice: .always).map(\.identity.name), ["sid"])
+        XCTAssertEqual(vault.take(build: "1") { .always }.map(\.identity.name), ["sid"])
         XCTAssertFalse(vault.hasCopy)
         XCTAssertEqual(keychain.keys, 0)
         try old.write(to: file)
-        XCTAssertEqual(vault.take(build: "1", choice: .always), [], "an old file put back has no key any more")
+        XCTAssertEqual(vault.take(build: "1") { .always }, [], "an old file put back has no key any more")
         XCTAssertFalse(vault.hasCopy)
     }
 
     func testNothingIsGivenWhenTheCopyCannotBeDeleted() {
         vault.write(copy())
         keychain.refusesDeletes = true
-        XCTAssertEqual(vault.take(build: "1", choice: .always), [])
+        XCTAssertEqual(vault.take(build: "1") { .always }, [])
     }
 
     func testACopyThatMayNotBeUsedIsDeletedToo() {
         for choice in [SessionCookieVault.Choice.never, .afterUpdates, nil] {
             vault.write(copy())
-            XCTAssertEqual(vault.take(build: "1", choice: choice), [])
+            XCTAssertEqual(vault.take(build: "1") { choice }, [])
             XCTAssertFalse(vault.hasCopy)
             XCTAssertEqual(keychain.keys, 0)
         }
         vault.write(copy(.update))
-        XCTAssertEqual(vault.take(build: "2", choice: .afterUpdates).count, 1, "another build after an update")
+        XCTAssertEqual(vault.take(build: "2") { .afterUpdates }.count, 1, "another build after an update")
     }
 
     func testAFailedWriteLeavesNoFileAndNoKey() throws {
@@ -80,11 +83,40 @@ final class SessionCookieVaultTests: XCTestCase {
         vault.write(copy())
         XCTAssertFalse(vault.hasCopy)
         keychain.refusesWrites = false
-        // A file in the place of the folder: the copy cannot be written.
-        try? FileManager.default.removeItem(at: directory)
-        try Data().write(to: directory)
+        // Something lies in the place of the copy once the key is saved: the copy is never written over it.
+        let file = file
+        keychain.onWrite = { try? Data("other".utf8).write(to: file) }
         vault.write(copy())
         XCTAssertEqual(keychain.keys, 0)
+        XCTAssertFalse(vault.hasCopy)
+    }
+
+    func testTheFileIsGoneBeforeTheKeychainIsAsked() {
+        vault.write(copy())
+        let vault = vault!
+        var asked = 0
+        keychain.onRead = {
+            asked += 1
+            XCTAssertFalse(vault.hasCopy, "a Keychain that never answers leaves no copy")
+        }
+        XCTAssertEqual(vault.take(build: "1") { XCTAssertFalse(vault.hasCopy); return .always }.count, 1)
+        XCTAssertEqual(asked, 1)
+    }
+
+    func testAChoiceThatIsGoneIsNotTheUsualOne() {
+        XCTAssertTrue(vault.setChoice(.never))
+        keychain.items = [:]
+        XCTAssertNil(vault.choice(), "deleted by another program")
+        XCTAssertTrue(vault.setChoice(.afterUpdates))
+        XCTAssertEqual(vault.choice(), .afterUpdates)
+    }
+
+    func testOnlyOneHoldsTheFolder() throws {
+        let first = try XCTUnwrap(vault.lock())
+        XCTAssertNil(vault.lock())
+        close(first)
+        let again = try XCTUnwrap(vault.lock())
+        close(again)
     }
 
     func testTheChoice() {

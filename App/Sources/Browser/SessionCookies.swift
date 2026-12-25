@@ -26,6 +26,8 @@ final class SessionCookies {
     /// Whether this is the installed cmds, or a test that asked for it.
     let isAvailable: Bool
     private let vault: SessionCookieVault
+    /// This process holds the folder of the copy; with two cmds on one folder the other one carries nothing over.
+    private var isHolder = false
     /// Nil until it is read, or when the Keychain cannot be read: nothing is carried over then.
     private(set) var choice: Choice?
     /// Whether web pages may load.
@@ -61,14 +63,22 @@ final class SessionCookies {
     /// Before the first pane is made. Returns at once.
     func restoreAtLaunch() {
         guard isAvailable else { return open() }
+        isHolder = vault.lock() != nil
+        guard isHolder else {
+            NSLog("cmds: another cmds uses this support folder; browser sign-ins are not kept over a restart")
+            return open()
+        }
         let vault = vault, test = testChoice
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         // Without a copy nothing has to wait.
         if !vault.hasCopy { open() }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeLimit) { [weak self] in self?.open() }
         Task.detached(priority: .userInitiated) {
-            let choice = test ?? vault.choice()
-            let cookies = vault.take(build: build, choice: choice)
+            var choice: Choice?
+            let cookies = vault.take(build: build) {
+                choice = test ?? vault.choice()
+                return choice
+            }
             await self.putBack(cookies, choice: choice)
         }
     }
@@ -81,13 +91,17 @@ final class SessionCookies {
             guard !isReady else { break }
             // A profile removed since has no store to fill.
             guard let store = BrowserProfiles.openStore(withID: cookie.identity.store),
-                  let properties = try? PropertyListSerialization.propertyList(from: cookie.properties, format: nil) as? [String: Any],
-                  let value = HTTPCookie(properties: Dictionary(uniqueKeysWithValues: properties.map { (HTTPCookiePropertyKey($0.key), $0.value) })),
+                  let value = Self.cookie(from: cookie.properties),
                   SessionCookieCopy.belongs(isSessionOnly: value.isSessionOnly, isSecure: value.isSecure) else { continue }
             await store.httpCookieStore.setCookie(value)
             firstKept[cookie.identity] = cookie.firstKept
         }
         open()
+    }
+
+    private static func cookie(from data: Data) -> HTTPCookie? {
+        guard let properties = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+        return HTTPCookie(properties: Dictionary(uniqueKeysWithValues: properties.map { (HTTPCookiePropertyKey($0.key), $0.value) }))
     }
 
     private func open() {
@@ -117,7 +131,7 @@ final class SessionCookies {
     /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
     func saveBeforeQuit(_ finished: @escaping () -> Void) -> Bool {
         if isSaving { return true }
-        guard isAvailable, isReady else { return false }
+        guard isAvailable, isHolder, isReady else { return false }
         let reason: SessionCookieCopy.Reason
         switch choice {
         case .never, nil: return false
@@ -160,7 +174,12 @@ final class SessionCookies {
                 var found = found
                 for cookie in cookies where SessionCookieCopy.belongs(isSessionOnly: cookie.isSessionOnly, isSecure: cookie.isSecure) {
                     let plain = Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).map { ($0.key.rawValue, $0.value) })
-                    guard let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0) else { continue }
+                    // A cookie that would come back with less protection is left out, and one of a page inside another
+                    // site's page (its partition is not part of the public properties).
+                    guard !plain.keys.contains(where: { $0.localizedCaseInsensitiveContains("partition") }),
+                          let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0),
+                          let same = Self.cookie(from: data), same.isHTTPOnly == cookie.isHTTPOnly, same.isSecure == cookie.isSecure,
+                          same.sameSitePolicy == cookie.sameSitePolicy, same.domain == cookie.domain, same.path == cookie.path else { continue }
                     found.append((.init(store: id, name: cookie.name, domain: cookie.domain, path: cookie.path), data))
                 }
                 self.collect(stores.dropFirst(), found: found, reason: reason)
