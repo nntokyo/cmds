@@ -512,6 +512,8 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
   https: cmds does not copy those.
 - The choice is made in this window only: cmds has no command, socket method or MCP tool for it. A program that
   runs as you can still delete or damage the choice; then nothing is kept until you choose again.
+  If cmds only beeps when you choose, another program has put its own entry there: delete the entry that begins with
+  "cmds keeps browser sign-ins after quitting" in the app Keychain Access, then choose again.
 
 ### Pages that do not load, sign-in and crashes
 

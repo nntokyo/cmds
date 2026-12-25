@@ -6,11 +6,13 @@ final class SessionCookieVaultTests: XCTestCase {
     private final class Keychain: SessionCookieKeychain, @unchecked Sendable {
         var items: [String: [String: Data]] = [:]
         var refusesWrites = false, refusesDeletes = false, unreadable = false
+        /// Services whose item another program made: it can be written but not read.
+        var foreign: Set<String> = []
         var onRead: (() -> Void)?, onWrite: (() -> Void)?
 
         func read(_ service: String, _ account: String) -> SessionCookieKeychainAnswer {
             onRead?()
-            return unreadable ? .unreadable : items[service]?[account].map { .found($0) } ?? .missing
+            return unreadable || foreign.contains(service) ? .unreadable : items[service]?[account].map { .found($0) } ?? .missing
         }
 
         func write(_ service: String, _ account: String, _ data: Data) -> Bool {
@@ -23,6 +25,7 @@ final class SessionCookieVaultTests: XCTestCase {
         func deleteAll(_ service: String) -> Bool {
             if refusesDeletes { return false }
             items[service] = nil
+            foreign.remove(service)
             return true
         }
 
@@ -109,6 +112,26 @@ final class SessionCookieVaultTests: XCTestCase {
         XCTAssertNil(vault.choice(), "deleted by another program")
         XCTAssertTrue(vault.setChoice(.afterUpdates))
         XCTAssertEqual(vault.choice(), .afterUpdates)
+    }
+
+    func testChoosingAgainReplacesAnotherProgramsItem() {
+        XCTAssertTrue(vault.setChoice(.never))
+        keychain.foreign = Set(keychain.items.keys)
+        XCTAssertNil(vault.choice())
+        XCTAssertTrue(vault.setChoice(.afterUpdates))
+        XCTAssertEqual(vault.choice(), .afterUpdates)
+        keychain.foreign = Set(keychain.items.keys)
+        keychain.refusesDeletes = true
+        XCTAssertFalse(vault.setChoice(.always), "a choice cmds cannot read is not saved")
+        XCTAssertNil(vault.choice())
+    }
+
+    func testADiscardedFileIsNotUsed() {
+        vault.write(copy())
+        vault.discardFile()
+        XCTAssertFalse(vault.hasCopy)
+        XCTAssertEqual(vault.take(build: "1") { .always }, [])
+        XCTAssertEqual(keychain.keys, 0)
     }
 
     func testOnlyOneHoldsTheFolder() throws {

@@ -131,6 +131,11 @@ final class SessionCookies {
     /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
     func saveBeforeQuit(_ finished: @escaping () -> Void) -> Bool {
         if isSaving { return true }
+        if isAvailable, !isHolder, vault.lock() != nil {
+            // The other cmds has ended: its copy is older than what the person did in this one.
+            vault.discardFile()
+            return false
+        }
         guard isAvailable, isHolder, isReady else { return false }
         let reason: SessionCookieCopy.Reason
         switch choice {

@@ -111,6 +111,9 @@ public struct SessionCookieVault: Sendable {
         try folder.setResourceValues(values)
     }
 
+    /// Deletes the file alone, without asking the Keychain; its key goes with the next `take`.
+    public func discardFile() { try? FileManager.default.removeItem(at: file) }
+
     /// Whether neither a copy nor a key is left.
     private func clear() -> Bool {
         if hasCopy { try? FileManager.default.removeItem(at: file) }
@@ -137,9 +140,14 @@ public struct SessionCookieVault: Sendable {
     /// A choice that is not `always` also ends a copy still lying there. False: the choice stays as it was.
     public func setChoice(_ choice: Choice) -> Bool {
         guard choice == .always || clear() else { return false }
-        guard keychain.write(choiceService, "choice", Data(choice.rawValue.utf8)) else { return false }
+        let data = Data(choice.rawValue.utf8)
+        // First: should the choice get lost below, it counts as none.
         try? makeDirectory()
         try? Data().write(to: chosen)
-        return true
+        guard keychain.write(choiceService, "choice", data) else { return false }
+        if keychain.read(choiceService, "choice") == .found(data) { return true }
+        // An item another program made: cmds may write into it but not read it. cmds makes its own again.
+        return keychain.deleteAll(choiceService) && keychain.write(choiceService, "choice", data)
+            && keychain.read(choiceService, "choice") == .found(data)
     }
 }

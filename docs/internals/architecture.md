@@ -125,7 +125,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   refuses a plain `WKWebView` there). Launch and quit each wait 3 s at most; every failure means "sign in again", never an old
   sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
   Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
-  the copy a missing choice counts as none: nothing is kept until the person chooses again. The file is deleted before the
+  the copy a missing choice counts as none: nothing is kept until the person chooses again. An
+  item another program made can be written but neither read nor deleted by cmds, so a new choice is read back before it counts. The file is deleted before the
   Keychain is asked anything. `lock` lets only one cmds use the folder. A cookie whose protection (HttpOnly, SameSite, domain)
   would not come back the same is left out.
   AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
