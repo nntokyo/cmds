@@ -15,8 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Browser (#1314): most sign-ins that a site keeps only until the browser quits survive the restart of a cmds update, for up
-  to 7 days (not those that a site also sends without https). In Settings ›
-  Browser › Keep short sign-ins you can also keep them whenever cmds quits (less safe, off at first), or never.
+  to 7 days (not those that a site also sends without https). In Settings › Browser › Keep short sign-ins you can also keep
+  them whenever cmds quits (less safe, off at first), or never.
+- Browser (#1325): removing a login profile no longer ends cmds when no browser pane was opened since cmds started.
 
 ## [0.172.1] - 2026-12-25
 

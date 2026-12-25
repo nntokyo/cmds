@@ -93,6 +93,9 @@ enum BrowserProfiles {
         guard let identifier = catalog.stores[name] else { throw RPCError.notFound("no profile named \"\(name)\"") }
         guard removing.insert(name).inserted else { throw RPCError.invalidParams("profile \"\(name)\" is being removed") }
         defer { removing.remove(name) }
+        // WebKit's class method below does not start WebKit: before any store or web view exists in this run, its answer
+        // has no main run loop to go to and the app ends (#1325). Any store starts it.
+        _ = WKWebsiteDataStore.default()
         // A pane closed just before keeps the store busy in WebKit's network process for a moment: try for a few
         // seconds before giving up. Each try checks that the name still means the same store and nothing uses it.
         var attempt = 0
