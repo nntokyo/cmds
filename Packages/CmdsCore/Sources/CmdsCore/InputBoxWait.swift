@@ -5,11 +5,16 @@ import Foundation
 ///
 /// Told once, after `delay` without a break. Coming and going of the box does not make it new again: nor does text
 /// that is taken out and put in again (cmds does that by itself with its own lines); only text that was typed in does
-/// (`InputBoxWaits.typed`). So a pane is never told about again and again.
+/// (`InputBoxWaits.typed`), or 12 hours without a wait. So a pane is never told about again and again.
 public struct InputBoxWait: Equatable, Sendable {
     /// A menu or a dialog a person has open is over by then, mostly.
     public static let delay: TimeInterval = 3 * 60
 
+    /// So long without a missing box, and a wait is a new one, also when nothing was typed (as a schedule's notices, which
+    /// come at most every 12 hours).
+    public static let forgottenAfter: TimeInterval = 12 * 3600
+
+    private var lastMissing: Date?
     private var since: Date?
     private var isTold = false
     private var isDismissed = false
@@ -32,6 +37,8 @@ public struct InputBoxWait: Equatable, Sendable {
             since = nil
             return isTold ? .hide : .nothing
         }
+        if let last = lastMissing, now.timeIntervalSince(last) >= Self.forgottenAfter { self = InputBoxWait() }
+        lastMissing = now
         // A clock set back starts the wait again.
         let start = since.flatMap { $0 <= now ? $0 : nil } ?? now
         since = start

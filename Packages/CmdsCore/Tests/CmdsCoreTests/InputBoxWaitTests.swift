@@ -41,6 +41,24 @@ final class InputBoxWaitTests: XCTestCase {
         XCTAssertEqual(wait.step(missing: true, at: at(204)), .nothing)
     }
 
+    func testAWaitDaysLaterIsNewAlsoAfterDismiss() {
+        var wait = InputBoxWait()
+        _ = wait.step(missing: true, at: at(0))
+        _ = wait.step(missing: true, at: at(200))
+        wait.dismiss()
+        XCTAssertEqual(wait.step(missing: false, at: at(202)), .hide)
+        XCTAssertEqual(wait.step(missing: true, at: at(200 + InputBoxWait.forgottenAfter - 1)), .nothing)
+        let later = 200 + 2 * InputBoxWait.forgottenAfter
+        XCTAssertEqual(wait.step(missing: true, at: at(later)), .nothing)
+        XCTAssertEqual(wait.step(missing: true, at: at(later + InputBoxWait.delay)), .tell)
+    }
+
+    func testAWaitOfDaysIsToldOnce() {
+        var wait = InputBoxWait()
+        let told = stride(from: 0.0, to: 5 * 86400, by: 60).filter { wait.step(missing: true, at: at($0)) == .tell }.count
+        XCTAssertEqual(told, 1)
+    }
+
     func testAClockSetBack() {
         var wait = InputBoxWait()
         _ = wait.step(missing: true, at: at(1000))
