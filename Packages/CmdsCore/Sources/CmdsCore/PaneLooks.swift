@@ -10,6 +10,8 @@ public struct PaneLooks: Equatable, Sendable {
         case passing
         /// The agent reports that it works, or that a subagent does: no text goes in, whatever the screen shows (#1225).
         case work
+        /// macOS is late to tell what runs there (#1311): each such look may hold the main thread for half a second.
+        case late
         /// A person, a program or a limit: a question, a dialog, typed text. Often for hours, but also for the moment
         /// in which a shell or an agent starts.
         case held
@@ -49,7 +51,7 @@ public struct PaneLooks: Equatable, Sendable {
         switch last.obstacle {
         case .passing: return true
         case .held where last.at.timeIntervalSince(last.since) < Self.heldTime: return true
-        case .work, .held: return now.timeIntervalSince(last.at) >= Self.interval
+        case .work, .late, .held: return now.timeIntervalSince(last.at) >= Self.interval
         }
     }
 

@@ -32,6 +32,16 @@ final class ClaudeAccountSwitchTimingTests: XCTestCase {
         XCTAssertEqual(Timing.quitStep(attempts: 3, sinceLast: 5, agentInForeground: false), .giveUp)
     }
 
+    /// macOS is late to tell whether Claude Code is still there (#1312): no "did not quit" yet, no more keys.
+    func testALateLookNeitherRetriesNorGivesUp() {
+        for front in [true, false] {
+            XCTAssertEqual(Timing.quitStep(attempts: 1, sinceLast: 3, agentInForeground: front, lateFor: 0), .wait)
+            XCTAssertEqual(Timing.quitStep(attempts: 3, sinceLast: 50, agentInForeground: front,
+                                           lateFor: ScheduleRunTiming.lateWait - 1), .wait)
+        }
+        XCTAssertEqual(Timing.quitStep(attempts: 3, sinceLast: 70, agentInForeground: false, lateFor: ScheduleRunTiming.lateWait), .giveUp)
+    }
+
     func testInterruptIsCtrlC() {
         XCTAssertEqual(Timing.interrupt.unicodeScalars.map(\.value), [3])
     }

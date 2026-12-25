@@ -62,6 +62,8 @@ struct AccountSwitch {
     var lastLookAt: Date?
     /// Since when Claude Code has run without its account question and without reporting (nil: not so now).
     var quietSince: Date?
+    /// Since when macOS has been late to tell what runs in the pane (#1312).
+    var late = ScheduleRunTiming.LateSpell()
 
     var isInProgress: Bool { phase == .waitingForIdle || phase == .quitting }
 
@@ -95,6 +97,8 @@ enum AccountSwitchProblem: Equatable {
     /// `account`'s config directory does not exist yet: nobody signed in there.
     case notSignedIn(account: String)
     case didNotQuit
+    /// macOS did not tell whether Claude Code quit (#1312).
+    case quitUnknown
     /// The person answered Claude Code's account question with Exit or Change login (or it exited while resuming):
     /// the resume is offered again.
     case resumeDeclined
@@ -126,6 +130,7 @@ enum AccountSwitchProblem: Equatable {
         case .notShared(let account): return "the session's transcript is not reachable from account \(account): share sessions first (cmds accounts share)"
         case .sameSignIn(let account): return "account \(account) is signed in to the same Claude account, so it has the same limit (sign it in to another one: cmds accounts login \(account))"
         case .notSignedIn(let account): return "account \(account) is not signed in yet (its config directory does not exist): cmds accounts login \(account)"
+        case .quitUnknown: return "macOS did not tell in time whether Claude Code quit; look at the pane, then run cmds accounts switch again"
         case .didNotQuit: return "Claude Code did not quit (Ctrl-C); quit it yourself and run cmds accounts switch again"
         case .resumeDeclined: return "Claude Code exited before continuing the session (Exit or Change login at its account question); switch again to resume it"
         case .resumeDidNotComeBack: return "the resumed session did not come back within a day; switch again to resume it"
@@ -143,6 +148,7 @@ enum AccountSwitchProblem: Equatable {
         case .notShared(let account): return String(localized: "The session cannot be reached from “\(account)”: share sessions in Settings › Claude Accounts first.")
         case .sameSignIn(let account): return String(localized: "“\(account)” is signed in to the same Claude account, so it has the same limit. Sign it in to another account (the account menu’s Sign In).")
         case .notSignedIn(let account): return String(localized: "“\(account)” is not signed in yet. Sign in first (the account menu’s Sign In).")
+        case .quitUnknown: return String(localized: "macOS did not tell in time whether Claude Code quit. Look at the pane, then try again.")
         case .didNotQuit: return String(localized: "Claude Code did not quit. Quit it yourself, then try again.")
         case .resumeDeclined: return String(localized: "Claude Code exited before continuing the session. Resume it again?")
         case .resumeDidNotComeBack: return String(localized: "The resumed session did not come back. Resume it again?")

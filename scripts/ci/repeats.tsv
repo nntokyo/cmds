@@ -81,7 +81,7 @@ App/Sources/Sync/SyncRemoteAccess.swift	3	ssh restart, one pending, wait grows t
 App/Sources/Sync/SyncServer+Chat.swift	1	1 s timer while a phone follows a chat; ends itself with the last follower
 App/Sources/Sync/SyncServer+Schedules.swift	1	one shot, one pending: a schedule change sent to phones; sending changes nothing
 App/Sources/Sync/SyncServer.swift	8	screen timer 0.1 s while panes stream; pairing code every 10 min; rest one shot or paced
-App/Sources/Team/TeamAnswer.swift	1	bounded: 20 looks at the question, 0.15 s apart, then an error
+App/Sources/Team/TeamAnswer.swift	2	bounded: 20 looks at the question, 0.15 s apart, then an error; 3 late looks in all, 2 s each (#1312)
 App/Sources/Team/TeamBoardSource.swift	2	3 s timer until 15 min after the last request; 15 s timer while an order's check is open
 App/Sources/Terminal/Ghostty/GhosttyHarness.swift	4	one shots at launch, test harness build only: type, act and dump
 App/Sources/Terminal/VT/VTTerminalView.swift	2	cursor blink 0.6 s while focused and seen; autoscroll 15 ms while a drag is held
@@ -102,7 +102,7 @@ App/Sources/Workspace/AppController.swift	1	one shot, one pending: the session s
 App/Sources/Workspace/MetadataMonitor.swift	2	2 s timer for the app's life, scans every 6 s unwatched; one shot: 2nd scan after 1 s
 App/Sources/Workspace/Pane+Chat.swift	4	one shot: Return after a paste; 0.2 s looks for 10 s at most; two bounded DEBUG waits
 App/Sources/Workspace/Pane.swift	2	one shots: progress cleared 15 s after its last report; a command wait's timeout
-App/Sources/Workspace/PaneInput.swift	1	once: a DEBUG stand-in for a slow macOS (CMDS_DEBUG_SLOW_ARGUMENTS)
+App/Sources/Workspace/PaneInput.swift	2	once each: DEBUG stand-ins for a slow macOS (CMDS_DEBUG_SLOW_ARGUMENTS, CMDS_DEBUG_SLOW_RECORDS)
 App/WakeHelper/main.swift	1	one shot: the helper exits 60 s after its last connection closed
 Packages/CmdsCore/Sources/CmdsCore/Files/SSHFileConnection.swift	1	bounded: up to 20 looks, 25 ms apart, for the rest of ssh's stderr
 Packages/CmdsCore/Sources/CmdsCore/Files/TransferQueue.swift	1	one shot, one pending: transfer changes told at most every 0.1 s

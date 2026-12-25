@@ -57,6 +57,25 @@ final class PaneQueueShellTests: XCTestCase {
         XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: o, elapsed: 0, shell: true), .hold(.notAtPrompt))
     }
 
+    /// macOS is late to tell what runs there (#1311): between paste and Return the line waits, with an end.
+    func testReturnWaitsOutALateLook() {
+        var o = shellAtPrompt()
+        o.foreground = .unknown
+        o.ownShell = false
+        o.shellPrompt = nil
+        o.lateFor = 0
+        XCTAssertEqual(PaneQueueTiming.step(phase: .typing, observation: o, elapsed: 0.5, shell: true), .wait)
+        XCTAssertEqual(PaneQueueTiming.step(phase: .typing, observation: o, elapsed: 0.5), .wait)
+        o.personTyping = true
+        XCTAssertEqual(PaneQueueTiming.step(phase: .typing, observation: o, elapsed: 0.5, shell: true), .end(.failed))
+        o.personTyping = false
+        o.lateFor = ScheduleRunTiming.lateWait
+        XCTAssertEqual(PaneQueueTiming.step(phase: .typing, observation: o, elapsed: 61, shell: true), .end(.failed))
+        XCTAssertEqual(PaneQueueTiming.step(phase: .typing, observation: o, elapsed: 61), .end(.failed))
+        // Before the paste a queued line is held, however long.
+        XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: o, elapsed: 0), .hold(.otherProgram))
+    }
+
     func testOnlyOneLineCommands() throws {
         XCTAssertNil(PaneQueue.shellProblem(of: "npm test -- --watch=false"))
         XCTAssertEqual(PaneQueue.shellProblem(of: "ls\nrm -rf x"), .shellLineBreak)

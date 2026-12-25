@@ -160,7 +160,7 @@ final class PaneInputStateTests: XCTestCase {
 
     /// Scripts read the word in brackets, and `cmds send` its exit code from the start of the message.
     func testRefusalsNameTheirReason() {
-        XCTAssertEqual(PaneSendGate.Refusal.allCases.map(\.rawValue), ["converting", "person-typing", "question", "dialog", "not-empty", "unknown"])
+        XCTAssertEqual(PaneSendGate.Refusal.allCases.map(\.rawValue), ["converting", "person-typing", "question", "dialog", "not-empty", "unknown", "late"])
         for refusal in PaneSendGate.Refusal.allCases {
             XCTAssertTrue(refusal.message.hasPrefix("not typed (\(refusal.rawValue)): "), refusal.message)
         }

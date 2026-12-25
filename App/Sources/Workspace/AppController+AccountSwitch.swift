@@ -83,7 +83,8 @@ extension AppController {
                   other.accountSwitch?.isBusy != true,
                   let account = other.claudeAccount, limited.contains(account.lowercased()),
                   let terminal = other.terminal, let group = terminal.foregroundProcessGroupID,
-                  PaneProcessProbe.claudePID(onTerminalOf: group) != nil else { continue }
+                  // Late (#1301): what the pane's agent last reported counts, so it is not left behind.
+                  PaneProcessProbe.claudeOnTerminalInTime(of: group) ?? (other.agentUsage?.agent == .claude) else { continue }
             let session = switchableSession(other)
             // The limited pane's account: free, and not signed in to the same Claude account as any of `limited`.
             let target = pane.accountSwitch?.to.flatMap { claudeAccounts.account(named: $0) }
@@ -314,16 +315,20 @@ extension AppController {
                 watchResuming(pane, change, now: now)
                 continue
             }
-            guard let change = pane.accountSwitch, change.isInProgress else { continue }
+            guard var change = pane.accountSwitch, change.isInProgress else { continue }
             active = true
+            guard change.late.due(at: now) else { continue }
             guard !pane.isClosing, let terminal = pane.terminal, let group = terminal.foregroundProcessGroupID else { continue }
-            let foreground = PaneProcessProbe.foreground(of: group)
-            if foreground == .shell, !PaneProcessProbe.agentOnTerminal(of: group) {
+            let (foreground, agentThere, late) = PaneProcessProbe.shellIsBack(group)
+            let lateFor = change.late.update(late: late, at: now)
+            pane.accountSwitch = change
+            if foreground == .shell, agentThere == false {
                 finishAccountSwitch(pane, change, now: now)
             } else if change.phase == .waitingForIdle {
                 quitWhenIdle(pane, change, terminal: terminal, foreground: foreground, now: now)
             } else if change.phase == .quitting {
-                keepQuitting(pane, change, terminal: terminal, agentInForeground: foreground == .agent, now: now)
+                keepQuitting(pane, change, terminal: terminal, agentInForeground: foreground == .agent,
+                             lateFor: lateFor, now: now)
             }
         }
         if !active {
@@ -349,13 +354,19 @@ extension AppController {
         }
         if now.timeIntervalSince(since) >= ClaudeAccountSwitchTiming.resumingLimit { return offerAgain(.resumeDidNotComeBack) }
         if let last = change.lastLookAt, now.timeIntervalSince(last) < ClaudeAccountSwitchTiming.resumingCheckInterval { return }
+        guard change.late.due(at: now) else { return }
         change.lastLookAt = now
         pane.accountSwitch = change
         guard !pane.isClosing, let terminal = pane.terminal, let group = terminal.foregroundProcessGroupID else { return }
-        let foreground = PaneProcessProbe.foreground(of: group)
+        let (foreground, agentThere, late) = PaneProcessProbe.shellIsBack(
+            group, asksForAgent: change.agentSeen && pane.resumeOffer == nil)
+        _ = change.late.update(late: late, at: now)
+        pane.accountSwitch = change
+        // Not known now (#1312): the question, and since when Claude Code has been quiet, stay as last seen.
+        if late { return }
         if foreground == .agent { change.agentSeen = true }
         // The resume typed, Claude Code ran and the shell is back: it exited before continuing.
-        if foreground == .shell, change.agentSeen, pane.resumeOffer == nil, !PaneProcessProbe.agentOnTerminal(of: group) {
+        if foreground == .shell, change.agentSeen, pane.resumeOffer == nil, agentThere == false {
             return offerAgain(.resumeDeclined)
         }
         let question = foreground == .agent && ClaudeSessionOwner.accountQuestionShown(screen: terminal.visibleText())
@@ -489,11 +500,11 @@ extension AppController {
 
     /// `quitting`: another double Ctrl-C now and then until the shell is back, or give up and say so.
     private func keepQuitting(_ pane: Pane, _ change: AccountSwitch, terminal: TerminalSurface, agentInForeground: Bool,
-                              now: Date) {
+                              lateFor: TimeInterval?, now: Date) {
         var change = change
         let sinceLast = now.timeIntervalSince(change.lastQuitAt ?? now)
         switch ClaudeAccountSwitchTiming.quitStep(attempts: change.quitAttempts, sinceLast: sinceLast,
-                                                  agentInForeground: agentInForeground) {
+                                                  agentInForeground: agentInForeground, lateFor: lateFor) {
         case .wait:
             return
         case .retry:
@@ -502,10 +513,11 @@ extension AppController {
             change.lastQuitAt = now
             pane.accountSwitch = change
         case .giveUp:
-            change.phase = .offered(problem: .didNotQuit)
+            let problem = lateFor == nil ? AccountSwitchProblem.didNotQuit : .quitUnknown
+            change.phase = .offered(problem: problem)
             pane.accountSwitch = change
             updateResumeBanner(pane)
-            raiseAttention(pane: pane, title: Self.accountLimitTitle, body: AccountSwitchProblem.didNotQuit.localized,
+            raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized,
                            level: .warning)
         }
     }
