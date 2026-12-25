@@ -153,7 +153,7 @@ notifications. Check them on the signed build before publishing it.
    pages at the new release (from the DMG itself, after make-appcast.sh: it checks the DMG against the feed; the date
    is today in UTC, `--date` for another day, `--check` to only compare). It stops without writing when a page lacks
    one of those fields. Commit the pages with the appcast, then deploy (below). Installed copies (0.2.0 and later)
-   get the update in groups, the last ones up to about 2 days later ([Phased rollout](#phased-rollout)).
+   get the update in groups, the last ones up to about 30 hours later ([Phased rollout](#phased-rollout)).
 
 ### Automatic updates
 
@@ -178,7 +178,7 @@ Info.plist keys are in `project.yml`).
 - **Where it runs**: only in builds signed with the Developer ID (releases). Debug and local Release builds and
   isolated instances (`CMDS_SUPPORT_DIR`) never update themselves; `CMDS_UPDATE_FEED_URL` points an isolated instance
   at a test feed and makes it check at launch.
-- **Who gets it when**: in groups over a day, or everyone at once ([Phased rollout](#phased-rollout)).
+- **Who gets it when**: in groups over 6 hours, or everyone at once ([Phased rollout](#phased-rollout)).
 - **Tools**: `generate_keys`, `sign_update`, `generate_appcast` are in
   `build/<derived data>/SourcePackages/artifacts/sparkle/Sparkle/bin/` after any build.
 - **End-to-end test** (before a release that changes the updater): export the release candidate (Developer ID) and a
@@ -205,14 +205,15 @@ Info.plist keys are in `project.yml`).
 ### Phased rollout
 
 From 0.172.1 on a new version goes out in steps, so that a serious bug reaches few people before it is noticed (#1302).
-`make-appcast.sh` writes `sparkle:phasedRolloutInterval` 14400: Sparkle puts every Mac into one of 7 groups at random, and
-one more group gets the version every 4 hours after `pubDate`.
+`make-appcast.sh` writes `sparkle:phasedRolloutInterval` 3600 (14400 up to 0.172.2): Sparkle puts every Mac into one of 7 groups at random, and
+one more group gets the version every hour after `pubDate`. A shorter time than before, because a new version ends the rollout of
+the one before it: with frequent releases a fix would otherwise never reach the last groups.
 
-| Hours after `pubDate` | 0 | 4 | 8 | 12 | 16 | 20 | 24 |
+| Hours after `pubDate` | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|---|
 | Groups that get it | 1 of 7 | 2 | 3 | 4 | 5 | 6 | all |
 
-- A Mac looks once a day, so the last ones get it up to about 2 days after the release. Normally the next version waits until then.
+- A Mac looks once a day, so the last ones get it up to about 30 hours after the release. The next version does not wait for that.
 - cmds › Check for Updates… gives the version at once to the person who chooses it, whatever the group.
 - `make-appcast.sh --critical "REASON"` writes `sparkle:criticalUpdate` instead: everyone gets the version at the next check. It
   is only for the fix when a published version does not start, loses data or has a security hole. Its window has no Skip This
@@ -223,11 +224,11 @@ one more group gets the version every 4 hours after `pubDate`.
   `make-appcast.sh` therefore does not write such a feed, and `site_check.py` stops the deploy. Feeds up to build 202 have no
   interval and stay allowed, for the way back.
 - `deploy-site.sh` refuses a new phased version whose `pubDate` is more than an hour old. The groups are counted from `pubDate`, so
-  a late deploy shortens the time between them, and after 4 hours two groups get it at once. A critical update has no such limit.
+  a late deploy shortens the time between them, and after an hour two groups get it at once. A critical update has no such limit.
   When it is refused, put the old feed back (`git checkout vX.Y.Z -- site/public/download/appcast.xml`, where `vX.Y.Z` is
   the version **before** the new one), run `make-appcast.sh` again and commit the new feed.
 
-**What to look at 1, 4, 8 and 24 hours after the release:**
+**What to look at 1, 4 and 24 hours after the release:**
 
 1. A test copy of the version before (isolated, see the end-to-end test above, with `CMDS_UPDATE_FEED_URL` set to the live feed)
    finds the new version and installs it when it quits. Start it again: its workspaces must come back. First
@@ -274,7 +275,7 @@ After the bad version is installed, a Mac gets the fix when that version checks 
 it by hand from the website. If the bad version may not start, say so on the release page and the website, next to the download
 of the previous version.
 
-Tested on 2026-12-25 with a test feed (#1302), 0.171.2 installed and 0.172.0 as the new version:
+Tested on 2026-12-25 with a test feed (#1302), 0.171.2 installed and 0.172.0 as the new version, with 4 hours between the groups:
 
 | Situation | Result |
 |---|---|

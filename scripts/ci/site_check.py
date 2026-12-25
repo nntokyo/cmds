@@ -170,7 +170,7 @@ def check_rollout_rule():
     phased, critical = "<sparkle:phasedRolloutInterval>14400</sparkle:phasedRolloutInterval>", "<sparkle:criticalUpdate />"
     notes = f"<description><![CDATA[{critical}{phased}]]></description>"
     old = date.replace("11:30", "02:00")
-    good = [feed(build + date + phased), feed(build + date + critical), feed("<sparkle:version>202</sparkle:version>"),
+    good = [feed(build + date + phased), feed(build + date + phased.replace("14400", "3600")), feed(build + date + critical), feed("<sparkle:version>202</sparkle:version>"),
             feed(build + date + phased + notes), feed(build + old + critical)]
     bad = [feed(build + date), feed(build + phased), feed(build + critical), feed(build + date + phased + critical),
            feed(build + date + phased.replace("14400", "0")), feed(build + date + phased.replace("14400", "4h")),
