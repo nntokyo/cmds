@@ -118,26 +118,26 @@ public enum BrowserPasswords {
           || /user|login|mail|account|(^|[-_ ])id$/i.test([i.name, i.id].join(" ")) || /メール|ユーザー|アカウント|ID/.test(i.placeholder);
         const cmdsLabels = (b) => [b.innerText, b.value, b.alt, b.getAttribute("aria-label"), b.title]
           .filter((s) => typeof s === "string" && s.trim()).map((s) => s.replace(/\s+/g, " ").trim());
-        const cmdsIsHost = (words) => words.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length > 1 && location.hostname.split(".").includes(w));
+        const cmdsIsHost = (words) => words.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length > 1 && !["account", "accounts", "id", "login", "auth", "www", "com"].includes(w) && location.hostname.split(".").includes(w));
         // Buttons that sign in elsewhere or in another way, unless the page is that provider's own.
         const cmdsOtherWay = (label) => {
           if (/ゲスト|パスキー|ワンタイム|別の|他の|(認証|確認)コード|\b(guest|passkey|another|different|other ways?|one.time|code|qr|sms)\b/i.test(label)) return true;
           const names = [...label.matchAll(/\b(google|apple|facebook|line|yahoo|amazon|github|gitlab|microsoft|twitter|discord|slack|sso|saml)(?![a-z])/gi)].map((m) => m[1]);
           const japanese = label.match(/(.+?)で(ログイン|サインイン|ログオン|続ける|続行)/);
-          if (japanese && !/(メール|アドレス|^ID|[^A-Za-z ]ID|パスワード|内容|情報|番号|名)$/i.test(japanese[1])) names.push(japanese[1]);
+          if (japanese && !/(メール|アドレス|^ID|(会員|ユーザー|ログイン|社員|お客様)ID|パスワード|内容|情報|番号|名)$/i.test(japanese[1])) names.push(japanese[1]);
           const english = label.match(/\b(?:with|using|via) (?:an? |your )?(.+)/i);
           if (english && !/^(e-?mail|password|id|user ?name|phone|account)\b/i.test(english[1])) names.push(english[1]);
           return names.some((name) => !cmdsIsHost(name));
         };
         // Buttons that do something else with a password: a new account, closing one, changing it, paying, an eye.
-        const cmdsOtherUse = (label) => /登録(?!済)|新規|作成|削除|退会|解約|解除|変更|更新|保存|再設定|購入|支払|決済|振込|送金|注文|申し?込|連携|停止|忘れ|できない|お困り|表示|検索|キャンセル|戻る|ログアウト|\b(sign.?up|register|create|join|delet\w*|remov\w*|clos\w*|deactivat\w*|cancel|change|update|save|reset|pay\w*|purchase|buy|order|transfer|authorize|forg[eo]t|show|hide|reveal|back|search|help|(log|sign).?out)\b/i.test(label);
+        const cmdsOtherUse = (label) => /登録(?!済)|新規|作成|削除|退会|解約|解除|変更|更新|保存|再設定|購入|支払|決済|振込|送金|注文|申し?込|連携|停止|許可|同意する|忘れ|できない|お困り|表示|検索|キャンセル|戻る|ログアウト|\b(sign.?up|register|create|join|delet\w*|remov\w*|clos\w*|deactivat\w*|cancel|change|update|save|reset|pay\w*|purchase|buy|order|transfer|authorize|forg[eo]t|show|hide|reveal|back|search|help|(log|sign).?out)\b/i.test(label);
         const cmdsBare = (label) => label.replace(/[^\p{L}\p{N} ]/gu, "").trim();
         // Words any button may have ("confirm") count only when the button says nothing else.
         const cmdsSaysSignIn = (b) => {
           const labels = cmdsLabels(b), all = labels.join(" ");
           if (!all || cmdsOtherWay(all) || cmdsOtherUse(all)) return false;
           return /ログイン|ログオン|サインイン|\b(log|sign).?[io]n\b/i.test(all)
-            || /^((パスワード|本人)を?)?(確認|認証|送信|続ける|続行|次へ|進む)(する)?$|^(確認|同意)して(続ける|続行|次へ|進む)(する)?$|^(continue|next|submit|confirm|verify)( (your )?password)?$/i.test(cmdsBare(labels[0]));
+            || /^((パスワード|本人)を?)?(確認|認証|送信|続ける|続行|次へ|進む)(する)?$|^(確認|同意)して(続ける|続行|次へ|進む)(する)?$|^(次へ|続けて)進む$|^メール(アドレス)?で(続ける|続行)(する)?$|^continue with (e-?mail|password)$|^(continue|next|submit|confirm|verify)( (your )?password)?$/i.test(cmdsBare(labels[0]));
         };
         const cmdsOnlySaysSignIn = (b) => cmdsSaysSignIn(b) && /^(ログイン|ログオン|サインイン)(する)?$|^(log|sign).?[io]n$/i.test(cmdsBare(cmdsLabels(b)[0]));
         // A form's own button that says nothing (an arrow) or nothing in particular.
@@ -250,6 +250,7 @@ public enum BrowserPasswords {
     public static let fillScript = """
         if (location.origin !== origin) return { wrongSite: true };
         \(helpers)
+        window.__cmdsAgain?.disconnect(); // an agent's sign-in just before
         const focused = document.activeElement;
         const fields = cmdsPasswordFields(document).filter((p) => p.autocomplete !== "new-password");
         const pw = focused instanceof HTMLInputElement && focused.type === "password" && cmdsVisible(focused) ? focused : fields[0];
@@ -288,6 +289,7 @@ public enum BrowserPasswords {
     public static let signInScript = #"""
         if (location.origin !== origin) return { problem: "wrongSite" };
         \#(helpers)
+        window.__cmdsAgain?.disconnect(); // the watch of an earlier sign-in
         const isNew = (p) => /new-password/.test(p.autocomplete || "");
         const all = cmdsPasswordFields(document);
         // One password field in its form, and not one for a new password: signing in, or confirming the password.
@@ -374,11 +376,16 @@ public enum BrowserPasswords {
         } finally { window.removeEventListener("submit", last); }
         // A page that takes its form away and, when the sign-in fails later, draws it again with the password: not for a minute.
         if (pw) {
-          let gone = false;
-          const again = new MutationObserver(() => {
+          let gone = false, times = 0;
+          const again = window.__cmdsAgain = new MutationObserver(() => {
             const held = cmdsHolding(password);
-            if (!held.length) gone = true; else if (gone) held.forEach((i) => cmdsSet(i, ""));
+            if (!held.length) { gone = true; return; }
+            if (!gone) return;
+            if (++times >= 20) again.disconnect(); // a page that puts it back at every change
+            held.forEach((i) => cmdsSet(i, ""));
           });
+          // What the person types or pastes from now on is theirs.
+          document.addEventListener("beforeinput", (e) => { if (e.isTrusted) again.disconnect(); }, true);
           again.observe(document.documentElement, { childList: true, subtree: true });
           setTimeout(() => again.disconnect(), 60000);
         }

@@ -228,6 +228,10 @@ extension BrowserPane {
     /// fills the form and sends it. The password never leaves the app. Errors say why not (the agent sees them).
     func agentSignIn(requester: String) async throws -> AgentSignInResult {
         try checkNoSignInRuns()
+        // A page just opened: the user is asked about the page that comes, not while it still replaces the one before.
+        await waitForPendingLoad()
+        await waitForPendingNavigation(upTo: AppController.browserLoadWait)
+        try checkNoSignInRuns()
         guard let site = passwordSite else {
             throw RPCError(code: 409, message: "this page is not a site saved passwords are used for (https, or http on localhost)")
         }

@@ -7,6 +7,8 @@ import XCTest
 /// and stopped.
 @MainActor
 final class BrowserSignInScriptTests: XCTestCase {
+    /// Kept, as in the app: a world nobody holds is made anew at the next call, without what an earlier script left in it.
+    private static let world = WKContentWorld.world(name: BrowserPasswords.worldName)
     private let password = "made-up&pass word"
 
     private final class Page: NSObject, WKNavigationDelegate {
@@ -63,7 +65,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         let page = await page(html, takes: takes)
         let answer = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
             arguments: ["origin": "https://site.test", "username": "me", "password": password], in: nil,
-            contentWorld: .world(name: BrowserPasswords.worldName)) as? [String: Any]
+            contentWorld: Self.world) as? [String: Any]
         try await Task.sleep(for: .milliseconds(250)) // a form that is sent asks its navigation delegate a moment later
         let state = try await page.view.callAsyncJavaScript("""
             return { log: window.log, values: Object.fromEntries([...document.querySelectorAll("input[id]")].map((i) => [i.id, i.value])),
@@ -137,7 +139,8 @@ final class BrowserSignInScriptTests: XCTestCase {
         for (own, others) in [("メールアドレスでログイン", ["LINEログイン", "Googleで続ける"]), ("Sign in with email", ["GitHub Login", "SSO login"]),
                               ("Sign in to Backlog", ["Create an account", "Continue as guest"]), ("→", []),
                               ("ログオン", ["楽天でログイン", "dアカウントでログイン"]), ("会員IDでログイン", ["PayPayでログイン"]),
-                              ("Continue", ["Continue with X", "Sign in with LinkedIn", "Log in with SAML"])] {
+                              ("Continue", ["Continue with X", "Sign in with LinkedIn", "Log in with SAML"]),
+                              ("次へ進む", ["楽天IDでログイン"]), ("Continue with email", ["Sign in with LinkedIn account"])] {
             let buttons = others.map { "<button id=other>\($0)</button>" }.joined()
             let page = try await signIn("<form method=post action=/in>\(buttons)<input type=password id=pw>\(buttons)<button id=ok>\(own)</button>\(buttons)</form>")
             XCTAssertEqual(page.log, ["click ok", "submit"], own)
@@ -193,7 +196,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         let page = await page("<form><input type=password id=pw><button>Sign in</button></form>", takes: true)
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
             arguments: ["origin": "https://site.test", "username": "me", "password": password], in: nil,
-            contentWorld: .world(name: BrowserPasswords.worldName))
+            contentWorld: Self.world)
         let left = try await page.view.callAsyncJavaScript("const had = pw.value.length; window.dispatchEvent(new Event('pagehide')); return [had, pw.value.length]",
                                                            arguments: [:], in: nil, contentWorld: .page) as? [Int]
         XCTAssertEqual(left, [password.count, 0])
@@ -204,7 +207,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         let page = await page("<div id=r><input type=password id=pw><button>Sign in</button></div>")
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
             arguments: ["origin": "https://site.test", "username": "me", "password": password], in: nil,
-            contentWorld: .world(name: BrowserPasswords.worldName))
+            contentWorld: Self.world)
         let value = try await page.view.callAsyncJavaScript("""
             const v = pw.value, turn = () => new Promise((next) => setTimeout(next, 50));
             r.innerHTML = "…"; await turn();
@@ -212,6 +215,13 @@ final class BrowserSignInScriptTests: XCTestCase {
             return [v.length, pw.value.length];
             """, arguments: [:], in: nil, contentWorld: .page) as? [Int]
         XCTAssertEqual(value, [password.count, 0])
+        // Filled in by the person afterwards, it stays.
+        _ = try await page.view.callAsyncJavaScript(BrowserPasswords.fillScript,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password], in: nil,
+            contentWorld: Self.world)
+        let kept = try await page.view.callAsyncJavaScript("r.append('x'); await new Promise((next) => setTimeout(next, 50)); return pw.value.length",
+                                                           arguments: [:], in: nil, contentWorld: .page) as? Int
+        XCTAssertEqual(kept, password.count)
     }
 
     /// The offer to save after the person's own new account: a page without a form, two password fields, nothing named.
@@ -222,7 +232,7 @@ final class BrowserSignInScriptTests: XCTestCase {
                 bodies.append(message.body as? [String: Any] ?? [:])
             }
         }
-        let page = Page(), messages = Messages(), world = WKContentWorld.world(name: BrowserPasswords.worldName)
+        let page = Page(), messages = Messages(), world = Self.world
         page.view.configuration.userContentController.add(messages, contentWorld: world, name: BrowserPasswords.handlerName)
         await page.load("<div><input id=a value=me><input type=password id=b value=new><input type=password id=c value=new><button id=ok>登録する</button></div>")
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.captureScript(trustScripted: true) + "\nok.click(); return true;",
@@ -292,7 +302,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         let page = await page("<form method=post><input type=password id=pw><button>Sign in</button></form>")
         let answer = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
             arguments: ["origin": "https://site.test:8443", "username": "me", "password": password], in: nil,
-            contentWorld: .world(name: BrowserPasswords.worldName)) as? [String: Any]
+            contentWorld: Self.world) as? [String: Any]
         XCTAssertEqual(answer?["problem"] as? String, "wrongSite")
     }
 
@@ -300,7 +310,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         let page = await page("<form><input type=password id=pw value='\(password)'><input id=user value=me></form>")
         func left(empty: Bool) async throws -> Bool? {
             try await page.view.callAsyncJavaScript(BrowserPasswords.leftoverScript, arguments: ["password": password, "empty": empty], in: nil,
-                                                    contentWorld: .world(name: BrowserPasswords.worldName)) as? Bool
+                                                    contentWorld: Self.world) as? Bool
         }
         let before = try await left(empty: false), emptied = try await left(empty: true), after = try await left(empty: false)
         XCTAssertEqual([before, emptied, after], [true, true, false])
@@ -311,7 +321,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         let page = await page("<input id=search name=q><button id=menu>Menu</button><div><input type=password id=pw><button id=ok>確認して続ける</button></div>")
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.fillScript,
             arguments: ["origin": "https://site.test", "username": "me", "password": password], in: nil,
-            contentWorld: .world(name: BrowserPasswords.worldName))
+            contentWorld: Self.world)
         let state = try await page.view.callAsyncJavaScript("return [search.value, pw.value, log.length].join('|')", arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(state as? String, "|\(password)|0")
         XCTAssertEqual(page.sent, [])
