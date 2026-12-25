@@ -193,7 +193,8 @@ Info.plist keys are in `project.yml`).
   defaults domain even for isolated instances: the test needs automatic download on there. All copies share its cache and
   installer too, so **run the whole test through** `python3 -I scripts/release/update-test.py -- <command>` (#1318): a second
   test does not start while one runs (exit 75), and afterwards every `SU*` key, the rollout group included, has the value from
-  before, also when the test was stopped or killed (then the next start puts them back). One test may update several copies, one
+  before, also when the test was stopped. When the wrapper itself was killed, run it
+  at once with `-- true`: it puts them back. The command must not end before every copy it opened has quit and its update is installed. One test may update several copies, one
   after the other. Sparkle
   finds a waiting installer by the bundle identifier: quit the copy soon after the download, and not around the time
   the cmds in use makes its daily check. A feed edited after signing must be refused (no download).

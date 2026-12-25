@@ -18,7 +18,9 @@ class UpdateTest(unittest.TestCase):
     def setUp(self):
         self.domain = f"tokyo.n-n.cmds.update-test-{uuid.uuid4().hex[:8]}"
         for key, value in (("SUUpdateGroupIdentifier", "<integer>3622210907</integer>"), ("SULastCheckTime", "<date>2026-12-25T01:02:03Z</date>"),
-                           ("SUEnableAutomaticChecks", "<true/>"), ("SUSkippedVersion", "<string>1 &amp; 2</string>"), ("Other", "<string>mine</string>")):
+                           ("SUEnableAutomaticChecks", "<true/>"), ("SUSkippedVersion", "<string>1 &amp; 2</string>"), ("SUData", "<data>AQID</data>"),
+                           ("SUList", "<array><integer>1</integer><string>a</string></array>"), ("SUReal", "<real>1.5</real>"),
+                           ("SUTable", "<dict><key>a</key><false/></dict>"), ("Other", "<string>mine</string>")):
             self.defaults("write", key, value)
         self.before = self.read()
 
@@ -42,7 +44,7 @@ class UpdateTest(unittest.TestCase):
     def change(self):
         d = f"defaults write {self.domain}"
         return (f"{d} SUUpdateGroupIdentifier -int 5; {d} SULastCheckTime -date '2027-01-01 00:00:00 +0000'; {d} SUNew x; {d} Other yours; "
-                f"defaults delete {self.domain} SUSkippedVersion; ")
+                f"defaults delete {self.domain} SUTable; {d} SUData x; {d} SUList x; {d} SUReal x; defaults delete {self.domain} SUSkippedVersion; ")
 
     def wait_until_changed(self):
         end = time.time() + 20
@@ -62,13 +64,14 @@ class UpdateTest(unittest.TestCase):
         self.check_put_back()
 
     def test_a_second_one_does_not_start(self):
-        first = self.start(self.change + "sleep 3")
+        first = self.start(self.change + "exec sleep 60")
         self.wait_until_changed()
         second = self.start(f"defaults write {self.domain} Second yes")
         error = second.communicate()[1]
         self.assertEqual(75, second.returncode)
         self.assertIn("another update test runs", error)
-        first.communicate()
+        first.send_signal(signal.SIGTERM)
+        first.communicate(timeout=10)
         self.assertNotIn("Second", self.read())
         self.check_put_back()
 
@@ -79,6 +82,30 @@ class UpdateTest(unittest.TestCase):
         run.communicate(timeout=10)
         self.assertEqual(128 + signal.SIGTERM, run.returncode)
         self.check_put_back()
+
+    def test_a_second_signal_while_putting_back(self):
+        run = self.start(self.change + "exec sleep 30")
+        self.wait_until_changed()
+        for _ in range(4):
+            if run.poll() is None:
+                run.send_signal(signal.SIGINT)
+            time.sleep(0.05)
+        run.communicate(timeout=10)
+        self.check_put_back()
+
+    def test_an_old_file_is_not_used_by_itself(self):
+        CACHE.mkdir(parents=True, exist_ok=True)
+        file = CACHE / f"{self.domain}.plist"
+        file.write_bytes(plistlib.dumps({"SUUpdateGroupIdentifier": 1}))
+        os.utime(file, (time.time() - 86400,) * 2)
+        run = self.start("true")
+        self.assertIn("24 h old", run.communicate()[1])
+        self.assertEqual(self.before, self.read())
+
+    def test_a_command_that_is_not_there(self):
+        run = subprocess.run([sys.executable, "-I", str(SCRIPT), "--domain", self.domain, "--", "/no/such/program"], capture_output=True)
+        self.assertEqual(127, run.returncode)
+        self.assertEqual(self.before, self.read())
 
     def test_killed_and_put_back_by_the_next_one(self):
         run = self.start(self.change + "exec sleep 2")

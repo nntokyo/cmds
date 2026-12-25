@@ -5,11 +5,14 @@
 
 All copies of cmds share Sparkle's cache, its installer and the `SU*` defaults of `tokyo.n-n.cmds`, those of the cmds in use
 included. So:
-- a second test on this Mac does not start while one runs (exit 75). The lock ends with the process, also when it is killed.
+- a second test on this Mac does not start while one runs (exit 75). The lock ends with this process, also when it is killed: so
+  COMMAND must not end before every cmds it opened has quit and its update is installed.
 - after COMMAND, however it ends, every `SU*` key has the value from before: changed ones are put back, new ones removed. The
-  values are also in a file meanwhile, so when this program itself was killed, the next start puts them back first.
+  values are also in a file meanwhile. When this program itself was killed, run `update-test.py -- true` at once: the next
+  start puts them back first. A file older than 6 hours is not used by itself: settings may have been changed on purpose since.
 
-What the cmds in use notes about its own check during the test is put back too: at worst it checks once more.
+What the cmds in use notes about its own check during the test is put back too (it may check once more), and so is an update
+setting a person changes there meanwhile. Dates keep whole seconds.
 Its exit status is COMMAND's. `--domain NAME` is for the tests of this program (test_update_test.py).
 """
 import argparse
@@ -19,28 +22,38 @@ import plistlib
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 DOMAIN = "tokyo.n-n.cmds"
 BUSY = 75
+OLD = 6 * 3600
+
+
+def defaults(*arguments):
+    """In a session of its own: Ctrl-C in the terminal does not end it halfway."""
+    return subprocess.run(["/usr/bin/defaults", *arguments], capture_output=True, check=True, start_new_session=True).stdout
 
 
 def settings(domain):
     """The domain's SU* keys; an error when they cannot be read, so that nothing is ever taken for "none"."""
-    out = subprocess.run(["/usr/bin/defaults", "export", domain, "-"], capture_output=True, check=True).stdout
-    return {key: value for key, value in plistlib.loads(out).items() if key.startswith("SU")}
+    found = {key: value for key, value in plistlib.loads(defaults("export", domain, "-")).items() if key.startswith("SU")}
+    if not found:
+        # `defaults export` answers with nothing for a domain it does not know: never delete by such an answer.
+        sys.exit(f"{domain} has no SU* setting: it was not read, or cmds never ran here")
+    return found
 
 
 def put_back(domain, before):
     now = settings(domain)
     for key in sorted(now.keys() - before.keys()):
-        subprocess.run(["/usr/bin/defaults", "delete", domain, key], check=True)
+        defaults("delete", domain, key)
     changed = sorted(key for key in before if key not in now or now[key] != before[key] or type(now[key]) is not type(before[key]))
     for key in changed:
         # The value alone, as `defaults write` reads it: `<integer>3</integer>`, `<date>…</date>`.
         text = plistlib.dumps(before[key]).decode()
         value = text[text.index("<plist version=\"1.0\">") + len("<plist version=\"1.0\">"):text.rindex("</plist>")].strip()
-        subprocess.run(["/usr/bin/defaults", "write", domain, key, value], check=True)
+        defaults("write", domain, key, value)
     if settings(domain) != before:
         sys.exit(f"the SU* keys of {domain} could not be put back; the values from before are in {saved_file(domain)}")
     return sorted((now.keys() - before.keys()) | set(changed))
@@ -81,27 +94,37 @@ def main():
     except BlockingIOError:
         print("another update test runs on this Mac: start this one when it has ended", file=sys.stderr)
         return BUSY
+    file = saved_file(options.domain)
+    if file.exists() and (age := time.time() - file.stat().st_mtime) > OLD:
+        sys.exit(f"{file} is {age / 3600:.0f} h old, from a test that was cut off: compare it with `defaults export {options.domain} -`, "
+                 "put back what the test changed, then remove the file")
     left = finish(options.domain)
     if left is not None:
         print(f"put back from a test that was cut off: {', '.join(left) or 'nothing had changed'}", file=sys.stderr)
-    file = saved_file(options.domain)
+    child = None
+    pending = []
+
+    def stop(number, _frame):
+        if child is None:
+            pending.append(number)
+        elif child.poll() is None:
+            child.send_signal(number)
+
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, stop)
     part = file.with_suffix(".part")
     part.write_bytes(plistlib.dumps(settings(options.domain)))
     part.rename(file)
 
-    child = None
-
-    def stop(number, _frame):
-        if child is not None and child.poll() is None:
-            child.send_signal(number)
-        elif child is None:
-            raise SystemExit(128 + number)
-
-    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, stop)
+    status = 127
     try:
-        child = subprocess.Popen(command)
+        # In a session of its own: Ctrl-C reaches it once, through `stop`.
+        child = subprocess.Popen(command, start_new_session=True)
+        for number in pending:
+            child.send_signal(number)
         status = child.wait()
+    except OSError as error:
+        print(f"{command[0]}: {error.strerror}", file=sys.stderr)
     finally:
         keys = finish(options.domain)
         print(f"SU* settings put back: {', '.join(keys or []) or 'nothing had changed'}", file=sys.stderr)
