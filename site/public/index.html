@@ -229,6 +229,7 @@
           <dt>SHA-256</dt><dd><code>b22869107440f3757e6214856ecc3ed748eb962f37d7d0f1703c12bb4a97dee2</code></dd>
           <dt>対応</dt><dd>Apple シリコン、macOS 14 以降</dd>
         </dl>
+        <p class="note"><strong>既知の問題</strong>：cmds を起動してから一度もブラウザペインを開かずにログインプロファイルを削除すると、cmds が落ち、動いているターミナルも一緒に終わります。削除する前に、ブラウザペインを一度開いてください。次の版で直します（<a href="https://github.com/nntokyo/cmds/issues/1325">#1325</a>）。</p>
         <p class="note">ダウンロード後は <code>shasum -a 256 cmds-0.172.1.dmg</code> で SHA-256 を照合できます。</p>
       </div>
     </div>
