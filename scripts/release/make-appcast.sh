@@ -7,8 +7,8 @@
 # so write the feed right before the deploy. --critical gives it to everyone at once, and people cannot skip it: only for a
 # fix when a published version does not start, loses data or has a security hole; the reason must be given, and it is
 # printed, not published. A feed that says neither is not written.
-# Checks the app inside the DMG (valid signature, notarized), reads its version, build number and minimum macOS,
-# signs the DMG with the EdDSA key ($SPARKLE_KEY_FILE, default ~/.keys/cmds-sparkle-ed25519; the same key is in the
+# Checks the app inside the DMG (valid signature, notarized, the files its terminal needs), reads its version, build
+# number and minimum macOS, signs the DMG with the EdDSA key ($SPARKLE_KEY_FILE, default ~/.keys/cmds-sparkle-ed25519; the same key is in the
 # login keychain under the account "cmds") and writes site/public/download/appcast.xml with one item that downloads
 # the DMG from the GitHub release vX.Y.Z. The build number must be higher than the one already in the feed: Sparkle
 # compares build numbers, so a release without a new one would never reach anyone. The feed itself is signed last
@@ -66,7 +66,8 @@ codesign --verify --deep --strict "$app" || { echo "$app: invalid signature" >&2
 case "$archive" in
   *.zip) ;;
   *) spctl -a -t exec -vv "$app" 2>&1 | grep -q 'source=Notarized Developer ID' \
-       || { echo "$app is not notarized: publish only the notarized DMG" >&2; exit 1; } ;;
+       || { echo "$app is not notarized: publish only the notarized DMG" >&2; exit 1; }
+     scripts/release/check-app-resources.sh "$app" ;;
 esac
 plist="$app/Contents/Info.plist"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")

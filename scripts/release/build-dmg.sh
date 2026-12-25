@@ -65,7 +65,7 @@ need() { # A missing build input stops a real run; a dry run only warns.
   if [ "$DRY_RUN" = 1 ]; then echo "warning: $*" >&2; else die "$*"; fi
 }
 [ -e "$ROOT/vendor/GhosttyKit.xcframework" ] || need "vendor/GhosttyKit.xcframework is missing (README, Build from source)"
-# The app's build phase silently skips Ghostty's terminfo/shell integration when this is missing.
+# Ghostty's terminfo, shell integration and themes: a Release build stops without them (#1315).
 [ -d "$ROOT/vendor/ghostty/zig-out/share/terminfo" ] || need "vendor/ghostty/zig-out/share is missing: build GhosttyKit first"
 
 VERSION="$(sed -n 's/^ *MARKETING_VERSION: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' project.yml | head -1)"
@@ -129,11 +129,7 @@ run ditto "$BUILT_APP" "$APP"
 if [ "$DRY_RUN" = 0 ]; then
   BUILT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
   [ "$BUILT_VERSION" = "$VERSION" ] || die "built app is $BUILT_VERSION, project.yml says $VERSION (rebuild without --skip-build)"
-  [ -d "$APP/Contents/Resources/terminfo" ] && [ -d "$APP/Contents/Resources/ghostty/shell-integration" ] \
-    || die "Ghostty's terminfo / shell integration are not in the app (vendor/ghostty/zig-out/share was missing at build time)"
-  for font in JetBrainsMono-Variable JetBrainsMono-Italic-Variable SymbolsNerdFont-Regular; do
-    [ -s "$APP/Contents/Resources/Fonts/$font.ttf" ] || die "the terminal font $font is not in the app"
-  done
+  scripts/release/check-app-resources.sh "$APP" || die "files the terminal needs are not in the app"
 fi
 
 # Inside-out: nested code first (the bundled CLI, Sparkle's helpers and framework), then the app. No --deep: it
