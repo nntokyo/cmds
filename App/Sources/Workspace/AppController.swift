@@ -182,6 +182,9 @@ final class AppController {
     private(set) lazy var scheduleRunner = ScheduleRunner(controller: self)
     /// Instructions kept for busy panes (`cmds queue`).
     private(set) lazy var paneQueue = PaneQueueRunner(controller: self)
+    /// Text that waits for an input box cmds does not find (AppController+InputBoxWait, #1320), by pane.
+    var inputBoxWaits: [String: InputBoxWait] = [:]
+    var inputBoxWaiters: [InputBoxWaiter: Set<String>] = [:]
     /// `team.status` (#839).
     private(set) lazy var teamBoard = TeamBoardSource(controller: self)
     private(set) lazy var powerNotice = PowerNoticeRunner(controller: self)

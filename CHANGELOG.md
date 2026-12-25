@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- When cmds has not found an agent's input box for 3 minutes and text waits for it, the pane says so, with how many queued
+  instructions wait, and one notification tells you to check the pane (#1320). Before, only `cmds queue list` gave the reason.
 - `cmds read --json` tells what a pane's input shows (`input.state`: empty, a pale suggestion, text not sent, a question, a dialog)
   and whether a person is typing there, so no script has to type something to find out. `cmds send --if-empty` and
   `terminal_send` with `if_empty` type only into an empty input (#1305).

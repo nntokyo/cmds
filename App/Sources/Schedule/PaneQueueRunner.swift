@@ -92,6 +92,10 @@ final class PaneQueueRunner {
         if !shell, PaneQueueTiming.opensAntigravityList(text), Self.runsAntigravity(pane) {
             throw RPCError.invalidParams(PaneQueue.Problem.antigravityCommand.message)
         }
+        // Nothing waited here: the person hears about this wait anew (#1320). Not for a schedule's own run after run.
+        if waitingCount(for: pane) == 0, !controller.scheduleRunner.active.contains(where: { $0.record.pane == pane.id }) {
+            controller.inputBoxWaitEnded(paneID: pane.id)
+        }
         let item: PaneQueue.Item
         do {
             item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, shell: shell,
@@ -287,6 +291,8 @@ final class PaneQueueRunner {
             step(item, tag: tag, delivery: &delivery, now: now)
             if queue.head(of: tag)?.id == item.id { deliveries[tag] = delivery } else { deliveries[tag] = nil }
         }
+        let boxless = queue.paneTags.filter { holds[$0] == .noInputBox }.compactMap { pane(tag: $0)?.id }
+        controller.inputBoxMissing(in: Set(boxless), for: .queue, now: now)
         if queue.items.isEmpty {
             timer?.invalidate()
             timer = nil
@@ -333,6 +339,7 @@ final class PaneQueueRunner {
             holds[tag] = nil
             // One paste (bracketed when the agent asks for it), so line breaks stay in the text; Return follows (#762).
             terminal.pastePrompt(item.text)
+            if let pane { controller.inputBoxWaitEnded(paneID: pane.id) }
             move(&delivery, to: .typing, now: now)
         case .enter:
             guard let terminal else { return end(item, .failed, now: now, leftAtPrompt: item.isShellCommand) }
