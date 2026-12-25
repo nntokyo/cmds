@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.172.1] - 2026-12-25
+
 ### Added
 
 - When cmds has not found an agent's input box for 3 minutes and text waits for it, the pane says so, with how many queued
@@ -27,6 +29,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Terminal (#1315): 0.172.0 lacked files that the terminal needs: shell integration, terminfo and themes. Because of this,
+  `cmds wait` did not notice the end of a command, commands added with `cmds queue add --shell` did not run, a split did not
+  open in the folder of the pane beside it, no notice appeared when a long command ended, and the themes that come with cmds
+  could not be used. This is fixed. 0.171.2 does not have these problems.
 - Chat (#1280): cmds no longer stops for seconds in long conversations, however far back you went: each message is laid out by
   itself, 60 are made at a time and up to 180 kept, also when you come back to a chat, change its text size or many messages come at once.
   Page Up at the oldest message shown goes on into the earlier ones.

@@ -863,7 +863,7 @@ cannot tell the server's writes from an editor's), a page that crashes less than
 microphone that stops less than once a minute is started again, so is an agent told whose jobs restart cmds more than an hour later, and one resumed whose shell is cut off less than once an hour. The last two rows have a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
 the other side is away. The counts live in memory, except those of the queue and the restarts.
 
-`scripts/ci/repeats_check.py` holds this section against the code on every pull request ([ci.md](ci.md#loops)).
+`scripts/ci/repeats_check.py` compares `scripts/ci/repeats.tsv`, not this table, with the code on every pull request ([ci.md](ci.md#loops)).
 
 #### What the official documentation says
 
