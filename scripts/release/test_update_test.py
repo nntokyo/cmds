@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Tests of update-test.py on a defaults domain of their own: python3 scripts/release/test_update_test.py"""
+import importlib.util
 import os
 import plistlib
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import unittest
 import uuid
@@ -14,7 +17,39 @@ SCRIPT = Path(__file__).with_name("update-test.py")
 CACHE = Path.home() / "Library" / "Caches" / "cmds-update-test"
 
 
+# A program in the place of cmds in an app: it writes a setting when it is asked to quit, as cmds does. `stubborn`: it does not quit.
+PROGRAM = r"""
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static volatile sig_atomic_t asked;
+static void ask(int number) { asked = 1; }
+int main(int count, char **arguments) {
+    signal(SIGTERM, ask);
+    if (count > 2) while (1) pause();
+    while (!asked) usleep(20000);
+    usleep(300000);
+    char line[300] = "defaults write ";
+    strlcat(line, arguments[1], sizeof line);
+    strlcat(line, " SUUpdateGroupIdentifier -int 7", sizeof line);
+    return system(line);
+}
+"""
+
+
 class UpdateTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.place = tempfile.TemporaryDirectory()
+        cls.program = Path(cls.place.name) / "cmds.app/Contents/MacOS/cmds"
+        cls.program.parent.mkdir(parents=True)
+        subprocess.run(["/usr/bin/cc", "-x", "c", "-", "-o", str(cls.program)], input=PROGRAM, text=True, check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.place.cleanup()
+
     def setUp(self):
         self.domain = f"tokyo.n-n.cmds.update-test-{uuid.uuid4().hex[:8]}"
         for key, value in (("SUUpdateGroupIdentifier", "<integer>3622210907</integer>"), ("SULastCheckTime", "<date>2026-12-25T01:02:03Z</date>"),
@@ -36,8 +71,19 @@ class UpdateTest(unittest.TestCase):
     def read(self):
         return plistlib.loads(subprocess.run(["defaults", "export", self.domain, "-"], capture_output=True, check=True).stdout)
 
-    def start(self, shell):
-        return subprocess.Popen([sys.executable, "-I", str(SCRIPT), "--domain", self.domain, "--", "/bin/sh", "-c", shell],
+    def copy(self, *more, feed=True):
+        """A running program that looks like a copy of cmds with a test feed, in a session of its own as `open` starts it."""
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home())}
+        if feed:
+            env["CMDS_UPDATE_FEED_URL"] = f"{self.domain}/appcast.xml"
+        process = subprocess.Popen([str(self.program), self.domain, *more], env=env, start_new_session=True)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        time.sleep(0.3)
+        return process
+
+    def start(self, shell, *options):
+        return subprocess.Popen([sys.executable, "-I", str(SCRIPT), "--domain", self.domain, *options, "--", "/bin/sh", "-c", shell],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     @property
@@ -124,6 +170,65 @@ class UpdateTest(unittest.TestCase):
         error = run.communicate()[1]
         self.assertEqual(0, run.returncode, error)
         self.assertEqual({k: v for k, v in self.before.items() if k != "Other"}, self.read())
+
+    def test_a_copy_left_behind_is_ended_before_the_settings_are_put_back(self):
+        for stopped in (False, True):
+            run = self.start(self.change + ("exec sleep 30" if stopped else "sleep 2"))
+            self.wait_until_changed()
+            copy = self.copy()
+            other = self.copy(feed=False)
+            if stopped:
+                run.send_signal(signal.SIGTERM)
+            threading.Thread(target=copy.wait).start()
+            error = run.communicate(timeout=30)[1]
+            self.assertEqual(128 + signal.SIGTERM if stopped else 0, run.returncode, error)
+            self.assertIn(f"asking {copy.pid} to quit", error)
+            self.assertIsNotNone(copy.poll())
+            self.assertIsNone(other.poll(), "a cmds without a test feed is left alone")
+            self.check_put_back()
+            other.kill()
+            self.defaults("write", "Other", "mine")
+
+    def test_a_copy_that_does_not_quit(self):
+        run = self.start(self.change + "sleep 2", "--quit-limit", "1")
+        self.wait_until_changed()
+        copy = self.copy("stubborn")
+        error = run.communicate(timeout=30)[1]
+        self.assertEqual(76, run.returncode, error)
+        self.assertIn(f"still running: {copy.pid}", error)
+        self.check_put_back()
+        self.defaults("write", "SUUpdateGroupIdentifier", "<integer>7</integer>")
+        second = self.start(f"defaults write {self.domain} Second yes")
+        self.assertIn(f"process {copy.pid}", second.communicate()[1])
+        self.assertEqual(75, second.returncode)
+        copy.kill()
+        copy.wait()
+        after = self.start("true")
+        self.assertIn("cut off", after.communicate()[1])
+        self.assertEqual(0, after.returncode)
+        self.check_put_back()
+
+    def test_a_program_that_only_names_a_copy_is_left_alone(self):
+        text = f"{self.program} CMDS_UPDATE_FEED_URL={self.domain}"
+        named = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", text], start_new_session=True)
+        self.addCleanup(named.wait)
+        self.addCleanup(named.kill)
+        run = self.start("true")
+        error = run.communicate()[1]
+        self.assertEqual(0, run.returncode, error)
+        self.assertIsNone(named.poll())
+
+    def test_an_installed_cmds_is_never_a_copy(self):
+        module = importlib.util.module_from_spec(spec := importlib.util.spec_from_file_location("update_test", SCRIPT))
+        spec.loader.exec_module(module)
+        paths = {1: "/Applications/cmds.app/Contents/MacOS/cmds", 2: str(Path.home() / "Applications/cmds.app/Contents/MacOS/cmds"),
+                 3: "/tmp/cmds.app/Contents/MacOS/cmds", 4: "/bin/sh"}
+        module.ps = lambda *arguments: (paths if "-Ax" in arguments else
+                                        {int(pid): f"{paths[int(pid)]} CMDS_UPDATE_FEED_URL=https://x" for pid in arguments[2].split(",")})
+        self.assertEqual([3], module.copies(module.DOMAIN))
+        module.ps = lambda *arguments: {}
+        with self.assertRaises(SystemExit):
+            module.copies(module.DOMAIN)
 
     def test_killed_and_put_back_by_the_next_one(self):
         run = self.start(self.change + "exec sleep 2")
