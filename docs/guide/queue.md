@@ -51,6 +51,12 @@ q29eec7ff  p12  sales  place 2 · behind 1  Then tidy the folder
   q1a642b50  p12  delivered 2026-11-25 15:38
 ```
 
+When cmds has not found the agent's input box for 3 minutes, the pane shows a bar with the number of instructions that
+wait, and one notification tells you to check the pane: close the dialog or menu there, scroll back to the end, or press a key so
+that the agent draws its screen again. The bar goes away when the box is back; **Dismiss** closes it for this wait. The same bar tells about
+a scheduled prompt. It is there for Claude Code and the Antigravity CLI: for Codex cmds cannot tell a missing box. You are told
+once, until text has gone in again or nothing has waited so for 12 hours.
+
 Reasons: the agent is working; it asks for input or permission; it shows a numbered choice (a permission prompt or a
 question); its input box is not on screen (a dialog, or a screen cmds cannot read); a person is typing (a key in the last 10 seconds, or Japanese still being composed), or its input box holds typed text; no
 agent runs in the pane (a shell is never typed into: start the agent, the instruction then goes in); another program

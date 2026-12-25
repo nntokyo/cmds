@@ -445,7 +445,7 @@ public enum PaneQueueTiming {
     }
 
     /// Why nothing is pasted, most telling reason first.
-    static func hold(_ o: ScheduleRunTiming.Observation) -> PaneQueueHold {
+    public static func hold(_ o: ScheduleRunTiming.Observation) -> PaneQueueHold {
         guard o.foreground == .agent else {
             return o.foreground == .shell && !o.agentOnTerminal ? .agentNotRunning : .otherProgram
         }

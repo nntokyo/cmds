@@ -341,6 +341,20 @@ extension APIServer {
             // Tests only: the stall notice looks at the panes now instead of at its next minute.
             controller.stallNotice.check()
             connection.reply(id: id, result: try .from(controller.stallNotice.status()))
+        case "debug.input_box_notice":
+            // Tests only: the bar about a missing input box in `pane` (#1320). `dismiss`: its button; `width`: the same bar
+            // drawn off screen that wide (`dark`: in the dark appearance).
+            guard let pane = controller.pane(id: try params.required("pane")) else { throw RPCError.notFound("no such pane") }
+            let bar = pane.container.banner as? InputBoxWaitBannerView
+            var png: Data?
+            if let bar, let width = try params.int("width") {
+                let copy = InputBoxWaitBannerView(text: bar.text)
+                copy.widthAnchor.constraint(equalToConstant: CGFloat(width)).isActive = true
+                png = OffscreenSnapshot.png(of: copy, dark: try params.bool("dark") ?? false)
+            }
+            if try params.bool("dismiss") == true { bar?.onDismiss?() }
+            connection.reply(id: id, result: ["text": bar.map { .string($0.text) } ?? .null,
+                                              "png": png.map { .string($0.base64EncodedString()) } ?? .null])
         case "debug.shared_signin_site":
             // Tests only: a local site (`domain`) whose cookie `cookie` counts as signed in, like X's auth_token.
             BrowserPane.testSites = [SharedSignIn.Site(name: try params.required("name"), domains: [try params.required("domain")],

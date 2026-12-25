@@ -21370,6 +21370,46 @@
         }
       }
     },
+    "cmds does not find the agent's input box, so %lld queued instructions wait. Check this pane.": {
+      "comment": "pane bar and notification (#1320)",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "cmds does not find the agent's input box, so %lld queued instruction waits. Check this pane."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "cmds does not find the agent's input box, so %lld queued instructions wait. Check this pane."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの入力欄が見つからないため、預けた指示 %lld 件を入力できません。このペインを確かめてください。"
+          }
+        }
+      }
+    },
+    "cmds does not find the agent's input box, so a scheduled prompt waits. Check this pane.": {
+      "comment": "pane bar and notification (#1320)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの入力欄が見つからないため、スケジュールのプロンプトを入力できません。このペインを確かめてください。"
+          }
+        }
+      }
+    },
     "cmds does not look for updates by itself. cmds › Check for Updates… looks now.": {
       "localizations": {
         "ja": {

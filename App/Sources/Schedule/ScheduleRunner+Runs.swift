@@ -23,6 +23,8 @@ final class ActiveScheduleRun {
     var screen = ScreenStability()
     /// Since when macOS has been late to tell what runs in the pane (#1311).
     var late = ScheduleRunTiming.LateSpell()
+    /// The prompt waits for an input box that is not found (#1320).
+    var boxMissing = false
     var enterAt: Date?
     /// The prompt pasted and not yet sent, and since when Return waits for the box to hold only it (#858).
     var pasted: String?
@@ -136,6 +138,8 @@ extension ScheduleRunner {
         let now = now()
         for run in active { step(run, now: now) }
         continueAfterRestart()  // sessions waiting for a free run slot
+        let boxless = active.filter { $0.record.state == .waitingForAgent && $0.boxMissing }.compactMap(\.record.pane)
+        controller.inputBoxMissing(in: Set(boxless), for: .schedule, now: now)
         if active.isEmpty {
             tickTimer?.invalidate()
             tickTimer = nil
@@ -182,6 +186,7 @@ extension ScheduleRunner {
             typeCommand(run, now: now)
         case .paste:
             pastePrompt(run, now: now)
+            if let pane = run.record.pane { controller.inputBoxTyped(paneID: pane) }
         case .useRunningAgent:
             // No resume command: the session runs in the pane already (#45 phase 5).
             run.stages.removeFirst()
@@ -259,6 +264,7 @@ extension ScheduleRunner {
             o.paneAccountLimited = true
             o.accountFreeIn = blocked.blocked.resetsAt?.timeIntervalSince(now)
         }
+        run.boxMissing = InputBoxWait.isMissing(o, before: run.boxMissing)
         if run.record.state == .waitingForAgent, o.foreground == .agent, o.choiceOnScreen || o.inputBoxMissing {
             run.startDialogAt = now
             if o.choiceOnScreen { run.choiceAt = now }

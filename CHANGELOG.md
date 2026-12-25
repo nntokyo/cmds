@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Browser (#1314): when a site such as X or GitHub is signed out in a pane's login profile but signed in in another one, the pane
   says which and offers to switch. Agents are only told to ask you.
+- When cmds has not found an agent's input box for 3 minutes and text waits for it, the pane says so, with how many queued
+  instructions wait, and one notification tells you to check the pane (#1320). Before, only `cmds queue list` gave the reason.
 
 ### Fixed
 
