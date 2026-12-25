@@ -106,6 +106,7 @@ final class SessionCookieCopyTests: XCTestCase {
         XCTAssertEqual(names([("example.com", "account", false), ("example.org", "other", true)]), ["other"], "another site")
         XCTAssertEqual(names([("a.example.co.jp", "account", false), ("another.co.jp", "other", true)]), ["other"], "another site")
         XCTAssertEqual(names([(".go.fr", "account", true), ("www.go.fr", "reports", false)]), [], "no ending of its country")
+        XCTAssertEqual(names([("localhost", "account", true), ("app.localhost", "reports", false)]), [])
         XCTAssertEqual(names([("127.0.0.1", "account", false), ("10.0.0.1", "other", true)]), ["other"], "another address")
     }
 
@@ -147,6 +148,19 @@ final class SessionCookieCopyTests: XCTestCase {
                         cookie("reports", ["Discard": "TRUE", "HttpOnly": "TRUE"]), cookie("plain", ["Discard": "TRUE", "SameSite": "strict"])]
         XCTAssertEqual(pair.map(\.isSecure), [true, false, false])
         XCTAssertEqual(try described(afterAnUpdate(pair)), described(pair))
+    }
+
+    /// A cookie that lost a protection on the way is not taken for the same one, so its site is left out.
+    func testALostProtectionIsNoticed() throws {
+        let all: [String: Any] = ["Discard": "TRUE", "Secure": "TRUE", "HttpOnly": "TRUE", "SameSite": "strict"]
+        let whole = try cookie("a", all)
+        XCTAssertTrue(SessionCookieCopy.isSame(whole, try cookie("a", all)))
+        for (name, value) in [("Secure", nil), ("HttpOnly", nil), ("SameSite", nil), ("SameSite", "lax"), ("Domain", ".example.com"),
+                              ("Path", "/a"), ("Value", "other")] as [(String, String?)] {
+            var other = all
+            other[name] = value
+            XCTAssertFalse(SessionCookieCopy.isSame(whole, try cookie("a", other)), "\(name) \(value ?? "lost")")
+        }
     }
 
     func testPartitionsComeBack() throws {

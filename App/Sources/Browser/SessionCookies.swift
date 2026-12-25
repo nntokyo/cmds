@@ -86,8 +86,9 @@ final class SessionCookies {
     private func putBack(_ cookies: [SessionCookieCopy.Cookie], choice read: Choice?) async {
         // Not over a choice made in the settings window meanwhile.
         choice = choice ?? read
+        let sites = SessionCookieCopy.bySite(cookies)
         var written = 0
-        for site in SessionCookieCopy.bySite(cookies) {
+        for site in sites {
             // Too late: a page may have signed in anew meanwhile.
             guard !isReady else { break }
             let values = site.compactMap(\.httpCookie)
@@ -106,7 +107,8 @@ final class SessionCookies {
             }
             written += 1
         }
-        if !cookies.isEmpty { NSLog("cmds: short sign-ins of \(written) sites put back") }
+        // Numbers only, never which sites.
+        if !sites.isEmpty { NSLog("cmds: short sign-ins of \(written) of \(sites.count) sites put back\(isReady ? ", time limit reached" : "")") }
         open()
     }
 

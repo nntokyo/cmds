@@ -64,6 +64,7 @@ public struct SessionCookieCopy: Equatable, Sendable {
         static func name(of domain: String) -> String {
             let host = domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
             let labels = host.split(separator: ".")
+            if labels.last == "localhost" { return "localhost" }
             // An address in numbers is a host of its own.
             guard labels.count > 2, !host.contains(":"), labels.last?.allSatisfy(\.isNumber) == false else { return host }
             return labels.suffix(longEndings.contains(labels.suffix(2).joined(separator: ".")) ? 3 : 2).joined(separator: ".")
@@ -122,12 +123,14 @@ public struct SessionCookieCopy: Equatable, Sendable {
     private static func properties(of cookie: HTTPCookie) -> Data? {
         let plain = Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).map { ($0.key.rawValue, $0.value) })
         guard let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0),
-              let again = Self.cookie(from: data),
-              again.isSessionOnly, again.isSecure == cookie.isSecure, again.isHTTPOnly == cookie.isHTTPOnly,
-              again.sameSitePolicy == cookie.sameSitePolicy, partition(again) == partition(cookie),
-              again.name == cookie.name, again.value == cookie.value, again.domain == cookie.domain, again.path == cookie.path,
-              again.portList == cookie.portList else { return nil }
+              let again = Self.cookie(from: data), isSame(again, cookie) else { return nil }
         return data
+    }
+
+    static func isSame(_ one: HTTPCookie, _ other: HTTPCookie) -> Bool {
+        one.name == other.name && one.value == other.value && one.domain == other.domain && one.path == other.path
+            && one.isSessionOnly == other.isSessionOnly && one.isSecure == other.isSecure && one.isHTTPOnly == other.isHTTPOnly
+            && one.sameSitePolicy == other.sameSitePolicy && one.portList == other.portList && partition(one) == partition(other)
     }
 
     private static func cookie(from data: Data) -> HTTPCookie? {
@@ -136,7 +139,7 @@ public struct SessionCookieCopy: Equatable, Sendable {
     }
 
     /// The site whose pages a partitioned cookie is kept for: the embedding one. WebKit gives it, and takes it back (tried on
-    /// macOS 27.4).
+    /// macOS 27.4 only).
     private static func partition(_ cookie: HTTPCookie) -> String? {
         cookie.properties?.first { $0.key.rawValue.localizedCaseInsensitiveContains("partition") }.map { "\($0.key.rawValue)=\($0.value)" }
     }

@@ -12,9 +12,10 @@ Mac only; no iPhone/iPad release.
 
 ### Fixed
 
-- Browser (#1338): after an update of cmds, some sites could have signed you out, or treat you as signed in while their pages did not
-  work: cmds carried over only the part of a short sign-in that is sent over https alone. Now a site's short sign-ins are carried
-  over together or, when one of them cannot be, not at all. This also applies if you chose to keep them whenever cmds quits.
+- Browser (#1338): after an update of cmds, some sites could sign you out, or treat you as signed in while their pages did not work:
+  cmds carried over only the part of a short sign-in that is sent over https alone. Now a site's short sign-ins, also those it
+  sends without https, are carried over together or, when one of them cannot be, not at all. This also applies if you chose to
+  keep them whenever cmds quits.
   **When you update to this version from 0.172.2 or 0.173.0, it can happen once more**, because the version that quits saves
   the sign-ins. If a site still does not work after you sign in again, sign out there first, then sign in: we expect that to fix it.
 - Browser (#1335): note no longer counts as signed in for a visitor who is not. note sets the cookie that cmds looked for on every
