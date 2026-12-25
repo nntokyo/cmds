@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Browser (#1338): after an update of cmds, some sites had signed you out, and one did not let you sign in again until you had
+  signed out there. cmds did not carry over the part of a sign-in that a site also sends without https. Now it does. The version
+  that quits saves the sign-ins, so this works from the update after this one.
+
 ## [0.173.0] - 2026-12-26
 Mac only; no iPhone/iPad release.
 

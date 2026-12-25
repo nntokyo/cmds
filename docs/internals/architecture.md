@@ -118,7 +118,7 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   frames in the responsive view). Not saved in session.json or bundles; no sync protocol change.
 - **Sign-ins kept over a restart** (#1314; `Browser/SessionCookies.swift`, rules and file format in
   `CmdsCore/SessionCookieCopy.swift`, file and key in `SessionCookieVault.swift`): WebKit forgets cookies without a date when the process ends. `applicationShouldTerminate`
-  copies the undated `Secure` ones of all stores, when Sparkle installs at this quit or the person chose every quit, into
+  copies the undated ones of all stores (without `Secure` too, and a site's all or none: half a sign-in is worse than none, #1338), when Sparkle installs at this quit or the person chose every quit, into
   `session-cookies/copy` (AES-GCM; 0600 in a 0700 folder; no backup). Its key, made for each copy, is in the Keychain. At launch
   file and key are deleted **before** a cookie is put back, so a copy works once; age, build and choice are checked by the pure
   type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`

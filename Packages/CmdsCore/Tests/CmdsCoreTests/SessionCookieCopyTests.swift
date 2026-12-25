@@ -82,16 +82,43 @@ final class SessionCookieCopyTests: XCTestCase {
         }
         now = start + 7 * 86400
         let last = copy(.quit, names: ["sid", "new"], created: now, earlier: earlier)
-        XCTAssertEqual(last.cookies.map(\.identity.name), ["new"])
+        XCTAssertEqual(last.cookies, [], "a newer cookie of the site ends with the older one (#1338)")
+        XCTAssertEqual(copy(.quit, names: ["sid", "new"], created: now).cookies.count, 2, "signed in again: 7 days anew")
         // Written just before the end, opened after it.
         let late = copy(.quit, created: now - 60, earlier: earlier)
         XCTAssertEqual(late.cookies.count, 1)
         XCTAssertEqual(try late.usable(now: now + 60, build: "205", keepsAfterQuit: true), [])
     }
 
-    func testOnlyUndatedCookiesOfHttpsBelong() {
-        XCTAssertTrue(SessionCookieCopy.belongs(isSessionOnly: true, isSecure: true))
-        XCTAssertFalse(SessionCookieCopy.belongs(isSessionOnly: false, isSecure: true))
-        XCTAssertFalse(SessionCookieCopy.belongs(isSessionOnly: true, isSecure: false))
+    private func names(_ found: [(domain: String, name: String, copied: Bool)], store: UUID? = nil) -> Set<String> {
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start), found: found.map {
+            (.init(store: store, name: $0.name, domain: $0.domain, path: "/"), $0.copied ? Data($0.name.utf8) : nil)
+        }, earlier: [:])
+        return Set(copy.cookies.map(\.identity.name))
+    }
+
+    /// A sign-in of two cookies on two hosts of one site: both come back or neither (#1338).
+    func testASiteIsKeptWholeOrNotAtAll() {
+        XCTAssertEqual(names([("accounts.example.com", "account", true), ("reports.example.com", "reports", true)]), ["account", "reports"])
+        XCTAssertEqual(names([("accounts.example.com", "account", true), ("reports.example.com", "reports", false)]), [])
+        XCTAssertEqual(names([(".example.com", "account", true), ("reports.example.com", "reports", false)]), [])
+        XCTAssertEqual(names([("a.example.co.jp", "account", true), ("b.example.co.jp", "reports", false)]), [])
+        XCTAssertEqual(names([("example.com", "account", false), ("example.org", "other", true)]), ["other"], "another site")
+        XCTAssertEqual(names([("a.example.co.jp", "account", false), ("another.co.jp", "other", true)]), ["other"], "another site")
+        XCTAssertEqual(names([("127.0.0.1", "account", false), ("10.0.0.1", "other", true)]), ["other"], "another address")
+    }
+
+    func testEachStoreHasItsOwnSites() {
+        let one = SessionCookieCopy.Identity(store: UUID(), name: "sid", domain: "example.com", path: "/"), shared = identity("sid")
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start),
+                                     found: [(one, nil), (shared, Data("x".utf8))], earlier: [:])
+        XCTAssertEqual(copy.cookies.map(\.identity), [shared])
+    }
+
+    func testCookiesComeBackSiteBySite() {
+        let hosts = ["a.example.com", "example.org", ".example.com", "b.example.com"]
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start),
+                                     found: hosts.map { (.init(store: nil, name: "sid", domain: $0, path: "/"), Data("x".utf8)) }, earlier: [:])
+        XCTAssertEqual(SessionCookieCopy.bySite(copy.cookies).map(\.count).sorted(), [1, 3])
     }
 }

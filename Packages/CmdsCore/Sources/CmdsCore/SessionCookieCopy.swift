@@ -41,6 +41,30 @@ public struct SessionCookieCopy: Equatable, Sendable {
         public init(store: UUID?, name: String, domain: String, path: String) {
             (self.store, self.name, self.domain, self.path) = (store, name, domain, path)
         }
+
+        /// The site it belongs to, in its store.
+        var site: Site { Site(store: store, name: Site.name(of: domain)) }
+    }
+
+    /// The hosts that may share one sign-in, in one store. A sign-in is often several cookies on several hosts of a site, so a
+    /// site's cookies are kept together or not at all: with only some of them the site can take the person for signed in and
+    /// still show nothing, and not even offer to sign in again (#1338).
+    struct Site: Hashable {
+        let store: UUID?
+        let name: String
+
+        /// Endings under which names are registered one level deeper (`example.co.jp`). One that is missing here only makes
+        /// more hosts count as one site.
+        private static let secondLevel: Set<String> = ["ac", "co", "com", "ed", "edu", "go", "gob", "gov", "gr", "lg", "mil", "ne", "net", "or", "org"]
+
+        static func name(of domain: String) -> String {
+            let host = domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            let labels = host.split(separator: ".")
+            // An address in numbers is a host of its own.
+            guard labels.count > 2, !host.contains(":"), labels.last?.allSatisfy(\.isNumber) == false else { return host }
+            let deeper = labels[labels.count - 1].count == 2 && secondLevel.contains(String(labels[labels.count - 2]))
+            return labels.suffix(deeper ? 3 : 2).joined(separator: ".")
+        }
     }
 
     public struct Cookie: Codable, Equatable, Sendable {
@@ -80,14 +104,24 @@ public struct SessionCookieCopy: Equatable, Sendable {
     public let header: Header
     public let cookies: [Cookie]
 
-    /// `earlier`: when the cookies put back at this launch were first kept. Cookies kept too long are left out.
-    public init(header: Header, found: [(identity: Identity, properties: Data)], earlier: [Identity: Date]) {
+    /// `found`: every undated cookie; without `properties`, one that would not come back as it was. `earlier`: when the cookies
+    /// put back at this launch were first kept. A site with a cookie that cannot be kept, or kept too long, is left out whole.
+    public init(header: Header, found: [(identity: Identity, properties: Data?)], earlier: [Identity: Date]) {
         self.header = header
-        cookies = found.compactMap { cookie in
-            let first = min(earlier[cookie.identity] ?? header.created, header.created)
-            guard header.created.timeIntervalSince(first) < Self.cookieLimit else { return nil }
-            return Cookie(identity: cookie.identity, firstKept: first, properties: cookie.properties)
+        cookies = Dictionary(grouping: found, by: \.identity.site).values.flatMap { site -> [Cookie] in
+            // The oldest one counts for all, so that they also end together.
+            let first = site.reduce(header.created) { min($0, earlier[$1.identity] ?? $0) }
+            guard header.created.timeIntervalSince(first) < Self.cookieLimit else { return [] }
+            let kept = site.compactMap { cookie in
+                cookie.properties.map { Cookie(identity: cookie.identity, firstKept: first, properties: $0) }
+            }
+            return kept.count == site.count ? kept : []
         }
+    }
+
+    /// `cookies` site by site, to put each site back whole.
+    public static func bySite(_ cookies: [Cookie]) -> [[Cookie]] {
+        Array(Dictionary(grouping: cookies, by: \.identity.site).values)
     }
 
     /// The file's bytes.
@@ -142,7 +176,4 @@ public struct SessionCookieCopy: Equatable, Sendable {
             return kept > -Self.clockTolerance && kept < Self.cookieLimit
         }
     }
-
-    /// Whether a cookie belongs into a copy: without a date, and only ever sent over https.
-    public static func belongs(isSessionOnly: Bool, isSecure: Bool) -> Bool { isSessionOnly && isSecure }
 }

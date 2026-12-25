@@ -86,15 +86,14 @@ final class SessionCookies {
     private func putBack(_ cookies: [SessionCookieCopy.Cookie], choice read: Choice?) async {
         // Not over a choice made in the settings window meanwhile.
         choice = choice ?? read
-        for cookie in cookies {
-            // Too late: a page may have signed in anew meanwhile.
+        for site in SessionCookieCopy.bySite(cookies) {
+            // Too late: a page may have signed in anew meanwhile. Not asked within a site: its cookies come back together.
             guard !isReady else { break }
+            let values = site.compactMap { Self.cookie(from: $0.properties) }.filter(\.isSessionOnly)
             // A profile removed since has no store to fill.
-            guard let store = BrowserProfiles.openStore(withID: cookie.identity.store),
-                  let value = Self.cookie(from: cookie.properties),
-                  SessionCookieCopy.belongs(isSessionOnly: value.isSessionOnly, isSecure: value.isSecure) else { continue }
-            await store.httpCookieStore.setCookie(value)
-            firstKept[cookie.identity] = cookie.firstKept
+            guard values.count == site.count, let store = BrowserProfiles.openStore(withID: site[0].identity.store) else { continue }
+            for value in values { await store.httpCookieStore.setCookie(value) }
+            for cookie in site { firstKept[cookie.identity] = cookie.firstKept }
         }
         open()
     }
@@ -160,7 +159,7 @@ final class SessionCookies {
 
     /// The undated cookies of one store after the other, then the file.
     private func collect(_ stores: ArraySlice<(id: UUID?, store: WKWebsiteDataStore)>,
-                         found: [(identity: SessionCookieCopy.Identity, properties: Data)], reason: SessionCookieCopy.Reason) {
+                         found: [(identity: SessionCookieCopy.Identity, properties: Data?)], reason: SessionCookieCopy.Reason) {
         // After the limit cmds is ending: half a copy helps nobody.
         guard quitFinished != nil else { return }
         guard let (id, store) = stores.first else {
@@ -177,14 +176,19 @@ final class SessionCookies {
         store.httpCookieStore.getAllCookies { cookies in
             MainActor.assumeIsolated {
                 var found = found
-                for cookie in cookies where SessionCookieCopy.belongs(isSessionOnly: cookie.isSessionOnly, isSecure: cookie.isSecure) {
+                // Those without Secure too (#1338); each comes back just as it was.
+                for cookie in cookies where cookie.isSessionOnly {
                     let plain = Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).map { ($0.key.rawValue, $0.value) })
-                    // A cookie that would come back with less protection is left out, and one of a page inside another
-                    // site's page (its partition is not part of the public properties).
-                    guard !plain.keys.contains(where: { $0.localizedCaseInsensitiveContains("partition") }),
-                          let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0),
-                          let same = Self.cookie(from: data), same.isHTTPOnly == cookie.isHTTPOnly, same.isSecure == cookie.isSecure,
-                          same.sameSitePolicy == cookie.sameSitePolicy, same.domain == cookie.domain, same.path == cookie.path else { continue }
+                    // One of a page inside another site's page is no part of the site's own sign-in (and its partition is not
+                    // part of the public properties).
+                    guard !plain.keys.contains(where: { $0.localizedCaseInsensitiveContains("partition") }) else { continue }
+                    // One that would come back with less protection cannot be kept, nor can its site then.
+                    let data = (try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0)).flatMap { data in
+                        Self.cookie(from: data).flatMap { same in
+                            same.isHTTPOnly == cookie.isHTTPOnly && same.isSecure == cookie.isSecure && same.isSessionOnly
+                                && same.sameSitePolicy == cookie.sameSitePolicy && same.domain == cookie.domain && same.path == cookie.path ? data : nil
+                        }
+                    }
                     found.append((.init(store: id, name: cookie.name, domain: cookie.domain, path: cookie.path), data))
                 }
                 self.collect(stores.dropFirst(), found: found, reason: reason)

@@ -513,8 +513,9 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 - A sign-in is carried on for 7 days at most, counted from the first restart it was kept over, then you sign in again.
   Signing in again earlier does not start the 7 days anew. If you sign in again after they are
   over, that sign-in is kept only after one more restart of cmds.
-- After a crash, Force Quit or a power cut you sign in again. So you do on sites that also allow their sign-in without
-  https: cmds does not copy those.
+- After a crash, Force Quit or a power cut you sign in again.
+- A site's short sign-ins come back together, each as it was, or not at all. When one of them cannot be kept, or its 7 days are
+  over, you sign in to that site again.
 - The choice is made in this window only: cmds has no command, socket method or MCP tool for it. A program that
   runs as you can still delete or damage the choice; then nothing is kept until you choose again.
   If cmds only beeps when you choose, another program has put its own entry there: delete the entry that begins with
