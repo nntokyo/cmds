@@ -3,9 +3,9 @@ import Foundation
 /// Text for an agent (a queued instruction, a schedule's prompt) waits because cmds finds no input box on the agent's screen:
 /// when the person is told to look at the pane (#1320). Pure rules, one value for each pane.
 ///
-/// Told once, after `delay` without a break. Coming and going of the box does not make it new again: only text that was
-/// typed in, or a first instruction where nothing waited, does (the app starts a new value then). So a pane is never told
-/// about again and again by itself.
+/// Told once, after `delay` without a break. Coming and going of the box does not make it new again: nor does text
+/// that is taken out and put in again (cmds does that by itself with its own lines); only text that was typed in does
+/// (`InputBoxWaits.typed`). So a pane is never told about again and again.
 public struct InputBoxWait: Equatable, Sendable {
     /// A menu or a dialog a person has open is over by then, mostly.
     public static let delay: TimeInterval = 3 * 60
@@ -43,4 +43,47 @@ public struct InputBoxWait: Equatable, Sendable {
 
     /// The person closed the bar: not shown again for this wait.
     public mutating func dismiss() { isDismissed = true }
+
+    /// Whether text waits for an input box that is not found, and for nothing else, by one look. A late look of macOS (#1311)
+    /// tells nothing: it stays as it was, `before`.
+    public static func isMissing(_ o: ScheduleRunTiming.Observation, before: Bool) -> Bool {
+        guard o.paneExists else { return false }
+        if o.lateFor != nil { return before }
+        // An agent that asks for input tells the person itself.
+        return o.foreground == .agent && !o.paneAccountLimited && o.activity != .needsInput && PaneQueueTiming.hold(o) == .noInputBox
+    }
+}
+
+/// `InputBoxWait` for every pane, with what waits there: the queue, the schedules or both.
+public struct InputBoxWaits: Equatable, Sendable {
+    public enum Waiter: Hashable, Sendable { case queue, schedule }
+
+    private var waits: [String: InputBoxWait] = [:]
+    private var waiting: [Waiter: Set<String>] = [:]
+
+    public init() {}
+
+    public func waits(_ waiter: Waiter, for pane: String) -> Bool { waiting[waiter]?.contains(pane) == true }
+
+    /// After a tick of `waiter`: `panes`, where its text waits for a box that is not found (also none). What to do in each
+    /// pane concerned; `isOpen`: a pane that is closed is forgotten.
+    public mutating func step(missing panes: Set<String>, for waiter: Waiter, at now: Date,
+                              isOpen: (String) -> Bool) -> [(pane: String, step: InputBoxWait.Step)] {
+        if panes.isEmpty, waiting[waiter] == nil { return [] }
+        let before = all
+        waiting[waiter] = panes.isEmpty ? nil : panes
+        let missing = all
+        waits = waits.filter { isOpen($0.key) }
+        return before.union(missing).filter(isOpen).sorted().compactMap { pane in
+            let step = waits[pane, default: InputBoxWait()].step(missing: missing.contains(pane), at: now)
+            return step == .nothing ? nil : (pane, step)
+        }
+    }
+
+    public mutating func dismiss(_ pane: String) { waits[pane]?.dismiss() }
+
+    /// Text was typed into the pane: the next wait there is a new one. True: there was one.
+    public mutating func typed(_ pane: String) -> Bool { waits.removeValue(forKey: pane) != nil }
+
+    private var all: Set<String> { waiting.values.reduce(into: []) { $0.formUnion($1) } }
 }
