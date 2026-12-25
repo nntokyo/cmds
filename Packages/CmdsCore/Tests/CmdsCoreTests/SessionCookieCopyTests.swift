@@ -82,16 +82,107 @@ final class SessionCookieCopyTests: XCTestCase {
         }
         now = start + 7 * 86400
         let last = copy(.quit, names: ["sid", "new"], created: now, earlier: earlier)
-        XCTAssertEqual(last.cookies.map(\.identity.name), ["new"])
+        XCTAssertEqual(last.cookies, [], "a newer cookie of the site ends with the older one (#1338)")
+        XCTAssertEqual(copy(.quit, names: ["sid", "new"], created: now).cookies.count, 2, "signed in again: 7 days anew")
         // Written just before the end, opened after it.
         let late = copy(.quit, created: now - 60, earlier: earlier)
         XCTAssertEqual(late.cookies.count, 1)
         XCTAssertEqual(try late.usable(now: now + 60, build: "205", keepsAfterQuit: true), [])
     }
 
-    func testOnlyUndatedCookiesOfHttpsBelong() {
-        XCTAssertTrue(SessionCookieCopy.belongs(isSessionOnly: true, isSecure: true))
-        XCTAssertFalse(SessionCookieCopy.belongs(isSessionOnly: false, isSecure: true))
-        XCTAssertFalse(SessionCookieCopy.belongs(isSessionOnly: true, isSecure: false))
+    private func names(_ found: [(domain: String, name: String, copied: Bool)], store: UUID? = nil) -> Set<String> {
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start), found: found.map {
+            (.init(store: store, name: $0.name, domain: $0.domain, path: "/"), $0.copied ? Data($0.name.utf8) : nil)
+        }, earlier: [:])
+        return Set(copy.cookies.map(\.identity.name))
+    }
+
+    /// A sign-in of two cookies on two hosts of one site: both come back or neither (#1338).
+    func testASiteIsKeptWholeOrNotAtAll() {
+        XCTAssertEqual(names([("accounts.example.com", "account", true), ("reports.example.com", "reports", true)]), ["account", "reports"])
+        XCTAssertEqual(names([("accounts.example.com", "account", true), ("reports.example.com", "reports", false)]), [])
+        XCTAssertEqual(names([(".example.com", "account", true), ("reports.example.com", "reports", false)]), [])
+        XCTAssertEqual(names([("a.example.co.jp", "account", true), ("b.example.co.jp", "reports", false)]), [])
+        XCTAssertEqual(names([("example.com", "account", false), ("example.org", "other", true)]), ["other"], "another site")
+        XCTAssertEqual(names([("a.example.co.jp", "account", false), ("another.co.jp", "other", true)]), ["other"], "another site")
+        XCTAssertEqual(names([(".go.fr", "account", true), ("www.go.fr", "reports", false)]), [], "no ending of its country")
+        XCTAssertEqual(names([("localhost", "account", true), ("app.localhost", "reports", false)]), [])
+        XCTAssertEqual(names([("127.0.0.1", "account", false), ("10.0.0.1", "other", true)]), ["other"], "another address")
+    }
+
+    func testEachStoreHasItsOwnSites() {
+        let one = SessionCookieCopy.Identity(store: UUID(), name: "sid", domain: "example.com", path: "/"), shared = identity("sid")
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start),
+                                     found: [(one, nil), (shared, Data("x".utf8))], earlier: [:])
+        XCTAssertEqual(copy.cookies.map(\.identity), [shared])
+    }
+
+    func testCookiesComeBackSiteBySite() {
+        let hosts = ["a.example.com", "example.org", ".example.com", "b.example.com"]
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start),
+                                     found: hosts.map { (.init(store: nil, name: "sid", domain: $0, path: "/"), Data("x".utf8)) }, earlier: [:])
+        XCTAssertEqual(SessionCookieCopy.bySite(copy.cookies).map(\.count).sorted(), [1, 3])
+    }
+
+    private func cookie(_ name: String, _ more: [String: Any] = ["Discard": "TRUE"]) throws -> HTTPCookie {
+        let all = ["Name": name, "Value": "v-\(name)", "Domain": "example.com", "Path": "/"].merging(more) { $1 }
+        return try XCTUnwrap(HTTPCookie(properties: Dictionary(uniqueKeysWithValues: all.map { (HTTPCookiePropertyKey($0.key), $0.value) })))
+    }
+
+    private func described(_ cookies: [HTTPCookie]) -> Set<String> {
+        Set(cookies.map { "\($0.name)=\($0.value) \($0.domain)\($0.path) secure \($0.isSecure) httpOnly \($0.isHTTPOnly) undated \($0.isSessionOnly) "
+            + "\($0.sameSitePolicy?.rawValue ?? "-") \($0.properties?[HTTPCookiePropertyKey("StoragePartition")] ?? "-")" })
+    }
+
+    /// The cookies the new version puts back when `before` was in the browser as the old one quit.
+    private func afterAnUpdate(_ before: [HTTPCookie]) throws -> [HTTPCookie] {
+        let copy = SessionCookieCopy(header: .init(reason: .update, build: "205", created: start),
+                                     found: SessionCookieCopy.found(in: before, store: nil), earlier: [:])
+        return try SessionCookieCopy(file: copy.sealed(with: key), key: key)
+            .usable(now: start + 5, build: "206", keepsAfterQuit: false).compactMap(\.httpCookie)
+    }
+
+    /// The bug of #1338: only the cookie with Secure came back.
+    func testAPairWithAndWithoutSecureComesBackAsItWas() throws {
+        let pair = try [cookie("account", ["Discard": "TRUE", "Secure": "TRUE", "HttpOnly": "TRUE", "SameSite": "lax"]),
+                        cookie("reports", ["Discard": "TRUE", "HttpOnly": "TRUE"]), cookie("plain", ["Discard": "TRUE", "SameSite": "strict"])]
+        XCTAssertEqual(pair.map(\.isSecure), [true, false, false])
+        XCTAssertEqual(try described(afterAnUpdate(pair)), described(pair))
+    }
+
+    /// A cookie that lost a protection on the way is not taken for the same one, so its site is left out.
+    func testALostProtectionIsNoticed() throws {
+        let all: [String: Any] = ["Discard": "TRUE", "Secure": "TRUE", "HttpOnly": "TRUE", "SameSite": "strict"]
+        let whole = try cookie("a", all)
+        XCTAssertTrue(SessionCookieCopy.isSame(whole, try cookie("a", all)))
+        for (name, value) in [("Secure", nil), ("HttpOnly", nil), ("SameSite", nil), ("SameSite", "lax"), ("Domain", ".example.com"),
+                              ("Path", "/a"), ("Value", "other")] as [(String, String?)] {
+            var other = all
+            other[name] = value
+            XCTAssertFalse(SessionCookieCopy.isSame(whole, try cookie("a", other)), "\(name) \(value ?? "lost")")
+        }
+    }
+
+    func testPartitionsComeBack() throws {
+        let both = try ["https://example.com", "https://example.org"].map {
+            try cookie("p", ["Discard": "TRUE", "Secure": "TRUE", "StoragePartition": $0])
+        }
+        try XCTSkipIf(both[0].properties?[HTTPCookiePropertyKey("StoragePartition")] == nil, "this macOS has no partitioned cookies")
+        XCTAssertEqual(try described(afterAnUpdate(both)), described(both))
+    }
+
+    func testDatedCookiesAreLeftToWebKit() throws {
+        let dated = try cookie("dated", ["Expires": Date(timeIntervalSinceNow: 86400), "Secure": "TRUE"])
+        XCTAssertEqual(SessionCookieCopy.found(in: [dated], store: nil).count, 0)
+    }
+
+    /// A copy an older version wrote, with a time for each cookie: a site still ends as a whole.
+    func testAnOlderCopyEndsSiteBySite() throws {
+        let old = SessionCookieCopy(header: .init(reason: .quit, build: "211", created: start), kept: [
+            .init(identity: identity("old"), firstKept: start - 7 * 86400 + 10, properties: Data("x".utf8)),
+            .init(identity: identity("new"), firstKept: start, properties: Data("x".utf8)),
+        ])
+        XCTAssertEqual(try old.usable(now: start + 5, build: "212", keepsAfterQuit: true).count, 2)
+        XCTAssertEqual(try old.usable(now: start + 20, build: "212", keepsAfterQuit: true).count, 0)
     }
 }

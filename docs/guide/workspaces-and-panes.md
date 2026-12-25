@@ -459,12 +459,13 @@ workspace already uses: that of its browser panes (the one focused last), else t
 (`browser_profile`, `cmds browser profile`). Only a workspace with neither gets its own profile, so a new page is
 signed in like the pages beside it.
 
-When a page in the **shared** data is on a site signed in there (X, Amazon, GitHub, Google, note, Facebook, Instagram,
+When a page in the **shared** data is on a site signed in there (X, Amazon, GitHub, Google, Facebook, Instagram,
 LinkedIn, told by their sign-in cookies), the pane says "Shared sign-ins: X is signed in here for every workspace,
 maybe as another workspace's account" with **Use This Workspace's Profile**, and agents get the same warning with
 `browser_url` and every page action. When such a site is signed **out** in the pane's profile but signed in in another
 profile used since cmds started, the pane names that profile and offers **Switch Profile**. Agents are not told which: they
-get a warning to ask you, and not to switch by themselves. Profiles and their sign-ins are kept across relaunches
+get a warning to ask you, and not to switch by themselves. For any other site cmds says nothing: check the account
+yourself. Profiles and their sign-ins are kept across relaunches
 ([short ones](#sign-ins-that-end-when-cmds-quits) with limits), and Export / Import Workspaces
 keep each pane's profile name (the sign-ins themselves stay on the Mac).
 
@@ -513,8 +514,11 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 - A sign-in is carried on for 7 days at most, counted from the first restart it was kept over, then you sign in again.
   Signing in again earlier does not start the 7 days anew. If you sign in again after they are
   over, that sign-in is kept only after one more restart of cmds.
-- After a crash, Force Quit or a power cut you sign in again. So you do on sites that also allow their sign-in without
-  https: cmds does not copy those.
+- After a crash, Force Quit or a power cut you sign in again.
+- A site's short sign-ins come back together, each as it was, or not at all. When one of them cannot be kept, or its 7 days are
+  over, you sign in to that site again. If a site then takes you for signed in but does not work, sign out there and sign in again.
+- This includes sign-ins that a site also sends without https. On a plain http page, others on the network can read or replace
+  such a sign-in, now for up to 7 days instead of until cmds quits. Choose **Never** if you do not want that.
 - The choice is made in this window only: cmds has no command, socket method or MCP tool for it. A program that
   runs as you can still delete or damage the choice; then nothing is kept until you choose again.
   If cmds only beeps when you choose, another program has put its own entry there: delete the entry that begins with

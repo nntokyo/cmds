@@ -86,22 +86,30 @@ final class SessionCookies {
     private func putBack(_ cookies: [SessionCookieCopy.Cookie], choice read: Choice?) async {
         // Not over a choice made in the settings window meanwhile.
         choice = choice ?? read
-        for cookie in cookies {
+        let sites = SessionCookieCopy.bySite(cookies)
+        var written = 0
+        for site in sites {
             // Too late: a page may have signed in anew meanwhile.
             guard !isReady else { break }
+            let values = site.compactMap(\.httpCookie)
             // A profile removed since has no store to fill.
-            guard let store = BrowserProfiles.openStore(withID: cookie.identity.store),
-                  let value = Self.cookie(from: cookie.properties),
-                  SessionCookieCopy.belongs(isSessionOnly: value.isSessionOnly, isSecure: value.isSecure) else { continue }
-            await store.httpCookieStore.setCookie(value)
-            firstKept[cookie.identity] = cookie.firstKept
+            guard values.count == site.count, let store = BrowserProfiles.openStore(withID: site[0].identity.store) else { continue }
+            // All of a site at once, with no wait between them: so the time limit cannot let a page load, or website data be
+            // deleted, with half of them put back (#1338). WebKit does what is asked of it later, a load or a deletion, after them.
+            for cookie in site { firstKept[cookie.identity] = cookie.firstKept }
+            await withCheckedContinuation { (all: CheckedContinuation<Void, Never>) in
+                let group = DispatchGroup()
+                for value in values {
+                    group.enter()
+                    store.httpCookieStore.setCookie(value) { group.leave() }
+                }
+                group.notify(queue: .main) { all.resume() }
+            }
+            written += 1
         }
+        // Numbers only, never which sites.
+        if !sites.isEmpty { NSLog("cmds: short sign-ins of \(written) of \(sites.count) sites put back\(isReady ? ", time limit reached" : "")") }
         open()
-    }
-
-    private static func cookie(from data: Data) -> HTTPCookie? {
-        guard let properties = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
-        return HTTPCookie(properties: Dictionary(uniqueKeysWithValues: properties.map { (HTTPCookiePropertyKey($0.key), $0.value) }))
     }
 
     private func open() {
@@ -160,14 +168,17 @@ final class SessionCookies {
 
     /// The undated cookies of one store after the other, then the file.
     private func collect(_ stores: ArraySlice<(id: UUID?, store: WKWebsiteDataStore)>,
-                         found: [(identity: SessionCookieCopy.Identity, properties: Data)], reason: SessionCookieCopy.Reason) {
+                         found: [(identity: SessionCookieCopy.Identity, properties: Data?)], reason: SessionCookieCopy.Reason) {
         // After the limit cmds is ending: half a copy helps nobody.
         guard quitFinished != nil else { return }
         guard let (id, store) = stores.first else {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
             let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: firstKept)
             let vault = vault
+            let left = SessionCookieCopy.siteCount(found.map(\.identity)) - SessionCookieCopy.siteCount(copy.cookies.map(\.identity))
             DispatchQueue.global(qos: .userInitiated).async {
+                // Numbers only, never which sites.
+                if left > 0 { NSLog("cmds: short sign-ins of \(left) sites are not kept") }
                 vault.write(copy)
                 RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { SessionCookies.shared.finishQuit() } }
                 CFRunLoopWakeUp(CFRunLoopGetMain())
@@ -176,17 +187,7 @@ final class SessionCookies {
         }
         store.httpCookieStore.getAllCookies { cookies in
             MainActor.assumeIsolated {
-                var found = found
-                for cookie in cookies where SessionCookieCopy.belongs(isSessionOnly: cookie.isSessionOnly, isSecure: cookie.isSecure) {
-                    let plain = Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).map { ($0.key.rawValue, $0.value) })
-                    // A cookie that would come back with less protection is left out, and one of a page inside another
-                    // site's page (its partition is not part of the public properties).
-                    guard !plain.keys.contains(where: { $0.localizedCaseInsensitiveContains("partition") }),
-                          let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0),
-                          let same = Self.cookie(from: data), same.isHTTPOnly == cookie.isHTTPOnly, same.isSecure == cookie.isSecure,
-                          same.sameSitePolicy == cookie.sameSitePolicy, same.domain == cookie.domain, same.path == cookie.path else { continue }
-                    found.append((.init(store: id, name: cookie.name, domain: cookie.domain, path: cookie.path), data))
-                }
+                let found = found + SessionCookieCopy.found(in: cookies, store: id)
                 self.collect(stores.dropFirst(), found: found, reason: reason)
             }
         }
