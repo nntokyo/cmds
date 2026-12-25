@@ -27,6 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Terminal (#1315): 0.172.0 lacked files that the terminal needs: shell integration, terminfo and themes. These work again:
+  `cmds wait` notices the end of a command, commands added with `cmds queue add --shell` run, a split opens in the folder of
+  the pane beside it, a notice appears when a long command ends, and the themes that come with cmds can be used.
 - Chat (#1280): cmds no longer stops for seconds in long conversations, however far back you went: each message is laid out by
   itself, 60 are made at a time and up to 180 kept, also when you come back to a chat, change its text size or many messages come at once.
   Page Up at the oldest message shown goes on into the earlier ones.
