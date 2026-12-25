@@ -35,6 +35,8 @@ BUSY = 75
 LEFT = 76
 APP = "/Contents/MacOS/cmds"
 FEED = "CMDS_UPDATE_FEED_URL="
+# As `Updater.testFeed`: an installed cmds ignores a test feed, so it is never the copy of a test.
+INSTALLED = ("/Applications/", f"{Path.home()}/Applications/")
 OLD = 6 * 3600
 
 
@@ -72,7 +74,10 @@ def ps(*arguments):
 def copies(domain):
     """The running copies of cmds that use Sparkle with a test feed. By the program's own path first: a shell or an editor can
     have both texts in its arguments. The tests of this program see only theirs (a feed that starts with their domain)."""
-    programs = [pid for pid, path in ps("-Ax", "-o", "pid=,comm=").items() if path.endswith(APP)]
+    running = ps("-Ax", "-o", "pid=,comm=")
+    if not running:
+        sys.exit("ps names no process: whether a copy of cmds still runs is not known")
+    programs = [pid for pid, path in running.items() if path.endswith(APP) and not path.startswith(INSTALLED)]
     if not programs:
         return []
     mark = " " + FEED + ("" if domain == DOMAIN else domain)
@@ -179,7 +184,12 @@ def main():
         print(f"{command[0]}: {error.strerror}", file=sys.stderr)
     finally:
         # First at once, for the cmds in use; again when nothing can change them any more.
-        keys = finish(options.domain, keep=True) or []
+        keys = []
+        try:
+            keys = finish(options.domain, keep=True) or []
+        except (SystemExit, subprocess.CalledProcessError) as error:
+            # A copy that still runs wrote at the same moment.
+            print(f"not put back yet, again when no copy runs: {error}", file=sys.stderr)
         left = end_copies(options.domain, options.quit_limit)
         keys = sorted({*keys, *(finish(options.domain, keep=bool(left)) or [])})
         print(f"SU* settings put back: {', '.join(keys) or 'nothing had changed'}", file=sys.stderr)

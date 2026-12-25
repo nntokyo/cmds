@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of update-test.py on a defaults domain of their own: python3 scripts/release/test_update_test.py"""
+import importlib.util
 import os
 import plistlib
 import signal
@@ -216,6 +217,18 @@ class UpdateTest(unittest.TestCase):
         error = run.communicate()[1]
         self.assertEqual(0, run.returncode, error)
         self.assertIsNone(named.poll())
+
+    def test_an_installed_cmds_is_never_a_copy(self):
+        module = importlib.util.module_from_spec(spec := importlib.util.spec_from_file_location("update_test", SCRIPT))
+        spec.loader.exec_module(module)
+        paths = {1: "/Applications/cmds.app/Contents/MacOS/cmds", 2: str(Path.home() / "Applications/cmds.app/Contents/MacOS/cmds"),
+                 3: "/tmp/cmds.app/Contents/MacOS/cmds", 4: "/bin/sh"}
+        module.ps = lambda *arguments: (paths if "-Ax" in arguments else
+                                        {int(pid): f"{paths[int(pid)]} CMDS_UPDATE_FEED_URL=https://x" for pid in arguments[2].split(",")})
+        self.assertEqual([3], module.copies(module.DOMAIN))
+        module.ps = lambda *arguments: {}
+        with self.assertRaises(SystemExit):
+            module.copies(module.DOMAIN)
 
     def test_killed_and_put_back_by_the_next_one(self):
         run = self.start(self.change + "exec sleep 2")
