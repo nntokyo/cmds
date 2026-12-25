@@ -7,38 +7,69 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.171.2</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.171.2</link>
-      <sparkle:version>200</sparkle:version>
-      <sparkle:shortVersionString>0.171.2</sparkle:shortVersionString>
+      <title>cmds 0.172.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.172.1</link>
+      <sparkle:version>205</sparkle:version>
+      <sparkle:shortVersionString>0.172.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 24 Dec 2026 13:18:41 GMT</pubDate>
+      <pubDate>Fri, 25 Dec 2026 07:20:41 GMT</pubDate>
+      <sparkle:phasedRolloutInterval>14400</sparkle:phasedRolloutInterval>
       <description><![CDATA[
+<h2>0.172.0 からの変更</h2>
 <h3>変更</h3>
 <ul>
-<li>何もしていないときの負荷を減らしました（#1155）：ワークスペースの一覧を求められたときの処理が約半分の時間で済みます。</li>
+<li>文の送信（#1305）：日本語などの変換中や、エージェントが質問や確認の画面を出している間は、<code>cmds send</code> やエージェントから送った文を入れないようにしました。<code>cmds send</code> は理由を表示し、終了コード 4 で終わります。質問に答えるスクリプトは、<code>cmds send --answer</code> に書き換えてください。<code>--answer</code> は人の端末からだけ使えます。エージェントが動かすスクリプトからは使えません。</li>
+<li>文の送信（#1305）：入力中の文と混ぜたくないときは、<code>cmds send --if-empty</code> を使ってください。入力欄が空で、直前の 10 秒に人が入力していないときだけ文を入れます。入力欄の状態は、<code>cmds read --json</code> で調べられます。</li>
+<li>指示の予約（#1305）：<code>cmds queue add</code> は、<code>ssh</code> を実行中のペインでは、エージェントへの指示を受け付けなくなりました。これまでは、指示がいつまでも待ち続けていました。</li>
 </ul>
 <h3>修正</h3>
 <ul>
-<li>ターミナル（#1288）：Ghostty の設定で外観ごとのテーマ（<code>theme = light:名前,dark:名前</code>）を使っていると、新しい端末でコマンドが実行されず、cmds の環境変数も渡らない問題を直しました。0.169.0 からの不具合で、SSH のペインやエージェントの状態表示も動きませんでした。</li>
-<li>ブラウザ（#1274）：複数の画面サイズを並べた表示で、ウインドウが隠れているとエージェントの画面取得が終わらないことがある問題を直しました。</li>
-<li>ファイルとターミナル（#1274）：表示していないワークスペースのペインからの確認（同じ名前のファイル、クリップボードを求めるプログラム）を、メインウインドウにワークスペース名つきで表示します。これまでは、答えるまですべてのターミナルとエージェントが止まったり、見えない場所に表示されたりしました。</li>
+<li>ターミナル（#1315）：0.172.0 のアプリに、ターミナルに必要なファイルが入っていませんでした。そのため、次の問題が起きていました。<code>cmds wait</code> がコマンドの終わりに気づかない、<code>cmds queue add --shell</code> で追加したコマンドが実行されない、分割したペインが隣のペインと同じフォルダーで開かない、長いコマンドが終わっても通知されない、付属のテーマが使えない。これらを直しました。0.171.2 には、この問題はありません。</li>
+<li>チャット（#1280）：長い会話で cmds が何秒も止まる問題を直しました。1,600 件の会話で測ったところ、以前のメッセージにさかのぼる、別のワークスペースに移る、チャットに戻る、検索する、のどの操作でも、いちばん長く止まったときで 0.3 秒未満でした。</li>
+<li>チャット（#1297）：最新のメッセージを表示しているときにペインを分けたり大きさを変えたりすると、最新のメッセージが見えなくなる問題を直しました。</li>
+<li>動作（#1291、#1301、#1311、#1312）：Mac に大きな負荷がかかっていて、macOS からほかのプログラムの情報がなかなか返らないときに、cmds 全体が長い間止まることを減らしました。答えが遅い間、cmds は予約した実行や待っている指示の文を入れません。予約した実行と、入力欄に入れて送信を待っている指示は、最大 1 分、確認をやり直します。まだ入れていない指示は、そのまま待ち続けます。</li>
+<li>ブラウザ（#1286）：エージェントによるページの操作が続いている間は、どれだけ長くかかっても、cmds はそのペインでパスワードの保存を提案せず、鍵ボタンから保存済みのパスワードを入力することもできません。これまでは、長くかかる操作では最初の 20 秒しか止めていませんでした。</li>
+<li>ブラウザ（#1306）：ログインプロファイルの一覧のファイルが壊れていると、cmds が上書きしてしまう問題を直しました。壊れたファイルは別の名前で残します。</li>
 </ul>
+<h2>0.172.0 で入った変更（0.171.2 以前から更新する方は、こちらもご覧ください）</h2>
+<h3>追加</h3>
+<ul>
+<li>設定 › 一般 › メインウインドウ（#1106）：メインウインドウを明るい表示にしたり、システムに合わせたりできます。選ばないかぎり、これまでどおり暗いままです。ターミナルは <code>theme = light:名前,dark:名前</code> の合う側に切り替わります。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
+</ul>
+<h2>Changes since 0.172.0</h2>
 <h3>Changed</h3>
 <ul>
-<li>Less work while nothing happens (#1155): listing the workspaces takes about half the processor time.</li>
+<li>Sending text (#1305): while an input method is converting text, or while an agent shows a question or a dialog, text sent by <code>cmds send</code> or by an agent is no longer typed. <code>cmds send</code> says why and exits with code 4. Scripts that answer a question now need <code>cmds send --answer</code>. It works only from a person's terminal, not from a script that an agent runs.</li>
+<li>Sending text (#1305): to keep sent text apart from what you are typing, use <code>cmds send --if-empty</code>. It types only if the input is empty and nobody has typed there in the last 10 seconds. <code>cmds read --json</code> tells you what the input holds.</li>
+<li>Queue (#1305): <code>cmds queue add</code> no longer accepts an instruction for an agent in a pane where <code>ssh</code> is running. Before, such an instruction waited forever.</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Terminals (#1288): with a theme for each appearance in the Ghostty config (<code>theme = light:NAME,dark:NAME</code>), a new terminal runs its command and has cmds' variables again. Since 0.169.0 it started a plain shell instead; SSH panes and agents' reports did not work either.</li>
-<li>Browser (#1274): with several devices side by side, an agent's snapshot of a page whose window is covered no longer waits for ever.</li>
-<li>Files and terminals (#1274): a question from a pane whose workspace is not shown (a name conflict, a program that asks for the clipboard) is asked in the main window, with the workspace's name. Before, it stopped every terminal and agent until it was answered, or opened where nobody could see it.</li>
+<li>Terminal (#1315): 0.172.0 lacked files that the terminal needs. Because of this, <code>cmds wait</code> did not notice the end of a command, commands added with <code>cmds queue add --shell</code> did not run, a split did not open in the folder of the pane beside it, no notice appeared when a long command ended, and the themes that come with cmds could not be used. This is fixed. 0.171.2 does not have these problems.</li>
+<li>Chat (#1280): cmds no longer stops for seconds in long conversations. We measured a conversation of 1,600 messages: when going back to earlier messages, switching to another workspace, returning to the chat or searching, the longest pause was under 0.3 seconds.</li>
+<li>Chat (#1297): when a chat shows its newest message, splitting or resizing the pane no longer moves that message out of view.</li>
+<li>Responsiveness (#1291, #1301, #1311, #1312): on a Mac under heavy load, cmds is less likely to freeze for a long time when macOS is slow to return information about other programs. Until macOS answers, cmds does not type the text of scheduled runs or queued instructions. A scheduled run, or an instruction that is already in the input box and waiting to be sent, checks again for up to a minute. Instructions that have not been typed yet stay in the queue.</li>
+<li>Browser (#1286): while an agent's action on a page is running, however long it takes, cmds does not offer to save a password in that pane, and the key button does not fill in a saved one. Before, this covered only the first 20 seconds of a long action.</li>
+<li>Browser (#1306): cmds no longer overwrites the list of login profiles when its file is damaged. The damaged file is kept under another name.</li>
+</ul>
+<h2>Changes that came with 0.172.0 (if you update from 0.171.2 or earlier, read these too)</h2>
+<h3>Added</h3>
+<ul>
+<li>Settings › General › Main window (#1106): the main window can be light, or follow the system. It stays dark unless you choose otherwise. Terminals take their side of <code>theme = light:NAME,dark:NAME</code> with it.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.171.2/cmds-0.171.2.dmg" length="28863562" type="application/octet-stream" sparkle:edSignature="jyjVl4WXytj+7Waa0LAaUWOF8woevjEKOhRimtGIilxpuWPb/gRBVu1Oxzr5CSPtMKgey2FsYe+BOv1syOwSDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.172.1/cmds-0.172.1.dmg" length="29057297" type="application/octet-stream" sparkle:edSignature="G1pJGIlZLPHkpguccD99fNGJxKwGfGHHc3RlXSFeP4x9suBikL+XW0v5BN21LKnWMNY0CNCSX/yQTgncE4J9Dg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: cear0mL+76E/FWH+Q2o5rLDqK9+6CoA+WD23aOMI41z9XpemrkBmXscCyUHrgdqqVX5/9PZe+W3PNVtncZveBA==
-length: 3443
+edSignature: LhWrANHdbyyL0g4/l62lOlLdIAsrEAKZPnxlb0kG9zMwQ4nAD6+e2LIV5R0rrpg0mPB/LmAR9rbGYlFdgHAWAQ==
+length: 8884
 -->
