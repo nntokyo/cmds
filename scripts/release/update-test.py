@@ -5,8 +5,12 @@
 
 All copies of cmds share Sparkle's cache, its installer and the `SU*` defaults of `tokyo.n-n.cmds`, those of the cmds in use
 included. So:
-- a second test on this Mac does not start while one runs (exit 75). The lock ends with this process, also when it is killed: so
-  COMMAND must not end before every cmds it opened has quit and its update is installed.
+- a second test on this Mac does not start while one runs (exit 75), nor while a copy of cmds with a test feed runs. The lock ends
+  with this process, also when it is killed: so COMMAND must not end before every cmds it opened has quit and its update is
+  installed.
+- a copy with a test feed that COMMAND leaves behind (`open` starts it apart from COMMAND) is asked to quit: it writes the `SU*`
+  keys also later, when it quits. Only when it is gone are they put back for good. When it does not quit, the exit status is 76,
+  and the next test does not start before it is gone. A copy that Sparkle has started again has no test feed and is not found.
 - after COMMAND, however it ends, every `SU*` key has the value from before: changed ones are put back, new ones removed. The
   values are also in a file meanwhile. When this program itself was killed, run `update-test.py -- true` at once: the next
   start puts them back first. A file older than 6 hours is not used by itself: settings may have been changed on purpose since.
@@ -28,6 +32,11 @@ from pathlib import Path
 
 DOMAIN = "tokyo.n-n.cmds"
 BUSY = 75
+LEFT = 76
+APP = "/Contents/MacOS/cmds"
+FEED = "CMDS_UPDATE_FEED_URL="
+# As `Updater.testFeed`: an installed cmds ignores a test feed, so it is never the copy of a test.
+INSTALLED = ("/Applications/", f"{Path.home()}/Applications/")
 OLD = 6 * 3600
 
 
@@ -56,6 +65,42 @@ def put_back(domain, before):
     return sorted((now.keys() - before.keys()) | set(changed))
 
 
+def ps(*arguments):
+    run = subprocess.run(["/bin/ps", "-ww", *arguments], stdout=subprocess.PIPE, start_new_session=True)
+    rows = (line.split(None, 1) for line in run.stdout.decode(errors="replace").splitlines())
+    return {int(row[0]): row[1] for row in rows if len(row) == 2}
+
+
+def copies(domain):
+    """The running copies of cmds that use Sparkle with a test feed. By the program's own path first: a shell or an editor can
+    have both texts in its arguments. The tests of this program see only theirs (a feed that starts with their domain)."""
+    running = ps("-Ax", "-o", "pid=,comm=")
+    if not running:
+        sys.exit("ps names no process: whether a copy of cmds still runs is not known")
+    programs = [pid for pid, path in running.items() if path.endswith(APP) and not path.startswith(INSTALLED)]
+    if not programs:
+        return []
+    mark = " " + FEED + ("" if domain == DOMAIN else domain)
+    return sorted(pid for pid, text in ps("-E", "-p", ",".join(map(str, programs)), "-o", "pid=,command=").items() if mark in text)
+
+
+def end_copies(domain, limit):
+    """Asks the copies COMMAND left behind to quit; gives those that still run after `limit` seconds."""
+    end = time.time() + limit
+    asked = set()
+    while left := copies(domain):
+        for pid in left:
+            if pid not in asked:
+                asked.add(pid)
+                print(f"a copy of cmds still runs after the test: asking {pid} to quit", file=sys.stderr)
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(pid, signal.SIGTERM)
+        if time.time() > end:
+            break
+        time.sleep(0.2)
+    return left
+
+
 def folder():
     path = Path.home() / "Library" / "Caches" / "cmds-update-test"
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -66,19 +111,21 @@ def saved_file(domain):
     return folder() / f"{domain}.plist"
 
 
-def finish(domain):
-    """Puts back what the file says, then removes it: a break in between does it again at the next start."""
+def finish(domain, keep=False):
+    """Puts back what the file says, then removes it: a break in between does it again at the next start. `keep`: the file stays."""
     file = saved_file(domain)
     if not file.exists():
         return None
     keys = put_back(domain, plistlib.loads(file.read_bytes()))
-    file.unlink()
+    if not keep:
+        file.unlink()
     return keys
 
 
 def main():
     parser = argparse.ArgumentParser(description="One updater test at a time; Sparkle's settings are put back.")
     parser.add_argument("--domain", default=DOMAIN)
+    parser.add_argument("--quit-limit", type=float, default=60, help="seconds a copy left behind may take to quit")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     options = parser.parse_args()
     command = options.command[1:] if options.command[:1] == ["--"] else options.command
@@ -90,6 +137,10 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         print("another update test runs on this Mac: start this one when it has ended", file=sys.stderr)
+        return BUSY
+    if running := copies(options.domain):
+        print(f"a copy of cmds with a test feed runs (process {', '.join(map(str, running))}): it changes Sparkle's settings. "
+              "Quit it, then start this one", file=sys.stderr)
         return BUSY
     file = saved_file(options.domain)
     if file.exists() and (age := time.time() - file.stat().st_mtime) > OLD:
@@ -132,8 +183,20 @@ def main():
     except OSError as error:
         print(f"{command[0]}: {error.strerror}", file=sys.stderr)
     finally:
-        keys = finish(options.domain)
-        print(f"SU* settings put back: {', '.join(keys or []) or 'nothing had changed'}", file=sys.stderr)
+        # First at once, for the cmds in use; again when nothing can change them any more.
+        keys = []
+        try:
+            keys = finish(options.domain, keep=True) or []
+        except (SystemExit, subprocess.CalledProcessError) as error:
+            # A copy that still runs wrote at the same moment.
+            print(f"not put back yet, again when no copy runs: {error}", file=sys.stderr)
+        left = end_copies(options.domain, options.quit_limit)
+        keys = sorted({*keys, *(finish(options.domain, keep=bool(left)) or [])})
+        print(f"SU* settings put back: {', '.join(keys) or 'nothing had changed'}", file=sys.stderr)
+        if left:
+            print(f"still running: {', '.join(map(str, left))}. It can change the settings again: quit it, then run "
+                  "`update-test.py -- true`, which puts them back", file=sys.stderr)
+            status = LEFT
     return status if status >= 0 else 128 - status
 
 
