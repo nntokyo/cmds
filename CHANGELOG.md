@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Browser (#1335): note no longer counts as signed in for a visitor who is not. note sets the cookie that cmds looked for on every
+  visit, so a pane could say "note is signed in here", or offer a login profile where it was signed out. cmds now says nothing
+  about note's sign-in. Your sign-in to note itself was never affected.
+
 ## [0.173.0] - 2026-12-26
 Mac only; no iPhone/iPad release.
 

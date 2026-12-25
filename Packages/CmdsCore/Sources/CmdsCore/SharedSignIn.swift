@@ -43,13 +43,14 @@ public enum SharedSignIn {
         }
     }
 
+    /// note is left out: it sets its session cookie for visitors too (#1335). Before adding a site, compare the names of a
+    /// signed-out visit with those of a signed-in one.
     public static let sites: [Site] = [
         Site(name: "X", domains: ["x.com", "twitter.com"], cookies: ["auth_token"]),
         Site(name: "Amazon", domains: ["amazon.co.jp", "amazon.com", "amazon.co.uk", "amazon.de", "amazon.fr", "amazon.ca"],
              cookies: ["at-main", "x-main", "sess-at-main", "at-acbjp", "x-acbjp", "sess-at-acbjp", "at-acbuk", "at-acbde"]),
         Site(name: "GitHub", domains: ["github.com"], cookies: ["user_session"]),
         Site(name: "Google", domains: ["google.com", "google.co.jp", "youtube.com"], cookies: ["SID", "__Secure-1PSID"]),
-        Site(name: "note", domains: ["note.com"], cookies: ["_note_session_v5"]),
         Site(name: "Facebook", domains: ["facebook.com"], cookies: ["c_user"]),
         Site(name: "Instagram", domains: ["instagram.com"], cookies: ["sessionid"]),
         Site(name: "LinkedIn", domains: ["linkedin.com"], cookies: ["li_at"]),

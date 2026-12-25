@@ -2,7 +2,7 @@ import AppKit
 import CmdsCore
 import WebKit
 
-/// A page in the shared browser data on a site signed in there (`SharedSignIn`: X, Amazon, GitHub, Google, note…):
+/// A page in the shared browser data on a site signed in there (`SharedSignIn`: X, Amazon, GitHub, Google…):
 /// every workspace uses that sign-in, so an agent could act as another workspace's account. The pane says so once per
 /// site, offers its workspace's own profile, and `browser.get_url` / page actions return it as `warning`.
 extension BrowserPane {

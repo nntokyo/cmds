@@ -459,7 +459,7 @@ workspace already uses: that of its browser panes (the one focused last), else t
 (`browser_profile`, `cmds browser profile`). Only a workspace with neither gets its own profile, so a new page is
 signed in like the pages beside it.
 
-When a page in the **shared** data is on a site signed in there (X, Amazon, GitHub, Google, note, Facebook, Instagram,
+When a page in the **shared** data is on a site signed in there (X, Amazon, GitHub, Google, Facebook, Instagram,
 LinkedIn, told by their sign-in cookies), the pane says "Shared sign-ins: X is signed in here for every workspace,
 maybe as another workspace's account" with **Use This Workspace's Profile**, and agents get the same warning with
 `browser_url` and every page action. When such a site is signed **out** in the pane's profile but signed in in another
