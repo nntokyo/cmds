@@ -37,7 +37,7 @@ public struct InputBoxWait: Equatable, Sendable {
             since = nil
             return isTold ? .hide : .nothing
         }
-        if let last = lastMissing, now.timeIntervalSince(last) >= Self.forgottenAfter { self = InputBoxWait() }
+        if since == nil, let last = lastMissing, now.timeIntervalSince(last) >= Self.forgottenAfter { self = InputBoxWait() }
         lastMissing = now
         // A clock set back starts the wait again.
         let start = since.flatMap { $0 <= now ? $0 : nil } ?? now

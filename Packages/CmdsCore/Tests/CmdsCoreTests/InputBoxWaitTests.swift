@@ -48,9 +48,19 @@ final class InputBoxWaitTests: XCTestCase {
         wait.dismiss()
         XCTAssertEqual(wait.step(missing: false, at: at(202)), .hide)
         XCTAssertEqual(wait.step(missing: true, at: at(200 + InputBoxWait.forgottenAfter - 1)), .nothing)
+        _ = wait.step(missing: false, at: at(201 + InputBoxWait.forgottenAfter))
         let later = 200 + 2 * InputBoxWait.forgottenAfter
         XCTAssertEqual(wait.step(missing: true, at: at(later)), .nothing)
         XCTAssertEqual(wait.step(missing: true, at: at(later + InputBoxWait.delay)), .tell)
+    }
+
+    /// The Mac slept through a wait: the same one, whose bar still goes away.
+    func testALongSleepDuringAWait() {
+        var wait = InputBoxWait()
+        _ = wait.step(missing: true, at: at(0))
+        _ = wait.step(missing: true, at: at(200))
+        XCTAssertEqual(wait.step(missing: true, at: at(200 + InputBoxWait.forgottenAfter)), .show)
+        XCTAssertEqual(wait.step(missing: false, at: at(202 + InputBoxWait.forgottenAfter)), .hide)
     }
 
     func testAWaitOfDaysIsToldOnce() {
