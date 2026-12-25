@@ -228,7 +228,7 @@
           <dt>SHA-256</dt><dd><code>b22869107440f3757e6214856ecc3ed748eb962f37d7d0f1703c12bb4a97dee2</code></dd>
           <dt>Runs on</dt><dd>Apple silicon, macOS 14 or later</dd>
         </dl>
-        <p class="note"><strong>Known problem</strong>: if you delete a login profile before you have opened a browser pane since cmds started, cmds crashes, and the programs running in its terminals end with it. Open a browser pane once before you delete a profile. The next version fixes this (<a href="https://github.com/nntokyo/cmds/issues/1325">#1325</a>).</p>
+        <p class="note"><strong>Known problem</strong>: if you delete a login profile without having opened a browser pane since cmds started, cmds can crash, and the programs running in its terminals end with it. We have seen this on a beta of macOS 27.4 and do not know whether other versions are affected. Each time you start cmds, open a browser pane once before you delete a profile. A fix is planned for the next version (<a href="https://github.com/nntokyo/cmds/issues/1325">#1325</a>).</p>
         <p class="note">Check the download with <code>shasum -a 256 cmds-0.172.1.dmg</code>.</p>
       </div>
     </div>
