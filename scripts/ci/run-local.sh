@@ -83,7 +83,7 @@ run_job() {
         echo "gitleaks is not installed (brew install gitleaks): skipped"
       fi
       ;;
-    core) wait_for_room && (cd Packages/CmdsCore && swift test) ;;
+    core) python3 scripts/release/test_update_test.py && wait_for_room && (cd Packages/CmdsCore && swift test) ;;
     ssh) wait_for_room && (cd Packages/CmdsSSH && swift test) ;;
     # The iOS companion compiles against CmdsCore (#373: a CmdsCore change once broke it unnoticed). No signing.
     ios) wait_for_room && xcodegen generate >/dev/null && xcodebuild -scheme CmdsCompanion \
