@@ -98,7 +98,11 @@ notifications. Check them on the signed build before publishing it.
    profile is missing.
 3. GhosttyKit built in the checkout with `scripts/build-ghostty.sh` (`vendor/GhosttyKit.xcframework` with cmds'
    libghostty patches, and `vendor/ghostty/zig-out/share`; README "Build from source"): without `zig-out/share` the
-   app would ship without terminfo and shell integration, and the script refuses to continue.
+   app has no terminfo, shell integration or themes, as in 0.172.0 (#1315). Without them, a Release build, `build-dmg.sh`,
+   `make-appcast.sh` and `deploy-site.sh` stop (`scripts/release/check-app-resources.sh`). In a new
+   worktree, link both parts of the main checkout (`<main>`: its absolute path):
+   `ln -sfn <main>/vendor/ghostty/macos/GhosttyKit.xcframework vendor/GhosttyKit.xcframework` and
+   `mkdir -p vendor/ghostty/zig-out && ln -sfn <main>/vendor/ghostty/zig-out/share vendor/ghostty/zig-out/share`.
 
 ### Mac app
 
@@ -243,6 +247,7 @@ For a bug that loses data, stops cmds from starting, or puts people at risk, in 
    (`scripts/release/update-site.py` with that version's DMG and `--date` with the day of its release), because
    `deploy-site.sh` deploys only a clean `master` whose pages match the feed. Get the commit onto `origin/master` (while GitHub is
    down, add `--offline`), then deploy with `scripts/ci/deploy-site.sh --way-back`.
+   If that version lacks files that later ones have (fonts before 0.169.0), the script warns and goes on.
    Then check what `https://cmds.n-n.tokyo/download/appcast.xml` serves (it is cached for 5 minutes), and mark
    that version as the latest release on GitHub (`gh release edit vX.Y.Z --latest`).
 2. **Prepare a fix with a build number higher than the bad version's.** Check the number yourself: after the way back,
