@@ -102,7 +102,7 @@ update when it quits. For a serious bug after a release, follow
 | What happens | What to do |
 |---|---|
 | The build is green, but the app did not change | The scheme was `cmds`; use `CmdsApp` |
-| The app does not build in a new worktree | `vendor/GhosttyKit.xcframework` is missing. Link both parts of the main checkout: `ln -s <main>/vendor/ghostty/macos/GhosttyKit.xcframework vendor/` and `mkdir -p vendor/ghostty/zig-out && ln -s <main>/vendor/ghostty/zig-out/share vendor/ghostty/zig-out/share`. With only the first, the app has no shell integration, terminfo and themes (#1315). To build them instead (heavy): `GHOSTTY_DIR=<main>/vendor/ghostty scripts/build-ghostty.sh` |
+| The app does not build in a new worktree | `vendor/GhosttyKit.xcframework` is missing. Link both parts of the main checkout (`<main>`: its absolute path): `ln -sfn <main>/vendor/ghostty/macos/GhosttyKit.xcframework vendor/GhosttyKit.xcframework` and `mkdir -p vendor/ghostty/zig-out && ln -sfn <main>/vendor/ghostty/zig-out/share vendor/ghostty/zig-out/share`. With only the first, the app has no shell integration, terminfo or themes (#1315). To build them instead (heavy): `GHOSTTY_DIR=<main>/vendor/ghostty scripts/build-ghostty.sh` |
 | The CLI answers from the wrong cmds | The `CMDS_…` variables of the terminal you are in; see above |
 | CI fails in `repeats` | A timer, delay or watch was added or removed; see rule 3 |
 | A changelog line ends up under a published version after a merge | Move it to `[Unreleased]` |

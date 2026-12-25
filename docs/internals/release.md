@@ -98,9 +98,11 @@ notifications. Check them on the signed build before publishing it.
    profile is missing.
 3. GhosttyKit built in the checkout with `scripts/build-ghostty.sh` (`vendor/GhosttyKit.xcframework` with cmds'
    libghostty patches, and `vendor/ghostty/zig-out/share`; README "Build from source"): without `zig-out/share` the
-   app has no terminfo, shell integration and themes, as in 0.172.0 (#1315). Without them, a Release build, `build-dmg.sh`,
-   `make-appcast.sh` and `deploy-site.sh` stop (`scripts/release/check-app-resources.sh`). In a new worktree, link both parts of the main checkout: `ln -s <main>/vendor/ghostty/macos/GhosttyKit.xcframework vendor/` and
-   `mkdir -p vendor/ghostty/zig-out && ln -s <main>/vendor/ghostty/zig-out/share vendor/ghostty/zig-out/share`.
+   app has no terminfo, shell integration or themes, as in 0.172.0 (#1315). Without them, a Release build, `build-dmg.sh`,
+   `make-appcast.sh` and `deploy-site.sh` stop (`scripts/release/check-app-resources.sh`). In a new
+   worktree, link both parts of the main checkout (`<main>`: its absolute path):
+   `ln -sfn <main>/vendor/ghostty/macos/GhosttyKit.xcframework vendor/GhosttyKit.xcframework` and
+   `mkdir -p vendor/ghostty/zig-out && ln -sfn <main>/vendor/ghostty/zig-out/share vendor/ghostty/zig-out/share`.
 
 ### Mac app
 

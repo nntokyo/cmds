@@ -25,7 +25,7 @@ for f in ghostty/shell-integration/zsh/ghostty-integration ghostty/shell-integra
 done
 [ -z "$missing" ] || {
   echo "$1 lacks files its terminal needs:$missing" >&2
-  echo "(was vendor/ghostty/zig-out/share missing in the checkout it was built in? docs/internals/release.md, Prerequisites)" >&2
+  echo "(was vendor/ghostty/zig-out/share missing in the checkout it was built in? docs/internals/release.md, One-time setup)" >&2
   exit 1
 }
 echo "terminal resources complete: $(basename "$1")"
