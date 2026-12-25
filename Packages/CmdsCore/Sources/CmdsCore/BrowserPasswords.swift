@@ -100,14 +100,34 @@ public enum BrowserPasswords {
 
     // MARK: - Page scripts (run in `worldName`)
 
-    /// Shared by both scripts: visible fields, the user name field of a password field.
-    private static let helpers = """
+    /// Shared by the scripts: visible fields, the sign-in's button, the user name field of a password field.
+    private static let helpers = #"""
         const cmdsVisible = (el) => !!el && !el.disabled && el.type !== "hidden" && el.getClientRects().length > 0
           && getComputedStyle(el).visibility !== "hidden";
+        const cmdsIsSearch = (i) => /search/i.test([i.type, i.getAttribute("role"), i.name, i.id].join(" ")) || i.name === "q"
+          || /search|検索/i.test([i.placeholder, i.getAttribute("aria-label")].join(" "));
         const cmdsTextInputs = (scope) => [...scope.querySelectorAll("input")].filter((i) =>
-          cmdsVisible(i) && ["text", "email", "tel", ""].includes((i.getAttribute("type") || "").toLowerCase()));
+          cmdsVisible(i) && ["text", "email", "tel", ""].includes((i.getAttribute("type") || "").toLowerCase()) && !cmdsIsSearch(i));
+        const cmdsLabel = (b) => [b.innerText, b.value, b.alt, b.getAttribute("aria-label"), b.title]
+          .filter((s) => typeof s === "string").join(" ").trim();
+        // Buttons beside a password that are not the sign-in: another account's sign-in, a new account, help, an eye.
+        const cmdsOtherButton = (b) => /で(ログイン|サインイン|続ける|続行)|登録|新規|忘れ|できない|お困り|表示|キャンセル|戻る|(log|sign).?in with|continue with|(log|sign).?up|register|create|forg[eo]t|reset|show|hide|reveal|cancel|back|google|apple|facebook|passkey|パスキー/i.test(cmdsLabel(b));
+        const cmdsSaysSignIn = (b) => !cmdsOtherButton(b)
+          && /ログイン|サインイン|認証|確認|続ける|続行|次へ|進む|送信|log.?in|sign.?in|continue|confirm|verify|next|submit/i.test(cmdsLabel(b));
+        // Also a disabled one: many pages enable it once something was typed.
+        const cmdsButtons = (scope) => [...scope.querySelectorAll("button, input[type=submit], input[type=image], input[type=button], [role=button]")]
+          .filter((b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== "hidden");
+        const cmdsAfterFirst = (field, buttons) => [
+          ...buttons.filter((b) => field.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
+          ...buttons.filter((b) => !(field.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING))];
+        // What belongs to the sign-in of `field`: its form, else the closest part of the page that has its button.
+        const cmdsScope = (field) => {
+          if (field.form) return field.form;
+          for (let el = field.parentElement; el; el = el.parentElement) if (cmdsButtons(el).some(cmdsSaysSignIn)) return el;
+          return document;
+        };
         const cmdsUserField = (pw) => {
-          const inputs = cmdsTextInputs(pw.form || document);
+          const inputs = cmdsTextInputs(cmdsScope(pw)).filter((i) => i.autocomplete !== "one-time-code");
           const named = inputs.find((i) => /username|email/.test(i.autocomplete || ""));
           if (named) return named;
           const before = inputs.filter((i) => i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -116,7 +136,12 @@ public enum BrowserPasswords {
         const cmdsPasswordFields = (scope) => [...scope.querySelectorAll("input[type=password]")].filter(cmdsVisible);
         const cmdsLoneUserField = (scope) => cmdsTextInputs(scope).find((i) =>
           /username|email/.test(i.autocomplete || "") || (i.getAttribute("type") || "") === "email");
-        """
+        const cmdsSet = (el, value) => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        """#
 
     /// Watches the main frame for the user's sign-ins and tells the app (`handlerName`): `form` (whether the page has a
     /// password or user name field, for the key button), `username` (a user name submitted on its own) and `submit`
@@ -169,33 +194,135 @@ public enum BrowserPasswords {
         """
     }
 
-    /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username`, `password` and `submit`: fills the
-    /// sign-in form of the page (the focused password field, else the first visible one, and its user name field; on a
-    /// page with only a user name field, that one), if the page is still at `origin`; with `submit` (an agent's
-    /// `browser_sign_in`, #510) it then sends the form as its submit button would. Returns `{user, password, submitted}`
-    /// or `{wrongSite: true}`.
+    /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username` and `password`: fills the sign-in form of
+    /// the page for the person, who sends it (the focused password field, else the first visible one, and its user name
+    /// field; on a page with only a user name field, that one), if the page is still at `origin`. Returns
+    /// `{user, password}` or `{wrongSite: true}`.
     public static let fillScript = """
         if (location.origin !== origin) return { wrongSite: true };
         \(helpers)
-        const set = (el, value) => {
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-        };
         const focused = document.activeElement;
         const fields = cmdsPasswordFields(document).filter((p) => p.autocomplete !== "new-password");
         const pw = focused instanceof HTMLInputElement && focused.type === "password" && cmdsVisible(focused) ? focused : fields[0];
         const user = pw ? cmdsUserField(pw) : cmdsLoneUserField(document);
-        if (user && username) set(user, username);
-        if (pw) set(pw, password);
-        let submitted = false;
-        if (submit && (pw || user)) {
-          const form = (pw || user).form;
-          const button = form ? form.querySelector("button[type=submit], input[type=submit], button:not([type])")
-            : [...document.querySelectorAll("button, input[type=submit], [role=button]")].find(cmdsVisible);
-          if (form && form.requestSubmit) { form.requestSubmit(button && button.form === form ? button : undefined); submitted = true; }
-          else if (button) { button.click(); submitted = true; }
+        if (user && username) cmdsSet(user, username);
+        if (pw) cmdsSet(pw, password);
+        return { user: !!(user && username), password: !!pw };
+        """
+
+    /// Why `signInScript` did not send a sign-in. Nothing was sent, and the password is in no field.
+    public enum SignInProblem: String, CaseIterable, Sendable {
+        /// The page is at another site now.
+        case wrongSite
+        case noForm
+        /// Several sign-in forms: which one is meant is not known.
+        case unclear
+        /// The page asks for a new password.
+        case changePassword
+        /// The page shows another user name that cannot be changed.
+        case otherAccount
+        /// The form would send the password to another site.
+        case otherSite
+        case noButton
+        /// The button stayed off, the page refused the values, or it changed under the script.
+        case notAccepted
+        /// The page's own script did not take the form, which would have put the password in the page's address.
+        case notReady
+    }
+
+    /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username` and `password`: an agent's sign-in
+    /// (`browser_sign_in`, #510, #1343). Nobody looks before it is sent, so it never guesses: one sign-in form, sent to the
+    /// page's own site by the sign-in's own button, and the password never in an address. Returns
+    /// `{user, password, submitted: true}` or `{problem}` (`SignInProblem`).
+    public static let signInScript = #"""
+        if (location.origin !== origin) return { problem: "wrongSite" };
+        \#(helpers)
+        const isNew = (p) => /new-password/.test(p.autocomplete || "");
+        const all = cmdsPasswordFields(document);
+        // One password field in its form, and not one for a new password: signing in, or confirming the password.
+        const fields = all.filter((p) => !isNew(p) && cmdsPasswordFields(cmdsScope(p)).length === 1);
+        if (all.length && !fields.length) return { problem: "changePassword" };
+        if (fields.length > 1) return { problem: "unclear" };
+        const pw = fields[0] || null;
+        const user = pw ? cmdsUserField(pw) : cmdsLoneUserField(document)
+          || cmdsTextInputs(document).find((i) => /webauthn/.test(i.autocomplete || ""));
+        const field = pw || user;
+        if (!field) return { problem: "noForm" };
+        if (user && user.readOnly && user.value && username && user.value.trim().toLowerCase() !== username.toLowerCase())
+          return { problem: "otherAccount" };
+        const form = field.form, scope = cmdsScope(field);
+        const attribute = (el, name) => el ? Element.prototype.getAttribute.call(el, name) : null;
+        const findButton = () => {
+          const buttons = cmdsAfterFirst(field, cmdsButtons(scope));
+          const sends = (b) => form && b.form === form && (b.type === "submit" || b.type === "image") && !cmdsOtherButton(b);
+          return buttons.find((b) => sends(b) && cmdsSaysSignIn(b)) || buttons.find(sends) || buttons.find(cmdsSaysSignIn) || null;
+        };
+        let button = findButton();
+        if (!button && !form) return { problem: "noButton" };
+        // Where the form goes. Read as attributes: a field named "action" hides the property.
+        const staysHere = () => [attribute(form, "action"), attribute(button, "formaction")].every((to) => {
+          if (!to || /^\s*javascript:/i.test(to)) return true;
+          try { return new URL(to, document.baseURI).origin === origin; } catch (e) { return false; }
+        });
+        if (form && !staysHere()) return { problem: "otherSite" };
+        const before = user ? user.value : "";
+        const refuse = (problem) => {
+          if (pw) cmdsSet(pw, "");
+          if (user && !user.readOnly && user.value !== before) cmdsSet(user, before);
+          return { problem };
+        };
+        if (user && username && !user.readOnly) cmdsSet(user, username);
+        if (pw) cmdsSet(pw, password);
+        const off = (b) => b.disabled || attribute(b, "aria-disabled") === "true";
+        // By the clock: a page that is not on screen gets its timers only once a second.
+        for (const end = Date.now() + 3000; Date.now() < end;) {
+          await new Promise((next) => setTimeout(next, 50));
+          button = findButton();
+          if (button && !off(button)) break;
+          if (!button && form) break;
         }
-        return { user: !!(user && username), password: !!pw, submitted };
+        if (location.origin !== origin) return refuse("wrongSite");
+        if (!field.isConnected || field.form !== form || (pw && pw.value !== password)) return refuse("notAccepted");
+        if (!button && !form) return refuse("noButton");
+        if (button && off(button)) return refuse("notAccepted");
+        if (form && !staysHere()) return refuse("otherSite");
+        let left = false;
+        if (form && pw) {
+          if (!form.noValidate && !(button && button.formNoValidate) && Element.prototype.matches.call(form, ":invalid")) return refuse("notAccepted");
+          // The password belongs in no address: a form that says GET (or nothing) is meant for the page's own script. When
+          // that did not take it, it is not sent. As a second guard it would go as POST.
+          for (const [el, name] of [[form, "method"], [button, "formmethod"]]) {
+            if (!el || (name === "formmethod" && !el.hasAttribute(name))) continue;
+            if ((attribute(el, name) || "get").trim().toLowerCase() !== "post") {
+              left = true;
+              Element.prototype.setAttribute.call(el, name, "post");
+            }
+          }
+        }
+        let untaken = false, elsewhere = false;
+        const last = (e) => {
+          if (e.target !== form || e.defaultPrevented) return;
+          if (!staysHere()) elsewhere = true; else if (left) untaken = true; else return;
+          e.preventDefault();
+        };
+        window.addEventListener("submit", last);
+        try {
+          if (button) button.click(); else HTMLFormElement.prototype.requestSubmit.call(form);
+        } finally { window.removeEventListener("submit", last); }
+        if (elsewhere) return refuse("otherSite");
+        if (untaken) return refuse("notReady");
+        return { user: !!(user && username), password: !!pw, submitted: true };
+        """#
+
+    /// How long a page gets to move on after the form was sent, before the password is taken out of its field.
+    public static let signInMovesOnWithin: TimeInterval = 10
+
+    /// Body for `callAsyncJavaScript` in `worldName` with `password` and `empty`: whether a field of the page still holds
+    /// the password; with `empty`, takes it out.
+    public static let leftoverScript = """
+        \(helpers)
+        const left = [...document.querySelectorAll("input")].filter((i) => i.value === password);
+        if (empty) left.forEach((i) => cmdsSet(i, ""));
+        return left.length > 0;
         """
 }

@@ -21,6 +21,8 @@ final class PanePasswords {
     /// User names saved for the site shown (the key button's menu), read when the page changes.
     var usernames: [String] = []
     var usernamesSite: PasswordSite?
+    /// An agent's sign-in is being filled and sent (#1343).
+    var isSigningIn = false
     /// DEBUG test hook: trust scripted events (`debug.browser` `passwordsTrustScripted`).
     var trustScripted = false
 
@@ -192,8 +194,7 @@ extension BrowserPane {
             return
         }
         let result = try? await target.callScript(BrowserPasswords.fillScript,
-                                                   arguments: ["origin": site.origin, "username": username, "password": password,
-                                                              "submit": false],
+                                                   arguments: ["origin": site.origin, "username": username, "password": password],
                                                    in: PanePasswords.world, until: Date().addingTimeInterval(5))
         let filled = (result as? [String: Any])?["password"] as? Bool ?? false
         let userFilled = (result as? [String: Any])?["user"] as? Bool ?? false
@@ -206,6 +207,14 @@ extension BrowserPane {
         let site: PasswordSite
         let username: String
         let submitted: Bool
+        /// The page did not move on: the password was taken out of its field.
+        let emptied: Bool
+    }
+
+    /// While cmds fills in and sends a saved password, nothing else reads the page or acts on it (#1343).
+    func checkNoSignInRuns() throws {
+        guard passwords.isSigningIn else { return }
+        throw RPCError(code: 409, message: "cmds is signing in with a saved password in this pane: try again in a moment")
     }
 
     /// `browser.sign_in`: the agent `requester` asks to sign in with a saved password. The user approves in a sheet and
@@ -233,15 +242,36 @@ extension BrowserPane {
         guard let password = BrowserPasswordStore.password(for: site, username: username) else {
             throw RPCError(code: 500, message: "the saved password could not be read from the Keychain")
         }
-        let result = try? await webView.callScript(BrowserPasswords.fillScript,
-                                                   arguments: ["origin": site.origin, "username": username, "password": password,
-                                                               "submit": true],
-                                                   in: PanePasswords.world, until: Date().addingTimeInterval(5))
+        // Until the page has moved on or the field is empty again, agents' calls on the pane are refused (`readyBrowser`).
+        passwords.isSigningIn = true
+        defer { passwords.isSigningIn = false }
+        let result = try? await webView.callScript(BrowserPasswords.signInScript,
+                                                   arguments: ["origin": site.origin, "username": username, "password": password],
+                                                   in: PanePasswords.world, until: Date().addingTimeInterval(8))
         let answer = result as? [String: Any]
-        guard answer?["password"] as? Bool == true || answer?["user"] as? Bool == true else {
-            throw RPCError(code: 409, message: "no sign-in form on the page to fill")
+        if let problem = (answer?["problem"] as? String).flatMap(BrowserPasswords.SignInProblem.init) {
+            throw RPCError(code: 409, message: problem.message)
         }
-        return AgentSignInResult(site: site, username: username, submitted: answer?["submitted"] as? Bool ?? false)
+        let emptied = await emptyLeftoverPassword(password, site: site)
+        guard answer?["submitted"] as? Bool == true else {
+            throw RPCError(code: 409, message: "the page did not answer while it was signed in to: look at the page before trying again")
+        }
+        return AgentSignInResult(site: site, username: username, submitted: true, emptied: emptied)
+    }
+
+    /// Waits until the password sent is in no field of the page any more; at the end of the time it is taken out. True: it was.
+    private func emptyLeftoverPassword(_ password: String, site: PasswordSite) async -> Bool {
+        let end = Date().addingTimeInterval(BrowserPasswords.signInMovesOnWithin)
+        while passwordSite == site {
+            let empty = Date() >= end
+            // No answer: the page is being replaced now.
+            let left = try? await webView.callScript(BrowserPasswords.leftoverScript, arguments: ["password": password, "empty": empty],
+                                                     in: PanePasswords.world, until: Date().addingTimeInterval(2)) as? Bool
+            if left == false { return false }
+            if empty { return left == true }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        return false
     }
 
     /// Touch ID or the Mac's password for an agent's sign-in. Tests only: an isolated DEBUG instance may skip it with
@@ -312,6 +342,23 @@ extension BrowserPane {
                                           in: PanePasswords.world, until: Date().addingTimeInterval(3))
     }
     #endif
+}
+
+private extension BrowserPasswords.SignInProblem {
+    /// For the agent; nothing was sent.
+    var message: String {
+        switch self {
+        case .wrongSite: "the page changed to another site; nothing was sent"
+        case .noForm: "no sign-in form on the page to fill"
+        case .unclear: "the page has more than one sign-in form; nothing was filled in. The user signs in here"
+        case .changePassword: "the page asks for a new password; nothing was filled in. The user has to do this"
+        case .otherAccount: "the page is for another user name than the one chosen; nothing was filled in"
+        case .otherSite: "the form sends the password to another site; nothing was sent. The user signs in here"
+        case .noButton: "no sign-in button was found; nothing was sent. The user signs in here"
+        case .notAccepted: "the page did not take the values (its button stayed off, or the page changed); nothing was sent"
+        case .notReady: "the page was not ready to take the sign-in; nothing was sent. Wait until it has loaded, then try once more"
+        }
+    }
 }
 
 /// The capture script's messages, from the main frame of the pane's own web view or its pop-ups (not frames).

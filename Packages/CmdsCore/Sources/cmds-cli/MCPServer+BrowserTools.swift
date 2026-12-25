@@ -220,6 +220,12 @@ extension MCPServer {
                 try browserCall("browser.sign_in", arguments, ["openedBy": .string(envPane)], timeout: Self.signInTimeout)
             }
             let site = result["site"]?.stringValue ?? "the site"
+            // Absent from older apps.
+            if result["emptied"]?.boolValue == true {
+                return [Self.text("cmds filled in the saved password at \(site) and sent the form, but the page did not move on, so cmds took "
+                    + "the password out of its field again. Look at the page (browser_snapshot). Do not try again if it says that the "
+                    + "sign-in failed, or asks for a code or a picture test: tell the user.")]
+            }
             return [Self.text(result["submitted"]?.boolValue == true
                 ? "Signed in at \(site): cmds filled in the saved password and sent the form. Check the page (browser_url, browser_snapshot)."
                 : "Filled in the saved password at \(site), but found no button to send the form: click the page's sign-in button.")]

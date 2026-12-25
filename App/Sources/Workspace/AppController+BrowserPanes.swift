@@ -86,6 +86,7 @@ extension AppController {
     /// loaded first and waited for.
     func readyBrowser(paneID: String) async throws -> BrowserPane {
         let browser = try browser(paneID: paneID)
+        try browser.checkNoSignInRuns()
         // The wait belongs to the call (#1286).
         await browser.whileAgentWorks {
             await browser.waitForPendingLoad()
@@ -94,6 +95,7 @@ extension AppController {
             await browser.waitForPendingNavigation(upTo: Self.browserLoadWait)
             await browser.keepRenderingForAgent()
         }
+        try browser.checkNoSignInRuns() // begun during the wait
         return browser
     }
 
@@ -107,6 +109,7 @@ extension AppController {
     /// own app (`mailto:`), which does not wait.
     func browserNavigate(paneID: String, url: String) async throws -> (problem: String?, url: String?, title: String) {
         let browser = try browser(paneID: paneID)
+        try browser.checkNoSignInRuns()
         let failed = browser.loadFailure
         browser.pageDelegate.windowChain.acted()
         guard try browser.navigate(to: url) else { return (nil, url, "") }
