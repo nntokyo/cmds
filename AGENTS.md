@@ -54,8 +54,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 ```
 
 - Keep the `env -i …`: `open` hands your terminal's variables on, and they can hide what the app itself lacks (#1315).
-- Do not run `cmds.app/Contents/MacOS/cmds` directly: without the variables a
-  Release build opens the real workspaces and may resume their agents; a Debug build opens those of its own folder, `cmds-dev`.
+- Do not run `cmds.app/Contents/MacOS/cmds` directly: without the variables, a Release build opens the real workspaces and may
+  resume their agents. A Debug build opens the workspaces in its own support folder, `cmds-dev`.
 - Inside a cmds terminal, unset `CMDS_SOCKET_PATH`, `CMDS_CLI_PATH`, `CMDS_PANE_ID` and `CMDS_WORKSPACE_ID` before you use the
   test instance's CLI.
 - Stop only what you started, by its process id. Close only panes your test made.
@@ -68,7 +68,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
    elsewhere or have a time limit.
 3. **Everything that repeats must have an end.** For a new timer, retry, watch or reload, answer the four questions of
    [Loops, repeats and limits](docs/internals/architecture.md#loops-repeats-and-limits), and add a row there and in
-   `scripts/ci/repeats.tsv`. `scripts/ci/repeats_check.py` compares only that file with the code.
+   `scripts/ci/repeats.tsv`. `scripts/ci/repeats_check.py` compares that file with the code, but does not read the
+   table: keep the table right yourself.
 4. **Text that cmds types by itself goes through `PaneReadiness`.** Type only at an empty prompt or into an idle agent. Never
    make cmds answer an agent's permission question.
 5. **The app and its clients may differ in version.** New fields of a file or message are optional; new functions of the
