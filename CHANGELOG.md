@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.173.1] - 2026-12-26
+Mac only; no iPhone/iPad release.
+
 ### Fixed
 
 - Browser (#1338): after an update of cmds, some sites could have signed you out, or treat you as signed in while their pages did not
@@ -14,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   over together or, when one of them cannot be, not at all. This also applies if you chose to keep them whenever cmds quits.
   **When you update to this version from 0.172.2 or 0.173.0, it can happen once more**, because the version that quits saves
   the sign-ins. If a site still does not work after you sign in again, sign out there first, then sign in: we expect that to fix it.
+- Browser (#1335): note no longer counts as signed in for a visitor who is not. note sets the cookie that cmds looked for on every
+  visit, so a pane could say "note is signed in here", or offer a login profile where it was signed out, and agents got the
+  same wrong warning. cmds now says nothing about note's sign-in, also when you are signed in: in the shared data, check the
+  account before you or an agent posts there. Your sign-in to note itself was never affected.
 
 ## [0.173.0] - 2026-12-26
 Mac only; no iPhone/iPad release.
