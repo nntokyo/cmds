@@ -798,7 +798,7 @@ extension CLI {
                     --profile NAME opens the page in that login profile ("" for the shared default; see
                     `cmds browser profile`); without it, the pane's profile (a terminal's for the pages it opens).
                     --temporary opens it with new data that is not kept: signed in nowhere, not listed as a profile, and
-                    gone when its last pane closes. For checks.
+                    gone when its last pane closes or cmds restarts. For checks.
                     Prints the pane id.
                     """,
                 options: ["pane", "profile"], flags: ["no-focus", "reuse", "temporary"]) { ctx in

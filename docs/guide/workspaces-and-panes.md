@@ -478,7 +478,7 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
   terminal. With the setting off, all of these use the shared data.
 - **Temporary data** is for a look at a page as a first-time or signed-out visitor: signed in nowhere, not listed as a
   profile, and gone when its last pane closes. Tabs opened from such a pane share it; pages you open yourself elsewhere in
-  the workspace do not. After a relaunch the pane is still there, with empty data. Choose **Temporary** in the person
+  the workspace do not. A tab suspended in the background keeps it. After a relaunch the pane is still there, with empty data. Choose **Temporary** in the person
   menu, or use `cmds browser open --temporary <url>` or `cmds browser profile --temporary`.
 - `cmds browser profile [--pane P] [NAME | --shared | --temporary]` shows or sets the profile of a browser pane or of the pages a
   terminal opens; `cmds browser open --profile NAME <url>` opens one page in a profile; `cmds browser profile --remove

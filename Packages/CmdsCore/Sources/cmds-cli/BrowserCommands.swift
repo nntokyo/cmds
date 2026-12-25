@@ -188,7 +188,8 @@ extension CLI {
             which then loads its page again in the profile, or a terminal pane, whose `cmds browser open` and agents'
             browser_open pages use the profile from then on. NAME (at most \(BrowserProfile.maxLength) characters) is
             created when first used; --shared goes back to the default data; --temporary uses new data that is not kept:
-            not listed, and gone when its last pane closes. Without any, prints the profile and the existing ones. --remove NAME deletes a profile's cookies and storage (refused while a pane uses it).
+            not listed, and gone when its last pane closes or cmds restarts. Without any, prints the profile and the
+            existing ones. --remove NAME deletes a profile's cookies and storage (refused while a pane uses it).
             """,
         options: ["pane", "remove"], flags: ["shared", "temporary"]
     ) { ctx in

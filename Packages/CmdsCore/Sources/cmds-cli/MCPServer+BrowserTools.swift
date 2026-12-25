@@ -6,16 +6,26 @@ extension MCPServer {
     /// app unless `newProfile` is true (#1331): agents made one for every check. An older app ignores that and makes it.
     /// Returns whether temporary data was asked for.
     private func addProfile(_ arguments: JSONValue, to params: inout [String: JSONValue?]) throws -> Bool {
-        let temporary = arguments["temporary"]?.boolValue == true
+        let temporary = try flag("temporary", in: arguments)
+        let newProfile = try flag("newProfile", in: arguments)
         if let profile = arguments["profile"]?.stringValue {
             guard !temporary || profile.isEmpty else { throw ToolError(message: "give either profile or temporary, not both") }
             if !temporary {
                 params["profile"] = .string(try toolArguments { try BrowserProfile.change(profile) ?? "" })
-                params["newProfile"] = .bool(arguments["newProfile"]?.boolValue == true)
+                params["newProfile"] = .bool(newProfile)
             }
         }
         if temporary { params["temporary"] = .bool(true) }
         return temporary
+    }
+
+    /// A `"true"` in quotes read as no would open a page meant to be temporary in the sign-ins that are kept.
+    private func flag(_ key: String, in arguments: JSONValue) throws -> Bool {
+        switch arguments[key] {
+        case nil, .null?: return false
+        case .bool(let value)?: return value
+        default: throw ToolError(message: "\(key) must be true or false")
+        }
     }
 
     private static func createdProfileNote(_ result: JSONValue) -> String {
@@ -57,7 +67,9 @@ extension MCPServer {
                 throw ToolError(message: "This cmds app has no temporary data (update cmds): nothing was changed.")
             }
             let whose = target == envPane ? "Pages opened from your terminal use" : "\(target) uses"
-            var lines = [BrowserProfile.isTemporary(state.profile)
+            var lines = [state.automatic == true
+                ? "No login profile is set for your terminal: pages you open use the one of your workspace. Nothing needs to be set."
+                : BrowserProfile.isTemporary(state.profile)
                 ? "\(whose) temporary data (\(BrowserProfile.label(state.profile))), gone when its last pane closes."
                 : "\(whose) the login profile \(BrowserProfile.label(state.profile))." + Self.createdProfileNote(result)]
             lines.append(state.profiles.isEmpty ? "No named profiles yet."

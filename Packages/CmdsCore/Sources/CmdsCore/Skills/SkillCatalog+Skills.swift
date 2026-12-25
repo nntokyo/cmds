@@ -106,7 +106,7 @@ extension SkillCatalog {
 
             ## Steps
 
-            1. `browser_profile` shows the login profile your pages use; the workspace's own is usually right. Only when \
+            1. Set no login profile: your pages open in the workspace's own (`browser_profile` shows it). Only when \
             this session's sign-ins must stay apart and be kept, make one with `newProfile: true` before opening the page. \
             For a test sign-in you will not need again, open the page with `temporary: true`: nothing is left behind.
             2. `browser_sign_in` on the sign-in page: the user allows it in cmds, picks the account and confirms with \

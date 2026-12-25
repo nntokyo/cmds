@@ -99,11 +99,15 @@ public struct BrowserProfileState: Codable, Equatable, Sendable {
     public var profile: String?
     /// Every profile created so far, sorted.
     public var profiles: [String]
+    /// True: nobody set a profile for this terminal, so its pages open in the one its workspace uses, not in the shared
+    /// data as a missing `profile` reads (#1331). Absent otherwise, and from older apps.
+    public var automatic: Bool?
 
-    public init(pane: String, profile: String?, profiles: [String]) {
+    public init(pane: String, profile: String?, profiles: [String], automatic: Bool? = nil) {
         self.pane = pane
         self.profile = profile
         self.profiles = profiles
+        self.automatic = automatic
     }
 }
 

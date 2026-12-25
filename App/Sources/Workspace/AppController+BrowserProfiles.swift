@@ -28,7 +28,11 @@ extension AppController {
             if let change { _ = BrowserProfiles.store(for: change) }  // listed from now on
             emit(.workspace(id: pane.workspaceID))
         }
-        return BrowserProfileState(pane: pane.id, profile: pane.profileForOpenedPages, profiles: BrowserProfiles.names)
+        let profile = pane.profileForOpenedPages
+        // As `openBrowser` decides it.
+        let automatic = pane.browser == nil && profile == nil && !pane.browserProfileChosen
+        return BrowserProfileState(pane: pane.id, profile: profile, profiles: BrowserProfiles.names,
+                                   automatic: automatic ? true : nil)
     }
 
     /// The login profile for a browser pane nobody chose one for: the one the workspace already uses, so a new pane is
