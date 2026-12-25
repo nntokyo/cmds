@@ -289,7 +289,6 @@ public enum BrowserPasswords {
     public static let signInScript = #"""
         if (location.origin !== origin) return { problem: "wrongSite" };
         \#(helpers)
-        window.__cmdsAgain?.disconnect(); // the watch of an earlier sign-in
         const isNew = (p) => /new-password/.test(p.autocomplete || "");
         const all = cmdsPasswordFields(document);
         // One password field in its form, and not one for a new password: signing in, or confirming the password.
@@ -328,11 +327,16 @@ public enum BrowserPasswords {
         });
         if (form && !staysHere()) return { problem: "otherSite" };
         const before = user ? user.value : "";
+        const methods = []; // changed below: [element, attribute, value before]
         const refuse = (problem) => {
+          for (const [el, name, value] of methods) {
+            if (value === null) Element.prototype.removeAttribute.call(el, name); else Element.prototype.setAttribute.call(el, name, value);
+          }
           if (pw) [pw, ...cmdsHolding(password)].forEach((i) => cmdsSet(i, ""));
           if (user && !user.readOnly && user.value !== before) cmdsSet(user, before);
           return { problem, filled: true };
         };
+        window.__cmdsAgain?.disconnect(); // the watch of an earlier sign-in
         if (user && username && !user.readOnly) cmdsSet(user, username);
         if (pw) cmdsSet(pw, password);
         const off = (b) => b.disabled || attribute(b, "aria-disabled") === "true";
@@ -357,6 +361,7 @@ public enum BrowserPasswords {
             if (!el || (name === "formmethod" && !el.hasAttribute(name))) continue;
             if (!["post", "dialog"].includes((attribute(el, name) || "get").trim().toLowerCase())) {
               left = true;
+              methods.push([el, name, attribute(el, name)]);
               Element.prototype.setAttribute.call(el, name, "post");
             }
           }

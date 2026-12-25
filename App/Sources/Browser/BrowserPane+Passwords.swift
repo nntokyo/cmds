@@ -230,7 +230,14 @@ extension BrowserPane {
         try checkNoSignInRuns()
         // A page just opened: the user is asked about the page that comes, not while it still replaces the one before.
         await waitForPendingLoad()
-        await waitForPendingNavigation(upTo: AppController.browserLoadWait)
+        // The address is that of the new page before its load has even started: no page yet (`commits`).
+        let shown = Date().addingTimeInterval(AppController.browserLoadWait)
+        while Date() < shown, loadFailure == nil, pageDelegate.navigationPending || pageDelegate.commits == 0 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard pageDelegate.commits > 0, !pageDelegate.navigationPending else {
+            throw RPCError(code: 409, message: "the page is still loading: wait for it, then try again")
+        }
         try checkNoSignInRuns()
         guard let site = passwordSite else {
             throw RPCError(code: 409, message: "this page is not a site saved passwords are used for (https, or http on localhost)")

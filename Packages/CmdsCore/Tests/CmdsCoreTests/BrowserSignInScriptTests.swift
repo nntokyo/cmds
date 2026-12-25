@@ -101,6 +101,13 @@ final class BrowserSignInScriptTests: XCTestCase {
             ("<form method=post action=/in>\(fields)<button id=ok formmethod=get>Sign in</button></form>", .notReady),
             ("<form>\(fields)</form>", .notReady),
         ])
+        // A form that was stopped is as it was before.
+        let stopped = await page("<form>\(fields)<button id=ok formmethod=get>Sign in</button></form>")
+        _ = try await stopped.view.callAsyncJavaScript(BrowserPasswords.signInScript,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password], in: nil, contentWorld: Self.world)
+        let methods = try await stopped.view.callAsyncJavaScript("return [document.forms[0].hasAttribute('method'), ok.getAttribute('formmethod')].join()",
+                                                                 arguments: [:], in: nil, contentWorld: .page) as? String
+        XCTAssertEqual(methods, "false,get")
         // Nor when the page keeps the event from the last check, or sends the form itself.
         for script in ["document.forms[0].addEventListener('submit', (e) => e.stopImmediatePropagation())",
                        "document.forms[0].addEventListener('submit', (e) => { e.preventDefault(); e.target.submit(); })"] {
