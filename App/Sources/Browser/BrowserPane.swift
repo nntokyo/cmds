@@ -25,7 +25,12 @@ final class BrowserPane: NSView {
     var sharedSignInWarned: Set<String> = []
     /// The site shown whose sign-in is missing in the pane's profile (`SharedSignIn.sites` only), and those the person was
     /// told about (#1314).
-    var signedOutSite: String?
+    var signedOutSite: String? {
+        didSet {
+            // Its offer to switch is about that site only.
+            if case .signedInElsewhere(let site, _)? = noticeBanner?.notice, site != signedOutSite { showNotice(nil) }
+        }
+    }
     var signedOutWarned: Set<String> = []
     /// Moves the pane to its workspace's profile; nil when there is none (the setting is off).
     var onUseWorkspaceProfile: (() -> Void)?
@@ -201,7 +206,7 @@ final class BrowserPane: NSView {
 
     /// The page shown, or the one that failed to load (the address bar and `browser.get_url` keep it).
     /// A page not loaded yet (restored or suspended) is the one shown in the address bar, the API and the session.
-    var currentURL: URL? { pendingURL ?? loadFailure?.url ?? webView.url }
+    var currentURL: URL? { pendingURL ?? loadFailure?.url ?? (webView as? PaneWebView)?.waitingURL ?? webView.url }
     var pageTitle: String { suspendedTitle ?? (loadFailure != nil ? "" : (webView.title ?? "")) }
 
     init(emulation: BrowserEmulation = BrowserEmulation(), profile: String? = nil) {
@@ -576,8 +581,9 @@ final class BrowserPane: NSView {
     /// `onShowTerminal`: the Point at Element notices' "Show Terminal".
     /// Tests: the text of the notice shown, if any.
     var debugNoticeText: String? { noticeBanner?.toolTip }
-    /// Tests: the notice's Cancel, as a click.
+    /// Tests: the notice's "Switch Profile", as a click.
     func debugMoveNotice() { noticeBanner?.onMove?() }
+    /// Tests: the notice's Cancel, as a click.
     func debugCancelNotice() { noticeBanner?.debugCancel() }
 
     func showNotice(_ state: BrowserNoticeView.State?, onCancel: (() -> Void)? = nil, onShowTerminal: (() -> Void)? = nil,

@@ -487,7 +487,9 @@ final class APIServer {
         case "app.quit":
             // Scripted quit (update with export/import): no confirmation; reply first, then quit.
             AppDelegate.quitWithoutConfirmation = true
-            DispatchQueue.main.async { NSApp.terminate(nil) }
+            // Not in a block of the main queue: AppKit may wait in there for `.terminateLater` (#1314), and the queue with it.
+            RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
             return [:]
         case "app.login_item":
             // Open cmds at login (#451); local socket only (not in RemoteAPIPolicy.allowedMethods).

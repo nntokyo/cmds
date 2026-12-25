@@ -176,6 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var quitWithoutConfirmation = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Asked again while the sign-ins are written: the first answer ends cmds, nothing is asked once more.
+        if SessionCookies.shared.isSaving { return .terminateLater }
         let answer = quitAnswer()
         // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s.
         guard answer == .terminateNow,

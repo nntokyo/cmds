@@ -1,5 +1,4 @@
 import CmdsCore
-import CryptoKit
 import Foundation
 import Security
 import WebKit
@@ -15,9 +14,7 @@ final class SessionCookies {
     static let shared = SessionCookies()
 
     /// Settings › Browser. Only the settings window changes it: no command, socket method or agent's tool does.
-    enum Choice: String, CaseIterable {
-        case never, afterUpdates, always
-    }
+    typealias Choice = SessionCookieVault.Choice
 
     /// Neither a launch nor a quit waits longer.
     private static let timeLimit: TimeInterval = 3
@@ -36,14 +33,16 @@ final class SessionCookies {
     private var waiting: [() -> Void] = []
     /// When the cookies put back at this launch were first kept.
     private var firstKept: [SessionCookieCopy.Identity: Date] = [:]
-    private var isSaving = false
+    /// cmds is ending and waits for the copy.
+    private(set) var isSaving = false
+    private var quitFinished: (() -> Void)?
 
     private init() {
         let isolated = CmdsEnv.supportDirectoryOverride() != nil
         testChoice = isolated ? ProcessInfo.processInfo.environment[Self.testVariable].flatMap(Choice.init) : nil
         isAvailable = isolated ? testChoice != nil : !CmdsEnv.isDevelopmentBuild
         vault = SessionCookieVault(directory: CmdsEnv.supportDirectoryURL().appendingPathComponent("session-cookies", isDirectory: true),
-                                   namespace: BrowserPasswordStore.namespace)
+                                   namespace: BrowserPasswordStore.namespace, keychain: QuietVaultKeychain())
         choice = testChoice
     }
 
@@ -113,6 +112,9 @@ final class SessionCookies {
 
     /// Writes the copy when this quit is one to carry sign-ins over. True: `finished` runs once it is written, at most
     /// `timeLimit` later, and cmds must not end before.
+    ///
+    /// Nothing here goes through the main queue or a main-actor task: AppKit waits for the answer in a run loop of its own,
+    /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
     func saveBeforeQuit(_ finished: @escaping () -> Void) -> Bool {
         if isSaving { return true }
         guard isAvailable, isReady else { return false }
@@ -128,144 +130,87 @@ final class SessionCookies {
         let stores = BrowserProfiles.openStores(withShared: testChoice == nil)
         guard !stores.isEmpty else { return false }
         isSaving = true
-        var done = false
-        func finish() {
-            guard !done else { return }
-            done = true
-            finished()
+        quitFinished = finished
+        let limit = Timer(timeInterval: Self.timeLimit, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishQuit() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeLimit) { finish() }
-        Task { @MainActor in
-            var found: [(identity: SessionCookieCopy.Identity, properties: Data)] = []
-            for (id, store) in stores {
-                for cookie in await store.httpCookieStore.allCookies()
-                where SessionCookieCopy.belongs(isSessionOnly: cookie.isSessionOnly, isSecure: cookie.isSecure) {
+        RunLoop.main.add(limit, forMode: .common)
+        collect(stores[...], found: [], reason: reason)
+        return true
+    }
+
+    /// The undated cookies of one store after the other, then the file.
+    private func collect(_ stores: ArraySlice<(id: UUID?, store: WKWebsiteDataStore)>,
+                         found: [(identity: SessionCookieCopy.Identity, properties: Data)], reason: SessionCookieCopy.Reason) {
+        // After the limit cmds is ending: half a copy helps nobody.
+        guard quitFinished != nil else { return }
+        guard let (id, store) = stores.first else {
+            let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+            let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: firstKept)
+            let vault = vault
+            DispatchQueue.global(qos: .userInitiated).async {
+                vault.write(copy)
+                RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { SessionCookies.shared.finishQuit() } }
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
+            return
+        }
+        store.httpCookieStore.getAllCookies { cookies in
+            MainActor.assumeIsolated {
+                var found = found
+                for cookie in cookies where SessionCookieCopy.belongs(isSessionOnly: cookie.isSessionOnly, isSecure: cookie.isSecure) {
                     let plain = Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).map { ($0.key.rawValue, $0.value) })
                     guard let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0) else { continue }
                     found.append((.init(store: id, name: cookie.name, domain: cookie.domain, path: cookie.path), data))
                 }
+                self.collect(stores.dropFirst(), found: found, reason: reason)
             }
-            // After the limit cmds is ending: half a copy helps nobody.
-            guard !done else { return }
-            let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-            let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: firstKept)
-            let vault = vault
-            await Task.detached(priority: .userInitiated) { vault.write(copy) }.value
-            finish()
         }
-        return true
+    }
+
+    /// Once: the copy is written, or the time is over.
+    private func finishQuit() {
+        let finished = quitFinished
+        quitFinished = nil
+        finished?()
     }
 }
 
-/// Where the copy lies: a file only the user can read, and its key in the login Keychain, readable by cmds without asking.
-/// One copy at a time; its key goes with it.
-struct SessionCookieVault: Sendable {
-    private let directory: URL
-    private let file: URL
-    private let keyService: String
-    private let choiceService: String
-
-    init(directory: URL, namespace: String) {
-        self.directory = directory
-        file = directory.appendingPathComponent("copy")
-        keyService = "cmds browser sign-in copy (\(namespace))"
-        choiceService = "cmds keeps browser sign-ins after quitting (\(namespace))"
+/// The login Keychain, without a dialog of macOS.
+private struct QuietVaultKeychain: SessionCookieKeychain {
+    private func query(_ service: String, _ account: String?) -> [String: Any] {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        query[kSecAttrAccount as String] = account
+        return query
     }
 
-    var hasCopy: Bool { (try? FileManager.default.attributesOfItem(atPath: file.path)) != nil }
-
-    /// Deletes the copy and its key, then gives its cookies if they may be used now. Nothing when it cannot be deleted.
-    func take(build: String, choice: SessionCookies.Choice?) -> [SessionCookieCopy.Cookie] {
-        let data = hasCopy ? try? read() : nil
-        let key = data.flatMap { try? SessionCookieCopy.header(of: $0) }.flatMap { secret(keyService, $0.id.uuidString) }
-        guard clear(), let data, let key, let choice, choice != .never else { return [] }
-        do {
-            let copy = try SessionCookieCopy(file: data, key: SymmetricKey(data: key))
-            return try copy.usable(build: build, keepsAfterQuit: choice == .always)
-        } catch {
-            NSLog("cmds: the copy of browser sign-ins is not used: \(error)")
-            return []
-        }
-    }
-
-    func write(_ copy: SessionCookieCopy) {
-        guard clear(), !copy.cookies.isEmpty else { return }
-        let key = SymmetricKey(size: .bits256)
-        do {
-            let data = try copy.sealed(with: key)
-            guard data.count <= SessionCookieCopy.maximumSize else { return NSLog("cmds: too many browser sign-ins to keep") }
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-            var folder = directory
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try folder.setResourceValues(values)
-            guard store(keyService, copy.header.id.uuidString, key.withUnsafeBytes { Data($0) }) else {
-                return NSLog("cmds: browser sign-ins are not kept: the Keychain did not take the key")
-            }
-            // Made for the user alone from the start; never over something that is there.
-            let descriptor = Darwin.open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-            guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            try handle.write(contentsOf: data)
-            try handle.close()
-        } catch {
-            NSLog("cmds: browser sign-ins are not kept: \(error.localizedDescription)")
-            _ = clear()
-        }
-    }
-
-    /// Whether neither a copy nor a key is left.
-    private func clear() -> Bool {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keyService,
-                                    kSecMatchLimit as String: kSecMatchLimitAll]
-        let status = QuietKeychain.run { SecItemDelete(query as CFDictionary) }
-        if hasCopy { try? FileManager.default.removeItem(at: file) }
-        return !hasCopy && (status == errSecSuccess || status == errSecItemNotFound)
-    }
-
-    private func read() throws -> Data {
-        let descriptor = Darwin.open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        return try handle.read(upToCount: SessionCookieCopy.maximumSize + 1) ?? Data()
-    }
-
-    // MARK: - The person's choice
-
-    /// In the Keychain and not in the defaults, which every `defaults write` changes. Without one: after updates. Nil when the
-    /// Keychain cannot be read.
-    func choice() -> SessionCookies.Choice? {
-        let (status, data) = read(choiceService, "choice")
-        if status == errSecItemNotFound { return .afterUpdates }
-        return data.flatMap { String(data: $0, encoding: .utf8) }.flatMap(SessionCookies.Choice.init)
-    }
-
-    /// A choice that is not `always` also ends a copy still lying there.
-    func setChoice(_ choice: SessionCookies.Choice) -> Bool {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: choiceService]
-        let status = QuietKeychain.run { SecItemDelete(query as CFDictionary) }
-        guard status == errSecSuccess || status == errSecItemNotFound, choice == .always || clear() else { return false }
-        return choice == .afterUpdates || store(choiceService, "choice", Data(choice.rawValue.utf8))
-    }
-
-    // MARK: - Keychain
-
-    private func secret(_ service: String, _ account: String) -> Data? { read(service, account).data }
-
-    private func read(_ service: String, _ account: String) -> (status: OSStatus, data: Data?) {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account, kSecReturnData as String: true,
-                                    kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail]
+    func read(_ service: String, _ account: String) -> SessionCookieKeychainAnswer {
+        var query = query(service, account)
+        query[kSecReturnData as String] = true
+        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         var result: CFTypeRef?
-        let status = QuietKeychain.run { SecItemCopyMatching(query as CFDictionary, &result) }
-        return (status, status == errSecSuccess ? result as? Data : nil)
+        switch QuietKeychain.run({ SecItemCopyMatching(query as CFDictionary, &result) }) {
+        case errSecSuccess: return (result as? Data).map { .found($0) } ?? .unreadable
+        case errSecItemNotFound: return .missing
+        default: return .unreadable
+        }
     }
 
-    private func store(_ service: String, _ account: String, _ data: Data) -> Bool {
-        let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                   kSecAttrAccount as String: account, kSecAttrSynchronizable as String: false,
-                                   kSecValueData as String: data]
+    func write(_ service: String, _ account: String, _ data: Data) -> Bool {
+        let new = [kSecValueData as String: data]
+        let status = QuietKeychain.run { SecItemUpdate(query(service, account) as CFDictionary, new as CFDictionary) }
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        var item = query(service, account)
+        item[kSecAttrSynchronizable as String] = false
+        item[kSecValueData as String] = data
         return QuietKeychain.run { SecItemAdd(item as CFDictionary, nil) } == errSecSuccess
+    }
+
+    func deleteAll(_ service: String) -> Bool {
+        var query = query(service, nil)
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        let status = QuietKeychain.run { SecItemDelete(query as CFDictionary) }
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }

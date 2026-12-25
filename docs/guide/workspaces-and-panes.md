@@ -499,16 +499,17 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 
 | Choice | What happens |
 |---|---|
-| **After an update of cmds** (at first) | kept over the restart in which cmds installs its own update, for up to 1 hour |
-| **Whenever cmds quits or the Mac restarts** | kept over every normal quit, for up to 3 days. This is less safe: whoever opens cmds in that time, an agent too, is still signed in. Choosing it needs Touch ID or your password |
+| **After an update of cmds** (at first) | kept over the restart in which cmds installs its own update, if the new version starts within 1 hour |
+| **Whenever cmds quits or the Mac restarts** | kept over every normal quit, if cmds starts again within 3 days. This is less safe: whoever opens cmds in that time, an agent too, is still signed in. Choosing it needs Touch ID or your password |
 | **Never** | they end with cmds |
 
 - The copy is encrypted, readable only by your Mac user, left out of backups, and used once: it is deleted before a sign-in
-  is put back. A site you signed out of before cmds quit stays signed out.
-- A sign-in is carried on for 7 days at most, then you sign in again.
+  is put back, or when it is too old at the next launch. A site you signed out of before cmds quit stays signed out.
+- A sign-in is carried on for 7 days at most, counted from the first restart it was kept over, then you sign in again.
+  Signing in again earlier does not start the 7 days anew.
 - After a crash, Force Quit or a power cut you sign in again. So you do on sites that also allow their sign-in without
   https: cmds does not copy those.
-- Only you can change the choice, in this window: no command, socket method or MCP tool does.
+- The choice is made in this window only: no command, socket method or MCP tool changes it.
 
 ### Pages that do not load, sign-in and crashes
 

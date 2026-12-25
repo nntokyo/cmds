@@ -68,4 +68,18 @@ public enum SharedSignIn {
             return site.cookies.contains(cookie.name) && site.domains.contains { domain == $0 || domain.hasSuffix("." + $0) }
         }
     }
+
+    /// What an agent is told about the page's sign-in: `signedOut`, a site without a sign-in in the pane's profile, or
+    /// `shared`, one signed in in the shared data. Never whether or where another profile is signed in (#1314): a page's text
+    /// could make an agent act with that account.
+    public static func warning(signedOut: String?, shared: String?) -> String? {
+        if let signedOut {
+            return "\(signedOut) seems to be signed out in this pane's login profile. If the task needs an account, do not switch "
+                + "the profile yourself: ask the user which login profile to use."
+        }
+        return shared.map {
+            "This page uses the shared browser sign-ins, where \($0) is signed in for every workspace (maybe as another workspace's account). "
+                + "Check the account before acting, or use a login profile of your own (browser_profile)."
+        }
+    }
 }

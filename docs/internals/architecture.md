@@ -117,14 +117,17 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   is exempt from the folder rules) and a `WatchDebounce` (0.3 s trailing, 2 s ceiling) schedules `reload()` (all
   frames in the responsive view). Not saved in session.json or bundles; no sync protocol change.
 - **Sign-ins kept over a restart** (#1314; `Browser/SessionCookies.swift`, rules and file format in
-  `CmdsCore/SessionCookieCopy.swift`): WebKit forgets cookies without a date when the process ends. `applicationShouldTerminate`
+  `CmdsCore/SessionCookieCopy.swift`, file and key in `SessionCookieVault.swift`): WebKit forgets cookies without a date when the process ends. `applicationShouldTerminate`
   copies the undated `Secure` ones of all stores, when Sparkle installs at this quit or the person chose every quit, into
   `session-cookies/copy` (AES-GCM; 0600 in a 0700 folder; no backup). Its key, made for each copy, is in the Keychain. At launch
   file and key are deleted **before** a cookie is put back, so a copy works once; age, build and choice are checked by the pure
   type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`
   refuses a plain `WKWebView` there). Launch and quit each wait 3 s at most; every failure means "sign in again", never an old
   sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
-  Limit: a program running as the user, outside cmds, can still do what the user can.
+  Limit: a program running as the user, in a terminal of cmds or outside, can still do what the user can, such as delete the
+  choice, which is then "after updates" again.
+  AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
+  task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`

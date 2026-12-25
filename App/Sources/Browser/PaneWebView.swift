@@ -6,10 +6,13 @@ import WebKit
 final class PaneWebView: WKWebView {
     /// The page to load then; the last one asked for wins.
     private var waitingLoad: (() -> Void)?
+    /// Its address: the pane's page until then, also for a session saved meanwhile.
+    private(set) var waitingURL: URL?
 
-    private func load(whenReady body: @escaping (PaneWebView) -> WKNavigation?) -> WKNavigation? {
+    private func load(_ url: URL?, whenReady body: @escaping (PaneWebView) -> WKNavigation?) -> WKNavigation? {
         guard !SessionCookies.shared.isReady else { return body(self) }
         let isFirst = waitingLoad == nil
+        waitingURL = url
         waitingLoad = { [weak self] in
             guard let self else { return }
             _ = body(self)
@@ -18,6 +21,7 @@ final class PaneWebView: WKWebView {
             SessionCookies.shared.whenReady { [weak self] in
                 let load = self?.waitingLoad
                 self?.waitingLoad = nil
+                self?.waitingURL = nil
                 load?()
             }
         }
@@ -27,20 +31,25 @@ final class PaneWebView: WKWebView {
     private func loadNow(_ request: URLRequest) -> WKNavigation? { super.load(request) }
     private func loadFileNow(_ url: URL, _ folder: URL) -> WKNavigation? { super.loadFileURL(url, allowingReadAccessTo: folder) }
 
-    override func load(_ request: URLRequest) -> WKNavigation? { load { $0.loadNow(request) } }
+    override func load(_ request: URLRequest) -> WKNavigation? { load(request.url) { $0.loadNow(request) } }
 
     override func loadFileURL(_ url: URL, allowingReadAccessTo folder: URL) -> WKNavigation? {
-        load { $0.loadFileNow(url, folder) }
+        load(url) { $0.loadFileNow(url, folder) }
     }
 
     /// cmds' own start page: nothing to wait for, and it replaces a page that waits.
     override func loadHTMLString(_ string: String, baseURL: URL?) -> WKNavigation? {
-        if waitingLoad != nil { waitingLoad = {} }
+        dropWaitingLoad()
         return super.loadHTMLString(string, baseURL: baseURL)
     }
 
-    override func stopLoading() {
+    private func dropWaitingLoad() {
         if waitingLoad != nil { waitingLoad = {} }
+        waitingURL = nil
+    }
+
+    override func stopLoading() {
+        dropWaitingLoad()
         super.stopLoading()
     }
 }

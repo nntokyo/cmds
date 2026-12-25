@@ -46,6 +46,8 @@ extension BrowserPane {
     /// After `navigate`: waits until the page has loaded or failed, at most `seconds` (up to a second for the load to
     /// begin). nil when it loaded; else why not (still loading, or the failure the pane shows) (#743).
     func waitForNavigation(upTo seconds: TimeInterval) async -> String? {
+        // Right after a launch the page may still wait for the kept sign-ins (#1314), at most 3 s.
+        await SessionCookies.shared.ready()
         let deadline = Date(timeIntervalSinceNow: seconds)
         let begin = Date(timeIntervalSinceNow: 1)
         while Date() < begin, !webView.isLoading, loadFailure == nil { try? await Task.sleep(for: .milliseconds(50)) }
