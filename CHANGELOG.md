@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.172.2] - 2026-12-26
+Mac only; no iPhone/iPad release.
+
 ### Added
 
 - Browser (#1314): when a site such as X or GitHub is signed out in a pane's login profile but signed in in another one, the pane
