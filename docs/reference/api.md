@@ -208,6 +208,7 @@ One JSON object per line, in both directions. Lines are capped at 8 MB.
 | `debug.block_main` | `seconds` (1–120) | Replies, then holds the main thread that long, as a hang would (`HangWatchdog`); DEBUG builds only, for tests |
 | `debug.drop_agent_usage` | `pane` | `{session}`: drops the pane's agent usage as an old report without a pid does (the pane keeps its remembered session); DEBUG builds only, for tests |
 | `debug.schedule_run_now_notice` | `id` | Runs the schedule as **Run Now** on its missed notification does; DEBUG builds only, for tests |
+| `debug.input_box_notice` | `pane`, `dismiss?`, `width?`, `dark?` | `{"text", "png"}`: the bar about a missing input box in the pane (#1320), `null` when there is none; `dismiss` presses its button, `width` draws it off screen; DEBUG builds only, for tests |
 
 ## Events
 
