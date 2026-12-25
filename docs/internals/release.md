@@ -190,8 +190,12 @@ Info.plist keys are in `project.yml`).
   download, quit it with its own CLI (`env -u CMDS_SOCKET_PATH -u CMDS_PANE_ID -u CMDS_WORKSPACE_ID CMDS_SUPPORT_DIR=…
   …/cmds.app/Contents/Resources/bin/cmds quit`; check with `identify` first that it is not the app in use) and check
   that the copy now has the newer version and a valid signature. Sparkle keeps its state in the `tokyo.n-n.cmds`
-  defaults domain even for isolated instances: the test needs automatic download on there. The copy puts back what
-  Sparkle notes about its checks (#1298; copies up to 0.172.0 do not); compare the `SU*` keys before and after, delete those the test added and put back those it changed. Sparkle
+  defaults domain even for isolated instances: the test needs automatic download on there. All copies share its cache and
+  installer too, so **run the whole test through** `python3 -I scripts/release/update-test.py -- <command>` (#1318): a second
+  test does not start while one runs (exit 75), and afterwards every `SU*` key, the rollout group included, has the value from
+  before, also when the test was stopped. When the wrapper itself was killed, run it
+  at once with `-- true`: it puts them back (after 6 hours it only shows the file with the old values). The command must not end before every copy it opened has quit and its update is installed. One test may update several copies, one
+  after the other. Sparkle
   finds a waiting installer by the bundle identifier: quit the copy soon after the download, and not around the time
   the cmds in use makes its daily check. A feed edited after signing must be refused (no download).
 
@@ -223,9 +227,10 @@ one more group gets the version every 4 hours after `pubDate`.
 **What to look at 1, 4, 8 and 24 hours after the release:**
 
 1. A test copy of the version before (isolated, see the end-to-end test above, with `CMDS_UPDATE_FEED_URL` set to the live feed)
-   finds the new version and installs it when it quits. Start it again: its workspaces must come back. First note the `SU*` defaults, then
+   finds the new version and installs it when it quits. Start it again: its workspaces must come back. First
    put the copy into the first group: `defaults write tokyo.n-n.cmds SUUpdateGroupIdentifier -int 0`. In any other group it
-   finds nothing until its turn, and that is not a fault. Put the defaults back afterwards (see below).
+   finds nothing until its turn, and that is not a fault. Run it through `scripts/release/update-test.py`, which puts the
+   defaults back.
 2. New GitHub issues, and comments on open ones, about starting, updating, lost data or freezing.
 3. The download count of the DMG (`gh api repos/nntokyo/cmds/releases/tags/vX.Y.Z --jq '.assets[] | [.name, .download_count]'`).
    In the first hours few Macs are due. CI and your test copy add a few downloads themselves. If
