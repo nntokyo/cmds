@@ -9,9 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Browser (#1343): when an agent signs in with a saved password (`browser_sign_in`), the password can no longer end up in the
-  page's address, cmds presses only the sign-in's own button, and it refuses pages that ask for a new password or send it to
-  another site. If the page does not move on, the password is taken out of its field. Filling a password yourself no longer puts
+- Browser (#1343): when an agent signs in with a saved password (`browser_sign_in`), cmds never sends the form with the
+  password in the page's address, presses only a button that says it signs in, and refuses pages that ask for a new password or
+  send it to another site. If the page does not move on, the password is taken out of its field. Filling a password yourself no longer puts
   the user name into a search box.
 
 ## [0.173.1] - 2026-12-26

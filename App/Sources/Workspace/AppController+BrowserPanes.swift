@@ -74,6 +74,7 @@ extension AppController {
     func browser(paneID: String) throws -> BrowserPane {
         let pane = try resolvePane(paneID)
         guard let browser = pane.browser else { throw RPCError.invalidParams("pane \(pane.id) is not a browser") }
+        try browser.checkNoSignInRuns()
         // Only API calls (agents, `cmds browser`) come here: no passkey requests for a while (#162).
         browser.noteAgentAction()
         // A background tab restored with the session (or suspended): its page is needed now.
@@ -86,7 +87,6 @@ extension AppController {
     /// loaded first and waited for.
     func readyBrowser(paneID: String) async throws -> BrowserPane {
         let browser = try browser(paneID: paneID)
-        try browser.checkNoSignInRuns()
         // The wait belongs to the call (#1286).
         await browser.whileAgentWorks {
             await browser.waitForPendingLoad()
@@ -109,7 +109,6 @@ extension AppController {
     /// own app (`mailto:`), which does not wait.
     func browserNavigate(paneID: String, url: String) async throws -> (problem: String?, url: String?, title: String) {
         let browser = try browser(paneID: paneID)
-        try browser.checkNoSignInRuns()
         let failed = browser.loadFailure
         browser.pageDelegate.windowChain.acted()
         guard try browser.navigate(to: url) else { return (nil, url, "") }

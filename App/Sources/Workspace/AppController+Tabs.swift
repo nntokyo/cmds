@@ -182,6 +182,7 @@ extension AppController {
                   browser.profile == profile else { return false }
             return key(browser.currentURL) == wantedKey || key(browser.requestedURL) == wantedKey
         }), let browser = pane.browser else { return nil }
+        try browser.checkNoSignInRuns()
         try browser.navigate(to: wanted.absoluteString)
         if focus {
             try focusPane(id: pane.id)

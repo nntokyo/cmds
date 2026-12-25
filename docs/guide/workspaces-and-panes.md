@@ -592,9 +592,9 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   sent.
   - cmds sends nothing, and says why, when the page has no clear sign-in form or button, asks for a new password, or would
     send the password to another site or in an address. Sign in there yourself.
-  - Until the page has moved on, agents cannot read the pane or act in it. If it has not after 10 seconds, cmds takes the
-    password out of its field again. Scripts already in the page, an agent's too, can still read the field in that time:
-    allow only an agent you trust with that account.
+  - Until the page has moved on, commands and agents' tools on the pane are refused. If it has not after 10 seconds, cmds
+    takes the password out of its field again. Scripts already in the page, also ones an agent put there, can still read
+    the field in that time: allow only an agent you trust with that account.
   - Every request is noted in `<support dir>/signins.log` (time, site, outcome, panes; 0600) and in the workspace's
     sidebar text.
 - Passwords belong to your Mac user: every [login profile](#login-profiles) uses the same ones, as in Safari. An
