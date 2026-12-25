@@ -11,6 +11,7 @@ extension BrowserPane {
         let page = pendingURL == nil ? (loadFailure?.url ?? webView.url) : nil
         profile = name
         sharedSignIn = nil
+        signedOutSite = nil
         replaceWebView(dataStore: BrowserProfiles.store(for: name))
         if let page, Self.isWebPage(page) {
             if page.isFileURL {

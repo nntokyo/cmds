@@ -58,10 +58,12 @@ enum BrowserProfiles {
         return withShared && usesSharedStore ? [(nil, .default())] + profiles : profiles
     }
 
+    static func name(ofStore id: UUID) -> String? { catalog.stores.first { $0.value == id }?.key }
+
     /// The store of a listed profile (nil: the shared data); nil when no profile has it any more.
     static func openStore(withID id: UUID?) -> WKWebsiteDataStore? {
         guard let id else { return store(for: nil) }
-        return catalog.stores.first { $0.value == id }.map { store(for: $0.key) }
+        return name(ofStore: id).map { store(for: $0) }
     }
 
     /// Lists a new profile without opening its store; false when the name is taken.

@@ -350,6 +350,8 @@ extension APIServer {
             // Tests only: the notice a browser pane shows (its text), and with `move` its "Use This Workspace's Profile".
             let browser = try controller.browser(paneID: try params.required("pane"))
             if try params.bool("move") == true { browser.onUseWorkspaceProfile?() }
+            // `switch`: "Switch Profile" of the notice shown, as a click (#1314).
+            if try params.bool("switch") == true { browser.debugMoveNotice() }
             // `cancel`: the notice's Cancel, as a click (a download stops, #625).
             if try params.bool("cancel") == true { browser.debugCancelNotice() }
             connection.reply(id: id, result: ["notice": browser.debugNoticeText.map(JSONValue.string) ?? .null,

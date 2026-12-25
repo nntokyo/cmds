@@ -23,6 +23,10 @@ final class BrowserPane: NSView {
     /// The site signed in in the shared data that this page uses (BrowserPane+SharedSignIn); nil otherwise.
     var sharedSignIn: String?
     var sharedSignInWarned: Set<String> = []
+    /// The site shown whose sign-in is missing in the pane's profile (`SharedSignIn.sites` only), and those the person was
+    /// told about (#1314).
+    var signedOutSite: String?
+    var signedOutWarned: Set<String> = []
     /// Moves the pane to its workspace's profile; nil when there is none (the setting is off).
     var onUseWorkspaceProfile: (() -> Void)?
     private let addressField = AddressField()
@@ -573,6 +577,7 @@ final class BrowserPane: NSView {
     /// Tests: the text of the notice shown, if any.
     var debugNoticeText: String? { noticeBanner?.toolTip }
     /// Tests: the notice's Cancel, as a click.
+    func debugMoveNotice() { noticeBanner?.onMove?() }
     func debugCancelNotice() { noticeBanner?.debugCancel() }
 
     func showNotice(_ state: BrowserNoticeView.State?, onCancel: (() -> Void)? = nil, onShowTerminal: (() -> Void)? = nil,

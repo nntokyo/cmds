@@ -9,6 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Browser (#1314): when a site such as X or GitHub is signed out in a pane's login profile but signed in in another one, the pane
+  says which and offers to switch. Agents are only told to ask you.
+
+### Fixed
+
+- Browser (#1314): sign-ins that a site keeps only until the browser quits survive the restart of a cmds update. In Settings ›
+  Browser › Keep short sign-ins you can also keep them whenever cmds quits (less safe, off at first), or never.
+
+### Added
+
 - `cmds read --json` tells what a pane's input shows (`input.state`: empty, a pale suggestion, text not sent, a question, a dialog)
   and whether a person is typing there, so no script has to type something to find out. `cmds send --if-empty` and
   `terminal_send` with `if_empty` type only into an empty input (#1305).

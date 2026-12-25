@@ -25,6 +25,8 @@ final class BrowserNoticeView: NSVisualEffectView {
         /// The page uses the shared sign-ins, and `site` is signed in there (`SharedSignIn`): maybe as another
         /// workspace's account. `canMove`: the workspace has a profile of its own to move to.
         case sharedSignIn(site: String, canMove: Bool)
+        /// `site` is signed out in the pane's profile and signed in in `profile` (nil: the shared data), #1314.
+        case signedInElsewhere(site: String, profile: String?)
         /// The user submitted a sign-in (#503): save its password (`update`: replace the one saved for `user`).
         case savePassword(site: String, user: String, update: Bool)
         /// A fill was refused or failed (#503); `text` says why.
@@ -37,7 +39,7 @@ final class BrowserNoticeView: NSVisualEffectView {
     var onSave: (() -> Void)?
     var onNever: (() -> Void)?
 
-    /// `sharedSignIn`'s "Use This Workspace's Profile".
+    /// `sharedSignIn`'s "Use This Workspace's Profile", `signedInElsewhere`'s "Switch Profile".
     var onMove: (() -> Void)?
 
     /// Point at Element notices: "Show Terminal" focuses the agent's terminal.
@@ -89,6 +91,15 @@ final class BrowserNoticeView: NSVisualEffectView {
             if canMove {
                 buttons.append(button(String(localized: "Use This Workspace's Profile"), #selector(moveClicked), primary: true))
             }
+            buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
+        case .signedInElsewhere(let site, let profile):
+            symbol = "person.2.badge.key"
+            tint = .controlAccentColor
+            text = profile.map { String(localized: "\(site) is signed in in the login profile “\($0)”, not in this pane's.",
+                                        comment: "browser pane notice (#1314); arguments: a site such as X, a profile's name") }
+                ?? String(localized: "\(site) is signed in in the shared sign-ins, not in this pane's login profile.",
+                          comment: "browser pane notice (#1314); argument: a site such as X")
+            buttons.append(button(String(localized: "Switch Profile", comment: "browser pane notice (#1314)"), #selector(moveClicked), primary: true))
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .savePassword(let site, let user, let update):
             symbol = "key"
