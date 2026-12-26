@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   how long, which of its own tasks took the time, and how busy the Mac was. No title, path, command or text of a pane is in it, and
   it stays on this Mac. From 5 seconds on, a sample of what cmds was doing is kept beside it.
 
+### Changed
+
+- A click on a workspace in the sidebar goes to its pane that asks you something, not to the pane used last (#1355). ⌘1–9 shows the
+  workspace as before; pressed again, it goes to that pane too.
+
 ### Fixed
 
 - Preview (#1354): a TypeScript file (`.ts`, `.mts`) opens as source with line numbers. macOS declares these names as video types, so it

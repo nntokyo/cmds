@@ -891,6 +891,23 @@ final class AppController {
         try? selectWorkspace(id: workspaces[index].id)
     }
 
+    /// The pane a click on the workspace goes to instead of its focused one: it asks the person something (#1355).
+    func paneThatAsks(in workspace: Workspace) -> String? {
+        WaitingPaneChoice.pane(of: workspace.orderedPanes.map {
+            .init(id: $0.id, asks: $0.agentActivity == .needsInput, since: $0.attention ? $0.attentionDate : nil)
+        }, focused: workspace.focusedPaneID)
+    }
+
+    /// ⌘1–9: the workspace; pressed again, its pane that asks something (`WaitingPaneChoice`).
+    func workspaceNumberPressed(_ index: Int, isRepeat: Bool) {
+        guard let workspace = workspaces[safe: index] else { return }
+        switch WaitingPaneChoice.numberPressed(isSelected: workspace.id == selectedWorkspaceID, isRepeat: isRepeat) {
+        case .select: selectWorkspace(at: index)
+        case .goToWaiting: if let id = paneThatAsks(in: workspace) { try? focusPane(id: id) }
+        case .nothing: break
+        }
+    }
+
     func selectAdjacentWorkspace(offset: Int) {
         guard !workspaces.isEmpty else { return }
         let current = workspaces.firstIndex { $0.id == selectedWorkspaceID } ?? 0

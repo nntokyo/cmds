@@ -74,6 +74,9 @@ With many workspaces:
   or more ungrouped workspaces into a named group. Rows cannot be reordered while filtered or grouped by project
   (dragging one says so at the bottom of the sidebar); they can still be dragged onto the content area to
   [tile](#tiled-view) them. The compact rail shows every workspace without group headers.
+- **A pane that asks something**: a click on a workspace goes to its pane whose agent asks you something (a permission, a choice), not to
+  the pane used last; of several, to the one that has waited longest. ⌘1…9 shows the workspace as it was, so that a key typed right
+  after it answers nothing; press it again to go to the pane that asks (#1355).
 - The Dock icon shows the number of panes with unseen attention.
 
 The row's context menu also has **Clear Notification** (drops the text and the attention of all its panes).

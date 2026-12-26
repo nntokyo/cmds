@@ -139,7 +139,10 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
 
     // MARK: Workspace
 
-    @objc func selectWorkspace(_ sender: NSMenuItem) { controller.selectWorkspace(at: sender.tag) }
+    @objc func selectWorkspace(_ sender: NSMenuItem) {
+        let event = NSApp.currentEvent
+        controller.workspaceNumberPressed(sender.tag, isRepeat: event?.type == .keyDown && event?.isARepeat == true)
+    }
     @objc func nextWorkspace(_ sender: Any?) { controller.selectAdjacentWorkspace(offset: 1) }
     @objc func previousWorkspace(_ sender: Any?) { controller.selectAdjacentWorkspace(offset: -1) }
     @objc func renameWorkspace(_ sender: Any?) { windowController?.sidebar.promptRename() }

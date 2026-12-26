@@ -275,10 +275,26 @@ final class SidebarViewController: NSViewController {
             do { try controller.showGroup(name) } catch { report(error) }
             return
         }
-        guard let row = deferredClickRow else { return }
+        guard let row = deferredClickRow else {
+            // The workspace shown already: only its pane that asks something is of interest (#1355).
+            if wasClick, NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true,
+               let id = rows[safe: tableView.mouseDownRow]?.workspaceID, let workspace = controller.workspace(id: id),
+               controller.isTiling ? controller.tiledWorkspaceIDs.contains(id) : id == controller.selectedWorkspaceID,
+               let asking = controller.paneThatAsks(in: workspace) {
+                try? controller.focusPane(id: asking)
+            }
+            return
+        }
         deferredClickRow = nil
-        guard wasClick, rows[safe: row]?.workspaceID != nil else { return }
-        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        guard wasClick, let id = rows[safe: row]?.workspaceID else { return }
+        // Chosen before the workspace is shown, which clears the mark of its focused pane.
+        let asking = controller.workspace(id: id).flatMap(controller.paneThatAsks)
+        if let asking, !controller.isTiling {
+            try? controller.focusPane(id: asking)
+        } else {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            if let asking { try? controller.focusPane(id: asking) }
+        }
     }
 
     init(controller: AppController) {
@@ -1213,8 +1229,9 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
               let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type),
               event.modifierFlags.intersection([.command, .shift]).isEmpty else { return proposed }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let pane = self.controller.workspace(id: id)?.focusedPane else { return }
-            try? self.controller.focusPane(id: pane.id)
+            guard let self, let workspace = self.controller.workspace(id: id),
+                  let pane = self.controller.paneThatAsks(in: workspace) ?? workspace.focusedPane?.id else { return }
+            try? self.controller.focusPane(id: pane)
         }
         return tableView.selectedRowIndexes
     }
