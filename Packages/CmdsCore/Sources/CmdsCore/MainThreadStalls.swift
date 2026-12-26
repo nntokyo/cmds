@@ -34,7 +34,6 @@ public enum MainThreadStalls {
         private var passStart: UInt64?
         private var parts: [Part] = []
         private var longest: (work: StaticString, time: UInt64)?
-        private var waitedForPerson = false
 
         public init() {}
 
@@ -49,8 +48,8 @@ public enum MainThreadStalls {
 
         /// The run loop waits for something to do. The stall that ended with it, if it was one.
         public mutating func end(at now: UInt64) -> Stall? {
-            defer { passStart = nil; longest = nil; waitedForPerson = false }
-            guard let passStart, now > passStart, !waitedForPerson else { return nil }
+            defer { passStart = nil; longest = nil }
+            guard let passStart, now > passStart else { return nil }
             let duration = Double(now - passStart) / 1e9
             guard duration >= recordAfter else { return nil }
             var inner: UInt64 = 0
@@ -77,8 +76,12 @@ public enum MainThreadStalls {
             if own > longest?.time ?? 0 { longest = (work, own) }
         }
 
-        /// A dialog of cmds' own waited for a person during this pass: no stall.
-        public mutating func waitsForPerson() { waitedForPerson = true }
+        /// A dialog of cmds' own waited for a person until now: no stall. What goes on after it is timed from here.
+        public mutating func waitedForPerson(until now: UInt64) {
+            passStart = now
+            longest = nil
+            for index in parts.indices { parts[index].start = now; parts[index].inner = 0 }
+        }
     }
 
     /// What is beside a stall or an hour: whether cmds was in front, how many agents ran, how busy the Mac was.

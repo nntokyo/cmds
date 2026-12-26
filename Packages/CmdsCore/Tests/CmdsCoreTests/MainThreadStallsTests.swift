@@ -52,8 +52,14 @@ final class MainThreadStallsTests: XCTestCase {
     func testADialogOfCmdsForAPersonIsNoStall() {
         var clock = MainThreadStalls.Clock()
         _ = clock.begin(at: ms(0))
-        clock.waitsForPerson()
+        clock.workBegan("dialog", at: ms(0))
+        clock.waitedForPerson(until: ms(29_800))
+        clock.workEnded(at: ms(29_900))
         XCTAssertNil(clock.end(at: ms(30_000)))
+        // A real stall after it is told, without the time in the dialog.
+        _ = clock.begin(at: ms(30_000))
+        clock.waitedForPerson(until: ms(40_000))
+        XCTAssertEqual(clock.end(at: ms(40_600))?.duration ?? 0, 0.6, accuracy: 0.001)
         _ = clock.begin(at: ms(31_000))
         XCTAssertNotNil(clock.end(at: ms(32_000)), "only that pass")
     }

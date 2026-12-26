@@ -21,6 +21,9 @@ final class HangWatchdog: @unchecked Sendable {
     private var directory: URL?
     /// A beat posted to the main queue that has not run yet, since then (`now`, which stops while the Mac sleeps).
     private var pendingSince: UInt64?
+    /// When the pass of the main run loop began; nil while the loop waits. A dialog opened from a block of the main queue holds the beat
+    /// back, but its own loop goes round and answers the person: no hang.
+    private var passSince: UInt64?
     /// The sample of this hang, and whether it is of a hang already (30 s) or still of a stall.
     private var sampleOfThisHang: URL?
     private var recordedThisHang = false
@@ -60,7 +63,7 @@ final class HangWatchdog: @unchecked Sendable {
                 // The time spent in the dialog is not a hang: a block that goes on is timed from its end.
                 if waitingForPerson == 0, pendingSince != nil { pendingSince = Self.now }
             }
-            if Thread.isMainThread { clock.waitsForPerson() }
+            if Thread.isMainThread { clock.waitedForPerson(until: Self.now) }
         }
         return try body()
     }
@@ -118,6 +121,7 @@ final class HangWatchdog: @unchecked Sendable {
         for (activities, order) in [(begin, CFIndex.min), (CFRunLoopActivity.beforeWaiting.rawValue, CFIndex.max)] {
             guard let observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, order, { [unowned self] _, activity in
                 let now = Self.now
+                lock.withLock { passSince = activity == .beforeWaiting ? nil : now }
                 let stall = activity == .beforeWaiting ? clock.end(at: now) : clock.begin(at: now)
                 if let stall { note(stall) }
             }) else { continue }
@@ -125,6 +129,7 @@ final class HangWatchdog: @unchecked Sendable {
             CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         }
         _ = clock.begin(at: Self.now)
+        lock.withLock { passSince = Self.now }
     }
 
     /// A pass of the main run loop took long and is over. (On the main thread: only what is needed of it.)
@@ -183,7 +188,7 @@ final class HangWatchdog: @unchecked Sendable {
                 pendingSince = Self.now
                 return (.beat, hourIsOver)
             }
-            let blocked = Self.seconds(since: since)
+            let blocked = passSince.map { Self.seconds(since: max(since, $0)) } ?? 0
             guard waitingForPerson == 0 else { return (.nothing, hourIsOver) }
             if HangWatchdogPolicy.shouldRecord(blockedFor: blocked, recordedThisHang: recordedThisHang, lastRecordAt: lastRecordAt, now: now) {
                 recordedThisHang = true

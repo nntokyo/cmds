@@ -244,8 +244,25 @@ final class WorktreeTests: XCTestCase {
         try git(["rm", "--quiet", "gone.txt"], in: record.path)
         // Whatever the person's git settings say.
         try git(["config", "diff.renames", "false"], in: record.path)
+        // Another repository in an untracked folder counts as one, and is named.
+        let nested = record.path + "/nested"
+        try FileManager.default.createDirectory(atPath: nested, withIntermediateDirectories: true)
+        try git(["init", "--quiet"], in: nested)
+        try write("in.txt", "i\n", in: nested)
+        try git(["add", "."], in: nested)
+        try git(["commit", "--quiet", "-m", "nested"], in: nested)
+        let other = try Worktrees.uncommittedChanges(in: record.path).text
+        XCTAssertTrue(other.contains("(uncommitted): 6\n") && other.contains("# Untracked, not shown: nested/\n"), other)
+        try FileManager.default.removeItem(atPath: nested)
         let text = try check(5)
         for part in ["+unstaged", "+staged", "+++ b/untracked.txt", "rename to new.txt", "deleted file"] { XCTAssertTrue(text.contains(part), part) }
+    }
+
+    /// The sidebar counts in the working directory, also when a pane of the workspace has left the worktree cmds created.
+    func testUncommittedChangesAreThoseOfTheWorkingDirectory() {
+        XCTAssertEqual(Worktrees.folderToCompare(uncommitted: true, worktree: "/w", workingDirectory: "/main"), "/main")
+        XCTAssertEqual(Worktrees.folderToCompare(uncommitted: false, worktree: "/w", workingDirectory: "/main"), "/w")
+        XCTAssertEqual(Worktrees.folderToCompare(uncommitted: false, worktree: nil, workingDirectory: "/main"), "/main")
     }
 
     func testUncommittedChangesBeforeTheFirstCommit() throws {

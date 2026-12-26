@@ -45,7 +45,8 @@ extension AppController {
     @discardableResult
     func showChanges(workspaceID: String?, uncommitted: Bool = false) async throws -> (pane: PaneInfo, path: String) {
         let workspace = try resolveWorkspace(workspaceID)
-        guard !workspace.isRemote, let directory = workspace.worktreePath ?? workspace.workingDirectory else {
+        guard !workspace.isRemote, let directory = Worktrees.folderToCompare(uncommitted: uncommitted, worktree: workspace.worktreePath,
+                                                                                    workingDirectory: workspace.workingDirectory) else {
             throw RPCError.invalidParams("Show Changes needs a local folder (workspace \(workspace.id))")
         }
         let base = workspace.createdWorktree?.base

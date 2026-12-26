@@ -931,6 +931,23 @@ final class SidebarViewController: NSViewController {
         return cell.debugRow()
     }
 
+    /// For `debug.sidebar_row` `press: row`: a plain click on the row, by the table's own way (#1355). The events go to the table only: the
+    /// window and the app stay where they are.
+    func debugClickRow(workspaceID: String) -> Bool {
+        updateRowsIfStale()
+        guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }), let window = tableView.window else { return false }
+        let box = tableView.rect(ofRow: row), location = tableView.convert(NSPoint(x: box.minX + 40, y: box.minY + 8), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
+            NSApp.postEvent(event, atStart: false)
+        }
+        // Taken from the queue, so that it is the app's current event, as with the mouse.
+        guard let down = NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(1), inMode: .eventTracking, dequeue: true) else { return false }
+        tableView.mouseDown(with: down)
+        return true
+    }
+
     /// For `debug.sidebar_row` `press`: the number of changes or the pull request of the row.
     func debugPress(_ badge: String, workspaceID: String) -> Bool {
         updateRowsIfStale()

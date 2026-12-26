@@ -167,6 +167,12 @@ public enum Worktrees {
         return Changes(text: text, base: base, branch: branch, root: top)
     }
 
+    /// Where Show Changes looks: the worktree cmds created, wherever its panes have gone. The uncommitted changes: the working directory,
+    /// where the sidebar counts them.
+    public static func folderToCompare(uncommitted: Bool, worktree: String?, workingDirectory: String?) -> String? {
+        uncommitted ? workingDirectory : worktree ?? workingDirectory
+    }
+
     /// What is not committed in the working tree of `directory`, staged or not, and its untracked files: what the number of changes in
     /// the sidebar counts (`GitSummary.changes`, #1356). Nothing is changed.
     public static func uncommittedChanges(in directory: String) throws -> Changes {
@@ -219,7 +225,11 @@ public enum Worktrees {
             }
             // Exit status 1 = the file differs from nothing, as expected.
             let added = try Git.run(["diff", "--no-index", "--no-color", "--no-ext-diff", "--", "/dev/null", file], in: top)
-            if added.status <= 1 { body += String(decoding: added.stdout, as: UTF8.self) }
+            if added.status <= 1, !added.stdout.isEmpty {
+                body += String(decoding: added.stdout, as: UTF8.self)
+            } else { // another repository in it, which git counts as one change
+                body += "# Untracked, not shown: \(file)\n"
+            }
         }
     }
 

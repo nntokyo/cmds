@@ -820,13 +820,6 @@ final class WorkspaceCellView: NSTableCellView {
 
     /// For `debug.sidebar_row`: the branch line (nil while hidden), its tooltip, the agent lines' tooltip as the
     /// pointer gets it (nil while hidden), and the row drawn as PNG.
-    func debugPress(_ badge: String) -> Bool {
-        let button = badge == "pull_request" ? pullRequestButton : changesButton
-        guard !button.isHidden, button.canPress else { return false }
-        button.performClick(nil)
-        return true
-    }
-
     func debugRow() -> (branch: String?, branchToolTip: String?, agentToolTip: String?, notification: String?, png: Data?) {
         layoutSubtreeIfNeeded()
         var png: Data?
@@ -840,6 +833,14 @@ final class WorkspaceCellView: NSTableCellView {
         return (branchRow.isHidden ? nil : branch.joined(separator: "  "), branchLabel.toolTip,
                 agentLabel.isHidden ? nil : agentLabel.debugToolTip,
                 notificationLabel.isHidden ? nil : notificationLabel.stringValue, png)
+    }
+
+    /// For `debug.sidebar_row` `press`.
+    func debugPress(_ badge: String) -> Bool {
+        let button = badge == "pull_request" ? pullRequestButton : changesButton
+        guard !button.isHidden, button.canPress else { return false }
+        button.performClick(nil)
+        return true
     }
     #endif
 
@@ -956,8 +957,7 @@ final class WorkspaceCellView: NSTableCellView {
             changesButton.canPress = summary.changes > 0
             changesButton.toolTip = [summary.changes > 0 ? String(localized: "Click to show the uncommitted changes", comment: "sidebar: tooltip of the number of changes") : nil,
                                      toolTip].compactMap { $0 }.joined(separator: "\n\n")
-            changesButton.setAccessibilityLabel(String(localized: "Uncommitted changes: \(summary.changes)",
-                                                       comment: "sidebar branch tooltip; files changed, staged or untracked"))
+            changesButton.setAccessibilityLabel(Self.changesText(summary).joined(separator: ", "))
         }
 
         let pr = branch.isRemote ? nil : branch.pullRequest
@@ -1031,15 +1031,14 @@ final class WorkspaceCellView: NSTableCellView {
             lines.append(String(localized: "Also changed in \(title): \(files)",
                                 comment: "sidebar branch tooltip: files another worktree of the same repository changed too; arguments: quoted workspace titles, file list"))
         }
-        lines += [String(localized: "Uncommitted changes: \(summary.changes)",
-                            comment: "sidebar branch tooltip; files changed, staged or untracked")]
-        if let upstream = summary.upstream {
-            lines.append(String(localized: "Compared with \(upstream): \(summary.ahead ?? 0) ahead, \(summary.behind ?? 0) behind",
-                                comment: "sidebar branch tooltip; commits ahead / behind the upstream branch"))
-        } else {
-            lines.append(String(localized: "No upstream branch", comment: "sidebar branch tooltip"))
-        }
-        return lines.joined(separator: "\n")
+        return (lines + changesText(summary)).joined(separator: "\n")
+    }
+
+    private static func changesText(_ summary: GitSummary) -> [String] {
+        [String(localized: "Uncommitted changes: \(summary.changes)", comment: "sidebar branch tooltip; files changed, staged or untracked"),
+         summary.upstream.map { String(localized: "Compared with \($0): \(summary.ahead ?? 0) ahead, \(summary.behind ?? 0) behind",
+                                       comment: "sidebar branch tooltip; commits ahead / behind the upstream branch") }
+             ?? String(localized: "No upstream branch", comment: "sidebar branch tooltip")]
     }
 
     /// The SF Symbols of the host and branch lines at a text size (`symbolText`), made once (#1170).
@@ -1154,7 +1153,8 @@ final class SidebarBadgeButton: NSButton {
         attributedTitle = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
     }
 
-    override var acceptsFirstResponder: Bool { canPress && super.acceptsFirstResponder }
+    /// With the keyboard only: a click must not take the keyboard from the terminal.
+    override var acceptsFirstResponder: Bool { canPress && NSApp.currentEvent?.type != .leftMouseDown && super.acceptsFirstResponder }
     override var canBecomeKeyView: Bool { canPress && super.canBecomeKeyView }
 
     /// Not pressable: the click belongs to the row.

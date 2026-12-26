@@ -128,6 +128,9 @@ enum ShowChangesAction {
         Task { @MainActor in
             do {
                 try await controller.showChanges(workspaceID: workspaceID, uncommitted: uncommitted)
+                // The number of a workspace that does not show: the diff would open unseen.
+                let shown = controller.isTiling ? controller.tiledWorkspaceIDs.contains(workspaceID) : controller.selectedWorkspaceID == workspaceID
+                if uncommitted, !shown { try controller.selectWorkspace(id: workspaceID) }
             } catch {
                 WorktreeSheet.inform(String(localized: "Cannot show the changes"), worktreeErrorText(error), in: window)
             }

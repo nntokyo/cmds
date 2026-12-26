@@ -85,7 +85,7 @@ td:first-child code{white-space:nowrap}
 <li>Removed schedules are kept for 30 days, at most 100. Files panes delete nothing permanently: items go to the Mac’s Trash, the server’s Trash, or <code>/.cmds-trash</code> in an S3 bucket.</li>
 <li><code>cmds export</code> writes the workspaces to a file for another Mac. There is no automatic backup of the support folder beyond the Mac’s own.</li></ul>
 <h3>Monitoring</h3><ul>
-<li>When the main thread is blocked for 30 seconds, <code>HangWatchdog</code> logs it and samples the app (at most once in 10 minutes), on the Mac only (<code>App/Sources/App/HangWatchdog.swift</code>).</li>
+<li>When the main thread is blocked for half a second or more, <code>HangWatchdog</code> notes it in <code>hangs.log</code>; from 5 seconds on it also samples the app (at most once in 10 minutes), on the Mac only (<code>App/Sources/App/HangWatchdog.swift</code>).</li>
 <li><code>cmds doctor</code> lists what is degraded; <code>cmds stats</code> and <code>cmds top</code> show the load.</li>
 <li>No analytics or crash-reporting library is linked (<code>project.yml</code>, <code>Packages/CmdsCore/Package.swift</code>). Problems of other users are known only when they report them.</li></ul></section>
 <section aria-labelledby="release"><h2 id="release">9. Release and the way back</h2>
