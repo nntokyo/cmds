@@ -15,6 +15,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [guide/iphone.md](guide/iphone.md) | The iPhone/iPad companion: pairing (QR or manual), what it shows, local network / Bluetooth / SSH relay, troubleshooting |
 | [guide/schedules.md](guide/schedules.md) | Schedules: start a workspace or continue a Claude Code session at a time, on weekdays or when a limit resets; safety rules, missed runs, history |
 | [guide/team.md](guide/team.md) | Team board (`cmds team`, MCP `team_status`): every agent pane's state, usage and last line, for you or a manager agent; permission prompts stay yours |
+| [guide/feedback.md](guide/feedback.md) ([日本語](guide/feedback.ja.md)) | Send Feedback: a problem or a wish from inside cmds as a public issue; what is sent, drafts, without the GitHub CLI |
 | [guide/diagrams.md](guide/diagrams.md) | Diagrams: Mermaid roadmaps (`gantt`) and mind maps (`mindmap`) drawn in the preview, as GitHub draws them, with issue links |
 | [guide/queue.md](guide/queue.md) | Kept instructions (`cmds queue`): hand work to a busy agent, typed in when it is free; `cmds idle`: panes with nothing in progress |
 | [guide/stall-notice.ja.md](guide/stall-notice.ja.md) | 詰まりの通知（`cmds stall`）を使う手順（日本語、1 枚）: 入れる 1 行、届く 1 行、理由の語、切り方 |

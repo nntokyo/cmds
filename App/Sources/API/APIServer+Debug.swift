@@ -1011,6 +1011,15 @@ extension APIServer {
                 (manager as? BrowserProfilesWindowController)?.reload()
                 let dark = try params.bool("dark") ?? false
                 png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "feedback":
+                // Help › Send Feedback (#1352) with `text`; `way`: browser or an account's name for the GitHub CLI; `mine`: the second tab;
+                // `unsure`: may have arrived. The preview comes a moment after a new `text`: ask twice.
+                let way = try params.string("way").map { $0 == "browser" ? FeedbackModel.Way.browser : .cli(account: $0) }
+                let size = NSSize(width: try params.double("width") ?? 820, height: try params.double("height") ?? 560)
+                png = OffscreenSnapshot.png(of: FeedbackWindowController.shared.debugView(text: try params.string("text"), way: way,
+                                                                                          mine: try params.bool("mine") ?? false,
+                                                                                          unsure: try params.bool("unsure") ?? false, size: size),
+                                            dark: try params.bool("dark") ?? false)
             case "schedules":
                 // Window › Schedules (#1045), drawn off screen.
                 let dark = try params.bool("dark") ?? false

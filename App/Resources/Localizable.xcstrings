@@ -1,6 +1,588 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前のことなので、この文章が届いたかどうかを cmds では確かめられません。今回は何も送っていません。GitHub で探してください。"
+          }
+        }
+      }
+    },
+    "Write as New" : {
+      "comment" : "Send Feedback (#1352): the same text as a new one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい文章として書く"
+          }
+        }
+      }
+    },
+    "Write Another" : {
+      "comment" : "Send Feedback (#1352): keeps this text and starts an empty one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別の文章を書く"
+          }
+        }
+      }
+    },
+    "Only the first %@ characters are sent." : {
+      "comment" : "Send Feedback (#1352): the text is too long",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送られるのは最初の %@ 文字だけです。"
+          }
+        }
+      }
+    },
+    "This may have arrived, so it cannot be changed. When you try again, cmds first checks whether it is there. For something else, use Write Another." : {
+      "comment" : "Send Feedback (#1352): the end of an earlier try is not known",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "届いている可能性があるので、内容は変えられません。もう一度送ろうとすると、cmds が先に届いているかを調べます。別の件は「別の文章を書く」から書いてください。"
+          }
+        }
+      }
+    },
+    "You opened this text in the browser before. Send it again only if you did not send it there." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この文章は、前にブラウザで開いています。そこで送信していないときだけ、もう一度送ってください。"
+          }
+        }
+      }
+    },
+    "an @name, whose GitHub account is notified" : {
+      "comment" : "Send Feedback (#1352): what the text seems to contain",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@名前（その GitHub アカウントに通知が届きます）"
+          }
+        }
+      }
+    },
+    "Delete…" : {
+      "comment" : "Send Feedback (#1352): a draft on this Mac",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除…"
+          }
+        }
+      }
+    },
+    "Delete this text from this Mac?" : {
+      "comment" : "Send Feedback (#1352): a draft",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この文章を Mac から削除しますか？"
+          }
+        }
+      }
+    },
+    "a key or password" : {
+      "comment" : "Send Feedback (#1352): what the text seems to contain",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鍵やパスワード"
+          }
+        }
+      }
+    },
+    "a path in a home folder" : {
+      "comment" : "Send Feedback (#1352): what the text seems to contain",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホームフォルダのパス"
+          }
+        }
+      }
+    },
+    "About This Mac" : {
+      "comment" : "Send Feedback (#1352): the facts sent along, each can be left out",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac について"
+          }
+        }
+      }
+    },
+    "Add my text to issue #%@" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文章をイシュー #%@ に書き加える"
+          }
+        }
+      }
+    },
+    "Added to issue #%@." : {
+      "comment" : "Send Feedback (#1352): done; argument: the issue's number",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシュー #%@ に書き加えました。"
+          }
+        }
+      }
+    },
+    "an e-mail address" : {
+      "comment" : "Send Feedback (#1352): what the text seems to contain",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メールアドレス"
+          }
+        }
+      }
+    },
+    "Comment" : {
+      "comment" : "Send Feedback (#1352): add the text to this issue",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コメント"
+          }
+        }
+      }
+    },
+    "Continue in Browser" : {
+      "comment" : "Send Feedback (#1352): opens the issue page with the text",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザで続ける"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "comment" : "Send Feedback (#1352): a draft on this Mac",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除"
+          }
+        }
+      }
+    },
+    "Draft" : {
+      "comment" : "Send Feedback (#1352): not sent",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書き"
+          }
+        }
+      }
+    },
+    "Go Back" : {
+      "comment" : "Send Feedback (#1352): change the text",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "戻る"
+          }
+        }
+      }
+    },
+    "Goes to issue #%@ as a comment." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシュー #%@ へのコメントになります。"
+          }
+        }
+      }
+    },
+    "Hard to use" : {
+      "comment" : "Send Feedback (#1352): kind",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使いづらい"
+          }
+        }
+      }
+    },
+    "I would like…" : {
+      "comment" : "Send Feedback (#1352): kind",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほしい機能がある"
+          }
+        }
+      }
+    },
+    "It goes to a public page: anybody can read it." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公開のページに載り、だれでも読めます。"
+          }
+        }
+      }
+    },
+    "It is not known whether the text arrived. It is kept. When you try again, cmds first checks whether it is there, so it is not posted twice." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文章が届いたかどうかは分かりません。文章は残してあります。もう一度送ろうとすると、先に届いているかを調べるので、二重には載りません。"
+          }
+        }
+      }
+    },
+    "It seems to contain: %@. Anybody can read the issue, and a copy may stay after it is deleted." : {
+      "comment" : "Send Feedback (#1352); argument: what was found, such as an e-mail address",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のものが含まれているようです：%@。イシューはだれでも読めます。削除しても、写しが残ることがあります。"
+          }
+        }
+      }
+    },
+    "Looking for the GitHub CLI…" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI を確認しています…"
+          }
+        }
+      }
+    },
+    "Marked: %@" : {
+      "comment" : "Send Feedback (#1352): parts that look private; argument: their kinds",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "印を付けた部分：%@"
+          }
+        }
+      }
+    },
+    "Not known whether it arrived" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "届いたか分かりません"
+          }
+        }
+      }
+    },
+    "Memory pressure" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリプレッシャー"
+          }
+        }
+      }
+    },
+    "My Feedback" : {
+      "comment" : "Send Feedback tab (#1352): what was sent from this Mac",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のフィードバック"
+          }
+        }
+      }
+    },
+    "New Feedback" : {
+      "comment" : "Send Feedback tab (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しく書く"
+          }
+        }
+      }
+    },
+    "New Issue Instead" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいイシューにする"
+          }
+        }
+      }
+    },
+    "No drafts, and nothing sent from this Mac yet." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きも、この Mac から送ったものも、まだありません。"
+          }
+        }
+      }
+    },
+    "Nothing was sent. The text is kept as a draft." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "何も送っていません。文章は下書きに残しました。"
+          }
+        }
+      }
+    },
+    "Opened in the browser" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザで開きました"
+          }
+        }
+      }
+    },
+    "Post this text in public?" : {
+      "comment" : "Send Feedback (#1352): the text may hold something private",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この文章を公開しますか？"
+          }
+        }
+      }
+    },
+    "Will be public, from the GitHub account that the GitHub CLI is signed in to." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI でサインインしている GitHub アカウントの名前で公開されます。"
+          }
+        }
+      }
+    },
+    "Will be public, from your GitHub account %@." : {
+      "comment" : "Send Feedback (#1352); argument: the account's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub アカウント %@ の名前で公開されます。"
+          }
+        }
+      }
+    },
+    "Send Anyway" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このまま送信"
+          }
+        }
+      }
+    },
+    "Send Feedback" : {
+      "comment" : "window title (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィードバックを送信"
+          }
+        }
+      }
+    },
+    "Send Feedback…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィードバックを送信…"
+          }
+        }
+      }
+    },
+    "Sent as issue #%@." : {
+      "comment" : "Send Feedback (#1352): done; argument: the issue's number",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシュー #%@ として送りました。"
+          }
+        }
+      }
+    },
+    "Similar open issues: add yours to one of them?" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "似ているイシューがあります。書き加えますか？"
+          }
+        }
+      }
+    },
+    "Something is broken" : {
+      "comment" : "Send Feedback (#1352): kind",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "壊れている"
+          }
+        }
+      }
+    },
+    "The browser could not be opened. The text is kept as a draft." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザを開けませんでした。文章は下書きに残しました。"
+          }
+        }
+      }
+    },
+    "The page is open in your browser. The text is on the clipboard: paste it there, then send it." : {
+      "comment" : "Send Feedback (#1352): the text did not fit into the address",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザにページを開きました。文章はクリップボードにあるので、貼り付けてから送信してください。"
+          }
+        }
+      }
+    },
+    "The text could not be saved on this Mac, so nothing was sent." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文章をこの Mac に保存できなかったため、何も送っていません。"
+          }
+        }
+      }
+    },
+    "The text is in your browser: send it there." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文章をブラウザに入れました。そこで送信してください。"
+          }
+        }
+      }
+    },
+    "This is what will be sent" : {
+      "comment" : "Send Feedback (#1352): heading of the preview",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送られる内容"
+          }
+        }
+      }
+    },
+    "What happened, or what would help?" : {
+      "comment" : "Send Feedback (#1352): label of the text",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起きたこと、またはあると助かること"
+          }
+        }
+      }
+    },
+    "What is it about?" : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "種類"
+          }
+        }
+      }
+    },
+    "Your browser opens a public GitHub page, and you send the text there. You need a GitHub account." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザで GitHub の公開ページを開きます。文章はそこで送信してください。GitHub のアカウントが必要です。"
+          }
+        }
+      }
+    },
     "< 1m": {
       "comment": "dashboard and console (#1156): a time under a minute (since an agent's state began, a command finished, a run failed or an order was sent; until a schedule or a limit's reset)",
       "localizations": {
