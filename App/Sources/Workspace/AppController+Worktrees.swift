@@ -41,9 +41,10 @@ extension AppController {
     /// Show Changes: the workspace's branch compared with its base (the worktree's for one cmds created, else the
     /// repository's default branch) as a diff preview, in the preview pane already showing it, else in a new one split
     /// to the right of the focused pane. The keyboard stays where it is. `uncommitted`: only what is not committed, which is what
-    /// the number in the sidebar counts (#1356).
+    /// the number in the sidebar counts (#1356). `reveal`: a person asked for it, so a preview behind another tab or a zoomed pane is
+    /// brought to the front.
     @discardableResult
-    func showChanges(workspaceID: String?, uncommitted: Bool = false) async throws -> (pane: PaneInfo, path: String) {
+    func showChanges(workspaceID: String?, uncommitted: Bool = false, reveal: Bool = false) async throws -> (pane: PaneInfo, path: String) {
         let workspace = try resolveWorkspace(workspaceID)
         guard !workspace.isRemote, let directory = Worktrees.folderToCompare(uncommitted: uncommitted, worktree: workspace.worktreePath,
                                                                                     workingDirectory: workspace.workingDirectory) else {
@@ -63,11 +64,22 @@ extension AppController {
         } catch {
             throw RPCError(code: 500, message: "cannot write the diff: \((error as NSError).apiMessage)")
         }
+        // Not one behind the pane with the keyboard: in front it would hide where the person types.
+        let keyboardTabs = current.focusedPane.flatMap { current.root?.leaf(for: $0.id)?.tabs } ?? []
         if let existing = current.orderedPanes.first(where: { pane in
-            pane.preview.map { $0.path.hasPrefix(folder.path + "/") } ?? false
+            (pane.preview.map { $0.path.hasPrefix(folder.path + "/") } ?? false)
+                && !(reveal && pane.id != current.focusedPaneID && keyboardTabs.contains(pane.id))
         }), let preview = existing.preview {
             preview.open(path: file.path, format: .diff)
-            emit(.pane(workspaceID: current.id, paneID: existing.id))
+            var moved = false
+            if reveal {
+                moved = current.root?.leaf(for: existing.id)?.selectTab(existing.id) == true
+                if let zoomed = current.zoomedPaneID, zoomed != existing.id {
+                    current.zoomedPaneID = nil
+                    moved = true
+                }
+            }
+            emit(moved ? .workspace(id: current.id) : .pane(workspaceID: current.id, paneID: existing.id))
             return (try paneInfo(id: existing.id), file.path)
         }
         guard let source = current.focusedPane ?? current.orderedPanes.first else { throw RPCError.notFound("no pane") }

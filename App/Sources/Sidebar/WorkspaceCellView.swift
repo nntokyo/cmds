@@ -1129,7 +1129,8 @@ final class PortsLabel: NSTextField {
     }
 }
 
-/// A figure of a sidebar row that can be pressed (#1356). Pressing it does not select the row.
+/// A figure of a sidebar row that can be pressed (#1356). The press is not a click on the row; the number of changes shows
+/// its workspace when it does not show, since the diff opens there.
 final class SidebarBadgeButton: NSButton {
     /// False: only shown.
     var canPress = true {

@@ -400,8 +400,11 @@ final class PreviewPane: NSView {
             // Quick Look shows only an icon for text without a known type (no extension, `.env`, `Makefile`…).
             let ext = (path as NSString).pathExtension
             if let type = UTType(filenameExtension: ext), !ext.isEmpty, type.isDeclared {
-                // macOS takes TypeScript's .ts and .mts for MPEG-TS and AVCHD: the content decides (#1354).
-                if type.conforms(to: .movie) { return PreviewText.isTextFile(atPath: path) ? .source : .video }
+                // macOS takes TypeScript's .ts and .mts for MPEG-TS and AVCHD: the content decides (#1354). Other movies are not read here,
+                // on the main thread: they may be on a slow disk or not be downloaded yet.
+                if type.conforms(to: .movie) {
+                    return ["ts", "mts"].contains(ext.lowercased()) && PreviewText.isTextFile(atPath: path) ? .source : .video
+                }
                 return type.conforms(to: .image) && !type.conforms(to: .pdf) ? .image : .quickLook
             }
             return PreviewText.isTextFile(atPath: path) ? .text : .quickLook

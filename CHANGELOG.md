@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - cmds notes every time it did not answer for half a second or more in `hangs/hangs.log` in its support folder (#1353): when,
   how long, which of its own tasks took the time, and how busy the Mac was. No title, path, command or text of a pane is in it, and
-  it stays on this Mac. From 5 seconds on, a sample of what cmds was doing is kept beside it.
+  it stays on this Mac. Each hour with cmds in front also gets one line: how long it was in front, and the number and length of the
+  stalls. From 5 seconds on, a sample of what cmds was doing is kept beside it.
 
 ### Changed
 

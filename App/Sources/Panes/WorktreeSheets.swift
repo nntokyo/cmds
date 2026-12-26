@@ -125,12 +125,13 @@ enum WorktreeCloseAlert {
 @MainActor
 enum ShowChangesAction {
     static func run(workspaceID: String, uncommitted: Bool = false, controller: AppController, window: NSWindow?) {
+        // The number of a workspace that does not show: the diff would open unseen. Shown at the click, not when git is done: by then the
+        // person may be typing elsewhere, and the keys would go to another agent.
+        let shown = controller.isTiling ? controller.tiledWorkspaceIDs.contains(workspaceID) : controller.selectedWorkspaceID == workspaceID
+        if uncommitted, !shown { try? controller.selectWorkspace(id: workspaceID) }
         Task { @MainActor in
             do {
-                try await controller.showChanges(workspaceID: workspaceID, uncommitted: uncommitted)
-                // The number of a workspace that does not show: the diff would open unseen.
-                let shown = controller.isTiling ? controller.tiledWorkspaceIDs.contains(workspaceID) : controller.selectedWorkspaceID == workspaceID
-                if uncommitted, !shown { try controller.selectWorkspace(id: workspaceID) }
+                try await controller.showChanges(workspaceID: workspaceID, uncommitted: uncommitted, reveal: true)
             } catch {
                 WorktreeSheet.inform(String(localized: "Cannot show the changes"), worktreeErrorText(error), in: window)
             }

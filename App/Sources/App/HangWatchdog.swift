@@ -264,7 +264,7 @@ final class HangWatchdog: @unchecked Sendable {
         lock.withLock {
             lastReport = file.path
             // Over meanwhile: a later hang takes its own.
-            if pendingSince.map({ Self.seconds(since: $0) >= MainThreadStalls.sampleAfter }) == true { sampleOfThisHang = file }
+            if let pendingSince, let passSince, Self.seconds(since: max(pendingSince, passSince)) >= MainThreadStalls.sampleAfter { sampleOfThisHang = file }
         }
         deleteOldSamples(in: directory)
     }

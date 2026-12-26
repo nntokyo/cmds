@@ -936,6 +936,7 @@ second from a background queue:
   load of the Mac. Each hour with cmds in front gets one line with the number of stalls, those of 2 s or more and the longest,
   to compare versions. The names are `StaticString`s: a title, path, command or text of a pane cannot get in. Over 1 MB the
   oldest lines go.
+- A wait that runs the run loop itself (a dialog, `Process.waitUntilExit` on the main thread) is not noted.
 - Not while cmds' own administrator password dialog waits for an answer (Keep Awake With Lid Closed, turned on or
   restored at quit, and installing the command line tool run `NSAppleScript` on the main thread):
   `whileWaitingForPerson`. `system.ping` still answers busy then, with `waitingForPerson: true`. (A hang of 0.69.0 at
