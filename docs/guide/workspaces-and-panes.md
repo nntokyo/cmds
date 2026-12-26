@@ -588,10 +588,15 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
 - **Agents signing in** (#510): the MCP tool `browser_sign_in` lets an agent sign in with a saved password, in a
   browser pane its terminal opened and that is on screen. A sheet over the pane names the agent and the site; you pick
   the account and choose **Sign In** or **Deny** (no answer in two minutes: denied), then confirm with Touch ID or your
-  password every time, whatever the fill setting. cmds fills the form and sends it; the agent only learns that it was
-  sent. The filled field stays in the page, where scripts the agent runs could read it, so allow only an agent you
-  trust with that account. Every request is noted in `<support dir>/signins.log` (time, site, outcome, panes; 0600)
-  and in the workspace's sidebar text.
+  Mac's password every time, whatever the fill setting. cmds fills the form and sends it; the agent never gets the
+  password, only whether the form was sent and, if not, why.
+  - cmds sends nothing, and says why, when the page has no clear sign-in form or button, asks for a new password, or would
+    send the password to another site or in an address. Sign in there yourself.
+  - If the page has not moved on 10 seconds after the form was sent, cmds takes the password out of its field. Until then it
+    refuses commands and agents' tools that read the pane or act in it. A script that an agent put into the page earlier can
+    still read the field during that time, so allow a sign-in only for an agent you trust with that account.
+  - Every request is noted in `<support dir>/signins.log` (time, site, outcome, panes; 0600) and in the workspace's
+    sidebar text.
 - Passwords belong to your Mac user: every [login profile](#login-profiles) uses the same ones, as in Safari. An
   isolated test instance (`CMDS_SUPPORT_DIR`) keeps its own.
 

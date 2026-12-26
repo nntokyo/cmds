@@ -100,6 +100,9 @@ final class AgentRendering {
 
     func callStarted() { span.callStarted() }
 
+    /// Agents' calls on the page that have not returned.
+    var runningCalls: Int { span.running }
+
     func callEnded() {
         span.callEnded(at: Date())
         if span.running == 0, isRendering, let webView { begin(webView) }

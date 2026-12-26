@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.173.2] - 2026-12-26
+Mac only; no iPhone/iPad release.
+
+### Fixed
+
+- Browser (#1343): when an agent signed in with a saved password (`browser_sign_in`), some pages could send the password in
+  the page's address, and cmds could press the wrong button. cmds now sends nothing in these cases. It also refuses pages
+  that ask for a new password and forms that would send the password to another site. If the page has not moved on after 10
+  seconds, the password is taken out of its field. Until then, cmds refuses agents' calls that read the pane or act in it; a
+  script already put into the page can still read the field.
+- Browser (#1343): filling in a saved password yourself no longer puts the user name into a search box.
+
 ## [0.173.1] - 2026-12-26
 Mac only; no iPhone/iPad release.
 

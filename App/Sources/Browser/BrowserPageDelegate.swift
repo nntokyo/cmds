@@ -99,7 +99,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         alert.alertStyle = .warning
         alert.messageText = String(localized: "\(requester) asks to sign in to \(site.display) with a saved password",
                                    comment: "browser_sign_in sheet; arguments: the agent's terminal, the site")
-        alert.informativeText = String(localized: "cmds fills in the password and sends the form; the agent never receives it. The filled field stays in the page, where scripts the agent runs could read it: allow only an agent you trust with this account.",
+        alert.informativeText = String(localized: "cmds fills in the password and sends the form; the agent never receives it. Scripts the agent put in the page could read it while it is filled in: allow only an agent you trust with this account.",
                                        comment: "browser_sign_in sheet")
         alert.addButton(withTitle: String(localized: "Sign In", comment: "browser_sign_in sheet"))
         alert.addButton(withTitle: String(localized: "Deny", comment: "browser_sign_in sheet"))

@@ -101,7 +101,7 @@ final class MCPServer {
     static let notifyUserLimit = 1000
 
     /// browser_sign_in waits for the user's answer (two minutes in the app) and Touch ID.
-    static let signInTimeout: TimeInterval = 200
+    static let signInTimeout: TimeInterval = 240
 
     static let notInsideCmds = """
         Not running inside a cmds terminal (CMDS_PANE_ID is not set), so cmds offers no tools here. Start the agent in \

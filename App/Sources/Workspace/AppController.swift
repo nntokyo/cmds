@@ -665,11 +665,11 @@ final class AppController {
         let origin = browser.currentURL.flatMap(Self.origin(of:)) ?? "(no page)"
         do {
             let result = try await browser.whileAgentWorks { try await browser.agentSignIn(requester: requester) }
-            noteSignIn(origin: result.site.origin, outcome: result.submitted ? "submitted" : "filled", pane: pane.id, opener: openedBy)
+            noteSignIn(origin: result.site.origin, outcome: result.movedOn ? "submitted" : "submitted, the page did not move on", pane: pane.id, opener: openedBy)
             let text = String(localized: "An agent signed in to \(result.site.display) with a saved password",
                               comment: "sidebar status after browser_sign_in; argument: the site")
             try? setStatus(workspaceID: pane.workspaceID, text: text, level: .warning)
-            return ["site": .string(result.site.origin), "submitted": .bool(result.submitted)]
+            return ["site": .string(result.site.origin), "submitted": .bool(result.submitted), "emptied": .bool(!result.movedOn)]
         } catch let error as RPCError {
             noteSignIn(origin: origin, outcome: "refused: \(error.message)", pane: pane.id, opener: openedBy)
             throw error

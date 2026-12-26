@@ -17,6 +17,7 @@ extension AppController {
         if let change {
             if BrowserProfiles.isRemoving(change) { throw RPCError.invalidParams("profile \"\(change ?? "")\" is being removed") }
             if let browser = pane.browser {
+                try browser.checkNoSignInRuns()
                 browser.setProfile(change)
             } else {
                 pane.browserProfileChosen = true

@@ -74,6 +74,7 @@ extension AppController {
     func browser(paneID: String) throws -> BrowserPane {
         let pane = try resolvePane(paneID)
         guard let browser = pane.browser else { throw RPCError.invalidParams("pane \(pane.id) is not a browser") }
+        try browser.checkNoSignInRuns()
         // Only API calls (agents, `cmds browser`) come here: no passkey requests for a while (#162).
         browser.noteAgentAction()
         // A background tab restored with the session (or suspended): its page is needed now.
@@ -94,6 +95,7 @@ extension AppController {
             await browser.waitForPendingNavigation(upTo: Self.browserLoadWait)
             await browser.keepRenderingForAgent()
         }
+        try browser.checkNoSignInRuns() // begun during the wait
         return browser
     }
 
@@ -179,6 +181,7 @@ extension AppController {
     func browserWatch(paneID: String, change: BrowserWatchChange) throws -> JSONValue {
         let pane = try resolvePane(paneID)
         guard let browser = pane.browser else { throw RPCError.invalidParams("pane \(pane.id) is not a browser") }
+        try browser.checkNoSignInRuns()
         return try browser.applyWatch(change, defaultFolder: defaultWatchFolder(for: pane))
     }
 

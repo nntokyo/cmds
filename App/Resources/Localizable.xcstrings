@@ -6732,13 +6732,13 @@
         }
       }
     },
-    "cmds fills in the password and sends the form; the agent never receives it. The filled field stays in the page, where scripts the agent runs could read it: allow only an agent you trust with this account.": {
+    "cmds fills in the password and sends the form; the agent never receives it. Scripts the agent put in the page could read it while it is filled in: allow only an agent you trust with this account.": {
       "comment": "browser_sign_in sheet",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "cmds がパスワードを入力してフォームを送信します。エージェントにパスワードは渡しません。ただし入力した欄はページに残るため、エージェントがそのページで動かすスクリプトからは読める可能性があります。このアカウントを任せてよいエージェントにだけ許可してください。"
+            "value": "cmds がパスワードを入力してフォームを送信します。エージェントにパスワードは渡しません。ただし、エージェントが前もってページに入れたスクリプトは、入力している間のパスワードを読める可能性があります。このアカウントを任せてよいエージェントにだけ許可してください。"
           }
         }
       }
