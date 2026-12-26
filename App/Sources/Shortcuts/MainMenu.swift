@@ -264,6 +264,7 @@ enum MainMenu {
         menu.addItem(item("Rename Workspace…", #selector(CommandRouter.renameWorkspace(_:)), "r", [.command, .shift], target: router))
         menu.addItem(item("Run Project Commands", #selector(CommandRouter.runProjectCommands(_:)), "", target: router))
         menu.addItem(item("Environment Variables…", #selector(CommandRouter.editWorkspaceEnvironment(_:)), "", target: router))
+        menu.addItem(item("Show Changes", #selector(CommandRouter.showChanges(_:)), "", target: router))
         menu.addItem(.separator())
         // Order and groups (#525). ⌃⌥⌘↑/↓: ⌥⌘ arrows focus panes, ⌥⇧⌘ swap them, ⌃⇧⌘ move tiles; window managers
         // take ⌃⌥⌘←/→ only.
@@ -320,6 +321,9 @@ enum MainMenu {
         let menu = NSMenu(title: String(localized: "Help"))
         menu.addItem(item("Getting Started", #selector(CommandRouter.showGettingStarted(_:)), "", target: router))
         menu.addItem(item("Keyboard Shortcuts", #selector(CommandRouter.showShortcuts(_:)), "?", target: router))
+        menu.addItem(.separator())
+        // The router: the window's controller, and with it its file, is made only when it is opened.
+        menu.addItem(item("Send Feedback…", #selector(CommandRouter.showFeedback(_:)), "/", [.command, .option], target: router))
         return menu
     }
 

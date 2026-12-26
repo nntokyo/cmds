@@ -300,8 +300,9 @@ public enum ClaudeHarness {
             (#"(?i)\b((?:password|passphrase|passwd)\s+(?:is|was|=)\s+)("[^"]*"|'[^']*'|\S+)"#, "$1[REDACTED]"),
             // NAME=value and "name": "value" for names holding a secret word: any value after `=`; after `:` only a
             // quoted one or one with a digit or symbol, so prose ("Password: ask first") stays.
-            (#"(?i)\b([A-Za-z0-9_\-]*(?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*=\s*)("[^"\n]*"|'[^'\n]*'|[^\s"']+)"#, "$1[REDACTED]"),
-            (#"(?i)\b([A-Za-z0-9_\-]*(?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*:\s*)("[^"\n]+"|'[^'\n]+'|(?=[^\s,;]*[0-9!#$%^&*+/=_])[^\s"',;]{6,})"#, "$1[REDACTED]"),
+            // From the secret word on: with the letters before it, a long line with many "-" took seconds.
+            (#"(?i)((?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*=\s*)("[^"\n]*"|'[^'\n]*'|[^\s"']+)"#, "$1[REDACTED]"),
+            (#"(?i)((?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*:\s*)("[^"\n]+"|'[^'\n]+'|(?=[^\s,;]*[0-9!#$%^&*+/=_])[^\s"',;]{6,})"#, "$1[REDACTED]"),
         ]
         for (pattern, template) in keep { out = replace(pattern, in: out, with: template) }
         return maskRandomRuns(out)

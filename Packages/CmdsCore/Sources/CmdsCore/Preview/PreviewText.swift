@@ -29,6 +29,17 @@ public enum PreviewText {
         return utf8(data, allowCutEnd: true) != nil || other(data, allowCutEnd: true) != nil
     }
 
+    /// Whether the file at `path` starts as text does (`looksLikeText`); an empty one is text, one that cannot be read is not.
+    public static func isTextFile(atPath path: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        do {
+            return looksLikeText(sample: try handle.read(upToCount: 8192) ?? Data()) // nil: at the end already
+        } catch {
+            return false
+        }
+    }
+
     private static func utf8(_ data: Data, allowCutEnd: Bool) -> String? {
         // A multi-byte character may be cut at the end of a sample: up to 3 bytes of it.
         for cut in 0...(allowCutEnd ? 3 : 0) where data.count >= cut {

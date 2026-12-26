@@ -43,7 +43,7 @@ cmds shortcuts reset                        # every item back to its default
 | Rename workspace… | ⇧⌘R | Workspace |
 | Next / previous workspace | ⇧⌘] / ⇧⌘[, also ⌃Tab / ⌃⇧Tab | Workspace |
 | Move the workspace up / down in the sidebar (#525) | ⌃⌥⌘↑ / ⌃⌥⌘↓ | Workspace |
-| Select workspace 1–9 | ⌘1 … ⌘9 | Workspace |
+| Select workspace 1–9 (again: go to its pane that asks something) | ⌘1 … ⌘9 | Workspace |
 
 ## Tiled view
 
@@ -157,6 +157,7 @@ as menu shortcuts, so programs in terminals keep them.
 | Enter full screen | ⌃⌘F | View |
 | Minimize | ⌘M | Window |
 | Keyboard shortcuts | ⌘? | Help |
+| Send Feedback… ([guide](../guide/feedback.md)) | ⌥⌘/ | Help |
 
 ## Standard
 

@@ -95,10 +95,15 @@ extension AppController {
         let directory = CmdsEnv.supportDirectoryURL().appendingPathComponent(HangWatchdogPolicy.directoryName, isDirectory: true)
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         return files.compactMap { url -> (String, Date)? in
-            guard url.pathExtension == "txt",
+            guard url.lastPathComponent.hasPrefix("hang-"), url.pathExtension == "txt", // not the samples of short stalls (#1353)
                   let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                   now.timeIntervalSince(date) <= 86400 else { return nil }
             return (url.lastPathComponent, date)
         }.sorted { $0.1 > $1.1 }.map(\.0)
+    }
+
+    /// Terminal panes with an agent in them (the record of stalls, #1353).
+    var panesWithAgent: Int {
+        workspaces.reduce(0) { $0 + $1.panes.values.lazy.filter { $0.agentUsage != nil }.count }
     }
 }

@@ -178,7 +178,7 @@ enum MenuShortcuts {
     ]
 
     /// Also the item that fired (from NSMenu's did-send-action notification), nil when none did.
-    static func debugPress(_ keys: String) throws -> (handled: Bool, item: String?) {
+    static func debugPress(_ keys: String, in window: NSWindow? = nil) throws -> (handled: Bool, item: String?) {
         let shortcut: KeyShortcut
         do { shortcut = try KeyShortcut.parse(keys) } catch let error as KeyShortcut.Invalid { throw Failure(message: error.description) }
         var flags: NSEvent.ModifierFlags = []
@@ -198,7 +198,8 @@ enum MenuShortcuts {
             fired = (note.userInfo?["MenuItem"] as? NSMenuItem).map { NSStringFromSelector($0.action!) + " " + $0.title }
         }
         defer { NotificationCenter.default.removeObserver(observer) }
-        let handled = NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+        // As AppKit does: the window with the keyboard first, then the menu.
+        let handled = window?.performKeyEquivalent(with: event) == true || NSApp.mainMenu?.performKeyEquivalent(with: event) == true
         return (handled, fired)
     }
     #endif

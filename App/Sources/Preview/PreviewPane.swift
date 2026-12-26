@@ -400,10 +400,14 @@ final class PreviewPane: NSView {
             // Quick Look shows only an icon for text without a known type (no extension, `.env`, `Makefile`…).
             let ext = (path as NSString).pathExtension
             if let type = UTType(filenameExtension: ext), !ext.isEmpty, type.isDeclared {
-                if type.conforms(to: .movie) { return .video }
+                // macOS takes TypeScript's .ts and .mts for MPEG-TS and AVCHD: the content decides (#1354). Other movies are not read here,
+                // on the main thread: they may be on a slow disk or not be downloaded yet.
+                if type.conforms(to: .movie) {
+                    return ["ts", "mts"].contains(ext.lowercased()) && PreviewText.isTextFile(atPath: path) ? .source : .video
+                }
                 return type.conforms(to: .image) && !type.conforms(to: .pdf) ? .image : .quickLook
             }
-            return Self.looksLikeText(path) ? .text : .quickLook
+            return PreviewText.isTextFile(atPath: path) ? .text : .quickLook
         }
     }
 
@@ -552,13 +556,6 @@ final class PreviewPane: NSView {
         let truncated = data.count > PreviewFormat.maxRenderedBytes
         let decoded = PreviewText.decode(truncated ? data.prefix(PreviewFormat.maxRenderedBytes) : data, truncated: truncated)
         return (decoded.text, truncated, decoded.encoding, nil)
-    }
-
-    private static func looksLikeText(_ path: String) -> Bool {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 8192) else { return false }
-        return PreviewText.looksLikeText(sample: data)
     }
 
     // MARK: - Content views

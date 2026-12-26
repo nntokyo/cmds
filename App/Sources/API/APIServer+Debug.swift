@@ -381,10 +381,16 @@ extension APIServer {
         case "debug.block_main":
             // Tests only: holds the main thread for `seconds` (at most 120), as a hang would (HangWatchdog).
             guard case .number(let seconds)? = params.value?["seconds"], seconds > 0, seconds <= 120 else {
-                throw RPCError.invalidParams("seconds must be 1 to 120")
+                throw RPCError.invalidParams("seconds must be more than 0, at most 120")
             }
             connection.reply(id: id, result: [:])
-            DispatchQueue.main.async { Thread.sleep(forTimeInterval: seconds) }
+            // `dialog`: as a dialog opened from a block of the main queue does, the run loop goes round in it.
+            let dialog = try params.bool("dialog") ?? false
+            DispatchQueue.main.async {
+                guard dialog else { return Thread.sleep(forTimeInterval: seconds) }
+                let end = Date(timeIntervalSinceNow: seconds)
+                while Date() < end { RunLoop.main.run(mode: .modalPanel, before: end) }
+            }
         case "debug.drop_agent_usage":
             // Tests only: the pane's agent usage goes as when a report without a pid gets too old
             // (`unwatchedAgentTimeout`): the agent may still run, the pane still remembers its session.
@@ -854,10 +860,16 @@ extension APIServer {
             }
             connection.reply(id: id, result: ["cursor": .string(view.debugCursor), "selection": .string(view.debugSelection)])
         case "debug.key_equivalent":
-            // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it.
+            // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it. `feedback`: first to the
+            // Send Feedback window, opened behind all others; `menu`: as if Close Pane were chosen in the menu over it; `open`: whether it still is.
             do {
-                let pressed = try MenuShortcuts.debugPress(try params.required("keys"))
-                connection.reply(id: id, result: ["handled": .bool(pressed.handled), "item": pressed.item.map(JSONValue.string) ?? .null])
+                let window = try params.bool("feedback") == true ? FeedbackWindowController.shared.window : nil
+                window?.orderBack(nil)
+                defer { window?.orderOut(nil) }
+                let pressed = if let window, try params.bool("menu") == true { (handled: FeedbackWindow.takesClose(key: window), item: nil as String?) }
+                    else { try MenuShortcuts.debugPress(try params.required("keys"), in: window) }
+                connection.reply(id: id, result: ["handled": .bool(pressed.handled), "item": pressed.item.map(JSONValue.string) ?? .null,
+                                                  "open": .bool(window?.isVisible ?? false)])
             } catch let error as MenuShortcuts.Failure {
                 throw RPCError.invalidParams(error.message)
             }
@@ -941,6 +953,9 @@ extension APIServer {
             // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))
             let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+            if let press = try params.string("press") { // `changes`, `pull_request` or `row`, as a click
+                guard (press == "row" ? sidebar?.debugClickRow(workspaceID: workspace.id) : sidebar?.debugPress(press, workspaceID: workspace.id)) == true else { throw RPCError.notFound("\(press) cannot be pressed") }
+            }
             guard let shown = sidebar?.debugRow(workspaceID: workspace.id) else {
                 throw RPCError.notFound("no sidebar row for \(workspace.id)")
             }
@@ -1011,6 +1026,15 @@ extension APIServer {
                 (manager as? BrowserProfilesWindowController)?.reload()
                 let dark = try params.bool("dark") ?? false
                 png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "feedback":
+                // Help › Send Feedback (#1352) with `text`; `way`: browser or an account's name for the GitHub CLI; `mine`: the second tab;
+                // `unsure`: may have arrived. The preview comes a moment after a new `text`: ask twice.
+                let way = try params.string("way").map { $0 == "browser" ? FeedbackModel.Way.browser : .cli(account: $0) }
+                let size = NSSize(width: try params.double("width") ?? 820, height: try params.double("height") ?? 560)
+                png = OffscreenSnapshot.png(of: FeedbackWindowController.shared.debugView(text: try params.string("text"), way: way,
+                                                                                          mine: try params.bool("mine") ?? false,
+                                                                                          unsure: try params.bool("unsure") ?? false, size: size),
+                                            dark: try params.bool("dark") ?? false)
             case "schedules":
                 // Window › Schedules (#1045), drawn off screen.
                 let dark = try params.bool("dark") ?? false

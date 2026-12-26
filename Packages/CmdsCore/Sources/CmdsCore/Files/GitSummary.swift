@@ -20,7 +20,7 @@ public struct GitSummary: Codable, Equatable, Sendable {
 
     /// The arguments for `git` (with `-C <folder>` before them).
     public static let statusArguments = ["--no-optional-locks", "status", "--porcelain=v2", "--branch", "-z",
-                                         "--untracked-files=normal"]
+                                         "--untracked-files=normal", "--find-renames"]
 
     /// Parses the output of `statusArguments`; nil when it is not that format.
     public static func parse(_ output: Data) -> GitSummary? { parseWithPaths(output)?.summary }

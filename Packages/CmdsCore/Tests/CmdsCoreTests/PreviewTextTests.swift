@@ -67,3 +67,34 @@ final class PreviewTextReviewTests: XCTestCase {
         XCTAssertEqual(PreviewText.decode(data).encoding, "Shift_JIS")
     }
 }
+
+/// macOS takes `.ts` and `.mts` for videos; whether one is TypeScript is told by its content (#1354).
+final class TypeScriptPreviewTests: XCTestCase {
+    private func isText(_ data: Data, _ name: String) throws -> Bool {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ts-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(name)
+        try data.write(to: file)
+        return PreviewText.isTextFile(atPath: file.path)
+    }
+
+    func testTypeScriptIsText() throws {
+        for name in ["a.ts", "a.mts"] {
+            XCTAssertTrue(try isText(Data("export const a: number = 1\n".utf8), name))
+            XCTAssertTrue(try isText(Data(), name), "an empty file")
+            XCTAssertTrue(try isText(Data("// 日本語の説明\nconst 名前 = \"値\"\n".utf8), name))
+            // Longer than what is looked at, cut inside a character.
+            XCTAssertTrue(try isText(Data(("a" + String(repeating: "あ", count: 5_000)).utf8), name))
+        }
+        XCTAssertFalse(PreviewText.isTextFile(atPath: "/nonexistent/a.ts"))
+    }
+
+    /// The first packet of files ffmpeg wrote: an MPEG transport stream, and one with AVCHD's time codes.
+    func testVideosAreNot() throws {
+        let stream = try XCTUnwrap(Data(base64Encoded: "R0AREABC8CUAAcEAAP8B/wAB/IAUSBIBBkZGbXBlZwlTZXJ2aWNlMDF3fEPK//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8="))
+        let camera = try XCTUnwrap(Data(base64Encoded: "Dr9GIkdAERAAQvAlAAHBAAD/Af8AAfyAFEgSAQZGRm1wZWcJU2VydmljZTAxd3xDyv//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"))
+        XCTAssertFalse(try isText(stream, "a.ts"))
+        XCTAssertFalse(try isText(camera, "a.mts"))
+    }
+}

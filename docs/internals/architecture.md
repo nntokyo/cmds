@@ -555,6 +555,18 @@ CLI `cmds-cli/ScheduleCommands.swift`. Behaviour: [guide/schedules.md](../guide/
   `schedule.run`. `schedule.*` is not in `RemoteAPIPolicy.allowedMethods`.
 - **Logging**: `Logger` category `schedule` with ids, states and reason codes only; prompts and commands never.
 
+## Feedback
+
+Help › Send Feedback… (`FeedbackWindowController`, `FeedbackModel`; rules in CmdsCore's `Feedback`, `FeedbackSender`, `FeedbackLog`, #1352).
+
+- **What goes out** is made of the typed text and `Feedback.Facts`, a fixed list of short values. `Feedback.findings` marks what looks
+  private; it runs off the main thread, and once more on the very text when Send is pressed.
+- **No second issue**: an item is kept as `unsure` before `gh` starts. Until its end is known it cannot be edited, and the next Send first
+  looks for its reference (`fb-…`) where it went. A list that does not go back to the first try (`sentAt`) is no answer.
+- **`feedback.json`** in the support directory (mode 600) holds drafts, unsure ones and the last 200 sent. The text for `gh` is in a file
+  `feedback-<UUID>.md` beside it while `gh` runs; one that a crash left goes when the window is first opened.
+- No socket method, command or MCP tool opens, fills or sends it.
+
 ## Voice assistant
 
 What the user sees: [guide/assistant.md](../guide/assistant.md). Code: `App/Sources/Assistant`; rules (unit-tested)
@@ -927,9 +939,16 @@ second from a background queue:
 
 - After 5 s without the beat, `system.ping` is answered from the socket's thread as busy (`cmds ping` says "running
   but not responding"), so scripts and agents can tell a hung cmds from one that is not running.
-- After 30 s, `/usr/bin/sample` records every thread for 3 s into `<support dir>/hangs/hang-YYYYMMDD-HHMMSS.txt`
-  (0600; once per hang, at most every 10 minutes, the newest 5 kept), and `hangs/hangs.log` notes when it started
-  and, once the main thread answers again, how long it lasted. The log category `hang` says the same.
+- After 5 s, `/usr/bin/sample` records every thread for 3 s into `<support dir>/hangs/stall-YYYYMMDD-HHMMSS.txt` (0600; once per
+  hang, at most every 10 minutes). When the hang lasts 30 s, that file becomes `hang-….txt`; a hang without one is sampled then.
+  The newest 5 of each kind are kept, so short stalls never push out a hang, and `cmds doctor` tells only of hangs.
+- Observers of the main run loop time each of its passes, in release builds too (`MainThreadStalls`, #1353). One of 0.5 s or
+  more gets a line in `hangs/hangs.log` when it is over: when it started, its length, the named work that took at least half of
+  it (`PerfProbe.measure`, `HangWatchdog.work`; else `-`), whether cmds was in front, the number of panes with an agent and the
+  load of the Mac. Each hour with cmds in front gets one line with the number of stalls, those of 2 s or more and the longest,
+  to compare versions. The names are `StaticString`s: a title, path, command or text of a pane cannot get in. Over 1 MB the
+  oldest lines go.
+- A wait that runs the run loop itself (a dialog, `Process.waitUntilExit` on the main thread) is not noted.
 - Not while cmds' own administrator password dialog waits for an answer (Keep Awake With Lid Closed, turned on or
   restored at quit, and installing the command line tool run `NSAppleScript` on the main thread):
   `whileWaitingForPerson`. `system.ping` still answers busy then, with `waitingForPerson: true`. (A hang of 0.69.0 at
