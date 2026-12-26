@@ -931,6 +931,14 @@ final class SidebarViewController: NSViewController {
         return cell.debugRow()
     }
 
+    /// For `debug.sidebar_row` `press`: the number of changes or the pull request of the row.
+    func debugPress(_ badge: String, workspaceID: String) -> Bool {
+        updateRowsIfStale()
+        guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }),
+              let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? WorkspaceCellView else { return false }
+        return cell.debugPress(badge)
+    }
+
     /// For `debug.sidebar_port`: clicks port `index` in the workspace's row (expanded sidebar). Returns the port opened.
     func debugClickPort(workspaceID: String, index: Int) -> Int? {
         updateRowsIfStale()
@@ -1186,6 +1194,15 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
         let cell = tableView.makeView(withIdentifier: WorkspaceCellView.identifier, owner: nil) as? WorkspaceCellView
             ?? WorkspaceCellView()
         cell.onClose = { [weak self] id in self?.confirmClose(workspaceID: id) }
+        cell.onShowUncommitted = { [weak self] id in
+            guard let self else { return }
+            ShowChangesAction.run(workspaceID: id, uncommitted: true, controller: self.controller, window: self.view.window)
+        }
+        cell.onOpenPullRequest = { [weak self] id in
+            // Only https (`PullRequestSummary.page`), in the default browser, where people are signed in to GitHub.
+            guard let page = self?.controller.workspace(id: id)?.pullRequest?.page else { return }
+            NSWorkspace.shared.open(page)
+        }
         cell.onOpenPort = { [weak self] id, port in self?.controller.openPort(port, workspaceID: id) }
         cell.indent = indent(of: workspace)
         cell.configure(with: workspace, index: globalIndex(of: workspace))

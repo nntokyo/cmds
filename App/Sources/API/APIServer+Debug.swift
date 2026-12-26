@@ -941,6 +941,9 @@ extension APIServer {
             // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))
             let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+            if let press = try params.string("press") { // `changes` or `pull_request`, as a click
+                guard sidebar?.debugPress(press, workspaceID: workspace.id) == true else { throw RPCError.notFound("\(press) cannot be pressed") }
+            }
             guard let shown = sidebar?.debugRow(workspaceID: workspace.id) else {
                 throw RPCError.notFound("no sidebar row for \(workspace.id)")
             }

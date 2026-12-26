@@ -1038,11 +1038,15 @@ worktree.
 
 ### Show Changes
 
-**Show Changes** in a workspace's sidebar menu (any local git repository; `cmds changes [ws]`) opens a diff preview of
+**Show Changes** in a workspace's sidebar menu, the Workspace menu, the command palette or the title bar (any local git repository; `cmds changes [ws]`) opens a diff preview of
 what the branch did since it left its base: the commits, then one diff from the merge base to the working tree
 (commits, staged and unstaged changes together, untracked files included). The base is the worktree's for one cmds
 created, else the repository's default branch. Nothing is fetched. Choosing it again refreshes the same preview.
 The diff is a file in the temporary folder, deleted when the workspace closes.
+
+In the sidebar, a click on the number of changes (`±3`) opens only what is not committed yet, staged or not, with the untracked
+files: the same files the number counts (a new folder counts as one). A click on the pull request opens its page in your
+default browser (#1356).
 
 ### Removing the worktree
 

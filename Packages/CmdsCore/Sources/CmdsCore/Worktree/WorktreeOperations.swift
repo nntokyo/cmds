@@ -162,14 +162,35 @@ public enum Worktrees {
         text += ", working tree included\n"
         text += try commitLines(since: base, in: top) + "\n"
 
-        let diff = try Git.checkedOutput(["diff", "--no-color", "--no-ext-diff", "--no-textconv", from, "--"], in: top)
+        let body = try diffBody(from: from, in: top)
+        text += body.isEmpty ? "# No changes in the working tree compared with the merge base.\n" : body
+        return Changes(text: text, base: base, branch: branch, root: top)
+    }
+
+    /// What is not committed in the working tree of `directory`, staged or not, and its untracked files: what the number of changes in
+    /// the sidebar counts (`GitSummary.changes`, #1356). Nothing is changed.
+    public static func uncommittedChanges(in directory: String) throws -> Changes {
+        let top = try Git.check(["rev-parse", "--show-toplevel"], in: directory)
+        let branch = try Git.currentBranch(in: top)
+        let count = GitSummary.parse(try Git.checkedOutput(GitSummary.statusArguments, in: top).stdout)?.changes ?? 0
+        // Before the first commit everything is new: compared with nothing.
+        let hasCommit = try Git.run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], in: top).succeeded
+        let from = try hasCommit ? "HEAD" : Git.check(["hash-object", "-t", "tree", "/dev/null"], in: top)
+        let text = "# Uncommitted changes in \(top)" + (branch.map { " (\($0))" } ?? "") + ": \(count)\n\n"
+        let body = try diffBody(from: from, in: top)
+        return Changes(text: text + (body.isEmpty ? "# No uncommitted changes.\n" : body), base: "HEAD", branch: branch, root: top)
+    }
+
+    /// The diff from `from` to the working tree at `top`, with the untracked files, cut at `maxDiffSize`. Renames are told as such,
+    /// as `git status` does, whatever the person's git settings say.
+    private static func diffBody(from: String, in top: String) throws -> String {
+        let diff = try Git.checkedOutput(["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", from, "--"], in: top)
         var body = String(decoding: diff.stdout, as: UTF8.self)
         try appendUntrackedFiles(in: top, to: &body)
         if body.utf8.count > maxDiffSize {
             body = String(decoding: body.utf8.prefix(maxDiffSize), as: UTF8.self) + "\n# … cut: the diff is too long.\n"
         }
-        text += body.isEmpty ? "# No changes in the working tree compared with the merge base.\n" : body
-        return Changes(text: text, base: base, branch: branch, root: top)
+        return body
     }
 
     /// Show Changes' `#` lines for the commits `base..HEAD`, newest first (at most `maxCommits`).

@@ -20,6 +20,12 @@ public struct PullRequestSummary: Codable, Equatable, Sendable {
     public var failed: Int
     public var pending: Int
 
+    /// The page to open for it: https with a host, else none (#1356).
+    public var page: URL? {
+        guard let url, let page = URL(string: url), page.scheme?.lowercased() == "https", page.host()?.isEmpty == false else { return nil }
+        return page
+    }
+
     public init(number: Int, state: State, url: String? = nil, passed: Int = 0, failed: Int = 0, pending: Int = 0) {
         self.number = number
         self.state = state

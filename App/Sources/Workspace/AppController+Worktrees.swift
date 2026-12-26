@@ -40,21 +40,22 @@ extension AppController {
 
     /// Show Changes: the workspace's branch compared with its base (the worktree's for one cmds created, else the
     /// repository's default branch) as a diff preview, in the preview pane already showing it, else in a new one split
-    /// to the right of the focused pane. The keyboard stays where it is.
+    /// to the right of the focused pane. The keyboard stays where it is. `uncommitted`: only what is not committed, which is what
+    /// the number in the sidebar counts (#1356).
     @discardableResult
-    func showChanges(workspaceID: String?) async throws -> (pane: PaneInfo, path: String) {
+    func showChanges(workspaceID: String?, uncommitted: Bool = false) async throws -> (pane: PaneInfo, path: String) {
         let workspace = try resolveWorkspace(workspaceID)
         guard !workspace.isRemote, let directory = workspace.worktreePath ?? workspace.workingDirectory else {
             throw RPCError.invalidParams("Show Changes needs a local folder (workspace \(workspace.id))")
         }
         let base = workspace.createdWorktree?.base
-        let changes = try await Self.git { try Worktrees.changes(in: directory, base: base) }
+        let changes = try await Self.git { try uncommitted ? Worktrees.uncommittedChanges(in: directory) : Worktrees.changes(in: directory, base: base) }
         // The workspace may have closed while git ran: then nothing is written (its folder is already gone).
         let current = try resolveWorkspace(workspace.id)
 
         let folder = Self.changesFolder(workspaceID: workspace.id)
         let name = (changes.branch ?? (changes.root as NSString).lastPathComponent).replacingOccurrences(of: "/", with: "-")
-        let file = folder.appendingPathComponent("\(name) changes.diff")
+        let file = folder.appendingPathComponent("\(name) \(uncommitted ? "uncommitted" : "changes").diff")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data(changes.text.utf8).write(to: file, options: .atomic)

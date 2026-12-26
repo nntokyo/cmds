@@ -121,13 +121,13 @@ enum WorktreeCloseAlert {
     }
 }
 
-/// Show Changes (a workspace's sidebar menu): the diff preview, or an alert when git cannot compare.
+/// Show Changes (a workspace's sidebar menu, the Workspace menu, the title bar) and the number of changes in the sidebar: the diff preview, or an alert when git cannot compare.
 @MainActor
 enum ShowChangesAction {
-    static func run(workspaceID: String, controller: AppController, window: NSWindow?) {
+    static func run(workspaceID: String, uncommitted: Bool = false, controller: AppController, window: NSWindow?) {
         Task { @MainActor in
             do {
-                try await controller.showChanges(workspaceID: workspaceID)
+                try await controller.showChanges(workspaceID: workspaceID, uncommitted: uncommitted)
             } catch {
                 WorktreeSheet.inform(String(localized: "Cannot show the changes"), worktreeErrorText(error), in: window)
             }

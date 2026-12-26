@@ -38,6 +38,9 @@ final class WorkspaceCellView: NSTableCellView {
     var onClose: ((String) -> Void)?
     /// A listening port was clicked (the sidebar opens it in a browser split of the workspace; #171).
     var onOpenPort: ((_ workspaceID: String, _ port: Int) -> Void)?
+    /// The number of changes or the pull request of the branch line was pressed (#1356).
+    var onShowUncommitted: ((_ workspaceID: String) -> Void)?
+    var onOpenPullRequest: ((_ workspaceID: String) -> Void)?
     private var workspaceID: String?
     /// The agent works: the spinner turns while the window is seen (an unseen one still commits frames, #1158).
     private var spinnerWanted = false
@@ -62,6 +65,11 @@ final class WorkspaceCellView: NSTableCellView {
     /// `ssh home` (hosts of the workspace's SSH panes; "disconnected" while one is down).
     private let hostLabel = NSTextField(labelWithString: "")
     private let branchLabel = NSTextField(labelWithString: "")
+    /// Beside the branch, never cut: its uncommitted changes and commits ahead / behind, the pull request, files changed elsewhere too.
+    private let changesButton = SidebarBadgeButton()
+    private let pullRequestButton = SidebarBadgeButton()
+    private let overlapLabel = NSTextField(labelWithString: "")
+    private let branchRow = NSStackView()
     private let directoryLabel = PathLabel(labelWithString: "")
     private let portsLabel = PortsLabel(labelWithString: "")
     private let usageLabel = NSTextField(labelWithString: "")
@@ -131,6 +139,19 @@ final class WorkspaceCellView: NSTableCellView {
             label.lineBreakMode = .byTruncatingMiddle
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
+        branchRow.setViews([branchLabel, changesButton, pullRequestButton, overlapLabel], in: .leading)
+        branchRow.orientation = .horizontal
+        branchRow.spacing = 8
+        branchRow.alignment = .firstBaseline
+        branchRow.detachesHiddenViews = true
+        for view in [changesButton, pullRequestButton, overlapLabel] {
+            view.setContentHuggingPriority(.required, for: .horizontal)
+            view.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        }
+        changesButton.target = self
+        changesButton.action = #selector(changesClicked)
+        pullRequestButton.target = self
+        pullRequestButton.action = #selector(pullRequestClicked)
         directoryLabel.lineBreakMode = .byTruncatingHead
         portsLabel.font = Self.monoFont
         portsLabel.textColor = ChromeColors.good
@@ -202,7 +223,7 @@ final class WorkspaceCellView: NSTableCellView {
             shortcutLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 16),
         ])
 
-        stack.setViews([titleRow, statusRow, hostLabel, branchLabel, portsLabel, agentRow, agentLabel, usageLabel, notificationLabel], in: .top)
+        stack.setViews([titleRow, statusRow, hostLabel, branchRow, portsLabel, agentRow, agentLabel, usageLabel, notificationLabel], in: .top)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.spacing
@@ -225,6 +246,7 @@ final class WorkspaceCellView: NSTableCellView {
             stack.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset),
             titleRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             statusRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            branchRow.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
             notificationLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
             agentLabel.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
             agentRow.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
@@ -315,6 +337,16 @@ final class WorkspaceCellView: NSTableCellView {
     @objc private func closeClicked() {
         guard let workspaceID else { return }
         onClose?(workspaceID)
+    }
+
+    @objc private func changesClicked() {
+        guard let workspaceID else { return }
+        onShowUncommitted?(workspaceID)
+    }
+
+    @objc private func pullRequestClicked() {
+        guard let workspaceID else { return }
+        onOpenPullRequest?(workspaceID)
     }
 
     // MARK: Content
@@ -526,14 +558,13 @@ final class WorkspaceCellView: NSTableCellView {
             hostLabel.isHidden = model.host == nil
             hostLabel.attributedStringValue = Self.hostText(model.host)
         }
-        if changed(\.showsBranch) { branchLabel.isHidden = !model.showsBranch }
+        if changed(\.showsBranch) { branchRow.isHidden = !model.showsBranch }
         if changed(\.progress) {
             progressStrip.progress = model.progress
             progressStrip.toolTip = model.progress.map(Self.progressToolTip)
         }
         if changed(\.branch) || changed(\.scale) {
-            branchLabel.attributedStringValue = Self.branchText(model.branch)
-            branchLabel.toolTip = Self.branchToolTip(model.branch)
+            applyBranch(model.branch)
         }
         // The agent's task takes the directory's place (the cwd is then in the task's tooltip).
         if changed(\.directory) || changed(\.topic) || changed(\.showsDirectory) {
@@ -789,6 +820,13 @@ final class WorkspaceCellView: NSTableCellView {
 
     /// For `debug.sidebar_row`: the branch line (nil while hidden), its tooltip, the agent lines' tooltip as the
     /// pointer gets it (nil while hidden), and the row drawn as PNG.
+    func debugPress(_ badge: String) -> Bool {
+        let button = badge == "pull_request" ? pullRequestButton : changesButton
+        guard !button.isHidden, button.canPress else { return false }
+        button.performClick(nil)
+        return true
+    }
+
     func debugRow() -> (branch: String?, branchToolTip: String?, agentToolTip: String?, notification: String?, png: Data?) {
         layoutSubtreeIfNeeded()
         var png: Data?
@@ -796,7 +834,10 @@ final class WorkspaceCellView: NSTableCellView {
             cacheDisplay(in: bounds, to: rep)
             png = rep.representation(using: .png, properties: [:])
         }
-        return (branchLabel.isHidden ? nil : branchLabel.attributedStringValue.string, branchLabel.toolTip,
+        let branch = [branchLabel.attributedStringValue.string]
+            + [changesButton, pullRequestButton].filter { !$0.isHidden }.map(\.attributedTitle.string)
+            + (overlapLabel.isHidden ? [] : [overlapLabel.stringValue])
+        return (branchRow.isHidden ? nil : branch.joined(separator: "  "), branchLabel.toolTip,
                 agentLabel.isHidden ? nil : agentLabel.debugToolTip,
                 notificationLabel.isHidden ? nil : notificationLabel.stringValue, png)
     }
@@ -899,45 +940,56 @@ final class WorkspaceCellView: NSTableCellView {
 
     private static let disconnectedText = String(localized: " · disconnected")
 
-    /// `⑂ main  ±3 ↑1 ↓2`: the branch, then uncommitted changes and commits ahead / behind (orange: changes).
+    /// `⑂ main  ±3 ↑1 ↓2  #12 ✓`: the branch, cut in its middle when it is long, then uncommitted changes with commits ahead / behind
+    /// (orange: changes; pressed: their diff) and the pull request (pressed: its page).
     @MainActor
-    private static func branchText(_ workspace: Model.Branch) -> NSAttributedString {
-        let text = NSMutableAttributedString(attributedString: symbolText("arrow.triangle.branch",
-                                                                          workspace.name ?? ""))
-        guard !workspace.isRemote else { return text }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        if let summary = workspace.summary, !summary.badge.isEmpty {
-            text.append(NSAttributedString(string: "  " + summary.badge, attributes: [
-                .font: monoFont, .paragraphStyle: paragraph,
-                .foregroundColor: summary.changes > 0 ? ChromeColors.attention : NSColor.secondaryLabelColor,
-            ]))
+    private func applyBranch(_ branch: Model.Branch) {
+        let toolTip = Self.branchToolTip(branch)
+        branchLabel.attributedStringValue = Self.symbolText("arrow.triangle.branch", branch.name ?? "")
+        branchLabel.toolTip = toolTip
+
+        let summary = branch.isRemote ? nil : branch.summary.flatMap { $0.badge.isEmpty ? nil : $0 }
+        changesButton.isHidden = summary == nil
+        if let summary {
+            changesButton.setBadge(summary.badge, color: summary.changes > 0 ? ChromeColors.attention : .secondaryLabelColor, font: Self.monoFont)
+            // Commits ahead and behind alone have no uncommitted diff to show.
+            changesButton.canPress = summary.changes > 0
+            changesButton.toolTip = [summary.changes > 0 ? String(localized: "Click to show the uncommitted changes", comment: "sidebar: tooltip of the number of changes") : nil,
+                                     toolTip].compactMap { $0 }.joined(separator: "\n\n")
+            changesButton.setAccessibilityLabel(String(localized: "Uncommitted changes: \(summary.changes)",
+                                                       comment: "sidebar branch tooltip; files changed, staged or untracked"))
         }
-        if let pr = workspace.pullRequest {
-            let color: NSColor
-            switch (pr.state, pr.checks) {
-            case (.merged, _): color = .systemPurple
-            case (.closed, _): color = .tertiaryLabelColor
-            case (_, .failing?): color = .systemRed
-            case (_, .pending?): color = ChromeColors.attention
-            case (_, .passing?): color = ChromeColors.good
-            default: color = .secondaryLabelColor
-            }
-            text.append(NSAttributedString(string: "  " + pr.badge, attributes: [
-                .font: monoFont, .paragraphStyle: paragraph, .foregroundColor: color]))
+
+        let pr = branch.isRemote ? nil : branch.pullRequest
+        pullRequestButton.isHidden = pr == nil
+        if let pr {
+            pullRequestButton.setBadge(pr.badge, color: Self.color(of: pr), font: Self.monoFont)
+            pullRequestButton.canPress = pr.page != nil
+            pullRequestButton.toolTip = [pr.page == nil ? nil : String(localized: "Click to open the pull request in the browser", comment: "sidebar: tooltip of the pull request"),
+                                         toolTip].compactMap { $0 }.joined(separator: "\n\n")
+            pullRequestButton.setAccessibilityLabel(Self.pullRequestText(pr))
         }
+
         // Files another worktree of the repository changed too: they will conflict when the branches meet.
-        let shared = Set(workspace.overlaps.flatMap(\.files)).count
+        let shared = branch.isRemote ? 0 : Set(branch.overlaps.flatMap(\.files)).count
+        overlapLabel.isHidden = shared == 0
         if shared > 0 {
-            text.append(NSAttributedString(string: "  ⚠︎\(max(shared, workspace.overlaps.map(\.count).max() ?? 0))",
-                                           attributes: [.font: monoFont, .paragraphStyle: paragraph,
-                                                        .foregroundColor: NSColor.systemRed]))
+            overlapLabel.font = Self.monoFont
+            overlapLabel.textColor = .systemRed
+            overlapLabel.stringValue = "⚠︎\(max(shared, branch.overlaps.map(\.count).max() ?? 0))"
+            overlapLabel.toolTip = toolTip
         }
-        // A long branch name is cut in its middle, so the badges at the end stay visible.
-        let middle = NSMutableParagraphStyle()
-        middle.lineBreakMode = .byTruncatingMiddle
-        text.addAttribute(.paragraphStyle, value: middle, range: NSRange(location: 0, length: text.length))
-        return text
+    }
+
+    private static func color(of pr: PullRequestSummary) -> NSColor {
+        switch (pr.state, pr.checks) {
+        case (.merged, _): .systemPurple
+        case (.closed, _): .tertiaryLabelColor
+        case (_, .failing?): .systemRed
+        case (_, .pending?): ChromeColors.attention
+        case (_, .passing?): ChromeColors.good
+        default: .secondaryLabelColor
+        }
     }
 
     private static func progressToolTip(_ progress: TerminalProgress) -> String {
@@ -950,23 +1002,27 @@ final class WorkspaceCellView: NSTableCellView {
         }
     }
 
+    /// `Pull request #12 (open): checks 3 passed, 0 failed, 1 running`.
+    private static func pullRequestText(_ pr: PullRequestSummary) -> String {
+        let state = switch pr.state {
+        case .open: String(localized: "open", comment: "pull request state in the sidebar tooltip")
+        case .draft: String(localized: "draft", comment: "pull request state in the sidebar tooltip")
+        case .merged: String(localized: "merged", comment: "pull request state in the sidebar tooltip")
+        case .closed: String(localized: "closed", comment: "pull request state in the sidebar tooltip")
+        }
+        var line = String(localized: "Pull request #\(pr.number) (\(state))", comment: "sidebar branch tooltip")
+        if pr.passed + pr.failed + pr.pending > 0 {
+            line += String(localized: ": checks \(pr.passed) passed, \(pr.failed) failed, \(pr.pending) running",
+                           comment: "sidebar branch tooltip, after the pull request")
+        }
+        return line
+    }
+
     private static func branchToolTip(_ workspace: Model.Branch) -> String? {
         guard !workspace.isRemote, let summary = workspace.summary else { return nil }
         var lines: [String] = []
         if let pr = workspace.pullRequest {
-            let state: String
-            switch pr.state {
-            case .open: state = String(localized: "open", comment: "pull request state in the sidebar tooltip")
-            case .draft: state = String(localized: "draft", comment: "pull request state in the sidebar tooltip")
-            case .merged: state = String(localized: "merged", comment: "pull request state in the sidebar tooltip")
-            case .closed: state = String(localized: "closed", comment: "pull request state in the sidebar tooltip")
-            }
-            var line = String(localized: "Pull request #\(pr.number) (\(state))", comment: "sidebar branch tooltip")
-            if pr.passed + pr.failed + pr.pending > 0 {
-                line += String(localized: ": checks \(pr.passed) passed, \(pr.failed) failed, \(pr.pending) running",
-                               comment: "sidebar branch tooltip, after the pull request")
-            }
-            lines.append(line)
+            lines.append(pullRequestText(pr))
         }
         for overlap in workspace.overlaps {
             let title = overlap.workspaces.map { "“\(workspace.overlapTitles[$0] ?? $0)”" }.joined(separator: ", ")
@@ -1071,5 +1127,42 @@ final class PortsLabel: NSTextField {
 
     private func textWidth(_ text: String) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)]).width
+    }
+}
+
+/// A figure of a sidebar row that can be pressed (#1356). Pressing it does not select the row.
+final class SidebarBadgeButton: NSButton {
+    /// False: only shown.
+    var canPress = true {
+        didSet {
+            guard canPress != oldValue else { return }
+            setAccessibilityRole(canPress ? .button : .staticText)
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        isBordered = false
+        setButtonType(.momentaryChange)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setBadge(_ text: String, color: NSColor, font: NSFont) {
+        attributedTitle = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+    }
+
+    override var acceptsFirstResponder: Bool { canPress && super.acceptsFirstResponder }
+    override var canBecomeKeyView: Bool { canPress && super.canBecomeKeyView }
+
+    /// Not pressable: the click belongs to the row.
+    override func hitTest(_ point: NSPoint) -> NSView? { canPress ? super.hitTest(point) : nil }
+
+    override func sendAction(_ action: Selector?, to target: Any?) -> Bool { canPress && super.sendAction(action, to: target) }
+
+    override func resetCursorRects() {
+        if canPress { addCursorRect(bounds, cursor: .pointingHand) }
     }
 }
