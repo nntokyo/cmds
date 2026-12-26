@@ -11,11 +11,11 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
     private let model = FeedbackModel()
 
     private init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
+        let window = FeedbackWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
         window.title = String(localized: "Send Feedback", comment: "window title (#1352)")
         window.isReleasedWhenClosed = false
-        window.identifier = NSUserInterfaceItemIdentifier("cmds.feedback")
+        window.identifier = FeedbackWindow.name
         window.contentMinSize = NSSize(width: 620, height: 500)
         let frameName = CmdsEnv.autosaveName("cmds.feedback")
         if frameName.isEmpty || !window.setFrameUsingName(frameName) { window.center() }
@@ -76,6 +76,29 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
     /// Another text by now: looked at again.
     private func go() {
         if !model.send() { send() }
+    }
+}
+
+/// Closing it by the keyboard or the menu closes the window, never the pane or the workspace behind it.
+final class FeedbackWindow: NSWindow {
+    static let name = NSUserInterfaceItemIdentifier("cmds.feedback")
+
+    /// ⌘W and ⇧⌘W, also when the person gave Close Pane another shortcut.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if flags == .command || flags == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "w" {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// For Close Pane and Close Workspace of the menu, whose target is the main window whichever window has the keyboard. True: it was this
+    /// window's, or that of a question over it, which has to be answered first.
+    static func takesClose() -> Bool {
+        guard let key = NSApp.keyWindow, let window = (key as? FeedbackWindow) ?? (key.sheetParent as? FeedbackWindow) else { return false }
+        if window.attachedSheet == nil { window.performClose(nil) } else { NSSound.beep() }
+        return true
     }
 }
 
@@ -281,7 +304,7 @@ private struct FeedbackView: View {
         return switch model.way {
         case .looking: String(localized: "Looking for the GitHub CLI…", comment: "Send Feedback (#1352)")
         case .cli(let account) where account.isEmpty:
-            String(localized: "Will be public, from the GitHub account that the GitHub CLI is signed in to.", comment: "Send Feedback (#1352)")
+            String(localized: "cmds could not read the name of your GitHub account. Send reads it again, and sends nothing before you have seen it.", comment: "Send Feedback (#1352): Send is the button")
         case .cli(let account): String(localized: "Will be public, from your GitHub account \(account).", comment: "Send Feedback (#1352); argument: the account's name")
         case .browser:
             String(localized: "Your browser opens a public GitHub page, and you send the text there. You need a GitHub account.", comment: "Send Feedback (#1352)")

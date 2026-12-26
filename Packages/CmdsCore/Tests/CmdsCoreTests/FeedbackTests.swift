@@ -97,8 +97,10 @@ final class FeedbackTests: XCTestCase {
     func testATextGitHubRefusesCanBeWrittenAsNew() {
         let item = FeedbackItem(text: "x")
         func failure(_ stderr: String, _ item: FeedbackItem) -> FeedbackSender.Failure? {
-            FeedbackSender(run: { _ in .finished(status: 1, stdout: Data(), stderr: stderr) }, withFile: { _, body in body("/x") })
-                .send(item, facts: facts) { _ in true }.failure
+            FeedbackSender(run: { arguments in
+                if arguments == FeedbackSender.accountArguments, !stderr.contains("auth login") { return .finished(status: 0, stdout: Data("me\n".utf8), stderr: "") }
+                return .finished(status: 1, stdout: Data(), stderr: stderr)
+            }, withFile: { _, body in body("/x") }).send(item, facts: facts, shown: "me") { _ in true }.failure
         }
         let refused = failure("GraphQL: Unable to create comment because issue is locked (addComment)", item)
         XCTAssertEqual(refused?.offersAgain, true)
@@ -124,7 +126,7 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(99, key: "created_at", after: 60)), .success(nil))
         let full = try list(FeedbackSender.listLimit, key: "createdAt", after: 60)
         let sender = FeedbackSender(run: { XCTAssertEqual($0[1], "list"); return .finished(status: 0, stdout: full, stderr: "") }, withFile: { _, _ in XCTFail("sent"); return nil })
-        XCTAssertEqual(sender.send(item, facts: facts) { _ in true }.failure, .tooOld)
+        XCTAssertEqual(sender.send(item, facts: facts, shown: "me") { _ in true }.failure, .tooOld)
     }
 
     // MARK: The browser
@@ -165,8 +167,13 @@ final class FeedbackTests: XCTestCase {
         var comments: [String] = []
         var file = ""
         var takesFile = true
+        /// The account `gh` uses now.
+        var account = "me"
 
         func run(_ arguments: [String]) -> FeedbackSender.RunResult {
+            if arguments == FeedbackSender.accountArguments, answer != .offline, answer != .signedOut {
+                return .finished(status: 0, stdout: Data((account + "\n").utf8), stderr: "")
+            }
             asked.append(arguments)
             func fail(_ text: String) -> FeedbackSender.RunResult { .finished(status: 1, stdout: Data(), stderr: text) }
             let offline = "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com"
@@ -200,9 +207,9 @@ final class FeedbackTests: XCTestCase {
         }
     }
 
-    private func send(_ item: inout FeedbackItem, _ github: GitHub) -> Result<FeedbackItem, FeedbackSender.Failure> {
+    private func send(_ item: inout FeedbackItem, _ github: GitHub, shown: String = "me") -> Result<FeedbackItem, FeedbackSender.Failure> {
         var kept = item
-        let result = github.sender().send(item, facts: facts) { kept = $0; return true }
+        let result = github.sender().send(item, facts: facts, shown: shown) { kept = $0; return true }
         item = kept
         return result
     }
@@ -216,6 +223,33 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(github.issues.first?.body, item.content(facts: facts), "what was shown is what is sent")
         // Pressed again.
         _ = try send(&item, github).get()
+        XCTAssertEqual(github.issues.count, 1)
+    }
+
+    /// `gh auth switch` while the window is open, or no name in it yet: nothing goes out under a name the person has not seen.
+    func testNothingIsSentAsAnotherAccountThanTheOneShown() throws {
+        let github = GitHub()
+        var item = FeedbackItem(text: "x")
+        github.account = "other"
+        XCTAssertEqual(send(&item, github, shown: "me").failure, .otherAccount("other"))
+        XCTAssertEqual(send(&item, github, shown: "").failure, .otherAccount("other"), "none was shown")
+        github.account = ""
+        XCTAssertEqual(send(&item, github, shown: "").failure, .notSent(.other("")), "no name to be had")
+        github.answer = .offline
+        XCTAssertEqual(send(&item, github, shown: "").failure, .notSent(.offline))
+        XCTAssertEqual(item.state, .draft)
+        XCTAssertNil(item.sentAt)
+        XCTAssertTrue(github.issues.isEmpty)
+        // One that may have arrived stays that way, and does not go out again as somebody else.
+        github.answer = .slowAndLost
+        github.account = "me"
+        XCTAssertEqual(send(&item, github).failure, .unsure(.timedOut))
+        (github.answer, github.account) = (.works, "other")
+        XCTAssertEqual(send(&item, github).failure, .otherAccount("other"))
+        XCTAssertEqual(item.state, .unsure)
+        XCTAssertTrue(github.issues.isEmpty)
+        // Seen by now, and pressed again.
+        _ = try send(&item, github, shown: "other").get()
         XCTAssertEqual(github.issues.count, 1)
     }
 
@@ -253,16 +287,16 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(item.state, .draft)
         XCTAssertEqual(item.text, "x")
         XCTAssertNil(item.sentAt, "nothing went out")
+        github.answer = .works
         github.takesFile = false
         XCTAssertEqual(send(&item, github).failure, .notKept)
         XCTAssertEqual(item.state, .draft)
         // What cannot be kept is not sent: after a crash nobody would know.
         github.takesFile = true
-        github.answer = .works
         let count = github.asked.count
-        XCTAssertEqual(github.sender().send(item, facts: facts) { _ in false }.failure, .notKept)
+        XCTAssertEqual(github.sender().send(item, facts: facts, shown: "me") { _ in false }.failure, .notKept)
         var last: FeedbackItem?
-        _ = github.sender().send(item, facts: facts) { last = $0; return false }
+        _ = github.sender().send(item, facts: facts, shown: "me") { last = $0; return false }
         XCTAssertEqual(last, item, "nothing went out: it can still be changed")
         XCTAssertEqual(github.asked.count, count)
     }

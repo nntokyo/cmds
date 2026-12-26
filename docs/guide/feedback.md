@@ -12,6 +12,9 @@
 
 **The issue is public: anybody can read it, and it shows the name of your GitHub account.**
 
+The window names that account. cmds reads the name again when you press **Send**: if the GitHub CLI is signed in to another account by then
+(`gh auth switch`), or no name could be shown, nothing is sent until you have seen the name and pressed **Send** again.
+
 ## What is sent
 
 - Your text, its title and its kind (*Something is broken*, *Hard to use*, *I would like…*).

@@ -24,12 +24,14 @@ public struct FeedbackSender: Sendable {
         public var offersAgain: Bool {
             switch self {
             case .tooOld, .unsure(.other), .unsure(.issueNotFound): true
-            case .notSent, .unsure, .notKept: false
+            case .notSent, .unsure, .notKept, .otherAccount: false
             }
         }
 
         /// The text could not be handed over, or the draft not be kept: nothing was sent.
         case notKept
+        /// The GitHub CLI is signed in to this account now, and the person was shown another one, or none: nothing was sent.
+        case otherAccount(String)
     }
 
     /// Runs `gh` with arguments. The text goes in a file, not in the arguments, which other programs can read; the
@@ -46,8 +48,23 @@ public struct FeedbackSender: Sendable {
         self.withFile = withFile
     }
 
-    /// Sends `item`. `keep` stores its state and is called before anything goes out; when it fails, nothing is sent.
-    public func send(_ item: FeedbackItem, facts: Feedback.Facts, keep: (FeedbackItem) -> Bool) -> Result<FeedbackItem, Failure> {
+    /// Whose name the post will carry. Asked of GitHub, for the account the GitHub CLI uses now.
+    public static let accountArguments = ["api", "user", "--jq", ".login"]
+
+    public static func account(_ result: RunResult) -> Result<String, GitHubIssues.Failure> {
+        switch result {
+        case .notStarted: return .failure(.notStarted)
+        case .timedOut: return .failure(.timedOut)
+        case .finished(0, let out, _):
+            let name = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? .failure(.other("")) : .success(name)
+        case .finished(let status, _, let stderr): return .failure(GitHubIssues.failure(stderr: stderr, status: status))
+        }
+    }
+
+    /// Sends `item` as `shown`, the account the person was shown (empty: none was). `gh auth switch` may have changed it since, so it is
+    /// read again right before. `keep` stores the item's state and is called before anything goes out; when it fails, nothing is sent.
+    public func send(_ item: FeedbackItem, facts: Feedback.Facts, shown: String, keep: (FeedbackItem) -> Bool) -> Result<FeedbackItem, Failure> {
         var item = item
         if item.isSent { return .success(item) }
         if item.state == .unsure {
@@ -59,6 +76,10 @@ public struct FeedbackSender: Sendable {
             case .success(nil): break
             case .failure(let failure): return .failure(failure)
             }
+        }
+        switch Self.account(run(Self.accountArguments)) {
+        case .failure(let failure): return .failure(item.state == .unsure ? .unsure(failure) : .notSent(failure))
+        case .success(let account): guard account == shown else { return .failure(.otherAccount(account)) }
         }
         let before = item
         item.state = .unsure

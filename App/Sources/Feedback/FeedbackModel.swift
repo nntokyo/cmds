@@ -206,6 +206,7 @@ final class FeedbackModel: ObservableObject {
     /// Who sends, the open issues and the states of those sent. Read when the window opens; nothing typed goes out with it.
     func look() {
         facts = Self.factsNow()
+        way = .looking
         textChanged()
         Task {
             defer { textChanged() } // the similar ones
@@ -227,14 +228,14 @@ final class FeedbackModel: ObservableObject {
 
     nonisolated private static func findWay() -> Way {
         // Asks GitHub for the account's name; without a network the sign-in on the Mac decides.
-        var account = ""
-        switch gh(["api", "user", "--jq", ".login"]) {
-        case .finished(0, let out, _): account = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        case .finished(let status, _, let stderr) where GitHubIssues.failure(stderr: stderr, status: status) == .offline: break
-        case .timedOut: break
-        case .finished, .notStarted: return .browser
+        let result = gh(FeedbackSender.accountArguments)
+        switch FeedbackSender.account(result) {
+        case .success(let account): return .cli(account: account)
+        case .failure(.offline), .failure(.timedOut): return .cli(account: "")
+        case .failure:
+            if case .finished(0, _, _) = result { return .cli(account: "") }
+            return .browser
         }
-        return .cli(account: account)
     }
 
     nonisolated private static func issues() -> (open: [GitHubIssue], states: [Int: GitHubIssue.State]) {
@@ -273,13 +274,13 @@ final class FeedbackModel: ObservableObject {
 
     private func go() {
         if way == .browser { return item.state == .unsure ? lookThenOpenInBrowser() : openInBrowser() }
-        guard case .cli = way else { return }
+        guard case .cli(let shown) = way else { return }
         isSending = true
         item.changedAt = Date()
         let item = item, facts = facts, log = log
         Task {
             let result = await Task.detached {
-                FeedbackSender(run: { Self.gh($0) }, withFile: Self.withFile).send(item, facts: facts) { log.put($0) }
+                FeedbackSender(run: { Self.gh($0) }, withFile: Self.withFile).send(item, facts: facts, shown: shown) { log.put($0) }
             }.value
             isSending = false
             items = log.items
@@ -293,6 +294,7 @@ final class FeedbackModel: ObservableObject {
                 // Signed out since the window opened, or the CLI is gone: the browser it is.
                 switch failure {
                 case .notSent(.notSignedIn), .notSent(.notStarted), .unsure(.notSignedIn), .unsure(.notStarted): way = .browser
+                case .otherAccount(let account): way = .cli(account: account)
                 default: break
                 }
                 message = Self.problem(failure)
@@ -344,6 +346,9 @@ final class FeedbackModel: ObservableObject {
             IssuesBrowser.text(reason) + " " + String(localized: "It is not known whether the text arrived. It is kept. When you try again, cmds first checks whether it is there, so it is not posted twice.",
                                                       comment: "Send Feedback (#1352)")
                 + (failure.offersAgain ? " " + String(localized: "If you see this message again, look for the text on GitHub. If it is not there, use Write as New.", comment: "Send Feedback (#1352): beside the button of that name") : "")
+        case .otherAccount(let account):
+            String(localized: "Nothing was sent. The GitHub CLI is signed in to the account \(account) now, and the issue would show that name. If that is right, press Send again.",
+                   comment: "Send Feedback (#1352): this window showed another account, or none; argument: the account's name")
         case .tooOld:
             String(localized: "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub.", comment: "Send Feedback (#1352)")
         case .notKept:

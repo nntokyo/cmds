@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "cmds could not read the name of your GitHub account. Send reads it again, and sends nothing before you have seen it." : {
+      "comment" : "Send Feedback (#1352): Send is the button",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub のアカウント名を読めませんでした。「送信」を押すと、もう一度読みます。名前を表示するまでは送りません。"
+          }
+        }
+      }
+    },
+    "Nothing was sent. The GitHub CLI is signed in to the account %@ now, and the issue would show that name. If that is right, press Send again." : {
+      "comment" : "Send Feedback (#1352): this window showed another account, or none; argument: the account's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ送っていません。GitHub CLI は今、アカウント %@ でサインインしていて、イシューにはこの名前が出ます。これでよければ、もう一度「送信」を押してください。"
+          }
+        }
+      }
+    },
     "If you see this message again, look for the text on GitHub. If it is not there, use Write as New." : {
       "comment" : "Send Feedback (#1352): beside the button of that name",
       "localizations" : {
@@ -437,17 +459,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この文章を公開しますか？"
-          }
-        }
-      }
-    },
-    "Will be public, from the GitHub account that the GitHub CLI is signed in to." : {
-      "comment" : "Send Feedback (#1352)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHub CLI でサインインしている GitHub アカウントの名前で公開されます。"
           }
         }
       }

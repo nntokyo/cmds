@@ -860,10 +860,15 @@ extension APIServer {
             }
             connection.reply(id: id, result: ["cursor": .string(view.debugCursor), "selection": .string(view.debugSelection)])
         case "debug.key_equivalent":
-            // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it.
+            // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it. `feedback`: first to the
+            // Send Feedback window, opened behind all others; `open`: whether it still is.
             do {
-                let pressed = try MenuShortcuts.debugPress(try params.required("keys"))
-                connection.reply(id: id, result: ["handled": .bool(pressed.handled), "item": pressed.item.map(JSONValue.string) ?? .null])
+                let window = try params.bool("feedback") == true ? FeedbackWindowController.shared.window : nil
+                window?.orderBack(nil)
+                let pressed = try MenuShortcuts.debugPress(try params.required("keys"), in: window)
+                connection.reply(id: id, result: ["handled": .bool(pressed.handled), "item": pressed.item.map(JSONValue.string) ?? .null,
+                                                  "open": .bool(window?.isVisible ?? false)])
+                window?.orderOut(nil)
             } catch let error as MenuShortcuts.Failure {
                 throw RPCError.invalidParams(error.message)
             }

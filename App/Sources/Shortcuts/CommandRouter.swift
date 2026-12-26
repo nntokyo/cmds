@@ -61,6 +61,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     }
 
     @objc func closePane(_ sender: Any?) {
+        if FeedbackWindow.takesClose() { return }
         // Asks first when the pane is still running something (#919).
         guard let pane = controller.focusedPane else { return }
         let id = pane.id
@@ -69,6 +70,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     }
 
     @objc func closeWorkspace(_ sender: Any?) {
+        if FeedbackWindow.takesClose() { return }
         // Asks about a worktree cmds created, or about panes still running something (#919).
         guard let workspace = controller.selectedWorkspace else { return }
         windowController?.sidebar.confirmClose(workspaceID: workspace.id)
