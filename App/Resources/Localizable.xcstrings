@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Click to open the pull request in the browser" : {
+      "comment" : "sidebar: tooltip of the pull request",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリックすると、プルリクエストをブラウザで開きます"
+          }
+        }
+      }
+    },
+    "Click to show the uncommitted changes" : {
+      "comment" : "sidebar: tooltip of the number of changes",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリックすると、コミットしていない変更を表示します"
+          }
+        }
+      }
+    },
     "< 1m": {
       "comment": "dashboard and console (#1156): a time under a minute (since an agent's state began, a command finished, a run failed or an order was sent; until a schedule or a limit's reset)",
       "localizations": {
