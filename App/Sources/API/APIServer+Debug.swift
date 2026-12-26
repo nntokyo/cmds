@@ -381,10 +381,16 @@ extension APIServer {
         case "debug.block_main":
             // Tests only: holds the main thread for `seconds` (at most 120), as a hang would (HangWatchdog).
             guard case .number(let seconds)? = params.value?["seconds"], seconds > 0, seconds <= 120 else {
-                throw RPCError.invalidParams("seconds must be 1 to 120")
+                throw RPCError.invalidParams("seconds must be more than 0, at most 120")
             }
             connection.reply(id: id, result: [:])
-            DispatchQueue.main.async { Thread.sleep(forTimeInterval: seconds) }
+            // `dialog`: as a dialog opened from a block of the main queue does, the run loop goes round in it.
+            let dialog = try params.bool("dialog") ?? false
+            DispatchQueue.main.async {
+                guard dialog else { return Thread.sleep(forTimeInterval: seconds) }
+                let end = Date(timeIntervalSinceNow: seconds)
+                while Date() < end { RunLoop.main.run(mode: .modalPanel, before: end) }
+            }
         case "debug.drop_agent_usage":
             // Tests only: the pane's agent usage goes as when a report without a pid gets too old
             // (`unwatchedAgentTimeout`): the agent may still run, the pane still remembers its session.
@@ -941,6 +947,9 @@ extension APIServer {
             // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))
             let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+            if let press = try params.string("press") { // `changes`, `pull_request` or `row`, as a click
+                guard (press == "row" ? sidebar?.debugClickRow(workspaceID: workspace.id) : sidebar?.debugPress(press, workspaceID: workspace.id)) == true else { throw RPCError.notFound("\(press) cannot be pressed") }
+            }
             guard let shown = sidebar?.debugRow(workspaceID: workspace.id) else {
                 throw RPCError.notFound("no sidebar row for \(workspace.id)")
             }

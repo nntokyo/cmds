@@ -36,17 +36,27 @@ public enum HangWatchdogPolicy {
         return "hang-\(formatter.string(from: date)).txt"
     }
 
-    /// The samples to delete so that `keep` stay (oldest first by name); other files are left alone.
-    public static func filesToDelete(_ names: [String], keep: Int = keep) -> [String] {
-        let samples = names.filter { $0.hasPrefix("hang-") && $0.hasSuffix(".txt") }.sorted()
-        return Array(samples.dropLast(keep))
+    /// The sample of a stall that is no hang yet (`MainThreadStalls.sampleAfter`); it gets the hang's name when it lasts on.
+    public static func stallFileName(at date: Date, timeZone: TimeZone = .current) -> String {
+        "stall-" + fileName(at: date, timeZone: timeZone).dropFirst("hang-".count)
     }
 
-    /// A line of `hangs.log`: when it started, how long it lasted (nil: not over when cmds quit), the sample.
-    public static func logLine(startedAt: Date, duration: TimeInterval?, file: String?) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.timeZone = .current
-        let length = duration.map { "\(Int($0.rounded())) s" } ?? "not over"
-        return "\(formatter.string(from: startedAt))\t\(length)\t\(file ?? "-")\n"
+    /// Take a sample of a stall now: long enough, none taken in it yet, and no sample of any kind lately.
+    public static func shouldSampleStall(blockedFor: TimeInterval, sampledThisHang: Bool, lastSampleAt: Date?, now: Date) -> Bool {
+        guard blockedFor >= MainThreadStalls.sampleAfter, !sampledThisHang else { return false }
+        return lastSampleAt.map { now.timeIntervalSince($0) >= minGapBetweenRecords } ?? true
+    }
+
+    /// The samples to delete so that `keep` stay of the hangs and as many of the short stalls, so these never push out a hang
+    /// (oldest first by name); other files are left alone.
+    public static func filesToDelete(_ names: [String], keep: Int = keep) -> [String] {
+        ["hang-", "stall-"].flatMap { prefix in
+            names.filter { $0.hasPrefix(prefix) && $0.hasSuffix(".txt") }.sorted().dropLast(keep)
+        }
+    }
+
+    /// The line of `hangs.log` written with a sample, while it is not over (the end: `MainThreadStalls.logLine`).
+    public static func logLine(startedAt: Date, file: String) -> String {
+        "\(MainThreadStalls.time(startedAt))\tnot over\t\(file)\n"
     }
 }

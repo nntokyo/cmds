@@ -264,6 +264,7 @@ enum MainMenu {
         menu.addItem(item("Rename Workspace…", #selector(CommandRouter.renameWorkspace(_:)), "r", [.command, .shift], target: router))
         menu.addItem(item("Run Project Commands", #selector(CommandRouter.runProjectCommands(_:)), "", target: router))
         menu.addItem(item("Environment Variables…", #selector(CommandRouter.editWorkspaceEnvironment(_:)), "", target: router))
+        menu.addItem(item("Show Changes", #selector(CommandRouter.showChanges(_:)), "", target: router))
         menu.addItem(.separator())
         // Order and groups (#525). ⌃⌥⌘↑/↓: ⌥⌘ arrows focus panes, ⌥⇧⌘ swap them, ⌃⇧⌘ move tiles; window managers
         // take ⌃⌥⌘←/→ only.

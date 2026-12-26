@@ -221,6 +221,60 @@ final class WorktreeTests: XCTestCase {
         XCTAssertTrue(unchanged.contains("\n# No commits since origin/master.\n\n# No changes in the working tree"), unchanged)
     }
 
+    /// The number in the sidebar and the diff it opens agree (#1356).
+    func testUncommittedChangesAreWhatTheSidebarCounts() throws {
+        let record = try create("uncommitted")
+        for name in ["old.txt", "gone.txt", "staged.txt"] { try write(name, "one\ntwo\nthree\n\(name)\n", in: record.path) }
+        try commit("add files", in: record.path)
+        func check(_ count: Int, file: StaticString = #filePath, line: UInt = #line) throws -> String {
+            let status = try Git.checkedOutput(GitSummary.statusArguments, in: record.path).stdout
+            XCTAssertEqual(GitSummary.parse(status)?.changes, count, file: file, line: line)
+            let text = try Worktrees.uncommittedChanges(in: record.path).text
+            XCTAssertTrue(text.hasPrefix("# Uncommitted changes in \(record.path) (uncommitted): \(count)\n"), text, file: file, line: line)
+            XCTAssertEqual(text.components(separatedBy: "\ndiff --git ").count - 1, count, text, file: file, line: line)
+            return text
+        }
+        let none = try check(0)
+        XCTAssertTrue(none.hasSuffix("# No uncommitted changes.\n") && !none.contains("add files"), "what is committed is not in it")
+        try write("README.md", "hello\nunstaged\n", in: record.path)
+        try write("staged.txt", "staged\n", in: record.path)
+        try git(["add", "staged.txt"], in: record.path)
+        try write("untracked.txt", "u\n", in: record.path)
+        try git(["mv", "old.txt", "new.txt"], in: record.path)
+        try git(["rm", "--quiet", "gone.txt"], in: record.path)
+        // Whatever the person's git settings say.
+        try git(["config", "diff.renames", "false"], in: record.path)
+        // Another repository in an untracked folder counts as one, and is named.
+        let nested = record.path + "/nested"
+        try FileManager.default.createDirectory(atPath: nested, withIntermediateDirectories: true)
+        try git(["init", "--quiet"], in: nested)
+        try write("in.txt", "i\n", in: nested)
+        try git(["add", "."], in: nested)
+        try git(["commit", "--quiet", "-m", "nested"], in: nested)
+        let other = try Worktrees.uncommittedChanges(in: record.path).text
+        XCTAssertTrue(other.contains("(uncommitted): 6\n") && other.contains("# Untracked, not shown: nested/\n"), other)
+        try FileManager.default.removeItem(atPath: nested)
+        let text = try check(5)
+        for part in ["+unstaged", "+staged", "+++ b/untracked.txt", "rename to new.txt", "deleted file"] { XCTAssertTrue(text.contains(part), part) }
+    }
+
+    /// The sidebar counts in the working directory, also when a pane of the workspace has left the worktree cmds created.
+    func testUncommittedChangesAreThoseOfTheWorkingDirectory() {
+        XCTAssertEqual(Worktrees.folderToCompare(uncommitted: true, worktree: "/w", workingDirectory: "/main"), "/main")
+        XCTAssertEqual(Worktrees.folderToCompare(uncommitted: false, worktree: "/w", workingDirectory: "/main"), "/w")
+        XCTAssertEqual(Worktrees.folderToCompare(uncommitted: false, worktree: nil, workingDirectory: "/main"), "/main")
+    }
+
+    func testUncommittedChangesBeforeTheFirstCommit() throws {
+        let new = (repo as NSString).deletingLastPathComponent + "/new-repo"
+        try FileManager.default.createDirectory(atPath: new, withIntermediateDirectories: true)
+        try git(["init", "--quiet"], in: new)
+        try write("a.txt", "a\n", in: new)
+        try git(["add", "a.txt"], in: new)
+        let text = try Worktrees.uncommittedChanges(in: new).text
+        XCTAssertTrue(text.contains("+++ b/a.txt"), text)
+    }
+
     // MARK: - Remove
 
     func testRemovalIsRefusedWhileWorkCouldBeLost() throws {

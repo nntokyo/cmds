@@ -53,4 +53,13 @@ final class PullRequestSummaryTests: XCTestCase {
         XCTAssertEqual(summary.passed, 1)
         XCTAssertEqual(summary.pending, 1)
     }
+
+    /// Only a web page is opened from the sidebar (#1356).
+    func testOnlyAnHTTPSPageIsOpened() {
+        func page(_ url: String?) -> String? { PullRequestSummary(number: 1, state: .open, url: url).page?.absoluteString }
+        XCTAssertEqual(page("https://github.com/a/b/pull/1"), "https://github.com/a/b/pull/1")
+        for url in [nil, "", "http://github.com/a/b/pull/1", "file:///etc/hosts", "javascript:alert(1)", "ssh://host", "https://", "github.com/a"] {
+            XCTAssertNil(page(url), url ?? "nil")
+        }
+    }
 }

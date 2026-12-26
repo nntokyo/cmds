@@ -70,6 +70,7 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
         // Last of the files commands, away from the others.
         .init(action: #selector(CommandRouter.filesMoveToTrash(_:)), symbol: "trash", kinds: [.files]),
         .init(action: #selector(CommandRouter.exportScrollback(_:)), symbol: "square.and.arrow.down", kinds: [.terminal]),
+        .init(action: #selector(CommandRouter.showChanges(_:)), symbol: "plus.forwardslash.minus", kinds: [.terminal]),
         .init(action: #selector(CommandRouter.find(_:)), symbol: "magnifyingglass", kinds: [.terminal, .browser]),
         .init(action: #selector(CommandRouter.toggleZoom(_:)), symbol: "arrow.up.left.and.arrow.down.right",
               onSymbol: "arrow.down.right.and.arrow.up.left", kinds: any),

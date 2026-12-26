@@ -13,12 +13,18 @@ private final class SidebarTableView: NSTableView {
     /// A drag left the table or ended (hides the "cannot reorder" hint).
     var onDragExit: (() -> Void)?
     var didBeginDrag = false
+    #if DEBUG
+    var debugMouseDownReturned: (() -> Void)?
+    #endif
 
     override func mouseDown(with event: NSEvent) {
         mouseDownRow = row(at: convert(event.locationInWindow, from: nil))
         didBeginDrag = false
         // NSTableView tracks the mouse until it is released or a drag starts.
         super.mouseDown(with: event)
+        #if DEBUG
+        debugMouseDownReturned?()
+        #endif
         onMouseDownEnded?(!didBeginDrag && NSApp.currentEvent?.type == .leftMouseUp)
     }
 
@@ -275,10 +281,26 @@ final class SidebarViewController: NSViewController {
             do { try controller.showGroup(name) } catch { report(error) }
             return
         }
-        guard let row = deferredClickRow else { return }
+        guard let row = deferredClickRow else {
+            // The workspace shown already: only its pane that asks something is of interest (#1355).
+            if wasClick, NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true,
+               let id = rows[safe: tableView.mouseDownRow]?.workspaceID, let workspace = controller.workspace(id: id),
+               controller.isTiling ? controller.tiledWorkspaceIDs.contains(id) : id == controller.selectedWorkspaceID,
+               let asking = controller.paneThatAsks(in: workspace) {
+                try? controller.focusPane(id: asking)
+            }
+            return
+        }
         deferredClickRow = nil
-        guard wasClick, rows[safe: row]?.workspaceID != nil else { return }
-        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        guard wasClick, let id = rows[safe: row]?.workspaceID else { return }
+        // Chosen before the workspace is shown, which clears the mark of its focused pane.
+        let asking = controller.workspace(id: id).flatMap(controller.paneThatAsks)
+        if let asking, !controller.isTiling {
+            try? controller.focusPane(id: asking)
+        } else {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            if let asking { try? controller.focusPane(id: asking) }
+        }
     }
 
     init(controller: AppController) {
@@ -915,6 +937,42 @@ final class SidebarViewController: NSViewController {
         return cell.debugRow()
     }
 
+    /// For `debug.sidebar_row` `press: row`: a plain click on the row, by the table's own way (#1355). The events go to the table only: the
+    /// window and the app stay where they are.
+    /// The table stops following the mouse at once when no real button is down: the release is then taken from the queue here.
+    func debugClickRow(workspaceID: String) -> Bool {
+        updateRowsIfStale()
+        guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }), let window = tableView.window else { return false }
+        let box = tableView.rect(ofRow: row), location = tableView.convert(NSPoint(x: box.minX + 40, y: box.minY + 8), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
+            NSApp.postEvent(event, atStart: false)
+        }
+        // Taken from the queue, so that it is the app's current event, as with the mouse.
+        guard let down = NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(1), inMode: .eventTracking, dequeue: true) else { return false }
+        tableView.debugMouseDownReturned = { [weak self] in
+            guard let self else { return }
+            // Without a real button held down NSTableView returns before it asks which rows to select: asked here, as it does for the mouse.
+            if deferredClickRow == nil, !self.tableView.selectedRowIndexes.contains(row) {
+                let picked = self.tableView(self.tableView, selectionIndexesForProposedSelection: IndexSet(integer: row))
+                if picked != tableView.selectedRowIndexes { tableView.selectRowIndexes(picked, byExtendingSelection: false) }
+            }
+            _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .eventTracking, dequeue: true)
+        }
+        defer { tableView.debugMouseDownReturned = nil }
+        tableView.mouseDown(with: down)
+        return true
+    }
+
+    /// For `debug.sidebar_row` `press`: the number of changes or the pull request of the row.
+    func debugPress(_ badge: String, workspaceID: String) -> Bool {
+        updateRowsIfStale()
+        guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }),
+              let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? WorkspaceCellView else { return false }
+        return cell.debugPress(badge)
+    }
+
     /// For `debug.sidebar_port`: clicks port `index` in the workspace's row (expanded sidebar). Returns the port opened.
     func debugClickPort(workspaceID: String, index: Int) -> Int? {
         updateRowsIfStale()
@@ -1170,6 +1228,15 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
         let cell = tableView.makeView(withIdentifier: WorkspaceCellView.identifier, owner: nil) as? WorkspaceCellView
             ?? WorkspaceCellView()
         cell.onClose = { [weak self] id in self?.confirmClose(workspaceID: id) }
+        cell.onShowUncommitted = { [weak self] id in
+            guard let self else { return }
+            ShowChangesAction.run(workspaceID: id, uncommitted: true, controller: self.controller, window: self.view.window)
+        }
+        cell.onOpenPullRequest = { [weak self] id in
+            // Only https (`PullRequestSummary.page`), in the default browser, where people are signed in to GitHub.
+            guard let page = self?.controller.workspace(id: id)?.pullRequest?.page else { return }
+            NSWorkspace.shared.open(page)
+        }
         cell.onOpenPort = { [weak self] id, port in self?.controller.openPort(port, workspaceID: id) }
         cell.indent = indent(of: workspace)
         cell.configure(with: workspace, index: globalIndex(of: workspace))
@@ -1213,8 +1280,9 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
               let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type),
               event.modifierFlags.intersection([.command, .shift]).isEmpty else { return proposed }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let pane = self.controller.workspace(id: id)?.focusedPane else { return }
-            try? self.controller.focusPane(id: pane.id)
+            guard let self, let workspace = self.controller.workspace(id: id),
+                  let pane = self.controller.paneThatAsks(in: workspace) ?? workspace.focusedPane?.id else { return }
+            try? self.controller.focusPane(id: pane)
         }
         return tableView.selectedRowIndexes
     }

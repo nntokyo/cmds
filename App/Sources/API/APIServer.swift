@@ -38,7 +38,11 @@ final class APIServer {
                 }
             }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { PerfProbe.measure("api." + request.method) { self?.handle(request, from: connection) } }
+                MainActor.assumeIsolated {
+                    HangWatchdog.work(MainThreadStalls.apiWork(request.method)) {
+                        PerfProbe.measure(unrecorded: "api." + request.method) { self?.handle(request, from: connection) }
+                    }
+                }
             }
         }
         server.onClose = { [weak self] connection in

@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Click to open the pull request in the browser" : {
+      "comment" : "sidebar: tooltip of the pull request",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリックすると、プルリクエストをブラウザで開きます"
+          }
+        }
+      }
+    },
+    "Click to show the uncommitted changes" : {
+      "comment" : "sidebar: tooltip of the number of changes",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリックすると、コミットしていない変更を表示します"
+          }
+        }
+      }
+    },
     "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub." : {
       "comment" : "Send Feedback (#1352)",
       "localizations" : {

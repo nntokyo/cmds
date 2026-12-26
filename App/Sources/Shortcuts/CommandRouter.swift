@@ -123,6 +123,11 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     /// ⇧⌘P: CommandPalette over the main window.
     /// Workspace › Run Project Commands: the workspace's `.cmds.json` (AppController+ProjectFile).
     @objc func runProjectCommands(_ sender: Any?) { controller.runProjectCommandsFromMenu() }
+    /// Workspace › Show Changes, also a button of the title bar: the selected workspace compared with its base.
+    @objc func showChanges(_ sender: Any?) {
+        guard let id = controller.selectedWorkspaceID else { return }
+        ShowChangesAction.run(workspaceID: id, controller: controller, window: windowController?.window)
+    }
     /// Workspace › Environment Variables…: the selected workspace's variables (AppController+WorkspaceEnvironment).
     @objc func editWorkspaceEnvironment(_ sender: Any?) { controller.editWorkspaceEnvironmentFromMenu() }
 
@@ -139,7 +144,10 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
 
     // MARK: Workspace
 
-    @objc func selectWorkspace(_ sender: NSMenuItem) { controller.selectWorkspace(at: sender.tag) }
+    @objc func selectWorkspace(_ sender: NSMenuItem) {
+        let event = NSApp.currentEvent
+        controller.workspaceNumberPressed(sender.tag, isRepeat: event?.type == .keyDown && event?.isARepeat == true)
+    }
     @objc func nextWorkspace(_ sender: Any?) { controller.selectAdjacentWorkspace(offset: 1) }
     @objc func previousWorkspace(_ sender: Any?) { controller.selectAdjacentWorkspace(offset: -1) }
     @objc func renameWorkspace(_ sender: Any?) { windowController?.sidebar.promptRename() }
@@ -820,6 +828,9 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             return controller.canMoveActiveTile
         case #selector(selectWorkspace(_:)):
             return controller.workspaces.indices.contains(menuItem.tag)
+        case #selector(showChanges(_:)):
+            // Only in a repository, as far as is known: the summary comes with the branch.
+            return controller.selectedWorkspace.map { !$0.isRemote && $0.gitSummary != nil } ?? false
         case #selector(jumpToAttention(_:)):
             return controller.attentionCount > 0
         case #selector(toggleConsole(_:)):
