@@ -132,11 +132,16 @@ public enum BrowserPasswords {
         // Buttons that do something else with a password: a new account, closing one, changing it, paying, an eye.
         const cmdsOtherUse = (label) => /登録(?!済)|新規|作成|削除|退会|解約|解除|変更|更新|保存|再設定|購入|支払|決済|振込|送金|注文|申し?込|連携|停止|許可|同意する|忘れ|できない|お困り|表示|検索|キャンセル|戻る|ログアウト|\b(sign.?up|register|create|join|delet\w*|remov\w*|clos\w*|deactivat\w*|cancel|change|update|save|reset|pay\w*|purchase|buy|order|transfer|authorize|forg[eo]t|show|hide|reveal|back|search|help|(log|sign).?out)\b/i.test(label);
         const cmdsBare = (label) => label.replace(/[^\p{L}\p{N} ]/gu, "").trim();
+        // Says itself that it signs in, so it does nothing else.
+        const cmdsNamesSignIn = (b) => {
+          const all = cmdsLabels(b).join(" ");
+          return !cmdsOtherWay(all) && !cmdsOtherUse(all) && /ログイン|ログオン|サインイン|\b(log|sign).?[io]n\b/i.test(all);
+        };
         // Words any button may have ("confirm") count only when the button says nothing else.
         const cmdsSaysSignIn = (b) => {
           const labels = cmdsLabels(b), all = labels.join(" ");
           if (!all || cmdsOtherWay(all) || cmdsOtherUse(all)) return false;
-          return /ログイン|ログオン|サインイン|\b(log|sign).?[io]n\b/i.test(all)
+          return cmdsNamesSignIn(b)
             || /^((パスワード|本人)を?)?(確認|認証|送信|続ける|続行|次へ|進む)(する)?$|^(確認|同意)して(続ける|続行|次へ|進む)(する)?$|^(次へ|続けて)進む$|^メール(アドレス)?で(続ける|続行)(する)?$|^continue with (e-?mail|password)$|^(continue|next|submit|confirm|verify)( (your )?password)?$/i.test(cmdsBare(labels[0]));
         };
         const cmdsOnlySaysSignIn = (b) => cmdsSaysSignIn(b) && /^(ログイン|ログオン|サインイン)(する)?$|^(log|sign).?[io]n$/i.test(cmdsBare(cmdsLabels(b)[0]));
@@ -181,6 +186,40 @@ public enum BrowserPasswords {
             if (user) return user;
           }
           return strict ? null : near(document, () => true);
+        };
+        // Deleting, paying or changing something: what a button that only says "Confirm" may confirm (#1348).
+        const cmdsNamesOtherMatter = (text) => /削除|消去|消す|抹消|取り?消|元に戻せ|退会|解約|解除|閉鎖|停止|無効|支払|決済|課金|請求|購入|注文|申し?込|振り?込|送金|入金|出金|引き?出|譲渡|寄付|チャージ|追加|変更|更新|再設定|\b(delet\w*|eras\w*|wip(e|ing)|destroy\w*|permanent(ly)?|irreversibl\w*|undone|remov(e|es|ing|al)|clos(e|es|ing|ure)|deactivat\w*|disabl\w*|terminat\w*|cancel\w*|revok\w*|pay|pays|paying|payments?|payouts?|purchas\w*|buy|buying|orders?|checkout|billing|charg(e|es|ing)|refund\w*|renew\w*|upgrad\w*|downgrad\w*|(un)?subscri\w*|donat\w*|transfer\w*|withdraw\w*|chang(e|es|ing)|updat(e|es|ing)|reset\w*|edit|editing|add|adding)\b/i
+          .test(text.replace(/in order to\b/gi, " "));
+        // Whether the page of `field` is about such a matter: its title and headings, and the text around the field. Not links and
+        // buttons (a password step has "Change password" too), nor the page's footer, menus and other forms.
+        const cmdsOtherMatter = (field) => {
+          const beside = (el, parts) => {
+            for (let part = el.closest(parts); part; part = part.parentElement?.closest(parts)) if (!part.contains(field)) return true;
+            return false;
+          };
+          const elsewhere = "footer, nav, form, [role=contentinfo], [role=navigation]";
+          const drawn = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+          const get = (el, name) => Element.prototype.getAttribute.call(el, name); // a field named "title" hides the property
+          const named = (el) => [get(el, "aria-label"), get(el, "title"), get(el, "alt"),
+            ...(get(el, "aria-labelledby") || "").split(/\s+/).map((id) => id && document.getElementById(id)?.textContent)];
+          const said = [document.querySelector("title")?.textContent];
+          for (const h of document.querySelectorAll("h1, h2, h3, h4, h5, h6, legend, [role=heading]")) {
+            if (beside(h, elsewhere) || !(drawn(h) || [...h.querySelectorAll("*")].some(drawn))) continue;
+            said.push(h.innerText, h.textContent, ...named(h), ...[...h.querySelectorAll("img, [aria-label]")].flatMap(named));
+          }
+          for (let el = field; el; el = el.parentElement) said.push(...named(el));
+          const root = field.closest("dialog, [role=dialog], [role=alertdialog], main, [role=main]") || document.body;
+          const range = document.createRange(), pieces = [];
+          for (const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); walker.nextNode();) {
+            const node = walker.currentNode, el = node.parentElement;
+            if (!node.data.trim() || !el || el.closest("a, button, [role=button], [role=link], select, textarea, script, style, noscript")) continue;
+            if (beside(el, elsewhere + ", dialog, [role=dialog], [role=alertdialog]")) continue;
+            range.selectNodeContents(node);
+            if (range.getClientRects().length && getComputedStyle(el).visibility !== "hidden") pieces.push(node.data);
+          }
+          // Both ways: a word may be split over elements, and two words may touch without a space between them.
+          said.push(pieces.join(""), pieces.join(" "));
+          return said.some((text) => typeof text === "string" && cmdsNamesOtherMatter(text.replace(/\s+/g, " ")));
         };
         const cmdsLoneUserField = (scope) => cmdsTextInputs(scope).find((i) =>
           /username|email/.test(i.autocomplete || "") || (i.getAttribute("type") || "") === "email");
@@ -279,16 +318,21 @@ public enum BrowserPasswords {
         /// The page's own script did not take the form, which would have put the password in the page's address. The form was
         /// stopped; a script of the page may have sent something by itself.
         case notReady
+        /// The page is about deleting, paying or changing something, and the button does not say that it signs in (#1348).
+        case otherMatter
     }
 
-    /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username` and `password`: an agent's sign-in
-    /// (`browser_sign_in`, #510, #1343). Nobody looks before it is sent, so it never guesses: one sign-in form, sent to the
-    /// page's own site by the sign-in's own button, and the password never in an address. Returns
-    /// `{user, password, submitted: true}` or `{problem, filled}` (`SignInProblem`; `filled`: something had been typed in, so
-    /// the page may still draw it again: `clearPassword`).
-    public static let signInScript = #"""
-        if (location.origin !== origin) return { problem: "wrongSite" };
-        \#(helpers)
+    /// Words of a page for the permission sheet: one line, short, without characters that are not seen or turn the text around.
+    public static func sheetText(_ text: String?) -> String {
+        let seen = String(String.UnicodeScalarView((text ?? "").unicodeScalars.map {
+            [.control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned].contains($0.properties.generalCategory) ? " " : $0
+        }))
+        let line = seen.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.count <= 80 ? line : line.prefix(79) + "…"
+    }
+
+    /// Shared by the two scripts below: the one sign-in form of the page and the button that would be pressed. Changes nothing.
+    private static let signInForm = #"""
         const isNew = (p) => /new-password/.test(p.autocomplete || "");
         const all = cmdsPasswordFields(document);
         // One password field in its form, and not one for a new password: signing in, or confirming the password.
@@ -301,11 +345,6 @@ public enum BrowserPasswords {
         const field = pw || user;
         if (!field) return { problem: "noForm" };
         const form = field.form, scope = cmdsScope(field);
-        // A user name the page shows and nobody can change (not a masked one, a***@…).
-        const fixed = user ? (user.readOnly ? user : null) : [...scope.querySelectorAll("input:disabled")].find((i) =>
-          cmdsShown(i) && cmdsIsText(i) && cmdsNamesUser(i));
-        if (fixed && fixed.value && username && !/[*•]/.test(fixed.value) && fixed.value.trim().toLowerCase() !== username.toLowerCase())
-          return { problem: "otherAccount" };
         const attribute = (el, name) => el ? Element.prototype.getAttribute.call(el, name) : null;
         // The button that says it signs in, else the form's one button that says nothing (beside other ways to sign in). A form whose buttons say
         // something else (a new account, closing one) is not sent; one without any button is.
@@ -317,8 +356,38 @@ public enum BrowserPasswords {
           sendable = !!form && !buttons.length;
           return own.find(cmdsOnlySaysSignIn) || own.find(cmdsSaysSignIn) || (silent.length === 1 && own.every((b) => b === silent[0] || cmdsOtherWay(cmdsLabels(b).join(" "))) && silent[0]) || buttons.find(cmdsOnlySaysSignIn) || buttons.find(cmdsSaysSignIn) || null;
         };
+        // A button that signs in does only that; any other one, or none, confirms what the page is about.
+        const otherMatter = () => !(button && cmdsNamesSignIn(button)) && cmdsOtherMatter(field);
+        const label = () => button ? cmdsLabels(button)[0] || "" : null;
         let button = findButton();
         if (!button && !sendable) return { problem: "noButton" };
+        if (otherMatter()) return { problem: "otherMatter" };
+        """#
+
+    /// Body for `callAsyncJavaScript` in `worldName` with `origin`: what `signInScript` would press, for the permission sheet
+    /// (#1348). Returns `{button}` (its words; null: the form has none) or `{problem}`.
+    public static let signInPreviewScript = #"""
+        if (location.origin !== origin) return { problem: "wrongSite" };
+        \#(helpers)
+        \#(signInForm)
+        return { button: label() };
+        """#
+
+    /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username`, `password` and `named` (the words of the button the
+    /// person was shown, null: none): an agent's sign-in (`browser_sign_in`, #510, #1343). Nobody looks before it is sent, so it
+    /// never guesses: one sign-in form, sent to the page's own site by the sign-in's own button, and the password never in an
+    /// address. Returns
+    /// `{user, password, submitted: true}` or `{problem, filled}` (`SignInProblem`; `filled`: something had been typed in, so
+    /// the page may still draw it again: `clearPassword`).
+    public static let signInScript = #"""
+        if (location.origin !== origin) return { problem: "wrongSite" };
+        \#(helpers)
+        \#(signInForm)
+        // A user name the page shows and nobody can change (not a masked one, a***@…).
+        const fixed = user ? (user.readOnly ? user : null) : [...scope.querySelectorAll("input:disabled")].find((i) =>
+          cmdsShown(i) && cmdsIsText(i) && cmdsNamesUser(i));
+        if (fixed && fixed.value && username && !/[*•]/.test(fixed.value) && fixed.value.trim().toLowerCase() !== username.toLowerCase())
+          return { problem: "otherAccount" };
         // Where the form goes. Read as attributes: a field named "action" hides the property.
         const runsScript = () => /^\s*javascript:/i.test(attribute(button, "formaction") || attribute(form, "action") || "");
         const staysHere = () => [attribute(form, "action"), attribute(button, "formaction")].every((to) => {
@@ -329,11 +398,16 @@ public enum BrowserPasswords {
         const before = user ? user.value : "";
         const methods = []; // changed below: [element, attribute, value before]
         const refuse = (problem) => {
+          // Emptied before the method is back, and every field before the first event: a page may send its form on one.
+          const clear = (i) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, "");
+          const held = pw ? [...new Set([pw, ...cmdsHolding(password)])] : [];
+          held.forEach(clear);
+          held.forEach((i) => cmdsSet(i, ""));
+          if (user && !user.readOnly && user.value !== before) cmdsSet(user, before);
+          if (pw) cmdsHolding(password).forEach(clear); // put back by the page
           for (const [el, name, value] of methods) {
             if (value === null) Element.prototype.removeAttribute.call(el, name); else Element.prototype.setAttribute.call(el, name, value);
           }
-          if (pw) [pw, ...cmdsHolding(password)].forEach((i) => cmdsSet(i, ""));
-          if (user && !user.readOnly && user.value !== before) cmdsSet(user, before);
           return { problem, filled: true };
         };
         window.__cmdsAgain?.disconnect(); // the watch of an earlier sign-in
@@ -351,6 +425,9 @@ public enum BrowserPasswords {
         if (!field.isConnected || field.form !== form || (pw && pw.value !== password)) return refuse("notAccepted");
         if (!button && !sendable) return refuse("noButton");
         if (button && off(button)) return refuse("notAccepted");
+        // The person allowed the button they were shown.
+        if (label() !== named && !(button && cmdsNamesSignIn(button))) return refuse("notAccepted");
+        if (otherMatter()) return refuse("otherMatter");
         if (form && !staysHere()) return refuse("otherSite");
         let left = false;
         if (form && pw) {

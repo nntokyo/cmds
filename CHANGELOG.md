@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Browser (#1348): an agent's sign-in with a saved password (`browser_sign_in`) also presses buttons that say only "Confirm" or
+  "Continue", because many sign-ins have one. On a page about deleting an account, paying or changing something, that could have
+  confirmed it. cmds now reads the page's title, its headings and the text around the form, and refuses such pages in English and
+  Japanese. The sheet that asks you names the page's title and the button that will be pressed.
+- Browser (#1348): when a sign-in is refused, the password is taken out of the page before anything of its form is put back, so a page
+  that sends its form at that moment cannot put the password in an address.
+
 ## [0.173.2] - 2026-12-26
 Mac only; no iPhone/iPad release.
 
