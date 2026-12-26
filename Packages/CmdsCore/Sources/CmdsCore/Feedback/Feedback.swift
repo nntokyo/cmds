@@ -64,7 +64,7 @@ public enum Feedback {
 
     /// The title made from the first line that says something.
     public static func title(from text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
+        let line = text.prefix(maxTextLength).split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
         return shortTitle(line)
     }
 
@@ -116,7 +116,7 @@ public enum Feedback {
         }
         // The part before "@" has at most 64 characters; without that limit a long run of letters takes seconds.
         add(#"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"#, .email)
-        add(#"(?<![A-Za-z0-9_`./@+\-])@[A-Za-z0-9][A-Za-z0-9\-]{0,38}"#, .mention)
+        add(#"(?<![A-Za-z0-9_`])@[A-Za-z0-9][A-Za-z0-9\-]{0,38}"#, .mention)
         add(#"(?:/Users/|/home/|~/)[^\s"'<>]*"#, .homeFolder)
         add(#"(?:パスワード|暗証番号|合言葉)\s*(?:は|が|[:：=＝])\s*\S+"#, .secret)
         add(#"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"#, .secret)

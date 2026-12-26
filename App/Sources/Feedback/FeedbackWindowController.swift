@@ -60,7 +60,7 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func ask(about found: [Feedback.Suspicion]) {
-        guard !found.isEmpty, let window else { return model.send() }
+        guard !found.isEmpty, let window else { return go() }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "Post this text in public?", comment: "Send Feedback (#1352): the text may hold something private")
@@ -68,9 +68,14 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
                                        comment: "Send Feedback (#1352); argument: what was found, such as an e-mail address")
         alert.addButton(withTitle: String(localized: "Go Back", comment: "Send Feedback (#1352): change the text")).keyEquivalent = "\r"
         alert.addButton(withTitle: String(localized: "Send Anyway", comment: "Send Feedback (#1352)")).keyEquivalent = ""
-        alert.beginSheetModal(for: window) { [model] response in
-            if response == .alertSecondButtonReturn { model.send() }
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertSecondButtonReturn { self?.go() }
         }
+    }
+
+    /// Another text by now: looked at again.
+    private func go() {
+        if !model.send() { send() }
     }
 }
 
@@ -112,6 +117,10 @@ private struct FeedbackView: View {
         }
         .frame(minWidth: 620, minHeight: 500)
         .onAppear { focus = .text }
+        .onChange(of: model.isSending) { _, sending in
+            // The field lost the keyboard while it was off.
+            if !sending, tab == .write, !model.isLocked { focus = .text }
+        }
     }
 
     // MARK: New
@@ -243,6 +252,9 @@ private struct FeedbackView: View {
                 if let message = model.message {
                     HStack {
                         Text(message.text).foregroundStyle(message.isProblem ? Color.red : Color.primary)
+                        if message.offersAgain {
+                            Button(String(localized: "Write as New", comment: "Send Feedback (#1352): the same text as a new one")) { model.writeAgain() }
+                        }
                         if let url = message.url { Link(String(localized: "Open on GitHub", comment: "Send Feedback (#1352)"), destination: url) }
                     }
                 } else {

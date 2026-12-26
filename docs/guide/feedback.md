@@ -46,6 +46,8 @@ opens and the text is on the clipboard: paste it as a comment.
 The text stays on your Mac. If cmds cannot tell whether it arrived, for example without a network, **My Feedback** shows *May not
 have arrived*. Press **Send** again (after a restart of cmds: **Edit** in **My Feedback**, then **Send**): cmds looks first and sends
 it only if it is not there. Until then the text cannot be changed; for something else press **Write Another**.
+After some days or weeks the lists cmds looks through may no longer go back so far. It then says so and sends nothing: look for the text on
+GitHub, and if it is not there, press **Write as New**.
 
 **My Feedback** lists your drafts and what was sent from this Mac. What went through the GitHub CLI has its number and, while the
 CLI is signed in, whether the issue is open or closed. What you continued in the browser is shown as *Opened in the browser*: cmds

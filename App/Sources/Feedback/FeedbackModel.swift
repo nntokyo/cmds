@@ -43,6 +43,8 @@ final class FeedbackModel: ObservableObject {
         var text: String
         var url: URL?
         var isProblem = false
+        /// Offers its text as a new one: cmds cannot find out whether this one arrived.
+        var offersAgain = false
     }
 
     private(set) var facts: Feedback.Facts
@@ -76,24 +78,31 @@ final class FeedbackModel: ObservableObject {
         return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
 
-    var hasText: Bool { !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var hasText: Bool { item.hasText }
     /// The complete text, as it is sent.
     var content: String { item.content(facts: facts) }
     /// While it is sent, and when it may have arrived: what is written then would be lost.
     var isLocked: Bool { isSending || item.isLocked }
-    var isCut: Bool { item.text.count > Feedback.maxTextLength }
+    var isCut: Bool { item.isCut }
 
     // MARK: Looking at the text
 
     private var lookTask: Task<Void, Never>?
     private var draftTask: Task<Void, Never>?
 
+    /// The look that runs now.
+    private var looking: Task<Preview?, Never>?
+    /// The text that `suspicionsNow` looked at: only this one is sent.
+    private var lookedAt: String?
+    /// One just made of a text that was opened in the browser: no draft until it is changed.
+    private var untouched: FeedbackItem?
+
     /// Off the main thread, since a pasted log takes a while: one at a time, for the text as it was last.
     private func textChanged() {
         lookTask?.cancel()
         lookTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled, let self, let preview = await Self.preview(item, facts: facts, issues: openIssues), !Task.isCancelled else { return }
+            guard !Task.isCancelled, let self, let preview = await lookAtText(), !Task.isCancelled else { return }
             self.preview = preview
         }
         // A crash loses two seconds of typing.
@@ -104,8 +113,14 @@ final class FeedbackModel: ObservableObject {
         }
     }
 
-    /// nil: cancelled.
-    nonisolated private static func preview(_ item: FeedbackItem, facts: Feedback.Facts, issues: [GitHubIssue]) async -> Preview? {
+    /// The text as it is when the look before it has ended. nil: cancelled.
+    private func lookAtText() async -> Preview? {
+        while let other = looking {
+            _ = await other.value
+            if looking == other { looking = nil }
+        }
+        guard !Task.isCancelled else { return nil }
+        let item = item, facts = facts, issues = openIssues
         let work = Task.detached(priority: .userInitiated) { () -> Preview? in
             var found = Set<Feedback.Suspicion>()
             func marked(_ text: String) -> AttributedString {
@@ -124,6 +139,7 @@ final class FeedbackModel: ObservableObject {
             let similar = Feedback.similar(to: item.shownTitle + "\n" + item.text.prefix(Feedback.maxTextLength), in: issues)
             return Task.isCancelled ? nil : Preview(title: title, body: body, suspicions: Feedback.Suspicion.allCases.filter(found.contains), similar: similar)
         }
+        looking = work
         return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
 
@@ -133,7 +149,13 @@ final class FeedbackModel: ObservableObject {
         isSending = true
         defer { isSending = false }
         lookTask?.cancel()
-        guard let now = await Self.preview(item, facts: facts, issues: openIssues) else { return nil }
+        var text: String, now: Preview?
+        repeat {
+            text = item.shownTitle + "\n" + content
+            now = await lookAtText()
+        } while now != nil && text != item.shownTitle + "\n" + content // an input method may still hand over its last letters
+        guard let now else { return nil }
+        lookedAt = text
         preview = now
         return now.suspicions
     }
@@ -142,15 +164,9 @@ final class FeedbackModel: ObservableObject {
 
     /// Keeps what was written (when the window closes or loses the keyboard, and before cmds quits).
     func keepDraft() {
-        guard !isLocked, item.state != .inBrowser else { return }
-        if hasText {
-            if log.items.first(where: { $0.id == item.id }) != item {
-                item.changedAt = Date()
-                log.put(item)
-            }
-        } else if log.item(id: item.id) != nil {
-            log.remove(id: item.id)
-        }
+        guard !isLocked, item != untouched else { return }
+        let kept = log.keepDraft(item)
+        if kept != item { item = kept }
         items = log.items
     }
 
@@ -163,12 +179,19 @@ final class FeedbackModel: ObservableObject {
 
     func edit(_ other: FeedbackItem) {
         guard !isSending, !other.isSent else { return }
-        keepDraft()
-        // The list may be older than what was just kept.
-        let latest = log.item(id: other.id) ?? other
-        item = latest.toEdit()
-        message = latest.state != .inBrowser ? nil
+        let opened = log.edit(other, leaving: item == untouched ? FeedbackItem() : item)
+        items = log.items
+        untouched = opened.wasInBrowser ? opened.item : nil
+        item = opened.item
+        message = !opened.wasInBrowser ? nil
             : Message(text: String(localized: "You opened this text in the browser before. Send it again only if you did not send it there.", comment: "Send Feedback (#1352)"))
+    }
+
+    /// The text of one that may have arrived, as a new one. The old one stays in the list.
+    func writeAgain() {
+        guard !isSending, item.state == .unsure else { return }
+        item = item.again()
+        message = nil
     }
 
     func delete(_ other: FeedbackItem) {
@@ -238,9 +261,17 @@ final class FeedbackModel: ObservableObject {
 
     // MARK: Sending
 
-    func send() {
-        guard !isSending, hasText else { return }
+    /// Sends what `suspicionsNow` looked at. False: the text is another one by now.
+    func send() -> Bool {
+        guard !isSending, hasText, way != .looking else { return true }
+        guard lookedAt == item.shownTitle + "\n" + content else { return false }
+        lookedAt = nil
         message = nil
+        go()
+        return true
+    }
+
+    private func go() {
         if way == .browser { return item.state == .unsure ? lookThenOpenInBrowser() : openInBrowser() }
         guard case .cli = way else { return }
         isSending = true
@@ -260,8 +291,11 @@ final class FeedbackModel: ObservableObject {
             case .failure(let failure):
                 self.item = items.first { $0.id == item.id } ?? item
                 // Signed out since the window opened, or the CLI is gone: the browser it is.
-                if failure == .notSent(.notSignedIn) || failure == .notSent(.notStarted) { way = .browser }
-                message = Message(text: Self.text(failure), isProblem: true)
+                switch failure {
+                case .notSent(.notSignedIn), .notSent(.notStarted), .unsure(.notSignedIn), .unsure(.notStarted): way = .browser
+                default: break
+                }
+                message = Self.problem(failure)
             }
         }
     }
@@ -276,16 +310,16 @@ final class FeedbackModel: ObservableObject {
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             let data = try? await URLSession.shared.data(for: request).0
             isSending = false
-            switch data.flatMap({ FeedbackSender.found(item, inPublic: $0) }) {
-            case .some(.some(let found)):
+            switch FeedbackSender.found(item, inPublic: data) {
+            case .success(let found?):
                 var sent = item
                 sent.state = found
                 log.put(sent)
                 items = log.items
                 self.item = FeedbackItem()
                 if case .sent(let number, let page) = found { tellSent(number, page, comment: item.commentOn != nil) }
-            case .some(.none): openInBrowser()
-            case .none: message = Message(text: Self.text(.unsure(.offline)), isProblem: true)
+            case .success(nil): openInBrowser()
+            case .failure(let failure): message = Self.problem(failure)
             }
         }
     }
@@ -298,6 +332,10 @@ final class FeedbackModel: ObservableObject {
             url: URL(string: page))
     }
 
+    private static func problem(_ failure: FeedbackSender.Failure) -> Message {
+        Message(text: text(failure), isProblem: true, offersAgain: failure == .tooOld)
+    }
+
     private static func text(_ failure: FeedbackSender.Failure) -> String {
         switch failure {
         case .notSent(let reason):
@@ -305,6 +343,8 @@ final class FeedbackModel: ObservableObject {
         case .unsure(let reason):
             IssuesBrowser.text(reason) + " " + String(localized: "It is not known whether the text arrived. It is kept; when you press Send again, cmds looks first and sends it only if it is not there.",
                                                       comment: "Send Feedback (#1352)")
+        case .tooOld:
+            String(localized: "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub.", comment: "Send Feedback (#1352)")
         case .notKept:
             String(localized: "The text could not be saved on this Mac, so nothing was sent.", comment: "Send Feedback (#1352)")
         }

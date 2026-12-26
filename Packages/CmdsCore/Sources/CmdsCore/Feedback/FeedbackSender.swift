@@ -16,6 +16,8 @@ public struct FeedbackSender: Sendable {
         case notSent(GitHubIssues.Failure)
         /// It may have arrived; the next try looks first.
         case unsure(GitHubIssues.Failure)
+        /// It may have arrived, and the lists of GitHub no longer go back to when it was sent: only the person can look.
+        case tooOld
         /// The text could not be handed over, or the draft not be kept: nothing was sent.
         case notKept
     }
@@ -45,12 +47,17 @@ public struct FeedbackSender: Sendable {
                 _ = keep(item)
                 return .success(item)
             case .success(nil): break
-            case .failure(let failure): return .failure(.unsure(failure))
+            case .failure(let failure): return .failure(failure)
             }
         }
+        let before = item
         item.state = .unsure
         item.sentAt = item.sentAt ?? Date()
-        guard keep(item) else { return .failure(.notKept) }
+        guard keep(item) else {
+            // In memory too: nothing went out, so it can still be changed.
+            _ = keep(before)
+            return .failure(.notKept)
+        }
         let repository = Feedback.repository
         let result = withFile(item.content(facts: facts)) { path in
             if let number = item.commentOn {
@@ -58,7 +65,7 @@ public struct FeedbackSender: Sendable {
             }
             return run(["issue", "create", "--repo", repository, "--title", item.shownTitle, "--body-file", path])
         }
-        func back() { item.state = .draft; _ = keep(item) }
+        func back() { item.state = .draft; item.sentAt = nil; _ = keep(item) } // an earlier try was looked for above
         switch result {
         case nil:
             back()
@@ -86,26 +93,26 @@ public struct FeedbackSender: Sendable {
     static let listLimit = 500
 
     /// The newest issues, whoever is signed in now, or the comments of the issue: not GitHub's search, which knows new ones only later.
-    private func find(_ item: FeedbackItem) -> Result<FeedbackItem.State?, GitHubIssues.Failure> {
+    private func find(_ item: FeedbackItem) -> Result<FeedbackItem.State?, Failure> {
         let arguments = if let number = item.commentOn {
             ["issue", "view", String(number), "--repo", Feedback.repository, "--json", "comments"]
         } else {
             ["issue", "list", "--repo", Feedback.repository, "--state", "all", "--limit", String(Self.listLimit), "--json", "number,url,body,createdAt"]
         }
         switch run(arguments) {
-        case .notStarted: return .failure(.notStarted)
-        case .timedOut: return .failure(.timedOut)
+        case .notStarted: return .failure(.unsure(.notStarted))
+        case .timedOut: return .failure(.unsure(.timedOut))
         case .finished(let status, let stdout, let stderr):
-            guard status == 0 else { return .failure(GitHubIssues.failure(stderr: stderr, status: status)) }
-            guard let answer = try? JSONSerialization.jsonObject(with: stdout) else { return .failure(.other("")) }
+            guard status == 0 else { return .failure(.unsure(GitHubIssues.failure(stderr: stderr, status: status))) }
+            guard let answer = try? JSONSerialization.jsonObject(with: stdout) else { return .failure(.unsure(.other(""))) }
             if let number = item.commentOn {
-                guard let comments = (answer as? [String: Any])?["comments"] as? [[String: Any]] else { return .failure(.other("")) }
+                guard let comments = (answer as? [String: Any])?["comments"] as? [[String: Any]] else { return .failure(.unsure(.other(""))) }
                 let mine = comments.first { ($0["body"] as? String)?.contains("(\(item.id))") == true }
                 return .success(mine.map { .sent(number: number, url: $0["url"] as? String ?? Self.url(number)) })
             }
-            guard let issues = answer as? [[String: Any]] else { return .failure(.other("")) }
+            guard let issues = answer as? [[String: Any]] else { return .failure(.unsure(.other(""))) }
             let mine = issues.first { ($0["body"] as? String)?.contains("(\(item.id))") == true }
-            if mine == nil, !Self.goesBack(issues, limit: Self.listLimit, key: "createdAt", to: item) { return .failure(.other("")) }
+            if mine == nil, !Self.goesBack(issues, limit: Self.listLimit, key: "createdAt", to: item) { return .failure(.tooOld) }
             return .success(mine.flatMap { issue in
                 (issue["number"] as? Int).map { .sent(number: $0, url: Self.url($0)) }
             })
@@ -128,16 +135,17 @@ public struct FeedbackSender: Sendable {
         return URL(string: "https://api.github.com/repos/\(Feedback.repository)/\(list)&direction=desc&per_page=\(publicLimit)")
     }
 
-    /// Whether `item` is in the answer of `publicLookURL`: where it is, `.some(nil)` when it is not there, nil when that is no answer.
-    public static func found(_ item: FeedbackItem, inPublic data: Data) -> FeedbackItem.State?? {
-        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+    /// Whether `item` is in the answer of `publicLookURL` (nil: there was none): where it is, or nil when it is not there.
+    public static func found(_ item: FeedbackItem, inPublic data: Data?) -> Result<FeedbackItem.State?, Failure> {
+        guard let data else { return .failure(.unsure(.offline)) }
+        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return .failure(.unsure(.other(""))) }
         guard let mine = list.first(where: { ($0["body"] as? String)?.contains("(\(item.id))") == true }) else {
-            return goesBack(list, limit: publicLimit, key: "created_at", to: item) ? .some(nil) : nil
+            return goesBack(list, limit: publicLimit, key: "created_at", to: item) ? .success(nil) : .failure(.tooOld)
         }
-        guard let number = item.commentOn ?? mine["number"] as? Int else { return nil }
+        guard let number = item.commentOn ?? mine["number"] as? Int else { return .failure(.unsure(.other(""))) }
         // Its page only as GitHub's own address for it.
         let page = (mine["html_url"] as? String).flatMap { $0.hasPrefix(url(number)) ? $0 : nil }
-        return .some(.sent(number: number, url: page ?? url(number)))
+        return .success(.sent(number: number, url: page ?? url(number)))
     }
 
     public static func url(_ number: Int) -> String { "https://github.com/\(Feedback.repository)/issues/\(number)" }

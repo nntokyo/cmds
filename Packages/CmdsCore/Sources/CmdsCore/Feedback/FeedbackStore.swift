@@ -48,11 +48,19 @@ public struct FeedbackItem: Codable, Equatable, Identifiable, Sendable {
 
     /// What "Edit" goes on with. One opened in the browser may have been sent there, which cmds cannot see: a new one with its text.
     public func toEdit() -> FeedbackItem {
-        guard state == .inBrowser else { return self }
-        return FeedbackItem(kind: kind, text: text, title: title, leftOut: leftOut, commentOn: commentOn)
+        state == .inBrowser ? again() : self
+    }
+
+    /// Its text as a new one, with a reference of its own.
+    public func again() -> FeedbackItem {
+        FeedbackItem(kind: kind, text: text, title: title, leftOut: leftOut, commentOn: commentOn)
     }
 
     public var isSent: Bool { if case .sent = state { true } else { false } }
+
+    // Read at every key: neither goes through the whole of a long log.
+    public var hasText: Bool { text.contains { !$0.isWhitespace } }
+    public var isCut: Bool { !text.dropFirst(Feedback.maxTextLength).isEmpty }
 
     /// The complete text that is sent.
     public func content(facts: Feedback.Facts) -> String {
@@ -128,6 +136,29 @@ public final class FeedbackLog: @unchecked Sendable {
 
     @discardableResult
     public func remove(id: String) -> Bool { change { $0.removeAll { $0.id == id } } }
+
+    /// Keeps what is being written, or removes it when nothing is left of it. Gives it back as it is kept now. What may be on GitHub, or
+    /// was given to the browser, stays as it went out.
+    public func keepDraft(_ item: FeedbackItem, now: Date = Date()) -> FeedbackItem {
+        guard item.state == .draft else { return item }
+        let old = self.item(id: item.id)
+        guard item.hasText else {
+            if old != nil { remove(id: item.id) }
+            return item
+        }
+        guard old != item else { return item }
+        var kept = item
+        kept.changedAt = now
+        put(kept)
+        return kept
+    }
+
+    /// Goes on with `other`, after what is being written was kept. `other` may be an older look at the same one.
+    public func edit(_ other: FeedbackItem, leaving current: FeedbackItem) -> (item: FeedbackItem, wasInBrowser: Bool) {
+        _ = keepDraft(current)
+        let latest = item(id: other.id) ?? other
+        return (latest.toEdit(), latest.state == .inBrowser)
+    }
 
     private func change(_ edit: (inout [FeedbackItem]) -> Void) -> Bool {
         lock.lock()

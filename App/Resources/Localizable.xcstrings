@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前のことなので、この文章が届いたかどうかを cmds では確かめられません。今回は何も送っていません。GitHub で探してください。"
+          }
+        }
+      }
+    },
+    "Write as New" : {
+      "comment" : "Send Feedback (#1352): the same text as a new one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい文章として書く"
+          }
+        }
+      }
+    },
     "Write Another" : {
       "comment" : "Send Feedback (#1352): keeps this text and starts an empty one",
       "localizations" : {

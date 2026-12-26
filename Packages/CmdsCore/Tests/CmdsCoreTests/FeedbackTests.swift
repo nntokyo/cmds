@@ -60,6 +60,7 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(kinds("パスワードは himitsu です"), [.secret])
         XCTAssertEqual(kinds("The password field is too small. 設定のパスワードの欄が小さい。"), [])
         XCTAssertEqual(kinds("ask @octocat about @types/node, not `@objc` or a@b"), [.mention, .mention])
+        XCTAssertEqual(kinds("-@octocat /@octocat .@octocat (@octocat"), [.mention, .mention, .mention, .mention])
         // What cmds adds itself is nothing to ask about.
         let item = FeedbackItem(text: "The sidebar jumps")
         XCTAssertEqual(kinds(item.content(facts: facts)), [])
@@ -72,6 +73,11 @@ final class FeedbackTests: XCTestCase {
         let start = ContinuousClock.now
         XCTAssertEqual(Feedback.findings(in: String(repeating: "a1", count: Feedback.maxTextLength / 2)).map(\.kind), [])
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+        // Pieces joined by "-", as in a list of identifiers: the rule for NAME=value took 23 s for half of it.
+        let pieces = ContinuousClock.now
+        _ = Feedback.findings(in: String(repeating: "a1b2-c3d4-", count: Feedback.maxTextLength / 10))
+        XCTAssertLessThan(ContinuousClock.now - pieces, .seconds(3))
+        XCTAssertEqual(Feedback.findings(in: String(repeating: "a-", count: 100) + "API_KEY=x1").map(\.kind), [.secret])
         XCTAssertEqual(Feedback.findings(in: String(repeating: "a", count: 100) + "@site.test").map(\.kind), [.email])
     }
 
@@ -96,12 +102,12 @@ final class FeedbackTests: XCTestCase {
             let date = ISO8601DateFormatter().string(from: sent.addingTimeInterval(seconds))
             return try JSONSerialization.data(withJSONObject: (0..<count).map { ["number": $0, "body": "", key: date] as [String: Any] })
         }
-        XCTAssertNil(FeedbackSender.found(item, inPublic: try list(100, key: "created_at", after: 60)))
-        XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(100, key: "created_at", after: -3600)), .some(nil))
-        XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(99, key: "created_at", after: 60)), .some(nil))
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(100, key: "created_at", after: 60)).failure, .tooOld)
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(100, key: "created_at", after: -3600)), .success(nil))
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(99, key: "created_at", after: 60)), .success(nil))
         let full = try list(FeedbackSender.listLimit, key: "createdAt", after: 60)
         let sender = FeedbackSender(run: { XCTAssertEqual($0[1], "list"); return .finished(status: 0, stdout: full, stderr: "") }, withFile: { _, _ in XCTFail("sent"); return nil })
-        XCTAssertEqual(sender.send(item, facts: facts) { _ in true }.failure, .unsure(.other("")))
+        XCTAssertEqual(sender.send(item, facts: facts) { _ in true }.failure, .tooOld)
     }
 
     // MARK: The browser
@@ -229,6 +235,7 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(send(&item, github).failure, .notSent(.notSignedIn))
         XCTAssertEqual(item.state, .draft)
         XCTAssertEqual(item.text, "x")
+        XCTAssertNil(item.sentAt, "nothing went out")
         github.takesFile = false
         XCTAssertEqual(send(&item, github).failure, .notKept)
         XCTAssertEqual(item.state, .draft)
@@ -237,6 +244,9 @@ final class FeedbackTests: XCTestCase {
         github.answer = .works
         let count = github.asked.count
         XCTAssertEqual(github.sender().send(item, facts: facts) { _ in false }.failure, .notKept)
+        var last: FeedbackItem?
+        _ = github.sender().send(item, facts: facts) { last = $0; return false }
+        XCTAssertEqual(last, item, "nothing went out: it can still be changed")
         XCTAssertEqual(github.asked.count, count)
     }
 
@@ -289,17 +299,47 @@ final class FeedbackTests: XCTestCase {
         XCTAssertFalse(FeedbackLog(url: url).put(item))
     }
 
+    /// The draft that is written, against the list, which may be older.
+    func testDraftsInTheLog() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("feedback-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let log = FeedbackLog(url: FeedbackStore.url(supportDirectory: folder))
+        let old = log.keepDraft(FeedbackItem(text: "old"))
+        var now = old
+        now.text = "old and new"
+        XCTAssertEqual(log.edit(old, leaving: now).item.text, "old and new", "Edit on the one that is open")
+        XCTAssertEqual(log.items.count, 1)
+        let kept = try XCTUnwrap(log.item(id: old.id))
+        XCTAssertEqual(log.keepDraft(kept, now: .distantFuture), kept, "nothing changed: not written again")
+        // What may have arrived is not written over, also by an older draft of it.
+        let unsure = FeedbackItem(text: "out", state: .unsure)
+        log.put(unsure)
+        var changed = unsure
+        changed.text = "changed"
+        _ = log.keepDraft(changed)
+        XCTAssertEqual(log.item(id: unsure.id)?.text, "out")
+        XCTAssertNotEqual(unsure.again().id, unsure.id)
+        XCTAssertEqual(unsure.again().state, .draft)
+        // Emptied: gone.
+        now.text = " \n"
+        _ = log.keepDraft(now)
+        XCTAssertNil(log.item(id: old.id))
+        XCTAssertFalse(FeedbackItem(text: " \n\t").hasText)
+        XCTAssertFalse(FeedbackItem(text: String(repeating: "x", count: Feedback.maxTextLength)).isCut)
+        XCTAssertTrue(FeedbackItem(text: String(repeating: "x", count: Feedback.maxTextLength + 1)).isCut)
+    }
+
     /// Without the GitHub CLI an attempt whose end is unknown is looked for in the public lists before the browser opens.
     func testAnEarlierAttemptIsFoundWithoutTheCLI() throws {
         var item = FeedbackItem()
         let issues = Data(#"[{"number":3,"body":null},{"number":4,"body":"x (\#(item.id))","html_url":"https://github.com/\#(Feedback.repository)/issues/4"}]"#.utf8)
-        XCTAssertEqual(FeedbackSender.found(item, inPublic: issues), .some(.sent(number: 4, url: FeedbackSender.url(4))))
-        XCTAssertEqual(FeedbackSender.found(FeedbackItem(), inPublic: issues), .some(nil), "not there")
-        XCTAssertNil(FeedbackSender.found(item, inPublic: Data(#"{"message":"rate limit"}"#.utf8)), "no answer is not the same as not there")
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: issues), .success(.sent(number: 4, url: FeedbackSender.url(4))))
+        XCTAssertEqual(FeedbackSender.found(FeedbackItem(), inPublic: issues), .success(nil), "not there")
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: Data(#"{"message":"rate limit"}"#.utf8)).failure, .unsure(.other("")), "no answer is not the same as not there")
         XCTAssertEqual(FeedbackSender.publicLookURL(for: item)?.path(), "/repos/\(Feedback.repository)/issues")
         item.commentOn = 7
         let comments = Data(#"[{"body":"(\#(item.id))","html_url":"https://evil.test/"}]"#.utf8)
-        XCTAssertEqual(FeedbackSender.found(item, inPublic: comments), .some(.sent(number: 7, url: FeedbackSender.url(7))))
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: comments), .success(.sent(number: 7, url: FeedbackSender.url(7))))
         XCTAssertEqual(FeedbackSender.publicLookURL(for: item)?.path(), "/repos/\(Feedback.repository)/issues/comments")
     }
 
