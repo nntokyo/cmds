@@ -40,6 +40,8 @@ final class BrowserSignInScriptTests: XCTestCase {
     }
 
     private struct Outcome {
+        /// Why the person was not even asked.
+        var previewProblem: String?
         var problem: String?
         var submitted: Bool
         /// What the page's own scripts saw: `submit`, `click <id>`.
@@ -61,30 +63,37 @@ final class BrowserSignInScriptTests: XCTestCase {
         return page
     }
 
-    private func signIn(_ html: String, takes: Bool = false) async throws -> Outcome {
+    /// `meanwhile`: what the page does while the person is asked.
+    private func signIn(_ html: String, takes: Bool = false, meanwhile: String? = nil) async throws -> Outcome {
         let page = await page(html, takes: takes)
         // As the app does: the button the person is shown first.
         let seen = try await page.view.callAsyncJavaScript(BrowserPasswords.signInPreviewScript, arguments: ["origin": "https://site.test"],
                                                            in: nil, contentWorld: Self.world) as? [String: Any]
+        if let meanwhile { _ = try await page.view.callAsyncJavaScript(meanwhile, arguments: [:], in: nil, contentWorld: .page) }
         let answer = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
-            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": seen?["button"] ?? NSNull()], in: nil,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": seen?["button"] ?? NSNull(),
+                        "seen": seen?["place"] ?? ""], in: nil,
             contentWorld: Self.world) as? [String: Any]
         try await Task.sleep(for: .milliseconds(250)) // a form that is sent asks its navigation delegate a moment later
         let state = try await page.view.callAsyncJavaScript("""
             return { log: window.log, values: Object.fromEntries([...document.querySelectorAll("input[id]")].map((i) => [i.id, i.value])),
                      fields: [...document.querySelectorAll("input")].map((i) => i.value) };
             """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
-        return Outcome(problem: answer?["problem"] as? String, submitted: answer?["submitted"] as? Bool ?? false,
+        return Outcome(previewProblem: seen?["problem"] as? String, problem: answer?["problem"] as? String, submitted: answer?["submitted"] as? Bool ?? false,
                        log: state?["log"] as? [String] ?? [], values: state?["values"] as? [String: String] ?? [:],
                        fields: state?["fields"] as? [String] ?? [password],
                        sent: page.sent.map { "\($0.httpMethod ?? "") \($0.url?.absoluteString ?? "")" })
     }
 
     /// Several pages side by side: most of the time goes into waiting (a page not on screen gets its timers once a second).
-    private func assertRefused(_ pages: [(html: String, problem: BrowserPasswords.SignInProblem)], file: StaticString = #filePath, line: UInt = #line) async throws {
+    private func assertRefused(_ pages: [(html: String, problem: BrowserPasswords.SignInProblem)], beforeAsking: Bool = false, file: StaticString = #filePath, line: UInt = #line) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
             for page in pages {
-                group.addTask { @MainActor in self.assertRefused(try await self.signIn(page.html), page.problem, page.html, file: file, line: line) }
+                group.addTask { @MainActor in
+                    let outcome = try await self.signIn(page.html)
+                    if beforeAsking { XCTAssertEqual(outcome.previewProblem, page.problem.rawValue, "before the person is asked: \(page.html)", file: file, line: line) }
+                    self.assertRefused(outcome, page.problem, page.html, file: file, line: line)
+                }
             }
             try await group.waitForAll()
         }
@@ -107,7 +116,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         // A form that was stopped is as it was before.
         let stopped = await page("<form>\(fields)<button id=ok formmethod=get>Sign in</button></form>")
         _ = try await stopped.view.callAsyncJavaScript(BrowserPasswords.signInScript,
-            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull()], in: nil, contentWorld: Self.world)
+            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull(), "seen": ""], in: nil, contentWorld: Self.world)
         let methods = try await stopped.view.callAsyncJavaScript("return [document.forms[0].hasAttribute('method'), ok.getAttribute('formmethod')].join()",
                                                                  arguments: [:], in: nil, contentWorld: .page) as? String
         XCTAssertEqual(methods, "false,get")
@@ -185,7 +194,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         let fields = "<input type=password id=pw><button>Confirm</button>"
         try await assertRefused([
             ("<main><p>退会すると元に戻せません。</p><form method=post action=/x>\(fields)</form></main>", .otherMatter),
-            ("<form method=post action=/x><p>This will permanently de<b>lete</b> your data.</p>\(fields)</form>", .otherMatter),
+            ("<form method=post action=/x><p>This will de<b>lete</b> your data.</p>\(fields)</form>", .otherMatter),
             ("<form method=post action=/x><span>Hello</span><span>Payment</span><span>Total</span>\(fields)</form>", .otherMatter),
             ("<div style='display:contents'>Transfer to J. Doe</div><form method=post action=/x>\(fields)</form>", .otherMatter),
             ("<form method=post action=/x aria-label='Delete account'>\(fields)</form>", .otherMatter),
@@ -202,6 +211,70 @@ final class BrowserSignInScriptTests: XCTestCase {
         ])
     }
 
+    /// Only what the person can read on a button makes it one that signs in; what else it says must not name another matter.
+    func testAButtonsHiddenWordsDoNotMakeItASignIn() async throws {
+        func page(_ button: String) -> String { "<h1>Delete your account</h1><form method=post action=/x><input type=password id=pw>\(button)</form>" }
+        try await assertRefused(["<button value=login>Confirm</button>", "<button aria-label='Sign in'>Confirm</button>",
+                                 "<button title=ログイン>確認</button>"].map { (page($0), .otherMatter) }, beforeAsking: true)
+        try await assertRefused(["Disable two-step login", "Revoke sign-in", "2段階ログインを無効にする", "ログイン履歴を消去"]
+            .map { (page("<button>\($0)</button>"), .noButton) }
+            + [("<form method=post action=/x><input type=password id=pw><button aria-label='Erase all data'>Continue</button></form>", .noButton),
+               ("<form method=post action=/x><input type=password id=pw><button><img alt=退会する width=20 height=20></button></form>", .noButton)], beforeAsking: true)
+    }
+
+    /// A button whose words are a text beside it.
+    func testAButtonNamedByATextBesideIt() async throws {
+        func form(_ words: String) -> String {
+            "<form method=post action=/in><input type=password id=pw><span><input type=submit value='' aria-labelledby=t><span id=t>\(words)</span></span></form>"
+        }
+        for words in ["Continue", "次に進む", "Sign in"] {
+            let page = await page(form(words))
+            let seen = try await page.view.callAsyncJavaScript(BrowserPasswords.signInPreviewScript, arguments: ["origin": "https://site.test"],
+                                                               in: nil, contentWorld: Self.world) as? [String: Any]
+            XCTAssertEqual(seen?["button"] as? String, words)
+            let sent = try await signIn(form(words))
+            XCTAssertEqual(sent.sent, ["POST https://site.test/in"], words)
+        }
+        try await assertRefused([(form("Delete my account"), .noButton), (form("退会する"), .noButton)], beforeAsking: true)
+    }
+
+    /// Parts of the field's own form and dialog that were taken for another part of the page.
+    func testAnotherMatterInEveryPartOfTheOwnForm() async throws {
+        let fields = "<input type=password id=pw><button>Confirm</button>"
+        try await assertRefused([
+            ("<form method=post action=/x><input type=password id=pw><footer><p>Your account will be deleted.</p><button>Confirm</button></footer></form>", .otherMatter),
+            ("<div role=dialog>\(fields)<footer>退会します</footer></div>", .otherMatter),
+            ("<form id=f method=post action=/x><p>Delete your account</p><button>Confirm</button></form><input type=email autocomplete=username id=user form=f>", .otherMatter),
+            ("<h1>Buying 10 shares</h1><form method=post action=/x>\(fields)</form>", .otherMatter),
+            ("<form method=post action=/x><input type=password id=pw placeholder='削除するにはパスワードを入力'><button>確認</button></form>", .otherMatter),
+            ("<form method=post action=/x><input type=password id=pw aria-describedby=d><button>Confirm</button></form><footer id=d>This will delete it</footer>", .otherMatter),
+            ("<form action=/edit><h2>送金内容</h2><p>J. Doe</p><button>修正</button></form><form method=post action=/x>\(fields)</form>", .otherMatter),
+        ], beforeAsking: true)
+    }
+
+    func testMoreWordsForAnotherMatter() async throws {
+        let form = "<form method=post action=/x><input type=password id=pw><button>Continue</button></form>"
+        try await assertRefused(["Send $500 to J. Doe", "Send money", "Sending 0.5 BTC", "Turn off two-factor authentication", "Turn two-step login off", "Sell 10 shares",
+                                 "Unlink your phone", "Disconnect this device", "Authorize this app", "Approve the request", "発注内容", "売却の確認", "買付の確認",
+                                 "口座引き落とし", "引落口座", "口座振替", "通知をオフにする", "アプリとの連携", "アクセスの許可", "de&shy;lete it", "ｄｅｌｅｔｅ it", "削&#x200B;除"]
+            .map { ("<h1>\($0)</h1>" + form, .otherMatter) }, beforeAsking: true)
+    }
+
+    /// A page may become another one while the person is asked, without a load (#1348).
+    func testAPageThatBecameAnotherOneIsNotSent() async throws {
+        let html = "<form method=post action=/in><input type=password id=pw><button id=ok>Continue</button></form>"
+        for change in ["history.pushState(null, '', '/send')", "document.forms[0].action = '/send'", "ok.setAttribute('formaction', '/send')"] {
+            let outcome = try await signIn(html, meanwhile: change)
+            XCTAssertNil(outcome.previewProblem, change)
+            assertRefused(outcome, .notAccepted, change)
+            // One that says it signs in does only that.
+            let signsIn = try await signIn(html.replacingOccurrences(of: "Continue", with: "Sign in"), meanwhile: change)
+            XCTAssertTrue(signsIn.submitted, change)
+        }
+        // While the password is typed in.
+        assertRefused(try await signIn(html + "<script>pw.addEventListener('input', () => { document.forms[0].action = '/send' })</script>"), .notAccepted)
+    }
+
     /// The usual password step, with what such pages have around it.
     func testUsualPasswordStepsStillWork() async throws {
         let form = "<form method=post action=/in><input type=password id=pw><a href=/f>パスワードの再設定・変更</a><button id=ok>確認</button></form>"
@@ -209,7 +282,10 @@ final class BrowserSignInScriptTests: XCTestCase {
                      "<h1>Confirm your password</h1><p>In order to continue, enter your password.</p>" + form,
                      "<title>ログイン</title><nav>お支払い</nav>" + form + "<footer><h2>お支払いについて</h2><p>Payment methods</p></footer>",
                      "<h1>Welcome back</h1><form method=post action=/n><h3>Subscribe and pay less</h3><input id=mail><button>Submit</button></form>" + form,
-                     "<h1>Welcome</h1><p style='display:none'>Delete your account</p>" + form] {
+                     "<h1>Welcome</h1><p style='display:none'>Delete your account</p>" + form,
+                     "<h1>Enter your password</h1><p>We send a 6-digit code to your phone next. Authorized users only.</p>" + form,
+                     "<h1>Sign in</h1>" + form + "<span>Buying for work?</span><a href=/b>Create a free business account</a>",
+                     "<h1>サインイン</h1>" + form + "<span>お仕事のための物品購入ですか？</span>"] {
             let page = try await signIn(html)
             XCTAssertNil(page.problem, html)
             XCTAssertEqual(page.sent, ["POST https://site.test/in"], html)
@@ -234,7 +310,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(untouched as? String, "||0")
         _ = try await page.view.callAsyncJavaScript("ok.disabled = false; ok.textContent = 'Submit'", arguments: [:], in: nil, contentWorld: .page)
         let answer = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
-            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": "Continue"], in: nil,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": "Continue", "seen": seen?["place"] ?? ""], in: nil,
             contentWorld: Self.world) as? [String: Any]
         XCTAssertEqual(answer?["problem"] as? String, "notAccepted")
         XCTAssertEqual(page.sent, [])
@@ -250,6 +326,18 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(refused.problem, "notReady")
         XCTAssertEqual(refused.sent, ["POST https://site.test/in"], "never as an address")
         XCTAssertFalse(refused.fields.contains(password))
+    }
+
+    /// The same when the password is taken out later: no field may still hold it at the first event.
+    func testLeftoversAreTakenOutTogether() async throws {
+        let page = await page("<form action=/in><input type=password name=password id=pw><input type=hidden name=copy id=copy></form>"
+            + "<script>pw.addEventListener('input', () => { window.held = copy.value })</script>")
+        _ = try await page.view.callAsyncJavaScript("pw.value = copy.value = password", arguments: ["password": password], in: nil, contentWorld: .page)
+        let left = try await page.view.callAsyncJavaScript(BrowserPasswords.leftoverScript, arguments: ["password": password, "empty": true],
+                                                           in: nil, contentWorld: Self.world) as? Bool
+        XCTAssertEqual(left, true)
+        let held = try await page.view.callAsyncJavaScript("return window.held", arguments: [:], in: nil, contentWorld: .page) as? String
+        XCTAssertEqual(held, "")
     }
 
     func testWordsForThePermissionSheet() {
@@ -298,7 +386,7 @@ final class BrowserSignInScriptTests: XCTestCase {
     func testPageKeptForBackHoldsNoPassword() async throws {
         let page = await page("<form><input type=password id=pw><button>Sign in</button></form>", takes: true)
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
-            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull()], in: nil,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull(), "seen": ""], in: nil,
             contentWorld: Self.world)
         let left = try await page.view.callAsyncJavaScript("const had = pw.value.length; window.dispatchEvent(new Event('pagehide')); return [had, pw.value.length]",
                                                            arguments: [:], in: nil, contentWorld: .page) as? [Int]
@@ -309,7 +397,7 @@ final class BrowserSignInScriptTests: XCTestCase {
     func testFieldDrawnAgainLaterIsEmptied() async throws {
         let page = await page("<div id=r><input type=password id=pw><button>Sign in</button></div>")
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
-            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull()], in: nil,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull(), "seen": ""], in: nil,
             contentWorld: Self.world)
         let value = try await page.view.callAsyncJavaScript("""
             const v = pw.value, turn = () => new Promise((next) => setTimeout(next, 50));
@@ -320,7 +408,7 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(value, [password.count, 0])
         // Filled in by the person afterwards, it stays.
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.fillScript,
-            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull()], in: nil,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull(), "seen": ""], in: nil,
             contentWorld: Self.world)
         let kept = try await page.view.callAsyncJavaScript("r.append('x'); await new Promise((next) => setTimeout(next, 50)); return pw.value.length",
                                                            arguments: [:], in: nil, contentWorld: .page) as? Int
@@ -404,7 +492,7 @@ final class BrowserSignInScriptTests: XCTestCase {
     func testAnotherOriginIsNotFilled() async throws {
         let page = await page("<form method=post><input type=password id=pw><button>Sign in</button></form>")
         let answer = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
-            arguments: ["origin": "https://site.test:8443", "username": "me", "password": password, "named": NSNull()], in: nil,
+            arguments: ["origin": "https://site.test:8443", "username": "me", "password": password, "named": NSNull(), "seen": ""], in: nil,
             contentWorld: Self.world) as? [String: Any]
         XCTAssertEqual(answer?["problem"] as? String, "wrongSite")
     }
@@ -423,7 +511,7 @@ final class BrowserSignInScriptTests: XCTestCase {
     func testFillingForThePerson() async throws {
         let page = await page("<input id=search name=q><button id=menu>Menu</button><div><input type=password id=pw><button id=ok>確認して続ける</button></div>")
         _ = try await page.view.callAsyncJavaScript(BrowserPasswords.fillScript,
-            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull()], in: nil,
+            arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": NSNull(), "seen": ""], in: nil,
             contentWorld: Self.world)
         let state = try await page.view.callAsyncJavaScript("return [search.value, pw.value, log.length].join('|')", arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(state as? String, "|\(password)|0")

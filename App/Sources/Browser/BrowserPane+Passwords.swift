@@ -252,7 +252,7 @@ extension BrowserPane {
         try checkNoOtherCallRuns()
         // The page the user is asked about: another one, also of the same site or in another login profile, is asked about anew.
         let page = webView, commits = pageDelegate.commits
-        let button = try await signInButton(on: page, site: site)
+        let (button, place) = try await signInButton(on: page, site: site)
         guard passwordSite == site, webView === page, pageDelegate.commits == commits, !isTornDown else { throw RPCError(code: 409, message: "the page changed: wait for it, then try again") }
         guard let username = await pageDelegate.askAgentSignIn(site: site, usernames: usernames, requester: requester,
                                                                pageTitle: page.title, button: button, in: webView) else {
@@ -273,7 +273,7 @@ extension BrowserPane {
         defer { passwords.isSigningIn = false }
         let result = try? await page.callScript(BrowserPasswords.signInScript,
                                                 arguments: ["origin": site.origin, "username": username, "password": password,
-                                                            "named": button.map { $0 as Any } ?? NSNull()],
+                                                            "named": button.map { $0 as Any } ?? NSNull(), "seen": place],
                                                 in: PanePasswords.world, until: Date().addingTimeInterval(8))
         let answer = result as? [String: Any]
         let problem = (answer?["problem"] as? String).flatMap(BrowserPasswords.SignInProblem.init)
@@ -298,19 +298,23 @@ extension BrowserPane {
         return AgentSignInResult(site: site, username: username, submitted: true, movedOn: cleared == .movedOn)
     }
 
-    /// The words of the button an agent's sign-in would press, nil when the form has none (#1348). A page that cannot be signed in
-    /// to is refused here, before the user is asked; one that still draws its form gets 5 seconds.
-    private func signInButton(on page: WKWebView, site: PasswordSite) async throws -> String? {
-        let end = Date().addingTimeInterval(5)
+    /// The words of the button an agent's sign-in would press, nil when the form has none, and where the page is and sends its form
+    /// (#1348). A page that cannot be signed in
+    /// to is refused here, before the user is asked; one that still draws its form gets 5 seconds, and
+    /// 1.5 for the button of a form without one.
+    private func signInButton(on page: WKWebView, site: PasswordSite) async throws -> (button: String?, place: String) {
+        let start = Date()
         while true {
             let answer = try? await page.callScript(BrowserPasswords.signInPreviewScript, arguments: ["origin": site.origin],
                                                     in: PanePasswords.world, until: Date().addingTimeInterval(3)) as? [String: Any]
             guard let answer else { throw RPCError(code: 409, message: "the page did not answer: look at the page, then try again") }
-            guard let problem = (answer["problem"] as? String).flatMap(BrowserPasswords.SignInProblem.init) else {
-                return answer["button"] as? String
-            }
-            guard [.noForm, .noButton].contains(problem), Date() < end, webView === page, !isTornDown else {
-                throw RPCError(code: 409, message: problem.message)
+            let waited = Date().timeIntervalSince(start), problem = (answer["problem"] as? String).flatMap(BrowserPasswords.SignInProblem.init)
+            if let problem {
+                guard [.noForm, .noButton].contains(problem), waited < 5, webView === page, !isTornDown else {
+                    throw RPCError(code: 409, message: problem.message)
+                }
+            } else if answer["button"] is String || waited >= 1.5 {
+                return (answer["button"] as? String, answer["place"] as? String ?? "")
             }
             try? await Task.sleep(for: .milliseconds(300))
         }

@@ -594,8 +594,11 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   - cmds sends nothing, and says why, when the page has no clear sign-in form or button, asks for a new password, or would
     send the password to another site or in an address. Sign in there yourself.
   - A button may say only "Confirm" or "Continue". cmds then also reads the page's title, its headings and the text around the
-    form, and refuses when they are about deleting, paying or changing something. It knows such words in English and Japanese
-    only and can miss an unusual wording, so read the title and the button in the sheet before you allow it.
+    form, and refuses when they are about deleting, paying or changing something. That can also stop a usual sign-in with such words
+    beside it: sign in there yourself. It knows the words in English and Japanese only and can miss an unusual wording, so read
+    the title and the button in the sheet before you allow it. Both are the page's own words, which its scripts, or an agent's,
+    can change. cmds presses the button you were shown, or one that says that it signs in, and sends nothing when the page
+    has become another one since.
   - If the page has not moved on 10 seconds after the form was sent, cmds takes the password out of its field. Until then it
     refuses commands and agents' tools that read the pane or act in it. A script that an agent put into the page earlier can
     still read the field during that time, so allow a sign-in only for an agent you trust with that account.

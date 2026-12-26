@@ -11,8 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Browser (#1348): an agent's sign-in with a saved password (`browser_sign_in`) also presses buttons that say only "Confirm" or
   "Continue", because many sign-ins have one. On a page about deleting an account, paying or changing something, that could have
-  confirmed it. cmds now reads the page's title, its headings and the text around the form, and refuses such pages in English and
-  Japanese. The sheet that asks you names the page's title and the button that will be pressed.
+  confirmed it. cmds now reads the page's title, its headings and the text around the form, and refuses the pages it recognizes, in
+  English and Japanese; an unusual wording can be missed. The sheet that asks you names the page's title and the button that will be
+  pressed, and nothing is sent when the page has become another one since. The other side of it: a usual sign-in whose button says
+  only "Continue" is now refused too when the text around it speaks of changing or turning off something. Sign in there yourself.
 - Browser (#1348): when a sign-in is refused, the password is taken out of the page before anything of its form is put back, so a page
   that sends its form at that moment cannot put the password in an address.
 
