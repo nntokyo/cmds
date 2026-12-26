@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.174.0] - 2026-12-27
+Mac only; no iPhone/iPad release.
+
 ### Added
 
 - Help › Send Feedback… (#1352, ⌥⌘/): tell us from inside cmds what is broken, hard to use or missing. It becomes a public issue in
