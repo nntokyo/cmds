@@ -139,6 +139,28 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(posted.sent, ["POST https://site.test/in"])
     }
 
+    func testWaysToWriteAFormsMethod() async throws {
+        let fields = "<input name=user id=user autocomplete=username><input type=password name=password id=pw>"
+        let odd = ["post ", " post", "post&#9;", "&#10;post", "\u{00a0}post", " POST ", "dialog "]
+        try await assertRefused(odd.flatMap { value in [
+            (html: "<form method='\(value)' action=/in>\(fields)<button id=ok>Sign in</button></form>", problem: .notReady),
+            (html: "<form method=post action=/in>\(fields)<button id=ok formmethod='\(value)'>Sign in</button></form>", problem: .notReady),
+        ] })
+        for value in ["post", "POST", "Post"] {
+            for form in ["<form method=\(value) action=/in>\(fields)<button id=ok>Sign in</button></form>",
+                         "<form method=post action=/in>\(fields)<button id=ok formmethod=\(value)>Sign in</button></form>"] {
+                let sent = try await signIn(form)
+                XCTAssertTrue(sent.submitted, form)
+                XCTAssertEqual(sent.sent, ["POST https://site.test/in"], form)
+            }
+        }
+        for value in ["dialog", "DIALOG"] {
+            let sent = try await signIn("<dialog open><form method=\(value)>\(fields)<button id=ok>Sign in</button></form></dialog>")
+            XCTAssertTrue(sent.submitted, value)
+            XCTAssertEqual(sent.sent, [], value)
+        }
+    }
+
     /// "Confirm your password": no user name, a button that turns on a moment after the typing.
     func testPasswordOnlyPageWithALateButton() async throws {
         let late = "<script>pw.addEventListener('input', () => setTimeout(() => { ok.disabled = !pw.value; }, 200))</script>"
