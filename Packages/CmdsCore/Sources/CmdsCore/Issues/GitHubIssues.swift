@@ -82,6 +82,20 @@ public enum GitHubIssues {
         return items.compactMap(issue).sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
     }
 
+    /// The open issues of a public repository without the GitHub CLI: GitHub's API, whose list has pull requests too.
+    public static func publicListURL(repository: String) -> URL? {
+        guard isRepositoryName(repository) else { return nil }
+        return URL(string: "https://api.github.com/repos/\(repository)/issues?state=open&sort=updated&per_page=100")
+    }
+
+    /// The answer of `publicListURL`, without the pull requests.
+    public static func parsePublicList(_ data: Data) throws -> [GitHubIssue] {
+        guard let items = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw ParseError(message: "not a list of issues")
+        }
+        return items.filter { $0["pull_request"] == nil }.compactMap(issue)
+    }
+
     /// `gh issue view --json …`.
     public static func parseIssue(_ data: Data) throws -> GitHubIssue {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], let issue = issue(object) else {
@@ -91,7 +105,7 @@ public enum GitHubIssues {
     }
 
     /// Why `gh` gave no issues (the app words it in its language).
-    public enum Failure: Equatable, Sendable {
+    public enum Failure: Error, Equatable, Sendable {
         case timedOut, notSignedIn, notFound, issuesOff, offline
         /// The repository is there, the issue is not (deleted, or moved to another repository).
         case issueNotFound

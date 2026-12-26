@@ -157,6 +157,7 @@ as menu shortcuts, so programs in terminals keep them.
 | Enter full screen | ⌃⌘F | View |
 | Minimize | ⌘M | Window |
 | Keyboard shortcuts | ⌘? | Help |
+| Send Feedback… ([guide](../guide/feedback.md)) | ⌥⌘/ | Help |
 
 ## Standard
 

@@ -605,6 +605,8 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         sidebar.setGroupsByProject(!sidebar.groupsByProject)
     }
 
+    @objc func showFeedback(_ sender: Any?) { FeedbackWindowController.shared.showFeedback(sender) }
+
     @objc func showShortcuts(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Keyboard Shortcuts")
