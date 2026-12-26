@@ -9,22 +9,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- cmds notes every time it did not answer for half a second or more in `hangs/hangs.log` in its support folder (#1353): when,
-  how long, which of its own tasks took the time, and how busy the Mac was. No title, path, command or text of a pane is in it, and
-  it stays on this Mac. Each hour with cmds in front also gets one line: how long it was in front, and the number and length of the
-  stalls. From 5 seconds on, a sample of what cmds was doing is kept beside it.
+- cmds notes in `hangs/hangs.log` in its support folder when it did not answer for half a second or more (#1353): when, how long,
+  which of its own tasks took most of that time (if known), whether cmds was in front, the number of panes with an agent, and how
+  busy the Mac was. Waiting for you in a dialog does not count. The log holds no title, path, command or text of a pane. Each hour
+  with cmds in front also gets one line: how long it was in front, and the number and length of the stalls. From 5 seconds on,
+  macOS's `sample` tool also records which functions of cmds were running, in a file beside the log (at most once in 10 minutes). It
+  can contain the paths of cmds and of libraries. cmds sends none of this anywhere.
 
 ### Changed
 
-- Sidebar (#1356): a click on the number of changes shows that workspace and its uncommitted changes, and a click on the pull request opens its page in your
-  browser. Both stay visible beside a long branch name. **Show Changes**, the comparison with the base branch, is now also in the
-  Workspace menu, in the command palette and in the title bar.
+- Sidebar (#1356): a click on the number of changes shows that workspace and its uncommitted changes, and a click on the pull
+  request opens its page in your browser. Both stay visible beside a long branch name. **Show Changes**, the comparison with the base
+  branch, is now also in the Workspace menu, in the command palette and, for a terminal pane, in the title bar.
 - A click on a workspace in the sidebar goes to its pane that asks you something, not to the pane used last (#1355). ⌘1–9 shows the
   workspace as before; pressed again, it goes to that pane too.
 
 ### Fixed
 
-- Preview (#1354): a TypeScript file (`.ts`, `.mts`) opens as source with line numbers. macOS declares these names as video types, so it
+- Preview (#1354): a TypeScript file (`.ts`, `.mts`) opens as source with line numbers when it contains text. macOS declares these names as video types, so it
   opened in the video player. A real MPEG-TS or AVCHD video still plays.
 
 ## [0.173.3] - 2026-12-26

@@ -74,9 +74,10 @@ With many workspaces:
   or more ungrouped workspaces into a named group. Rows cannot be reordered while filtered or grouped by project
   (dragging one says so at the bottom of the sidebar); they can still be dragged onto the content area to
   [tile](#tiled-view) them. The compact rail shows every workspace without group headers.
-- **A pane that asks something**: a click on a workspace goes to its pane whose agent asks you something (a permission, a choice), not to
-  the pane used last; of several, to the one that has waited longest. ⌘1…9 shows the workspace as it was, so that a key typed right
-  after it answers nothing; press it again to go to the pane that asks (#1355).
+- **A pane that asks something**: a click on a workspace goes to its pane whose agent asks you something (a permission, a choice). If
+  the pane used last asks, it stays there; of several others, it goes to the one that has waited longest without being seen. ⌘1…9
+  shows the pane used last, so that a key typed right after it does not go to a question in another pane; press it again to go to
+  the pane that asks (#1355).
 - The Dock icon shows the number of panes with unseen attention.
 
 The row's context menu also has **Clear Notification** (drops the text and the attention of all its panes).
@@ -129,7 +130,7 @@ title bar when the pointer is at the top of the screen.
 - Always there, at the right: **Split Right**, **Split Down**, **New Tab**, **Open Browser Split** and **New Files
   Pane**, then **…**.
 - To their left, the commands of the focused pane's kind, in fixed places (dimmed while they cannot be used, so no
-  button moves when the selection changes): **Find**, **Export Scrollback** and **Zoom Pane** for a terminal (its icon
+  button moves when the selection changes): **Export Scrollback**, **Show Changes**, **Find** and **Zoom Pane** for a terminal (its icon
   turns and it is blue while zoomed); **Find** and **Zoom Pane** for a browser; for a files pane **Show in Preview
   Pane**, **Edit**, **Rename**, **New Folder**, **Copy / Move to Other Pane** (with a second files pane in the
   workspace), **Compare and Sync**, **Go to Folder**, **Connect to Server**, **Reload Folder**, **Move to Trash** and
@@ -1048,17 +1049,19 @@ worktree.
 
 ### Show Changes
 
-**Show Changes** in a workspace's sidebar menu, the Workspace menu, the command palette or the title bar (any local git repository; `cmds changes [ws]`) opens a diff preview of
-what the branch did since it left its base: the commits, then one diff from the merge base to the working tree
-(commits, staged and unstaged changes together, untracked files included). The base is the worktree's for one cmds
+**Show Changes** opens a diff preview of what the branch did since it left its base: the commits, then one diff from the merge base
+to the working tree (commits, staged and unstaged changes together, untracked files included). The base is the worktree's for one cmds
 created, else the repository's default branch. Nothing is fetched. Choosing it again refreshes the same preview.
 The diff is a file in the temporary folder, deleted when the workspace closes.
+It is in a workspace's sidebar menu, the Workspace menu, the command palette and, for a terminal pane, the title bar (any local git
+repository; `cmds changes [ws]`).
 
 In the sidebar, a click on the number of changes (`±3`) opens only what is not committed yet, staged or not, with the untracked
 files: the same files the number counts (a new folder counts as one). A workspace that is not on screen is shown first. A preview
 that is behind another tab comes to the front, and a zoomed pane is unzoomed; when the preview is a tab behind the pane you type
-in, a new one opens beside it instead. A click on the pull request opens its page in your
-default browser (#1356).
+in, a new one opens beside it instead. It uses the same preview as Show Changes.
+
+A click on the pull request opens its page in your default browser (#1356).
 
 ### Removing the worktree
 
