@@ -14,6 +14,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   shown before it is sent, similar open issues are listed, and what cannot be sent is kept on your Mac. What you write is never sent
   by itself ([guide](docs/guide/feedback.md)).
 
+## [0.173.3] - 2026-12-26
+Mac only; no iPhone/iPad release.
+
+### Fixed
+
+- Browser (#1348): when you allowed an agent to sign in with a saved password (`browser_sign_in`), cmds also pressed buttons that
+  say only "Confirm" or "Continue", because many sign-ins have one. On a page about deleting an account, paying or changing
+  something, that could have confirmed it. With such a button, or none, cmds now reads the page's title, its headings and the text
+  around the form, and refuses the pages it recognizes, in English and Japanese. It can miss an unusual wording, so the sheet that
+  asks you now names the page's title and the button: read both, and look at the page, before you allow it. cmds also sends nothing
+  when such a button's text, the page's address or the address its form sends to has changed since you were asked.
+  A usual sign-in with a button such as "Continue" or "Sign in to continue" can now be refused too, when words about deleting,
+  paying or changing something are on the page. Sign in there yourself.
+- Browser (#1348): when cmds stops a sign-in after it filled in the password, it now empties the password fields first and only then
+  restores the page's form. Before, a page that sent its form at that moment could put the password in its address.
+
 ## [0.173.2] - 2026-12-26
 Mac only; no iPhone/iPad release.
 

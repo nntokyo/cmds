@@ -94,12 +94,25 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// `browser_sign_in` (#510): asks the user, in a sheet over the pane, whether the agent `requester` may sign in to
     /// `site` with a saved password, and with which account. The user name chosen, or nil (Deny, no window, or no
     /// answer within `agentSignInTimeout`).
-    func askAgentSignIn(site: PasswordSite, usernames: [String], requester: String, in webView: WKWebView) async -> String? {
+    /// The sheet names the page and the button that will be pressed (`button`: its words, empty when it has none, nil when the
+    /// form is sent without a button; #1348).
+    func askAgentSignIn(site: PasswordSite, usernames: [String], requester: String, pageTitle: String?, button: String?,
+                        in webView: WKWebView) async -> String? {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "\(requester) asks to sign in to \(site.display) with a saved password",
                                    comment: "browser_sign_in sheet; arguments: the agent's terminal, the site")
-        alert.informativeText = String(localized: "cmds fills in the password and sends the form; the agent never receives it. Scripts the agent put in the page could read it while it is filled in: allow only an agent you trust with this account.",
+        let title = BrowserPasswords.sheetText(pageTitle), words = BrowserPasswords.sheetText(button)
+        let press = if button == nil {
+            String(localized: "The form has no button: cmds sends it.", comment: "browser_sign_in sheet")
+        } else if words.isEmpty {
+            String(localized: "cmds presses a button without words.", comment: "browser_sign_in sheet")
+        } else {
+            String(localized: "cmds presses the button “\(words)”.", comment: "browser_sign_in sheet; argument: the words on the page's button")
+        }
+        let about = title.isEmpty ? press
+            : String(localized: "Page: “\(title)”", comment: "browser_sign_in sheet; argument: the page's title") + "\n" + press
+        alert.informativeText = about + "\n\n" + String(localized: "cmds fills in the password and sends the form; the agent never receives it. Scripts the agent put in the page could read it while it is filled in: allow only an agent you trust with this account.",
                                        comment: "browser_sign_in sheet")
         alert.addButton(withTitle: String(localized: "Sign In", comment: "browser_sign_in sheet"))
         alert.addButton(withTitle: String(localized: "Deny", comment: "browser_sign_in sheet"))

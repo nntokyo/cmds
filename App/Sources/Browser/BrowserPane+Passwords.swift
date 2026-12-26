@@ -252,8 +252,10 @@ extension BrowserPane {
         try checkNoOtherCallRuns()
         // The page the user is asked about: another one, also of the same site or in another login profile, is asked about anew.
         let page = webView, commits = pageDelegate.commits
+        let (button, place) = try await signInButton(on: page, site: site)
+        guard passwordSite == site, webView === page, pageDelegate.commits == commits, !isTornDown else { throw RPCError(code: 409, message: "the page changed: wait for it, then try again") }
         guard let username = await pageDelegate.askAgentSignIn(site: site, usernames: usernames, requester: requester,
-                                                               in: webView) else {
+                                                               pageTitle: page.title, button: button, in: webView) else {
             throw RPCError(code: 403, message: "the user did not allow the sign-in")
         }
         guard await Self.confirmAgentSignIn(site) else {
@@ -270,7 +272,8 @@ extension BrowserPane {
         passwords.isSigningIn = true
         defer { passwords.isSigningIn = false }
         let result = try? await page.callScript(BrowserPasswords.signInScript,
-                                                arguments: ["origin": site.origin, "username": username, "password": password],
+                                                arguments: ["origin": site.origin, "username": username, "password": password,
+                                                            "named": button.map { $0 as Any } ?? NSNull(), "seen": place],
                                                 in: PanePasswords.world, until: Date().addingTimeInterval(8))
         let answer = result as? [String: Any]
         let problem = (answer?["problem"] as? String).flatMap(BrowserPasswords.SignInProblem.init)
@@ -293,6 +296,28 @@ extension BrowserPane {
             throw RPCError(code: 409, message: "the sign-in was sent, but the page has not answered since: look at the page before anything else")
         }
         return AgentSignInResult(site: site, username: username, submitted: true, movedOn: cleared == .movedOn)
+    }
+
+    /// The words of the button an agent's sign-in would press, nil when the form has none, and where the page is and sends its form
+    /// (#1348). A page that cannot be signed in
+    /// to is refused here, before the user is asked; one that still draws its form gets 5 seconds, and
+    /// 1.5 for the button of a form without one.
+    private func signInButton(on page: WKWebView, site: PasswordSite) async throws -> (button: String?, place: String) {
+        let start = Date()
+        while true {
+            let answer = try? await page.callScript(BrowserPasswords.signInPreviewScript, arguments: ["origin": site.origin],
+                                                    in: PanePasswords.world, until: Date().addingTimeInterval(3)) as? [String: Any]
+            guard let answer else { throw RPCError(code: 409, message: "the page did not answer: look at the page, then try again") }
+            let waited = Date().timeIntervalSince(start), problem = (answer["problem"] as? String).flatMap(BrowserPasswords.SignInProblem.init)
+            if let problem {
+                guard [.noForm, .noButton].contains(problem), waited < 5, webView === page, !isTornDown else {
+                    throw RPCError(code: 409, message: problem.message)
+                }
+            } else if answer["button"] is String || waited >= 1.5 {
+                return (answer["button"] as? String, answer["place"] as? String ?? "")
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
     }
 
     /// Touch ID or the Mac's password for an agent's sign-in. Tests only: an isolated DEBUG instance may skip it with
@@ -377,6 +402,7 @@ private extension BrowserPasswords.SignInProblem {
         case .otherSite: "the form sends the password to another site; nothing was sent. The user signs in here"
         case .noButton: "no button that clearly signs in was found; nothing was sent. The user signs in here"
         case .notAccepted: "the page did not take the values (its button stayed off, or the page changed); nothing was sent"
+        case .otherMatter: "the page seems to be about deleting, paying or changing something, and its button does not say that it signs in; nothing was sent. The user does this here"
         case .notReady: "cmds stopped the form, which would have put the password in the page's address. The page's own script may have sent the sign-in: look at the page before anything else"
         }
     }
