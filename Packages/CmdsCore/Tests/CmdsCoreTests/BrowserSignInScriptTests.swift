@@ -216,6 +216,24 @@ final class BrowserSignInScriptTests: XCTestCase {
         func page(_ button: String) -> String { "<h1>Delete your account</h1><form method=post action=/x><input type=password id=pw>\(button)</form>" }
         try await assertRefused(["<button value=login>Confirm</button>", "<button aria-label='Sign in'>Confirm</button>",
                                  "<button title=ログイン>確認</button>"].map { (page($0), .otherMatter) }, beforeAsking: true)
+        // Words that sign in to confirm something.
+        try await assertRefused(["ログインパスワードを確認", "ログインして確定", "Sign in to confirm", "Confirm login"].map { (page("<button>\($0)</button>"), .otherMatter) },
+                                beforeAsking: true)
+        try await assertRefused(["ログインを承認する", "Enable two-step login", "2段階ログインを有効にする"].map { (page("<button>\($0)</button>"), .noButton) },
+                                beforeAsking: true)
+        for button in ["<input type=image value=ログイン width=20 height=20>", "<button value=login><svg width=20 height=20></svg></button>"] {
+            let sent = try await signIn("<h1>Welcome</h1><form method=post action=/in><input type=password id=pw>\(button)</form>")
+            XCTAssertEqual(sent.sent.count, 1, button)
+        }
+        // An arrow, an icon drawn as a text: its name is said to the person, and the page is read all the same.
+        for button in ["<button aria-label='Sign in'>→</button>", "<button aria-label='Sign in'>arrow_forward</button>", "<button aria-label=ログイン>\u{E5C8}</button>",
+                       "<button aria-label='Sign in'>Go</button>", "<button value=login>OK</button>", "<button>→</button>", "<button>ログインパスワードを確認</button>",
+                       "<button>Sign in to continue</button>"] {
+            let sent = try await signIn("<h1>Welcome</h1><form method=post action=/in><input type=password id=pw>\(button)</form>")
+            XCTAssertEqual(sent.sent, ["POST https://site.test/in"], button)
+            if button.contains("→") || button.contains("\u{E5C8}") { try await assertRefused([(page(button), .otherMatter)], beforeAsking: true) }
+        }
+        try await assertRefused([("<form method=post action=/x><input type=password id=pw><button><img alt=Google width=20 height=20></button></form>", .noButton)], beforeAsking: true)
         try await assertRefused(["Disable two-step login", "Revoke sign-in", "2段階ログインを無効にする", "ログイン履歴を消去"]
             .map { (page("<button>\($0)</button>"), .noButton) }
             + [("<form method=post action=/x><input type=password id=pw><button aria-label='Erase all data'>Continue</button></form>", .noButton),
@@ -245,6 +263,9 @@ final class BrowserSignInScriptTests: XCTestCase {
             ("<form method=post action=/x><input type=password id=pw><footer><p>Your account will be deleted.</p><button>Confirm</button></footer></form>", .otherMatter),
             ("<div role=dialog>\(fields)<footer>退会します</footer></div>", .otherMatter),
             ("<form id=f method=post action=/x><p>Delete your account</p><button>Confirm</button></form><input type=email autocomplete=username id=user form=f>", .otherMatter),
+            ("<form method=post action=/x><input type=number placeholder=振込金額 value=5>\(fields)</form>", .otherMatter),
+            ("<div role=dialog><input placeholder='Type DELETE'>\(fields)</div>", .otherMatter),
+            ("<p>Buying 10 shares</p><form method=post action=/x>\(fields)</form>", .otherMatter),
             ("<h1>Buying 10 shares</h1><form method=post action=/x>\(fields)</form>", .otherMatter),
             ("<form method=post action=/x><input type=password id=pw placeholder='削除するにはパスワードを入力'><button>確認</button></form>", .otherMatter),
             ("<form method=post action=/x><input type=password id=pw aria-describedby=d><button>Confirm</button></form><footer id=d>This will delete it</footer>", .otherMatter),
@@ -256,8 +277,8 @@ final class BrowserSignInScriptTests: XCTestCase {
         let form = "<form method=post action=/x><input type=password id=pw><button>Continue</button></form>"
         try await assertRefused(["Send $500 to J. Doe", "Send money", "Sending 0.5 BTC", "Turn off two-factor authentication", "Turn two-step login off", "Sell 10 shares",
                                  "Unlink your phone", "Disconnect this device", "Authorize this app", "Approve the request", "発注内容", "売却の確認", "買付の確認",
-                                 "口座引き落とし", "引落口座", "口座振替", "通知をオフにする", "アプリとの連携", "アクセスの許可", "de&shy;lete it", "ｄｅｌｅｔｅ it", "削&#x200B;除"]
-            .map { ("<h1>\($0)</h1>" + form, .otherMatter) }, beforeAsking: true)
+                                 "口座引き落とし", "引落口座", "口座振替", "通知をオフにする", "アプリとの連携", "アクセスの許可", "Your card will be charged $49", "Your account will be closed", "取引の承認", "データはすべて消えます", "Allow this app access", "Deposit $500", "入札の確認", "5,000円を送る", "払い戻し", "de&shy;lete it", "ｄｅｌｅｔｅ it", "削&#x200B;除"]
+            .flatMap { [("<h1>\($0)</h1>" + form, .otherMatter), ("<h1>Welcome</h1><p>\($0)</p>" + form, .otherMatter)] }, beforeAsking: true)
     }
 
     /// A page may become another one while the person is asked, without a load (#1348).
@@ -284,6 +305,9 @@ final class BrowserSignInScriptTests: XCTestCase {
                      "<h1>Welcome back</h1><form method=post action=/n><h3>Subscribe and pay less</h3><input id=mail><button>Submit</button></form>" + form,
                      "<h1>Welcome</h1><p style='display:none'>Delete your account</p>" + form,
                      "<h1>Enter your password</h1><p>We send a 6-digit code to your phone next. Authorized users only.</p>" + form,
+                     "<h1>Sign in</h1><p>Switch accounts. Get 20% off.</p>" + form,
+                     "<form method=post action=/in><label for=pw>Password <a href=/r>Reset password</a></label><input type=password id=pw aria-describedby=e><button>Continue</button></form><p id=e hidden>Your password must be changed</p>",
+                     "<form><h3>Change language</h3><select><option>English</select></form>" + form,
                      "<h1>Sign in</h1>" + form + "<span>Buying for work?</span><a href=/b>Create a free business account</a>",
                      "<h1>サインイン</h1>" + form + "<span>お仕事のための物品購入ですか？</span>"] {
             let page = try await signIn(html)
