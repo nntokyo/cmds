@@ -11,8 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Help › Send Feedback… (#1352, ⌥⌘/): tell us from inside cmds what is broken, hard to use or missing. It becomes a public issue in
   cmds' repository, sent from your own GitHub account through the GitHub CLI, or in your browser without it. The whole text is
-  shown before it is sent, similar open issues are listed, and what cannot be sent is kept on your Mac. What you write is never sent
-  by itself ([guide](docs/guide/feedback.md)).
+  shown before it is sent, similar open issues are listed, and you can add your text to one of them. What cannot be sent is kept on
+  your Mac. Nothing you write leaves your Mac until you press the button ([guide](docs/guide/feedback.md)).
 
 ## [0.173.3] - 2026-12-26
 Mac only; no iPhone/iPad release.

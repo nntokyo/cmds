@@ -275,14 +275,14 @@ private struct FeedbackView: View {
 
     private var note: String {
         if model.item.state == .unsure {
-            return String(localized: "This may have arrived, so it stays as it is. When you press Send, cmds looks first. For something else, use Write Another.",
+            return String(localized: "This may have arrived, so it cannot be changed. When you try again, cmds first checks whether it is there. For something else, use Write Another.",
                           comment: "Send Feedback (#1352): the end of an earlier try is not known")
         }
         return switch model.way {
         case .looking: String(localized: "Looking for the GitHub CLI…", comment: "Send Feedback (#1352)")
         case .cli(let account) where account.isEmpty:
-            String(localized: "Posted in public from the GitHub account the GitHub CLI is signed in to.", comment: "Send Feedback (#1352)")
-        case .cli(let account): String(localized: "Posted in public from your GitHub account \(account).", comment: "Send Feedback (#1352); argument: the account's name")
+            String(localized: "Will be public, from the GitHub account that the GitHub CLI is signed in to.", comment: "Send Feedback (#1352)")
+        case .cli(let account): String(localized: "Will be public, from your GitHub account \(account).", comment: "Send Feedback (#1352); argument: the account's name")
         case .browser:
             String(localized: "Your browser opens a public GitHub page, and you send the text there. You need a GitHub account.", comment: "Send Feedback (#1352)")
         }
@@ -330,7 +330,7 @@ private struct FeedbackView: View {
     private func state(_ item: FeedbackItem) -> String {
         switch item.state {
         case .draft: String(localized: "Draft", comment: "Send Feedback (#1352): not sent")
-        case .unsure: String(localized: "May not have arrived", comment: "Send Feedback (#1352)")
+        case .unsure: String(localized: "Not known whether it arrived", comment: "Send Feedback (#1352)")
         case .inBrowser: String(localized: "Opened in the browser", comment: "Send Feedback (#1352)")
         case .sent(let number, _):
             switch model.states[number] {

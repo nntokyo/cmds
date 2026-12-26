@@ -45,13 +45,13 @@
         }
       }
     },
-    "This may have arrived, so it stays as it is. When you press Send, cmds looks first. For something else, use Write Another." : {
+    "This may have arrived, so it cannot be changed. When you try again, cmds first checks whether it is there. For something else, use Write Another." : {
       "comment" : "Send Feedback (#1352): the end of an earlier try is not known",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "届いている可能性があるので、内容は変えられません。「送信」を押すと、cmds が先に届いているかを調べます。別の件は「別の文章を書く」から書いてください。"
+            "value" : "届いている可能性があるので、内容は変えられません。もう一度送ろうとすると、cmds が先に届いているかを調べます。別の件は「別の文章を書く」から書いてください。"
           }
         }
       }
@@ -265,13 +265,13 @@
         }
       }
     },
-    "It is not known whether the text arrived. It is kept; when you press Send again, cmds looks first and sends it only if it is not there." : {
+    "It is not known whether the text arrived. It is kept. When you try again, cmds first checks whether it is there, so it is not posted twice." : {
       "comment" : "Send Feedback (#1352)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文章が届いたかどうかは分かりません。文章は残してあります。もう一度「送信」を押すと、先に届いているかを調べ、無いときだけ送ります。"
+            "value" : "文章が届いたかどうかは分かりません。文章は残してあります。もう一度送ろうとすると、先に届いているかを調べるので、二重には載りません。"
           }
         }
       }
@@ -309,13 +309,13 @@
         }
       }
     },
-    "May not have arrived" : {
+    "Not known whether it arrived" : {
       "comment" : "Send Feedback (#1352)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "届いていない可能性があります"
+            "value" : "届いたか分かりません"
           }
         }
       }
@@ -408,7 +408,7 @@
         }
       }
     },
-    "Posted in public from the GitHub account the GitHub CLI is signed in to." : {
+    "Will be public, from the GitHub account that the GitHub CLI is signed in to." : {
       "comment" : "Send Feedback (#1352)",
       "localizations" : {
         "ja" : {
@@ -419,7 +419,7 @@
         }
       }
     },
-    "Posted in public from your GitHub account %@." : {
+    "Will be public, from your GitHub account %@." : {
       "comment" : "Send Feedback (#1352); argument: the account's name",
       "localizations" : {
         "ja" : {
