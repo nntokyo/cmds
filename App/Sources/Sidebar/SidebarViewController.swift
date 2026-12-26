@@ -13,12 +13,18 @@ private final class SidebarTableView: NSTableView {
     /// A drag left the table or ended (hides the "cannot reorder" hint).
     var onDragExit: (() -> Void)?
     var didBeginDrag = false
+    #if DEBUG
+    var debugMouseDownReturned: (() -> Void)?
+    #endif
 
     override func mouseDown(with event: NSEvent) {
         mouseDownRow = row(at: convert(event.locationInWindow, from: nil))
         didBeginDrag = false
         // NSTableView tracks the mouse until it is released or a drag starts.
         super.mouseDown(with: event)
+        #if DEBUG
+        debugMouseDownReturned?()
+        #endif
         onMouseDownEnded?(!didBeginDrag && NSApp.currentEvent?.type == .leftMouseUp)
     }
 
@@ -933,6 +939,7 @@ final class SidebarViewController: NSViewController {
 
     /// For `debug.sidebar_row` `press: row`: a plain click on the row, by the table's own way (#1355). The events go to the table only: the
     /// window and the app stay where they are.
+    /// The table stops following the mouse at once when no real button is down: the release is then taken from the queue here.
     func debugClickRow(workspaceID: String) -> Bool {
         updateRowsIfStale()
         guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }), let window = tableView.window else { return false }
@@ -944,6 +951,16 @@ final class SidebarViewController: NSViewController {
         }
         // Taken from the queue, so that it is the app's current event, as with the mouse.
         guard let down = NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(1), inMode: .eventTracking, dequeue: true) else { return false }
+        tableView.debugMouseDownReturned = { [weak self] in
+            guard let self else { return }
+            // Without a real button held down NSTableView returns before it asks which rows to select: asked here, as it does for the mouse.
+            if deferredClickRow == nil, !self.tableView.selectedRowIndexes.contains(row) {
+                let picked = self.tableView(self.tableView, selectionIndexesForProposedSelection: IndexSet(integer: row))
+                if picked != tableView.selectedRowIndexes { tableView.selectRowIndexes(picked, byExtendingSelection: false) }
+            }
+            _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .eventTracking, dequeue: true)
+        }
+        defer { tableView.debugMouseDownReturned = nil }
         tableView.mouseDown(with: down)
         return true
     }
