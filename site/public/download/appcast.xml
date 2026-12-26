@@ -7,18 +7,31 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.173.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.173.1</link>
-      <sparkle:version>213</sparkle:version>
-      <sparkle:shortVersionString>0.173.1</sparkle:shortVersionString>
+      <title>cmds 0.173.2</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.173.2</link>
+      <sparkle:version>214</sparkle:version>
+      <sparkle:shortVersionString>0.173.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 25 Dec 2026 17:11:41 GMT</pubDate>
+      <pubDate>Sat, 26 Dec 2026 03:59:42 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.173.0 からの変更</h2>
+<h2>0.173.1 からの変更</h2>
+<p>エージェントが保存済みのパスワードでサイトにログインする機能（<code>browser_sign_in</code>）を、より安全にしました（#1343）。この機能は、あなたが画面で許可し、Touch ID か Mac のパスワードで確認したときだけ動きます。</p>
+<ul>
+<li>ページによっては、入力したパスワードがページのアドレス（URL）に入って送られることがありました。これからは、パスワードがアドレスに入る場合は送りません。</li>
+<li>メニューや、ほかのサービスでのログイン、新規登録など、別の働きのボタンを押さないようにしました。</li>
+<li>新しいパスワードを決める画面や、パスワードを別のサイトへ送るフォームにも、入力して送ることがありました。これからは、どちらも送りません。</li>
+<li>送信して 10 秒たってもページが切り替わらないときは、入力したパスワードを欄から消します。それまでの間、そのペインを読んだり操作したりするエージェントからの求めを、cmds は断ります。ただし、エージェントが先にページに入れておいたスクリプトは、その間も欄を読めます。</li>
+</ul>
+<p>ログインのボタンがはっきり分からないページでは、cmds は何も送らず、エージェントに理由を伝えます。そのときは、ご自分でログインしてください。</p>
+<ul>
+<li>鍵のボタンで保存済みのパスワードを自分で入力するとき、ユーザー名が検索欄に入ることがある問題も直しました（#1343）。</li>
+</ul>
+<p><strong>これまでに、エージェントに保存済みのパスワードでログインさせたことがある方へ：</strong>パスワードがアドレスに入る問題は、試験用に作ったページで見つけたもので、実際のサイトで起きたという報告はありません。ただし、ページが切り替わるとアドレスも変わるため、あとから確かめられないことがあります。アドレスにパスワードが入っているのを見た場合や、ログインできずに思わぬページが開いた場合は、そのサイトのパスワードを変えてください。同じパスワードを使っているほかのサイトも同じです。はっきりしない場合も、大切なサイトでは変えておくと安心です。</p>
+<h2>0.173.1 で入った変更（0.173.0 以前から更新する方は、こちらもご覧ください）</h2>
 <ul>
 <li>cmds の更新のあと、サイトによってはログアウトになったり、ログイン済みと扱われるのにページが使えなくなったりすることがある問題を直しました（#1338）。サイトの短いログイン（ブラウザを終了するとログアウトになるもの）の一部だけを引き継いでいたためです。これからは、サイトごとに、まとめて引き継ぐか、まったく引き継がないかのどちらかにします。https を使わない通信でも送られるログインも、引き継ぐようになります。引き継ぎたくない場合は、設定 › ブラウザの「短いログインを残す」で「しない」を選んでください。</li>
-<li><strong>0.172.2 か 0.173.0 からこの版に更新するときは、この問題が 1 回だけ起きることがあります。</strong>ログインを保存するのは、更新前の版だからです。ログイン済みと扱われるのに使えないサイトや、ログインし直しても使えないサイトは、そのサイトで一度ログアウトしてから、ログインし直してください。これで直る見込みです。</li>
+<li><strong>0.172.2 か 0.173.0 から更新するときは、この問題が 1 回だけ起きることがあります。</strong>ログインを保存するのは、更新前の版だからです。ログイン済みと扱われるのに使えないサイトや、ログインし直しても使えないサイトは、そのサイトで一度ログアウトしてから、ログインし直してください。これで直る見込みです。</li>
 <li>note にログインしていなくても、ログイン済みと扱っていた問題を直しました（#1335）。これからは、note にログインしているかどうかを表示しません。note へのログイン自体に影響はありません。共有のデータで note に投稿する前に、アカウントを確かめてください。</li>
 </ul>
 <h2>0.173.0 で入った変更（0.172.2 以前から更新する方は、こちらもご覧ください）</h2>
@@ -29,7 +42,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <h2>0.172.2 で入った変更（0.172.1 以前から更新する方は、こちらもご覧ください）</h2>
 <ul>
 <li>ログインプロファイルを削除したときに cmds が落ちることがある不具合を直しました（#1325）。</li>
-<li>ブラウザを終了するとログアウトになるサイトのログインを、多くの場合、cmds の更新のときに引き継ぎます（最長 7 日）。引き継ぐのは 0.172.2 以降からの更新です。0.172.1 以前からの更新では引き継がれません。0.172.2 と 0.173.0 からの更新には、「0.173.0 からの変更」に書いた問題があります。終了するたびに残すかどうかは、設定 › ブラウザで選べます（#1314）。</li>
+<li>ブラウザを終了するとログアウトになるサイトのログインを、多くの場合、cmds の更新のときに引き継ぎます（最長 7 日）。引き継ぐのは 0.172.2 以降からの更新です。0.172.1 以前からの更新では引き継がれません。0.172.2 と 0.173.0 からの更新には、「0.173.1 で入った変更」に書いた問題があります。終了するたびに残すかどうかは、設定 › ブラウザで選べます（#1314）。</li>
 <li>別のログインプロファイルでログイン済みのサイトを開くと、そのことを知らせて切り替えられます（#1314）。</li>
 <li>キューや予約の文が、エージェントの入力欄が見つからずに待っているときに、ペインで知らせます（#1320）。</li>
 </ul>
@@ -58,10 +71,23 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.173.0</h2>
+<h2>Changes since 0.173.1</h2>
+<p>Letting an agent sign in to a site with your saved password (<code>browser_sign_in</code>) is now safer (#1343). It works only after you allow it on screen and confirm with Touch ID or your Mac's password.</p>
+<ul>
+<li>On some pages the password could be sent as part of the page's address (URL). cmds no longer sends a form when that would happen.</li>
+<li>cmds no longer presses buttons that do something else, such as a menu, signing in with another service or creating an account.</li>
+<li>cmds could also fill in and send pages that ask for a new password, and forms that send the password to another site. It no longer sends either.</li>
+<li>If the page has not changed 10 seconds after the form is sent, cmds takes the password out of its field. Until then, cmds refuses agents' requests to read the pane or act in it. A script that an agent put into the page earlier can still read the field during that time.</li>
+</ul>
+<p>When it is not clear which button signs in, cmds sends nothing and tells the agent why. In that case, sign in yourself.</p>
+<ul>
+<li>Fixed: when you filled in a saved password yourself with the key button, the user name could go into a search box (#1343).</li>
+</ul>
+<p><strong>If you have let an agent sign in with a saved password before:</strong> we found the problem with the address on test pages we made, and have no report of it from a real site. But the address changes when the page moves on, so you may not be able to check it afterwards. If you saw your password in an address, or the sign-in failed and an unexpected page opened, change your password for that site, and for any other site where you use the same one. If you are not sure, changing it is the safe choice for sites that matter to you.</p>
+<h2>Changes that came with 0.173.1 (if you update from 0.173.0 or earlier, read these too)</h2>
 <ul>
 <li>Fixed: after an update of cmds, some sites could sign you out, or treat you as signed in while their pages did not work (#1338). cmds carried over only a part of a site's short sign-in (one that ends when the browser quits). Now it carries over all of it, or none. This includes sign-ins that a site also sends without https. If you do not want that, choose Never in Settings › Browser.</li>
-<li><strong>When you update to this version from 0.172.2 or 0.173.0, this problem can still happen once,</strong> because the version you update from saves the sign-ins. If a site takes you for signed in but does not work, or still does not work after you sign in again, sign out there first, then sign in. We expect that to fix it.</li>
+<li><strong>When you update from 0.172.2 or 0.173.0, this problem can still happen once,</strong> because the version you update from saves the sign-ins. If a site takes you for signed in but does not work, or still does not work after you sign in again, sign out there first, then sign in. We expect that to fix it.</li>
 <li>Fixed: cmds treated note as signed in when it was not (#1335). cmds no longer says whether you are signed in to note. In the shared data, check the account before you post there.</li>
 </ul>
 <h2>Changes that came with 0.173.0 (if you update from 0.172.2 or earlier, read these too)</h2>
@@ -72,7 +98,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <h2>Changes that came with 0.172.2 (if you update from 0.172.1 or earlier, read these too)</h2>
 <ul>
 <li>Fixed: cmds could crash when you deleted a login profile (#1325).</li>
-<li>For sites that sign you out when the browser quits, cmds now carries the sign-in over a cmds update in most cases, for up to 7 days. This works when you update from 0.172.2 or later, not from an earlier version. Updates from 0.172.2 and 0.173.0 have the problem described under “Changes since 0.173.0”. In Settings › Browser you can choose whether to keep these sign-ins every time cmds quits (#1314).</li>
+<li>For sites that sign you out when the browser quits, cmds now carries the sign-in over a cmds update in most cases, for up to 7 days. This works when you update from 0.172.2 or later, not from an earlier version. Updates from 0.172.2 and 0.173.0 have the problem described under “Changes that came with 0.173.1”. In Settings › Browser you can choose whether to keep these sign-ins every time cmds quits (#1314).</li>
 <li>When you open a site that is signed in in another login profile, cmds tells you and lets you switch (#1314).</li>
 <li>When queued or scheduled text waits because the agent's input box is not found, the pane tells you (#1320).</li>
 </ul>
@@ -102,10 +128,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.173.1/cmds-0.173.1.dmg" length="29173255" type="application/octet-stream" sparkle:edSignature="YGOGL3bJomcSedhbVJzBkpG4eaHPG00gKqiIVxjMs3ECLkeaNKX1ov2+4g54BAFL0eZ+toHBug9ht4J6byqKAg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.173.2/cmds-0.173.2.dmg" length="29200406" type="application/octet-stream" sparkle:edSignature="stFhaNvC94g/mdCdLtaUOHtCmP9WYB4kN11FD/COxX+oKFTHke17usvCk7y2G/1dnBfbRhy3NYemsg4wRIQfAg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: PbjBVThyiStFRfPc4hI1x8JYq/DNT3dXTCMz6TI4IivB41BwzTCfXgKROPtHgRjSMyANSOUMw3P6DNvyC1RFBw==
-length: 14991
+edSignature: hNI24jcVSd1BCUxyLd6Nqba7Jb0/XxtDhRu43fdut8iL6FRSiZUWHE7EFJ4XClTVFVFPKHLhw/308Rk1a+6QBA==
+length: 19468
 -->
