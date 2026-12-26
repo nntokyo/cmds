@@ -2,7 +2,7 @@ import Foundation
 
 /// Time spent in named sections of main-thread and periodic work, and the main thread's busy time (#689), read with
 /// `debug.perf` to compare a change before and after under the same load. DEBUG builds only; release builds keep the
-/// calls as plain calls.
+/// calls for the names in the record of stalls (`HangWatchdog.work`, #1353).
 enum PerfProbe {
     #if DEBUG
     struct Section {
@@ -19,10 +19,18 @@ enum PerfProbe {
     private nonisolated(unsafe) static var observer: CFRunLoopObserver?
     #endif
 
-    /// Runs `body`, adding its time to `name` (any thread).
+    /// Runs `body`, adding its time to `name` (any thread). On the main thread a stall in it is recorded under this name, so the
+    /// name is written in the code and never made from what a page, a file or a client says.
     @discardableResult
-    static func measure<T>(_ name: String, _ body: () throws -> T) rethrows -> T {
+    static func measure<T>(_ name: StaticString, _ body: () throws -> T) rethrows -> T {
+        try HangWatchdog.work(name) { try measure(unrecorded: "\(name)", body) }
+    }
+
+    /// The same without the name in the record of stalls: `name` may hold anything.
+    @discardableResult
+    static func measure<T>(unrecorded name: @autoclosure () -> String, _ body: () throws -> T) rethrows -> T {
         #if DEBUG
+        let name = name()
         let start = DispatchTime.now().uptimeNanoseconds
         defer {
             let spent = DispatchTime.now().uptimeNanoseconds - start

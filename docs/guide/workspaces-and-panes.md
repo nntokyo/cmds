@@ -865,7 +865,8 @@ whatever its viewport tag says) and `prefers-reduced-motion` (WKWebView has no p
 A preview pane shows a local file next to your terminals and reloads it whenever the file changes (also on atomic
 saves; a deleted file shows a placeholder until it is back).
 
-- Images in an image view; PDF, video, Office documents and text/code via Quick Look.
+- Images in an image view; PDF, video, Office documents and text/code via Quick Look. TypeScript (`.ts`, `.mts`), which macOS
+  takes for a video, as source with line numbers.
 - Images open fitted to the pane (never enlarged past their pixels). Pinch, **View › Bigger / Smaller** (⌘+ / ⌘-) or
   a double-click (or a two-finger double-tap) zoom them (up to 800%, scrolling when larger than the pane): **Actual
   Size** (⌘0) and the double-click show one point per pixel, and fit the picture again when it is already at that
