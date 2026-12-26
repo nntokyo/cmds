@@ -7,15 +7,23 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.173.2</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.173.2</link>
-      <sparkle:version>214</sparkle:version>
-      <sparkle:shortVersionString>0.173.2</sparkle:shortVersionString>
+      <title>cmds 0.173.3</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.173.3</link>
+      <sparkle:version>215</sparkle:version>
+      <sparkle:shortVersionString>0.173.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 26 Dec 2026 03:59:42 GMT</pubDate>
+      <pubDate>Sat, 26 Dec 2026 11:21:20 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.173.1 からの変更</h2>
+<h2>0.173.2 からの変更</h2>
+<p>エージェントが保存済みのパスワードでサイトにログインする機能（<code>browser_sign_in</code>）が、ログイン以外のことを確定しないようにしました（#1348）。この機能は、あなたが画面で許可し、Touch ID か Mac のパスワードで確認したときだけ動きます。</p>
+<ul>
+<li>「確認」「続ける」のようなボタンは、ログインのほかに、アカウントの削除や支払いを確定するページにもあります。そのようなボタンのときは、ページの題名と見出し、フォームのまわりの文を読み、削除・支払い・変更のページと分かれば、何も送りません。</li>
+<li>許可の画面に、ページの題名と、押すボタンの名前が出ます。許可する前に、両方とページそのものを確かめてください。分かるのは日本語と英語の言葉だけで、見逃すこともあります。</li>
+<li>途中で止めるときは、先にパスワードの欄を空にするようにしました。</li>
+</ul>
+<p>ふつうのログインでも、「続ける」などのボタンのまわりに削除や変更の言葉があると、送らないことがあります。そのときは、ご自分でログインしてください。</p>
+<h2>0.173.2 で入った変更（0.173.1 以前から更新する方は、こちらもご覧ください）</h2>
 <p>エージェントが保存済みのパスワードでサイトにログインする機能（<code>browser_sign_in</code>）を、より安全にしました（#1343）。この機能は、あなたが画面で許可し、Touch ID か Mac のパスワードで確認したときだけ動きます。</p>
 <ul>
 <li>ページによっては、入力したパスワードがページのアドレス（URL）に入って送られることがありました。これからは、パスワードがアドレスに入る場合は送りません。</li>
@@ -71,7 +79,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.173.1</h2>
+<h2>Changes since 0.173.2</h2>
+<p>Signing in to a site with a saved password by an agent (<code>browser_sign_in</code>) no longer confirms something else (#1348). It works only after you allow it on screen and confirm with Touch ID or your Mac's password.</p>
+<ul>
+<li>Buttons such as “Confirm” or “Continue” are also on pages that delete an account or take a payment. With such a button, cmds now reads the page's title, its headings and the text around the form, and sends nothing when it recognizes a page about deleting, paying or changing something.</li>
+<li>The sheet that asks you shows the page's title and the button that cmds will press. Check both, and the page itself, before you allow it. cmds knows words in English and Japanese only and can miss some.</li>
+<li>When cmds stops a sign-in, it now empties the password fields first.</li>
+</ul>
+<p>A usual sign-in can be stopped too, when words about deleting or changing something are near a button such as “Continue”. Sign in yourself then.</p>
+<h2>Changes that came with 0.173.2 (if you update from 0.173.1 or earlier, read these too)</h2>
 <p>Letting an agent sign in to a site with your saved password (<code>browser_sign_in</code>) is now safer (#1343). It works only after you allow it on screen and confirm with Touch ID or your Mac's password.</p>
 <ul>
 <li>On some pages the password could be sent as part of the page's address (URL). cmds no longer sends a form when that would happen.</li>
@@ -128,10 +144,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.173.2/cmds-0.173.2.dmg" length="29200406" type="application/octet-stream" sparkle:edSignature="stFhaNvC94g/mdCdLtaUOHtCmP9WYB4kN11FD/COxX+oKFTHke17usvCk7y2G/1dnBfbRhy3NYemsg4wRIQfAg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.173.3/cmds-0.173.3.dmg" length="29237864" type="application/octet-stream" sparkle:edSignature="4xfdPqbkA3tEswg4IhgmgGs/UPGsHi2zjTyKipVuUaoiduptUmzu/8wDSIEA7P2inbRGlW7UfhDWtcdbRsdyBw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: hNI24jcVSd1BCUxyLd6Nqba7Jb0/XxtDhRu43fdut8iL6FRSiZUWHE7EFJ4XClTVFVFPKHLhw/308Rk1a+6QBA==
-length: 19468
+edSignature: Z8+6lO1bZf7L1dLdSfTU1iUW8LfSEelK6XI9aLApE8KhI8G+px5Rp7VCOaG4dNB7INInPPVo1cTd0Me2k1QCAA==
+length: 21985
 -->
