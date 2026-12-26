@@ -50,7 +50,8 @@ The text stays on your Mac. If cmds cannot tell whether it arrived, for example 
 After a restart of cmds, open it with **Edit** in **My Feedback** first. Until then the text cannot be changed; for something else,
 press **Write Another**.
 After some days or weeks the lists cmds looks through may no longer go back so far. It then says so and sends nothing: look for the text on
-GitHub, and if it is not there, press **Write as New**. The same button appears when GitHub does not take the text.
+GitHub, and if it is not there, press **Write as New**. The same button appears when GitHub
+answers with an error. Look there first then too: the text may have arrived.
 
 **My Feedback** lists your drafts and what was sent from this Mac. What went through the GitHub CLI has its number and, while the
 CLI is signed in, whether the issue is open or closed. What you continued in the browser is shown as *Opened in the browser*: cmds

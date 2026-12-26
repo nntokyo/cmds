@@ -343,7 +343,7 @@ final class FeedbackModel: ObservableObject {
         case .unsure(let reason):
             IssuesBrowser.text(reason) + " " + String(localized: "It is not known whether the text arrived. It is kept. When you try again, cmds first checks whether it is there, so it is not posted twice.",
                                                       comment: "Send Feedback (#1352)")
-                + (failure.offersAgain ? " " + String(localized: "If this comes back, look for it on GitHub; if it is not there, use Write as New.", comment: "Send Feedback (#1352): beside the button of that name") : "")
+                + (failure.offersAgain ? " " + String(localized: "If you see this message again, look for the text on GitHub. If it is not there, use Write as New.", comment: "Send Feedback (#1352): beside the button of that name") : "")
         case .tooOld:
             String(localized: "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub.", comment: "Send Feedback (#1352)")
         case .notKept:

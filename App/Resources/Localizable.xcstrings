@@ -1,7 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "If this comes back, look for it on GitHub; if it is not there, use Write as New." : {
+    "If you see this message again, look for the text on GitHub. If it is not there, use Write as New." : {
       "comment" : "Send Feedback (#1352): beside the button of that name",
       "localizations" : {
         "ja" : {
