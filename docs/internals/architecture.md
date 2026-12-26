@@ -555,6 +555,18 @@ CLI `cmds-cli/ScheduleCommands.swift`. Behaviour: [guide/schedules.md](../guide/
   `schedule.run`. `schedule.*` is not in `RemoteAPIPolicy.allowedMethods`.
 - **Logging**: `Logger` category `schedule` with ids, states and reason codes only; prompts and commands never.
 
+## Feedback
+
+Help › Send Feedback… (`FeedbackWindowController`, `FeedbackModel`; rules in CmdsCore's `Feedback`, `FeedbackSender`, `FeedbackLog`, #1352).
+
+- **What goes out** is made of the typed text and `Feedback.Facts`, a fixed list of short values. `Feedback.findings` marks what looks
+  private; it runs off the main thread, and once more on the very text when Send is pressed.
+- **No second issue**: an item is kept as `unsure` before `gh` starts. Until its end is known it cannot be edited, and the next Send first
+  looks for its reference (`fb-…`) where it went. A list that does not go back to the first try (`sentAt`) is no answer.
+- **`feedback.json`** in the support directory (mode 600) holds drafts, unsure ones and the last 200 sent. The text for `gh` is in a file
+  `feedback-<UUID>.md` beside it while `gh` runs; one that a crash left goes when the window is first opened.
+- No socket method, command or MCP tool opens, fills or sends it.
+
 ## Voice assistant
 
 What the user sees: [guide/assistant.md](../guide/assistant.md). Code: `App/Sources/Assistant`; rules (unit-tested)

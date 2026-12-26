@@ -52,6 +52,7 @@ App/Sources/Dashboard/DashboardWindowController.swift	3	3 s timer to windowWillC
 App/Sources/Dashboard/LocalModelChat.swift	1	one pending: reply text shown every 0.08 s while it streams
 App/Sources/Devices/DeviceService+Show.swift	1	table: device live view
 App/Sources/Devices/DeviceService.swift	5	table: energy saver; boot wait 4 min at most; 3 short bounded waits
+App/Sources/Feedback/FeedbackModel.swift	2	one pending each: text looked at 0.15 s and draft kept 2 s after the last key; neither changes the text
 App/Sources/Files/FilesPane.swift	4	folder and .git watched until closed, hidden too; reads only, one pending 0.5 s each
 App/Sources/Files/FolderTreePanel.swift	1	FSEvents while the tree is on (hidden pane too); reads only; stopped in watch(nil)
 App/Sources/Files/RemoteConnections.swift	1	30 s timer while an SSH files connection is open; closes idle ones

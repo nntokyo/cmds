@@ -1,5 +1,6 @@
 import AppKit
 import CmdsCore
+import SwiftUI
 
 /// What the Send Feedback window shows and does (#1352). The rules are in CmdsCore's `Feedback`; `gh` and the network run off the
 /// main thread. Nothing is sent without the press of Send, and only one at a time.
@@ -8,14 +9,35 @@ final class FeedbackModel: ObservableObject {
     /// How the feedback goes out: the user's own GitHub CLI, else a page of the browser that the user sends.
     enum Way: Equatable { case looking, cli(account: String), browser }
 
-    @Published var item: FeedbackItem
+    @Published var item: FeedbackItem {
+        didSet {
+            var before = oldValue
+            before.changedAt = item.changedAt
+            if before != item { textChanged() }
+        }
+    }
+    /// The text as it goes out, with what looks private in it; a moment behind the typing.
+    @Published private(set) var preview = Preview()
     @Published private(set) var items: [FeedbackItem] = []
     @Published private(set) var way = Way.looking
     @Published private(set) var openIssues: [GitHubIssue] = []
     /// Open or closed, of the issues of `items`.
     @Published private(set) var states: [Int: GitHubIssue.State] = [:]
     @Published private(set) var isSending = false
-    @Published var message: Message?
+    @Published var message: Message? {
+        didSet {
+            guard let message, message != oldValue, NSWorkspace.shared.isVoiceOverEnabled else { return }
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: message.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
+    }
+
+    struct Preview: Equatable, Sendable {
+        var title = AttributedString()
+        var body = AttributedString()
+        var suspicions: [Feedback.Suspicion] = []
+        var similar: [GitHubIssue] = []
+    }
 
     struct Message: Equatable {
         var text: String
@@ -23,21 +45,27 @@ final class FeedbackModel: ObservableObject {
         var isProblem = false
     }
 
-    let facts: Feedback.Facts
+    private(set) var facts: Feedback.Facts
     private let log: FeedbackLog
 
     init(log: FeedbackLog = FeedbackLog()) {
         self.log = log
+        Self.removeLeftFiles()
+        facts = Self.factsNow()
+        items = log.items
+        // What was being written goes on.
+        item = log.items.first { $0.state == .draft } ?? FeedbackItem()
+        textChanged()
+    }
+
+    private static func factsNow() -> Feedback.Facts {
         let info = Bundle.main.infoDictionary ?? [:]
         let system = ProcessInfo.processInfo.operatingSystemVersion
-        facts = Feedback.Facts(cmdsVersion: "\(info["CFBundleShortVersionString"] as? String ?? "0") (\(info["CFBundleVersion"] as? String ?? "0"))",
+        return Feedback.Facts(cmdsVersion: "\(info["CFBundleShortVersionString"] as? String ?? "0") (\(info["CFBundleVersion"] as? String ?? "0"))",
                                macOSVersion: "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
                                macModel: Self.macModel(), memoryBytes: ProcessInfo.processInfo.physicalMemory,
                                pressure: AppController.shared.systemStats?.pressure ?? .unknown,
                                language: Bundle.main.preferredLocalizations.first ?? "en")
-        items = log.items
-        // What was being written goes on.
-        item = log.items.first { $0.state == .draft } ?? FeedbackItem()
     }
 
     private static func macModel() -> String {
@@ -51,39 +79,96 @@ final class FeedbackModel: ObservableObject {
     var hasText: Bool { !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     /// The complete text, as it is sent.
     var content: String { item.content(facts: facts) }
-    var similar: [GitHubIssue] { Feedback.similar(to: item.shownTitle + "\n" + item.text, in: openIssues) }
-    var suspicions: [Feedback.Suspicion] {
-        let found = Set(Feedback.findings(in: item.shownTitle + "\n" + item.text).map(\.kind))
-        return Feedback.Suspicion.allCases.filter(found.contains)
+    /// While it is sent, and when it may have arrived: what is written then would be lost.
+    var isLocked: Bool { isSending || item.isLocked }
+    var isCut: Bool { item.text.count > Feedback.maxTextLength }
+
+    // MARK: Looking at the text
+
+    private var lookTask: Task<Void, Never>?
+    private var draftTask: Task<Void, Never>?
+
+    /// Off the main thread, since a pasted log takes a while: one at a time, for the text as it was last.
+    private func textChanged() {
+        lookTask?.cancel()
+        lookTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self, let preview = await Self.preview(item, facts: facts, issues: openIssues), !Task.isCancelled else { return }
+            self.preview = preview
+        }
+        // A crash loses two seconds of typing.
+        draftTask?.cancel()
+        draftTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { self?.keepDraft() }
+        }
+    }
+
+    /// nil: cancelled.
+    nonisolated private static func preview(_ item: FeedbackItem, facts: Feedback.Facts, issues: [GitHubIssue]) async -> Preview? {
+        let work = Task.detached(priority: .userInitiated) { () -> Preview? in
+            var found = Set<Feedback.Suspicion>()
+            func marked(_ text: String) -> AttributedString {
+                var marked = AttributedString(text)
+                for finding in Feedback.findings(in: text) {
+                    found.insert(finding.kind)
+                    if let range = Range(finding.range, in: marked) {
+                        marked[range].swiftUI.backgroundColor = .yellow.opacity(0.45)
+                        marked[range].swiftUI.underlineStyle = .single
+                    }
+                }
+                return marked
+            }
+            let title = item.commentOn == nil ? marked(item.shownTitle) : AttributedString()
+            let body = marked(item.content(facts: facts))
+            let similar = Feedback.similar(to: item.shownTitle + "\n" + item.text.prefix(Feedback.maxTextLength), in: issues)
+            return Task.isCancelled ? nil : Preview(title: title, body: body, suspicions: Feedback.Suspicion.allCases.filter(found.contains), similar: similar)
+        }
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    }
+
+    /// What looks private in the very text that goes out now; it cannot change until this is known. nil: not looked at.
+    func suspicionsNow() async -> [Feedback.Suspicion]? {
+        guard !isSending else { return nil }
+        isSending = true
+        defer { isSending = false }
+        lookTask?.cancel()
+        guard let now = await Self.preview(item, facts: facts, issues: openIssues) else { return nil }
+        preview = now
+        return now.suspicions
     }
 
     // MARK: Drafts
 
     /// Keeps what was written (when the window closes or loses the keyboard, and before cmds quits).
     func keepDraft() {
-        guard !isSending, !item.isSent, item.state != .inBrowser else { return }
-        if hasText || item.state == .unsure {
+        guard !isLocked, item.state != .inBrowser else { return }
+        if hasText {
             if log.items.first(where: { $0.id == item.id }) != item {
                 item.changedAt = Date()
                 log.put(item)
             }
-        } else {
+        } else if log.item(id: item.id) != nil {
             log.remove(id: item.id)
         }
         items = log.items
     }
 
     func startNew() {
+        guard !isSending else { return }
         keepDraft()
         item = FeedbackItem()
+        message = nil
     }
 
     func edit(_ other: FeedbackItem) {
         guard !isSending, !other.isSent else { return }
         keepDraft()
-        item = other
-        if item.state == .inBrowser { item.state = .draft }
-        message = nil
+        // The list may be older than what was just kept.
+        let latest = log.item(id: other.id) ?? other
+        item = latest.toEdit()
+        message = latest.state != .inBrowser ? nil
+            : Message(text: String(localized: "You opened this text in the browser before. Send it again only if you did not send it there.", comment: "Send Feedback (#1352)"))
     }
 
     func delete(_ other: FeedbackItem) {
@@ -97,11 +182,16 @@ final class FeedbackModel: ObservableObject {
 
     /// Who sends, the open issues and the states of those sent. Read when the window opens; nothing typed goes out with it.
     func look() {
+        facts = Self.factsNow()
+        textChanged()
         Task {
-            let found = await Task.detached { Self.look() }.value
-            way = found.way
-            states = found.states
-            openIssues = found.open
+            defer { textChanged() } // the similar ones
+            way = await Task.detached { Self.findWay() }.value
+            if case .cli = way {
+                let found = await Task.detached { Self.issues() }.value
+                states = found.states
+                openIssues = found.open
+            }
             if way == .browser, let url = GitHubIssues.publicListURL(repository: Feedback.repository) {
                 var request = URLRequest(url: url, timeoutInterval: 15)
                 request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -112,19 +202,23 @@ final class FeedbackModel: ObservableObject {
         }
     }
 
-    nonisolated private static func look() -> (way: Way, open: [GitHubIssue], states: [Int: GitHubIssue.State]) {
+    nonisolated private static func findWay() -> Way {
         // Asks GitHub for the account's name; without a network the sign-in on the Mac decides.
         var account = ""
         switch gh(["api", "user", "--jq", ".login"]) {
         case .finished(0, let out, _): account = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         case .finished(let status, _, let stderr) where GitHubIssues.failure(stderr: stderr, status: status) == .offline: break
         case .timedOut: break
-        case .finished, .notStarted: return (.browser, [], [:])
+        case .finished, .notStarted: return .browser
         }
+        return .cli(account: account)
+    }
+
+    nonisolated private static func issues() -> (open: [GitHubIssue], states: [Int: GitHubIssue.State]) {
         guard case .finished(0, let out, _) = gh(FeedbackSender.statesArguments()), let all = try? GitHubIssues.parseList(out) else {
-            return (.cli(account: account), [], [:])
+            return ([], [:])
         }
-        return (.cli(account: account), all.filter { $0.state == .open }, Dictionary(all.map { ($0.number, $0.state) }) { first, _ in first })
+        return (all.filter { $0.state == .open }, Dictionary(all.map { ($0.number, $0.state) }) { first, _ in first })
     }
 
     /// `gh` on github.com, without questions of its own.
@@ -165,6 +259,8 @@ final class FeedbackModel: ObservableObject {
                 tellSent(number, url, comment: sent.commentOn != nil)
             case .failure(let failure):
                 self.item = items.first { $0.id == item.id } ?? item
+                // Signed out since the window opened, or the CLI is gone: the browser it is.
+                if failure == .notSent(.notSignedIn) || failure == .notSent(.notStarted) { way = .browser }
                 message = Message(text: Self.text(failure), isProblem: true)
             }
         }
@@ -214,6 +310,15 @@ final class FeedbackModel: ObservableObject {
         }
     }
 
+    /// Files of `withFile` that a crash or a quit left.
+    private static func removeLeftFiles() {
+        let folder = CmdsEnv.supportDirectoryURL()
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            guard name.hasPrefix("feedback-"), name.hasSuffix(".md"), UUID(uuidString: String(name.dropFirst(9).dropLast(3))) != nil else { continue }
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
     /// The text in a file only this user can read, for as long as `gh` runs.
     nonisolated private static let withFile: FeedbackSender.WithFile = { text, body in
         let file = CmdsEnv.supportDirectoryURL().appendingPathComponent("feedback-\(UUID().uuidString).md")
@@ -253,9 +358,11 @@ final class FeedbackModel: ObservableObject {
 
     #if DEBUG
     /// Tests only: a text, and the way it would go out (nil: as found on this Mac).
-    func debugSet(text: String?, way: Way?) {
+    func debugSet(text: String?, way: Way?, unsure: Bool) {
+        if !unsure, item.state == .unsure { item = FeedbackItem() }
         if let text { item.text = text }
         if let way { self.way = way } else if self.way == .looking { look() }
+        if unsure { item.state = .unsure }
     }
     #endif
 }

@@ -97,15 +97,15 @@ public enum Feedback {
 
     // MARK: - What the person should look at again
 
-    public enum Suspicion: String, Sendable, CaseIterable { case secret, email, homeFolder }
+    public enum Suspicion: String, Sendable, CaseIterable { case secret, email, homeFolder, mention }
 
     public struct Finding: Equatable, Sendable {
         public var range: Range<String.Index>
         public var kind: Suspicion
     }
 
-    /// Parts of `text` that look like a key or password, an e-mail address or a path in a home folder: marked in the preview,
-    /// and sending asks once more.
+    /// Parts of `text` that look like a key or password, an e-mail address, a path in a home folder or an `@name`, whose account GitHub
+    /// would notify: marked in the preview, and sending asks once more. Slow for a long log: not on the main thread.
     public static func findings(in text: String) -> [Finding] {
         var found: [Finding] = []
         func add(_ pattern: String, _ kind: Suspicion) {
@@ -114,13 +114,15 @@ public enum Feedback {
                 if let range = Range(match.range, in: text) { found.append(Finding(range: range, kind: kind)) }
             }
         }
-        add(#"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"#, .email)
+        // The part before "@" has at most 64 characters; without that limit a long run of letters takes seconds.
+        add(#"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"#, .email)
+        add(#"(?<![A-Za-z0-9_`./@+\-])@[A-Za-z0-9][A-Za-z0-9\-]{0,38}"#, .mention)
         add(#"(?:/Users/|/home/|~/)[^\s"'<>]*"#, .homeFolder)
         add(#"(?:パスワード|暗証番号|合言葉)\s*(?:は|が|[:：=＝])\s*\S+"#, .secret)
         add(#"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"#, .secret)
         // Line by line, by the rules that mask text before it goes to an agent.
         var start = text.startIndex
-        while start < text.endIndex {
+        while start < text.endIndex, !Task.isCancelled {
             let end = text[start...].firstIndex(where: \.isNewline) ?? text.endIndex
             let line = String(text[start..<end])
             if !line.isEmpty, ClaudeHarness.redact(line) != line { found.append(Finding(range: start..<end, kind: .secret)) }
@@ -144,7 +146,9 @@ public enum Feedback {
             return URL(string: "https://github.com/\(repository)/issues/new?\(query)")!
         }
         let whole = url(body)
-        return whole.absoluteString.count <= maxURLLength ? (whole, true) : (url(nil), false)
+        // Who is not signed in goes through a page that holds this address encoded once more: "%" becomes "%25".
+        let length = whole.absoluteString.utf8.reduce(0) { $0 + ($1 == UInt8(ascii: "%") ? 3 : 1) }
+        return length <= maxURLLength ? (whole, true) : (url(nil), false)
     }
 
     // MARK: - Similar issues

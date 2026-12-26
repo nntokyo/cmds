@@ -1,6 +1,83 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Write Another" : {
+      "comment" : "Send Feedback (#1352): keeps this text and starts an empty one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別の文章を書く"
+          }
+        }
+      }
+    },
+    "Only the first %@ characters are sent." : {
+      "comment" : "Send Feedback (#1352): the text is too long",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送られるのは最初の %@ 文字だけです。"
+          }
+        }
+      }
+    },
+    "This may have arrived, so it stays as it is. When you press Send, cmds looks first. For something else, use Write Another." : {
+      "comment" : "Send Feedback (#1352): the end of an earlier try is not known",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "届いている可能性があるので、内容は変えられません。「送信」を押すと、cmds が先に届いているかを調べます。別の件は「別の文章を書く」から書いてください。"
+          }
+        }
+      }
+    },
+    "You opened this text in the browser before. Send it again only if you did not send it there." : {
+      "comment" : "Send Feedback (#1352)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この文章は、前にブラウザで開いています。そこで送信していないときだけ、もう一度送ってください。"
+          }
+        }
+      }
+    },
+    "an @name, whose GitHub account is notified" : {
+      "comment" : "Send Feedback (#1352): what the text seems to contain",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@名前（その GitHub アカウントに通知が届きます）"
+          }
+        }
+      }
+    },
+    "Delete…" : {
+      "comment" : "Send Feedback (#1352): a draft on this Mac",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除…"
+          }
+        }
+      }
+    },
+    "Delete this text from this Mac?" : {
+      "comment" : "Send Feedback (#1352): a draft",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この文章を Mac から削除しますか？"
+          }
+        }
+      }
+    },
     "a key or password" : {
       "comment" : "Send Feedback (#1352): what the text seems to contain",
       "localizations" : {

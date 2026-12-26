@@ -24,8 +24,8 @@ account names, variables or crash reports. What you write does not leave your Ma
 Browser**. **Continue in Browser** passes the text to GitHub in the page's address, so it can stay in the browser's history; the
 issue becomes public only when you send it there.
 
-Parts of your text that look like a key, a password, an e-mail address or a path in a home folder are marked, and cmds asks once
-more before it sends them. It cannot know every secret, so read the text yourself.
+Parts of your text that look like a key, a password, an e-mail address or a path in a home folder are marked, and so is an `@name`,
+because GitHub notifies the account of that name. cmds asks once more before it sends them. It cannot know every secret, so read the text yourself.
 
 ## How it is sent
 
@@ -45,11 +45,11 @@ opens and the text is on the clipboard: paste it as a comment.
 
 The text stays on your Mac. If cmds cannot tell whether it arrived, for example without a network, **My Feedback** shows *May not
 have arrived*. Press **Send** again (after a restart of cmds: **Edit** in **My Feedback**, then **Send**): cmds looks first and sends
-it only if it is not there.
+it only if it is not there. Until then the text cannot be changed; for something else press **Write Another**.
 
 **My Feedback** lists your drafts and what was sent from this Mac. What went through the GitHub CLI has its number and, while the
 CLI is signed in, whether the issue is open or closed. What you continued in the browser is shown as *Opened in the browser*: cmds
-cannot see whether you sent it there. The list is in `feedback.json` in cmds' support folder, readable only by your Mac user.
+cannot see whether you sent it there. **Edit** starts a new text from it. The list is in `feedback.json` in cmds' support folder, readable only by your Mac user.
 
 ## Agents
 

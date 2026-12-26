@@ -20,7 +20,8 @@ public struct FeedbackSender: Sendable {
         case notKept
     }
 
-    /// Runs `gh` with arguments. The text goes in a file, not in the arguments, which other programs can read.
+    /// Runs `gh` with arguments. The text goes in a file, not in the arguments, which other programs can read; the
+    /// title is an argument.
     public typealias Run = @Sendable (_ arguments: [String]) -> RunResult
     /// Writes the text to a private file, gives its path, and removes it after.
     public typealias WithFile = @Sendable (_ text: String, _ body: (_ path: String) -> RunResult) -> RunResult?
@@ -48,6 +49,7 @@ public struct FeedbackSender: Sendable {
             }
         }
         item.state = .unsure
+        item.sentAt = item.sentAt ?? Date()
         guard keep(item) else { return .failure(.notKept) }
         let repository = Feedback.repository
         let result = withFile(item.content(facts: facts)) { path in
@@ -81,12 +83,14 @@ public struct FeedbackSender: Sendable {
         }
     }
 
-    /// The newest issues of the signed-in account, or the comments of the issue: not GitHub's search, which knows new ones only later.
+    static let listLimit = 500
+
+    /// The newest issues, whoever is signed in now, or the comments of the issue: not GitHub's search, which knows new ones only later.
     private func find(_ item: FeedbackItem) -> Result<FeedbackItem.State?, GitHubIssues.Failure> {
         let arguments = if let number = item.commentOn {
             ["issue", "view", String(number), "--repo", Feedback.repository, "--json", "comments"]
         } else {
-            ["issue", "list", "--repo", Feedback.repository, "--author", "@me", "--state", "all", "--limit", "50", "--json", "number,url,body"]
+            ["issue", "list", "--repo", Feedback.repository, "--state", "all", "--limit", String(Self.listLimit), "--json", "number,url,body,createdAt"]
         }
         switch run(arguments) {
         case .notStarted: return .failure(.notStarted)
@@ -101,22 +105,35 @@ public struct FeedbackSender: Sendable {
             }
             guard let issues = answer as? [[String: Any]] else { return .failure(.other("")) }
             let mine = issues.first { ($0["body"] as? String)?.contains("(\(item.id))") == true }
+            if mine == nil, !Self.goesBack(issues, limit: Self.listLimit, key: "createdAt", to: item) { return .failure(.other("")) }
             return .success(mine.flatMap { issue in
                 (issue["number"] as? Int).map { .sent(number: $0, url: Self.url($0)) }
             })
         }
     }
 
+    /// Whether `list`, newest first, would hold `item` if it had arrived: it is complete, or goes back to before it was sent.
+    private static func goesBack(_ list: [[String: Any]], limit: Int, key: String, to item: FeedbackItem) -> Bool {
+        guard list.count >= limit else { return true }
+        guard let oldest = (list.last?[key] as? String).flatMap({ ISO8601DateFormatter().date(from: $0) }) else { return false }
+        // Ten minutes for a clock that is wrong.
+        return oldest < (item.sentAt ?? item.changedAt).addingTimeInterval(-600)
+    }
+
+    static let publicLimit = 100
+
     /// The newest issues, or the newest comments, as anybody can read them: where to look for `item` without the GitHub CLI.
     public static func publicLookURL(for item: FeedbackItem) -> URL? {
         let list = item.commentOn == nil ? "issues?state=all&sort=created" : "issues/comments?sort=created"
-        return URL(string: "https://api.github.com/repos/\(Feedback.repository)/\(list)&direction=desc&per_page=100")
+        return URL(string: "https://api.github.com/repos/\(Feedback.repository)/\(list)&direction=desc&per_page=\(publicLimit)")
     }
 
     /// Whether `item` is in the answer of `publicLookURL`: where it is, `.some(nil)` when it is not there, nil when that is no answer.
     public static func found(_ item: FeedbackItem, inPublic data: Data) -> FeedbackItem.State?? {
         guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
-        guard let mine = list.first(where: { ($0["body"] as? String)?.contains("(\(item.id))") == true }) else { return .some(nil) }
+        guard let mine = list.first(where: { ($0["body"] as? String)?.contains("(\(item.id))") == true }) else {
+            return goesBack(list, limit: publicLimit, key: "created_at", to: item) ? .some(nil) : nil
+        }
         guard let number = item.commentOn ?? mine["number"] as? Int else { return nil }
         // Its page only as GitHub's own address for it.
         let page = (mine["html_url"] as? String).flatMap { $0.hasPrefix(url(number)) ? $0 : nil }

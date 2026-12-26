@@ -16,7 +16,7 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
         window.title = String(localized: "Send Feedback", comment: "window title (#1352)")
         window.isReleasedWhenClosed = false
         window.identifier = NSUserInterfaceItemIdentifier("cmds.feedback")
-        window.minSize = NSSize(width: 620, height: 440)
+        window.contentMinSize = NSSize(width: 620, height: 500)
         let frameName = CmdsEnv.autosaveName("cmds.feedback")
         if frameName.isEmpty || !window.setFrameUsingName(frameName) { window.center() }
         window.setFrameAutosaveName(frameName)
@@ -40,8 +40,8 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
 
     #if DEBUG
     /// For `debug.offscreen_snapshot` `feedback`: the window's content, never shown. Nothing can be sent from it.
-    func debugView(text: String?, way: FeedbackModel.Way?, mine: Bool, size: NSSize) -> NSView {
-        model.debugSet(text: text, way: way)
+    func debugView(text: String?, way: FeedbackModel.Way?, mine: Bool, unsure: Bool, size: NSSize) -> NSView {
+        model.debugSet(text: text, way: way, unsure: unsure)
         let view = NSHostingView(rootView: FeedbackView(model: model, onSend: {}, tab: mine ? .mine : .write))
         view.frame = NSRect(origin: .zero, size: size)
         return view
@@ -53,7 +53,13 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
 
     /// Sends, after one more question when a part of the text looks private.
     private func send() {
-        let found = model.suspicions
+        guard !model.isSending, model.hasText else { return }
+        Task {
+            if let found = await model.suspicionsNow() { ask(about: found) }
+        }
+    }
+
+    private func ask(about found: [Feedback.Suspicion]) {
         guard !found.isEmpty, let window else { return model.send() }
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -73,6 +79,7 @@ private struct FeedbackView: View {
     let onSend: () -> Void
     @State var tab = Tab.write
     @FocusState private var focus: Field?
+    @State private var deleting: FeedbackItem?
 
     enum Tab { case write, mine }
     private enum Field { case text, title }
@@ -86,6 +93,16 @@ private struct FeedbackView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) {
+                if tab == .write, model.hasText {
+                    Button(String(localized: "Write Another", comment: "Send Feedback (#1352): keeps this text and starts an empty one")) {
+                        model.startNew()
+                        focus = .text
+                    }
+                    .disabled(model.isSending)
+                }
+            }
             .padding(10)
             Divider()
             switch tab {
@@ -93,7 +110,7 @@ private struct FeedbackView: View {
             case .mine: mine
             }
         }
-        .frame(minWidth: 620, minHeight: 400)
+        .frame(minWidth: 620, minHeight: 500)
         .onAppear { focus = .text }
     }
 
@@ -124,7 +141,12 @@ private struct FeedbackView: View {
             TextEditor(text: $model.item.text)
                 .font(.body)
                 .focused($focus, equals: .text)
-                .onKeyPress(.tab) { focus = .title; return .handled }
+                .onKeyPress(.tab) {
+                    // While Japanese is being typed the key belongs to the input method.
+                    if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+                    focus = .title
+                    return .handled
+                }
                 .accessibilityLabel(Text("What happened, or what would help?", comment: "Send Feedback (#1352): label of the text"))
                 .frame(minHeight: 90)
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: .separatorColor)))
@@ -137,11 +159,11 @@ private struct FeedbackView: View {
             similar
         }
         .padding(12)
-        .disabled(model.isSending)
+        .disabled(model.isLocked)
     }
 
     @ViewBuilder private var similar: some View {
-        let similar = model.similar
+        let similar = model.preview.similar
         if let number = model.item.commentOn {
             HStack {
                 Text("Goes to issue #\(String(number)) as a comment.", comment: "Send Feedback (#1352)")
@@ -177,8 +199,8 @@ private struct FeedbackView: View {
                 .font(.callout).foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    if model.item.commentOn == nil { Text(marked(model.item.shownTitle)).bold() }
-                    Text(marked(model.content)).font(.system(.callout, design: .monospaced))
+                    if model.item.commentOn == nil { Text(model.preview.title).bold() }
+                    Text(model.preview.body).font(.system(.callout, design: .monospaced))
                 }
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -186,9 +208,13 @@ private struct FeedbackView: View {
             }
             .background(Color(nsColor: .textBackgroundColor))
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: .separatorColor)))
-            if !model.suspicions.isEmpty {
+            if model.isCut {
+                Text("Only the first \(Feedback.maxTextLength.formatted()) characters are sent.", comment: "Send Feedback (#1352): the text is too long")
+                    .font(.callout)
+            }
+            if !model.preview.suspicions.isEmpty {
                 Label {
-                    Text("Marked: \(model.suspicions.map(\.name).formatted(.list(type: .and)))", comment: "Send Feedback (#1352): parts that look private; argument: their kinds")
+                    Text("Marked: \(model.preview.suspicions.map(\.name).formatted(.list(type: .and)))", comment: "Send Feedback (#1352): parts that look private; argument: their kinds")
                 } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                 .font(.callout)
             }
@@ -205,20 +231,9 @@ private struct FeedbackView: View {
             } label: {
                 Text("About This Mac", comment: "Send Feedback (#1352): the facts sent along, each can be left out")
             }
-            .disabled(model.isSending)
+            .disabled(model.isLocked)
         }
         .padding(12)
-    }
-
-    private func marked(_ text: String) -> AttributedString {
-        var marked = AttributedString(text)
-        for finding in Feedback.findings(in: text) {
-            if let range = Range(finding.range, in: marked) {
-                marked[range].backgroundColor = .yellow.opacity(0.45)
-                marked[range].underlineStyle = .single
-            }
-        }
-        return marked
     }
 
     private var footer: some View {
@@ -247,7 +262,11 @@ private struct FeedbackView: View {
     }
 
     private var note: String {
-        switch model.way {
+        if model.item.state == .unsure {
+            return String(localized: "This may have arrived, so it stays as it is. When you press Send, cmds looks first. For something else, use Write Another.",
+                          comment: "Send Feedback (#1352): the end of an earlier try is not known")
+        }
+        return switch model.way {
         case .looking: String(localized: "Looking for the GitHub CLI…", comment: "Send Feedback (#1352)")
         case .cli(let account) where account.isEmpty:
             String(localized: "Posted in public from the GitHub account the GitHub CLI is signed in to.", comment: "Send Feedback (#1352)")
@@ -280,13 +299,19 @@ private struct FeedbackView: View {
                         Link(String(localized: "Open on GitHub", comment: "Send Feedback (#1352)"), destination: url)
                     } else {
                         Button(String(localized: "Edit", comment: "Send Feedback (#1352): go on with a draft")) { model.edit(item); tab = .write }
-                        Button(String(localized: "Delete", comment: "Send Feedback (#1352): a draft on this Mac")) { model.delete(item) }
+                        Button(String(localized: "Delete…", comment: "Send Feedback (#1352): a draft on this Mac")) { deleting = item }
                     }
                 }
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .contain)
             }
             .disabled(model.isSending)
+            .confirmationDialog(Text("Delete this text from this Mac?", comment: "Send Feedback (#1352): a draft"),
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { item in
+                Button(String(localized: "Delete", comment: "Send Feedback (#1352): a draft on this Mac"), role: .destructive) { model.delete(item) }
+            } message: { item in
+                Text(verbatim: item.shownTitle)
+            }
         }
     }
 
@@ -334,6 +359,7 @@ private extension Feedback.Suspicion {
         case .secret: String(localized: "a key or password", comment: "Send Feedback (#1352): what the text seems to contain")
         case .email: String(localized: "an e-mail address", comment: "Send Feedback (#1352): what the text seems to contain")
         case .homeFolder: String(localized: "a path in a home folder", comment: "Send Feedback (#1352): what the text seems to contain")
+        case .mention: String(localized: "an @name, whose GitHub account is notified", comment: "Send Feedback (#1352): what the text seems to contain")
         }
     }
 }

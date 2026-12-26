@@ -59,8 +59,49 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(kinds("key " + "ghp" + "_0123456789abcdefghijABCDEFGHIJ012345"), [.secret])
         XCTAssertEqual(kinds("パスワードは himitsu です"), [.secret])
         XCTAssertEqual(kinds("The password field is too small. 設定のパスワードの欄が小さい。"), [])
+        XCTAssertEqual(kinds("ask @octocat about @types/node, not `@objc` or a@b"), [.mention, .mention])
+        // What cmds adds itself is nothing to ask about.
+        let item = FeedbackItem(text: "The sidebar jumps")
+        XCTAssertEqual(kinds(item.content(facts: facts)), [])
         let text = "a me@site.test b"
         XCTAssertEqual(Feedback.findings(in: text).map { String(text[$0.range]) }, ["me@site.test"])
+    }
+
+    /// A log pasted into the text: a long run of letters took 6 s for 20,000 characters.
+    func testALongRunOfLettersIsLookedAtQuickly() {
+        let start = ContinuousClock.now
+        XCTAssertEqual(Feedback.findings(in: String(repeating: "a1", count: Feedback.maxTextLength / 2)).map(\.kind), [])
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+        XCTAssertEqual(Feedback.findings(in: String(repeating: "a", count: 100) + "@site.test").map(\.kind), [.email])
+    }
+
+    func testWhatMayHaveArrivedStaysAsItWas() {
+        XCTAssertFalse(FeedbackItem(text: "x").isLocked)
+        XCTAssertTrue(FeedbackItem(text: "x", state: .unsure).isLocked)
+        let draft = FeedbackItem(text: "x", commentOn: 3)
+        XCTAssertEqual(draft.toEdit(), draft)
+        // Opened in the browser: a new one, so neither the record nor the reference of what may be there is used again.
+        let opened = FeedbackItem(kind: .wish, text: "x", title: "t", state: .inBrowser), again = opened.toEdit()
+        XCTAssertNotEqual(again.id, opened.id)
+        XCTAssertEqual([again.text, again.shownTitle, again.kind.rawValue], ["x", "t", "wish"])
+        XCTAssertEqual(again.state, .draft)
+    }
+
+    /// A list full of newer issues says nothing about an older one.
+    func testAListThatDoesNotGoBackIsNoAnswer() throws {
+        let sent = Date(timeIntervalSince1970: 1_000_000)
+        var item = FeedbackItem(text: "x", state: .unsure)
+        item.sentAt = sent
+        func list(_ count: Int, key: String, after seconds: Double) throws -> Data {
+            let date = ISO8601DateFormatter().string(from: sent.addingTimeInterval(seconds))
+            return try JSONSerialization.data(withJSONObject: (0..<count).map { ["number": $0, "body": "", key: date] as [String: Any] })
+        }
+        XCTAssertNil(FeedbackSender.found(item, inPublic: try list(100, key: "created_at", after: 60)))
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(100, key: "created_at", after: -3600)), .some(nil))
+        XCTAssertEqual(FeedbackSender.found(item, inPublic: try list(99, key: "created_at", after: 60)), .some(nil))
+        let full = try list(FeedbackSender.listLimit, key: "createdAt", after: 60)
+        let sender = FeedbackSender(run: { XCTAssertEqual($0[1], "list"); return .finished(status: 0, stdout: full, stderr: "") }, withFile: { _, _ in XCTFail("sent"); return nil })
+        XCTAssertEqual(sender.send(item, facts: facts) { _ in true }.failure, .unsure(.other("")))
     }
 
     // MARK: The browser

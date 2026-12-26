@@ -23,6 +23,8 @@ public struct FeedbackItem: Codable, Equatable, Identifiable, Sendable {
     public var commentOn: Int?
     public var state: State
     public var changedAt: Date
+    /// When it first went out: a list that does not go back so far does not tell that it is missing.
+    public var sentAt: Date?
 
     public init(id: String = Feedback.newReference(), kind: Feedback.Kind = .broken, text: String = "", title: String? = nil,
                 leftOut: Set<Feedback.Fact> = [], commentOn: Int? = nil, state: State = .draft, changedAt: Date = Date()) {
@@ -39,6 +41,15 @@ public struct FeedbackItem: Codable, Equatable, Identifiable, Sendable {
     public var shownTitle: String {
         let own = Feedback.shortTitle(title ?? "")
         return own.isEmpty ? Feedback.title(from: text) : own
+    }
+
+    /// Nothing of it may be changed: it may be on GitHub as it is, and is looked for where it went.
+    public var isLocked: Bool { state == .unsure || isSent }
+
+    /// What "Edit" goes on with. One opened in the browser may have been sent there, which cmds cannot see: a new one with its text.
+    public func toEdit() -> FeedbackItem {
+        guard state == .inBrowser else { return self }
+        return FeedbackItem(kind: kind, text: text, title: title, leftOut: leftOut, commentOn: commentOn)
     }
 
     public var isSent: Bool { if case .sent = state { true } else { false } }
@@ -106,6 +117,8 @@ public final class FeedbackLog: @unchecked Sendable {
         defer { lock.unlock() }
         return kept.sorted { $0.changedAt > $1.changedAt }
     }
+
+    public func item(id: String) -> FeedbackItem? { items.first { $0.id == id } }
 
     /// Whether it is on the disk now.
     @discardableResult
