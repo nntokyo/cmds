@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.173.3] - 2026-12-26
+Mac only; no iPhone/iPad release.
+
 ### Fixed
 
 - Browser (#1348): an agent's sign-in with a saved password (`browser_sign_in`) also presses buttons that say only "Confirm" or
@@ -14,8 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   confirmed it. cmds now reads the page's title, its headings and the text around the form, and refuses the pages it recognizes, in
   English and Japanese; an unusual wording can be missed. The sheet that asks you names the page's title and the button that will be
   pressed. Unless the button says only that it signs in ("Sign in"), nothing is sent when the page's address, the address its form
-  sends to or the button's text has changed since. The other side of it: a usual sign-in whose button says only "Continue" is now
-  refused too when the text around it speaks of changing or turning off something. Sign in there yourself.
+  sends to or the button's text has changed since. The other side of it: a usual sign-in whose button says something else than "Sign
+  in", such as "Continue" or "Sign in to continue", is now refused too when the text around it speaks of changing or turning off
+  something. Sign in there yourself.
 - Browser (#1348): when a sign-in is refused, the password is taken out of the page before anything of its form is put back, so a page
   that sends its form at that moment cannot put the password in an address.
 

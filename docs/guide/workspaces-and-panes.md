@@ -593,7 +593,7 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   password, only whether the form was sent and, if not, why.
   - cmds sends nothing, and says why, when the page has no clear sign-in form or button, asks for a new password, or would
     send the password to another site or in an address. Sign in there yourself.
-  - A button may say only "Confirm" or "Continue". cmds then also reads the page's title, its headings and the text around the
+  - A button may say something else than "Sign in", such as "Confirm" or "Sign in to continue". cmds then also reads the page's title, its headings and the text around the
     form, and refuses when they are about deleting, paying or changing something. That can also stop a usual sign-in with such words
     beside it: sign in there yourself. It knows the words in English and Japanese only and can miss an unusual wording, and it does not
     read every part of a page. So read the title and the button in the sheet before you allow it. Both are the page's own words,
