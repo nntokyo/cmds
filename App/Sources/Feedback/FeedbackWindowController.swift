@@ -12,7 +12,7 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
 
     private init() {
         let window = FeedbackWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
-                              styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
+                                    styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
         window.title = String(localized: "Send Feedback", comment: "window title (#1352)")
         window.isReleasedWhenClosed = false
         window.identifier = FeedbackWindow.name
@@ -95,8 +95,8 @@ final class FeedbackWindow: NSWindow {
 
     /// For Close Pane and Close Workspace of the menu, whose target is the main window whichever window has the keyboard. True: it was this
     /// window's, or that of a question over it, which has to be answered first.
-    static func takesClose() -> Bool {
-        guard let key = NSApp.keyWindow, let window = (key as? FeedbackWindow) ?? (key.sheetParent as? FeedbackWindow) else { return false }
+    static func takesClose(key: NSWindow? = NSApp.keyWindow) -> Bool {
+        guard let key, let window = (key as? FeedbackWindow) ?? (key.sheetParent as? FeedbackWindow) else { return false }
         if window.attachedSheet == nil { window.performClose(nil) } else { NSSound.beep() }
         return true
     }
@@ -271,7 +271,7 @@ private struct FeedbackView: View {
     private var footer: some View {
         HStack(alignment: .center, spacing: 10) {
             if model.isSending { ProgressView().controlSize(.small) }
-            Group {
+            VStack(alignment: .leading, spacing: 4) {
                 if let message = model.message {
                     HStack {
                         Text(message.text).foregroundStyle(message.isProblem ? Color.red : Color.primary)
@@ -280,9 +280,13 @@ private struct FeedbackView: View {
                         }
                         if let url = message.url { Link(String(localized: "Open on GitHub", comment: "Send Feedback (#1352)"), destination: url) }
                     }
-                } else {
-                    Text(note).foregroundStyle(.secondary)
+                } else if model.item.state == .unsure {
+                    Text("This may have arrived, so it cannot be changed. When you try again, cmds first checks whether it is there. For something else, use Write Another.",
+                         comment: "Send Feedback (#1352): the end of an earlier try is not known")
+                        .foregroundStyle(.secondary)
                 }
+                // Always: nothing is sent under a name that is not shown.
+                Text(note).foregroundStyle(.secondary)
             }
             .font(.callout)
             .fixedSize(horizontal: false, vertical: true)
@@ -297,11 +301,7 @@ private struct FeedbackView: View {
     }
 
     private var note: String {
-        if model.item.state == .unsure {
-            return String(localized: "This may have arrived, so it cannot be changed. When you try again, cmds first checks whether it is there. For something else, use Write Another.",
-                          comment: "Send Feedback (#1352): the end of an earlier try is not known")
-        }
-        return switch model.way {
+        switch model.way {
         case .looking: String(localized: "Looking for the GitHub CLI…", comment: "Send Feedback (#1352)")
         case .cli(let account) where account.isEmpty:
             String(localized: "cmds could not read the name of your GitHub account. Send reads it again, and sends nothing before you have seen it.", comment: "Send Feedback (#1352): Send is the button")

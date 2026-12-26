@@ -12,13 +12,13 @@
         }
       }
     },
-    "Nothing was sent. The GitHub CLI is signed in to the account %@ now, and the issue would show that name. If that is right, press Send again." : {
+    "Nothing was sent. The GitHub CLI is signed in to the account %@ now, and the post would show that name. If that is right, press Send again." : {
       "comment" : "Send Feedback (#1352): this window showed another account, or none; argument: the account's name",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "まだ送っていません。GitHub CLI は今、アカウント %@ でサインインしていて、イシューにはこの名前が出ます。これでよければ、もう一度「送信」を押してください。"
+            "value" : "まだ送っていません。GitHub CLI は今、アカウント %@ でサインインしていて、投稿にはこの名前が出ます。これでよければ、もう一度「送信」を押してください。"
           }
         }
       }

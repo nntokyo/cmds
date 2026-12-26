@@ -207,6 +207,7 @@ final class FeedbackModel: ObservableObject {
     func look() {
         facts = Self.factsNow()
         way = .looking
+        if !isSending { message = nil } // of the last time, perhaps about another account
         textChanged()
         Task {
             defer { textChanged() } // the similar ones
@@ -290,7 +291,8 @@ final class FeedbackModel: ObservableObject {
                 self.item = FeedbackItem()
                 tellSent(number, url, comment: sent.commentOn != nil)
             case .failure(let failure):
-                self.item = items.first { $0.id == item.id } ?? item
+                self.item = item.standing(as: items.first { $0.id == item.id })
+                keepDraft()
                 // Signed out since the window opened, or the CLI is gone: the browser it is.
                 switch failure {
                 case .notSent(.notSignedIn), .notSent(.notStarted), .unsure(.notSignedIn), .unsure(.notStarted): way = .browser
@@ -347,7 +349,7 @@ final class FeedbackModel: ObservableObject {
                                                       comment: "Send Feedback (#1352)")
                 + (failure.offersAgain ? " " + String(localized: "If you see this message again, look for the text on GitHub. If it is not there, use Write as New.", comment: "Send Feedback (#1352): beside the button of that name") : "")
         case .otherAccount(let account):
-            String(localized: "Nothing was sent. The GitHub CLI is signed in to the account \(account) now, and the issue would show that name. If that is right, press Send again.",
+            String(localized: "Nothing was sent. The GitHub CLI is signed in to the account \(account) now, and the post would show that name. If that is right, press Send again.",
                    comment: "Send Feedback (#1352): this window showed another account, or none; argument: the account's name")
         case .tooOld:
             String(localized: "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub.", comment: "Send Feedback (#1352)")

@@ -160,7 +160,7 @@ final class FeedbackTests: XCTestCase {
 
     /// A stand-in for GitHub: what it was asked, what it keeps, and how it answers next.
     private final class GitHub: @unchecked Sendable {
-        enum Answer { case works, offline, slowButArrives, slowAndLost, signedOut, lostAfterwards }
+        enum Answer { case works, offline, slowButArrives, slowAndLost, signedOut, signedOutAtCreate, lostAfterwards }
         var answer = Answer.works
         var asked: [[String]] = []
         var issues: [(number: Int, body: String)] = []
@@ -179,7 +179,7 @@ final class FeedbackTests: XCTestCase {
             let offline = "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com"
             switch answer {
             case .offline: return fail(offline)
-            case .signedOut: return fail("To get started with GitHub CLI, please run:  gh auth login")
+            case .signedOut, .signedOutAtCreate: return fail("To get started with GitHub CLI, please run:  gh auth login")
             case .slowAndLost: return .timedOut
             case .works, .slowButArrives, .lostAfterwards: break
             }
@@ -253,6 +253,27 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(github.issues.count, 1)
     }
 
+    /// Refused before anything went out, while the log still holds the text of a moment ago: what was written since stays.
+    func testATryThatDoesNotGetThroughKeepsWhatWasJustWritten() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("feedback-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let log = FeedbackLog(url: FeedbackStore.url(supportDirectory: folder))
+        for (account, answer) in [("other", GitHub.Answer.works), ("me", .offline), ("me", .slowAndLost)] {
+            var item = log.keepDraft(FeedbackItem(text: "first"))
+            item.text = "first and more"
+            item.leftOut = [.macModel]
+            let github = GitHub()
+            (github.account, github.answer) = (account, answer)
+            XCTAssertNotNil(github.sender().send(item, facts: facts, shown: "me") { log.put($0) }.failure)
+            let after = item.standing(as: log.item(id: item.id))
+            XCTAssertEqual(after.text, "first and more")
+            XCTAssertEqual(after.leftOut, [.macModel])
+            XCTAssertEqual(after.state, answer == .slowAndLost ? .unsure : .draft)
+            XCTAssertEqual(after.sentAt != nil, answer == .slowAndLost)
+        }
+        XCTAssertEqual(FeedbackItem(text: "x").standing(as: nil).text, "x")
+    }
+
     func testAnUnknownEndNeverMakesASecondIssue() throws {
         for answer in [GitHub.Answer.slowButArrives, .lostAfterwards] {
             let github = GitHub()
@@ -287,6 +308,11 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(item.state, .draft)
         XCTAssertEqual(item.text, "x")
         XCTAssertNil(item.sentAt, "nothing went out")
+        // The name is still read, then the sign-in is gone.
+        github.answer = .signedOutAtCreate
+        XCTAssertEqual(send(&item, github).failure, .notSent(.notSignedIn))
+        XCTAssertEqual(item.state, .draft)
+        XCTAssertNil(item.sentAt)
         github.answer = .works
         github.takesFile = false
         XCTAssertEqual(send(&item, github).failure, .notKept)

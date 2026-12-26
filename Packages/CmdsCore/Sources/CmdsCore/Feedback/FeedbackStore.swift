@@ -56,6 +56,15 @@ public struct FeedbackItem: Codable, Equatable, Identifiable, Sendable {
         FeedbackItem(kind: kind, text: text, title: title, leftOut: leftOut, commentOn: commentOn)
     }
 
+    /// After a try that did not get through: the text as it was to be sent, and of `kept`, what the log holds, only where it stands. The
+    /// log may have an older text, since a draft is kept a moment after the typing.
+    public func standing(as kept: FeedbackItem?) -> FeedbackItem {
+        guard let kept else { return self }
+        var item = self
+        (item.state, item.sentAt) = (kept.state, kept.sentAt)
+        return item
+    }
+
     public var isSent: Bool { if case .sent = state { true } else { false } }
 
     // Read at every key: neither goes through the whole of a long log.
