@@ -12,16 +12,16 @@ Mac only; no iPhone/iPad release.
 
 ### Fixed
 
-- Browser (#1348): an agent's sign-in with a saved password (`browser_sign_in`) also presses buttons that say only "Confirm" or
-  "Continue", because many sign-ins have one. On a page about deleting an account, paying or changing something, that could have
-  confirmed it. cmds now reads the page's title, its headings and the text around the form, and refuses the pages it recognizes, in
-  English and Japanese; an unusual wording can be missed. The sheet that asks you names the page's title and the button that will be
-  pressed. Unless the button says only that it signs in ("Sign in"), nothing is sent when the page's address, the address its form
-  sends to or the button's text has changed since. The other side of it: a usual sign-in whose button says something else than "Sign
-  in", such as "Continue" or "Sign in to continue", is now refused too when the text around it speaks of changing or turning off
-  something. Sign in there yourself.
-- Browser (#1348): when a sign-in is refused, the password is taken out of the page before anything of its form is put back, so a page
-  that sends its form at that moment cannot put the password in an address.
+- Browser (#1348): when you allowed an agent to sign in with a saved password (`browser_sign_in`), cmds also pressed buttons that
+  say only "Confirm" or "Continue", because many sign-ins have one. On a page about deleting an account, paying or changing
+  something, that could have confirmed it. With such a button, or none, cmds now reads the page's title, its headings and the text
+  around the form, and refuses the pages it recognizes, in English and Japanese. It can miss an unusual wording, so the sheet that
+  asks you now names the page's title and the button: read both, and look at the page, before you allow it. cmds also sends nothing
+  when such a button's text, the page's address or the address its form sends to has changed since you were asked.
+  A usual sign-in with a button such as "Continue" or "Sign in to continue" can now be refused too, when words about deleting,
+  paying or changing something are on the page. Sign in there yourself.
+- Browser (#1348): when cmds stops a sign-in after it filled in the password, it now empties the password fields first and only then
+  restores the page's form. Before, a page that sent its form at that moment could put the password in its address.
 
 ## [0.173.2] - 2026-12-26
 Mac only; no iPhone/iPad release.
