@@ -18,6 +18,16 @@ public struct FeedbackSender: Sendable {
         case unsure(GitHubIssues.Failure)
         /// It may have arrived, and the lists of GitHub no longer go back to when it was sent: only the person can look.
         case tooOld
+
+        /// Trying again may end the same way every time (GitHub refuses the text, its issue is gone): the person may look on GitHub
+        /// and write it as new.
+        public var offersAgain: Bool {
+            switch self {
+            case .tooOld, .unsure(.other), .unsure(.issueNotFound): true
+            case .notSent, .unsure, .notKept: false
+            }
+        }
+
         /// The text could not be handed over, or the draft not be kept: nothing was sent.
         case notKept
     }

@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "If this comes back, look for it on GitHub; if it is not there, use Write as New." : {
+      "comment" : "Send Feedback (#1352): beside the button of that name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じ表示が続くときは、GitHub で探してください。無ければ「新しい文章として書く」を使えます。"
+          }
+        }
+      }
+    },
     "Click to open the pull request in the browser" : {
       "comment" : "sidebar: tooltip of the pull request",
       "localizations" : {

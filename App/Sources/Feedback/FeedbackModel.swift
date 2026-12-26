@@ -333,7 +333,7 @@ final class FeedbackModel: ObservableObject {
     }
 
     private static func problem(_ failure: FeedbackSender.Failure) -> Message {
-        Message(text: text(failure), isProblem: true, offersAgain: failure == .tooOld)
+        Message(text: text(failure), isProblem: true, offersAgain: failure.offersAgain)
     }
 
     private static func text(_ failure: FeedbackSender.Failure) -> String {
@@ -343,6 +343,7 @@ final class FeedbackModel: ObservableObject {
         case .unsure(let reason):
             IssuesBrowser.text(reason) + " " + String(localized: "It is not known whether the text arrived. It is kept. When you try again, cmds first checks whether it is there, so it is not posted twice.",
                                                       comment: "Send Feedback (#1352)")
+                + (failure.offersAgain ? " " + String(localized: "If this comes back, look for it on GitHub; if it is not there, use Write as New.", comment: "Send Feedback (#1352): beside the button of that name") : "")
         case .tooOld:
             String(localized: "It is too long ago for cmds to tell whether this text arrived, so nothing was sent now. Look for it on GitHub.", comment: "Send Feedback (#1352)")
         case .notKept:
@@ -383,6 +384,7 @@ final class FeedbackModel: ObservableObject {
         guard NSWorkspace.shared.open(url) else {
             message = Message(text: String(localized: "The browser could not be opened. The text is kept as a draft.", comment: "Send Feedback (#1352)"),
                               isProblem: true)
+            if item.state == .unsure { (item.state, item.sentAt) = (.draft, nil) } // looked for just now: it is not there
             return keepDraft()
         }
         item.state = .inBrowser

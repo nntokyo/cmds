@@ -93,6 +93,23 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(again.state, .draft)
     }
 
+    /// GitHub refuses the text every time, or the issue it was for is gone: there is a way on, and nothing is taken for unsent.
+    func testATextGitHubRefusesCanBeWrittenAsNew() {
+        let item = FeedbackItem(text: "x")
+        func failure(_ stderr: String, _ item: FeedbackItem) -> FeedbackSender.Failure? {
+            FeedbackSender(run: { _ in .finished(status: 1, stdout: Data(), stderr: stderr) }, withFile: { _, body in body("/x") })
+                .send(item, facts: facts) { _ in true }.failure
+        }
+        let refused = failure("GraphQL: Unable to create comment because issue is locked (addComment)", item)
+        XCTAssertEqual(refused?.offersAgain, true)
+        if case .unsure = refused {} else { XCTFail("\(String(describing: refused))") }
+        var gone = FeedbackItem(text: "x", state: .unsure)
+        gone.commentOn = 7
+        XCTAssertEqual(failure("GraphQL: Could not resolve to an issue or pull request with the number of 7. (repository.issue)", gone)?.offersAgain, true)
+        XCTAssertEqual(failure("error connecting to api.github.com", item)?.offersAgain, false)
+        XCTAssertEqual(failure("To get started with GitHub CLI, please run:  gh auth login", item)?.offersAgain, false)
+    }
+
     /// A list full of newer issues says nothing about an older one.
     func testAListThatDoesNotGoBackIsNoAnswer() throws {
         let sent = Date(timeIntervalSince1970: 1_000_000)
