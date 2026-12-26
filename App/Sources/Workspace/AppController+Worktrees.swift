@@ -73,7 +73,7 @@ extension AppController {
             preview.open(path: file.path, format: .diff)
             var moved = false
             if reveal {
-                moved = current.root?.leaf(for: existing.id)?.selectTab(existing.id) == true
+                if let root = current.root, root.isBackgroundTab(existing.id) { moved = root.leaf(for: existing.id)?.selectTab(existing.id) == true }
                 if let zoomed = current.zoomedPaneID, zoomed != existing.id {
                     current.zoomedPaneID = nil
                     moved = true

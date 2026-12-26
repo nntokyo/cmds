@@ -1055,7 +1055,9 @@ created, else the repository's default branch. Nothing is fetched. Choosing it a
 The diff is a file in the temporary folder, deleted when the workspace closes.
 
 In the sidebar, a click on the number of changes (`±3`) opens only what is not committed yet, staged or not, with the untracked
-files: the same files the number counts (a new folder counts as one). A click on the pull request opens its page in your
+files: the same files the number counts (a new folder counts as one). A workspace that is not on screen is shown first. A preview
+that is behind another tab comes to the front, and a zoomed pane is unzoomed; when the preview is a tab behind the pane you type
+in, a new one opens beside it instead. A click on the pull request opens its page in your
 default browser (#1356).
 
 ### Removing the worktree

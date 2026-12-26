@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Sidebar (#1356): a click on the number of changes opens the uncommitted changes, and a click on the pull request opens its page in your
+- Sidebar (#1356): a click on the number of changes shows that workspace and its uncommitted changes, and a click on the pull request opens its page in your
   browser. Both stay visible beside a long branch name. **Show Changes**, the comparison with the base branch, is now also in the
   Workspace menu, in the command palette and in the title bar.
 - A click on a workspace in the sidebar goes to its pane that asks you something, not to the pane used last (#1355). ⌘1–9 shows the
