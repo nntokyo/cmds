@@ -7,15 +7,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.173.3</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.173.3</link>
-      <sparkle:version>215</sparkle:version>
-      <sparkle:shortVersionString>0.173.3</sparkle:shortVersionString>
+      <title>cmds 0.174.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.174.0</link>
+      <sparkle:version>216</sparkle:version>
+      <sparkle:shortVersionString>0.174.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 26 Dec 2026 11:21:20 GMT</pubDate>
+      <pubDate>Sat, 26 Dec 2026 17:54:48 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.173.2 からの変更</h2>
+<h2>0.173.3 からの変更</h2>
+<h3>追加</h3>
+<ul>
+<li>ヘルプ › フィードバックを送信…（#1352、⌥⌘/）：壊れているところ、使いづらいところ、ほしい機能を、cmds の中から知らせられます。cmds のリポジトリの公開のイシューになります。だれでも読め、あなたの GitHub アカウント名も表示されます。送る文章は、送る前にすべて表示します。送信には GitHub のアカウントが必要です。GitHub CLI が無いか、サインインしていないときは、ブラウザで続けます。</li>
+<li>cmds が 0.5 秒以上応答しなかったときに、日時や長さなどを、この Mac の中の記録に残します（#1353）。ペインの題名・パス・コマンド・文字は入りません。5 秒以上のときは、cmds のどの処理が動いていたかも別のファイルに残します。このファイルには、cmds とライブラリのパスが入ることがあります。cmds は、どちらもどこへも送りません。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>サイドバー（#1356）：変更の数（<code>±3</code> など）を押すと、そのワークスペースのコミットしていない変更が開きます。プルリクエスト（<code>#405 ✓</code> など）を押すと、既定のブラウザでそのページが開きます。</li>
+<li>サイドバー（#1355）：許可や選択など、エージェントがあなたにたずねているペインがあれば、ワークスペースをクリックするとそのペインへ移ります。⌘1〜9 は、これまでどおり最後に使ったペインを表示します。もう一度押すと、たずねているペインへ移ります。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>プレビュー（#1354）：TypeScript のファイル（<code>.ts</code>、<code>.mts</code>）が動画として開かれていた問題を直しました。行番号付きのコードとして開きます。</li>
+</ul>
+<h2>0.173.3 で入った変更（0.173.2 以前から更新する方は、こちらもご覧ください）</h2>
 <p>エージェントが保存済みのパスワードでサイトにログインする機能（<code>browser_sign_in</code>）が、ログイン以外のことを確定しないようにしました（#1348）。この機能は、あなたが画面で許可し、Touch ID か Mac のパスワードで確認したときだけ動きます。</p>
 <ul>
 <li>「確認」「続ける」のようなボタンは、ログインのほかに、アカウントの削除や支払いを確定するページにもあります。そのようなボタンのときは、ページの題名と見出し、フォームのまわりの文を読み、削除・支払い・変更のページと分かれば、何も送りません。</li>
@@ -79,7 +94,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.173.2</h2>
+<h2>Changes since 0.173.3</h2>
+<h3>Added</h3>
+<ul>
+<li>Help › Send Feedback… (#1352, ⌥⌘/): tell us from inside cmds what is broken, hard to use or missing. It becomes a public issue in cmds' repository: anybody can read it, and it shows the name of your GitHub account. You see the whole text before it is sent. You need a GitHub account. If the GitHub CLI is missing or not signed in, you continue in your browser.</li>
+<li>When cmds does not answer for half a second or more, it notes the time, the length and a few other facts in a log on this Mac (#1353). The log holds no title, path, command or text of a pane. From 5 seconds on, a separate file also records which functions of cmds were running; it can contain the paths of cmds and of libraries. cmds sends neither of them anywhere.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Sidebar (#1356): click the number of changes (such as <code>±3</code>) to open that workspace's uncommitted changes. Click the pull request (such as <code>#405 ✓</code>) to open its page in your default browser.</li>
+<li>Sidebar (#1355): if an agent in a workspace asks you something (a permission, a choice), a click on the workspace goes to that agent's pane. ⌘1–9 shows the pane used last, as before; press it again to go to the pane that asks.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Preview (#1354): TypeScript files (<code>.ts</code>, <code>.mts</code>) no longer open as videos. They open as source with line numbers.</li>
+</ul>
+<h2>Changes that came with 0.173.3 (if you update from 0.173.2 or earlier, read these too)</h2>
 <p>Signing in to a site with a saved password by an agent (<code>browser_sign_in</code>) no longer confirms something else (#1348). It works only after you allow it on screen and confirm with Touch ID or your Mac's password.</p>
 <ul>
 <li>Buttons such as “Confirm” or “Continue” are also on pages that delete an account or take a payment. With such a button, cmds now reads the page's title, its headings and the text around the form, and sends nothing when it recognizes a page about deleting, paying or changing something.</li>
@@ -144,10 +174,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.173.3/cmds-0.173.3.dmg" length="29237864" type="application/octet-stream" sparkle:edSignature="4xfdPqbkA3tEswg4IhgmgGs/UPGsHi2zjTyKipVuUaoiduptUmzu/8wDSIEA7P2inbRGlW7UfhDWtcdbRsdyBw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.174.0/cmds-0.174.0.dmg" length="29471359" type="application/octet-stream" sparkle:edSignature="jLTh4v7AElDH6RSgdl5wU9d99OzZK+rFNeLslf4N7rOr5eiuTeTG8n0AQvIWg1S1lDN2EeYWTaWtD/tuGLwcDw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Z8+6lO1bZf7L1dLdSfTU1iUW8LfSEelK6XI9aLApE8KhI8G+px5Rp7VCOaG4dNB7INInPPVo1cTd0Me2k1QCAA==
-length: 21985
+edSignature: +RI7MBLgx34JYptLObQ4Zv0RYioI2eCBPN+M4yQ8BtXxfDtvhCSqhluQaFrQrnVDv+B9rKho/M2lpvZmYfIaAQ==
+length: 25637
 -->
