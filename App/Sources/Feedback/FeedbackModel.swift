@@ -203,15 +203,22 @@ final class FeedbackModel: ObservableObject {
 
     // MARK: GitHub
 
+    private var looks = 0
+
     /// Who sends, the open issues and the states of those sent. Read when the window opens; nothing typed goes out with it.
     func look() {
         facts = Self.factsNow()
         way = .looking
-        if !isSending { message = nil } // of the last time, perhaps about another account
+        // The end of the last try, perhaps with another account. The note about a text that was opened in the browser stays with it.
+        if !isSending, message?.isProblem == true || message?.url != nil { message = nil }
+        looks += 1
+        let mine = looks
         textChanged()
         Task {
             defer { textChanged() } // the similar ones
-            way = await Task.detached { Self.findWay() }.value
+            let found = await Task.detached { Self.findWay() }.value
+            guard mine == looks else { return } // opened again meanwhile: that look says it
+            way = found
             if case .cli = way {
                 let found = await Task.detached { Self.issues() }.value
                 states = found.states
