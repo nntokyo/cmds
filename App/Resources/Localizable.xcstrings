@@ -344,6 +344,17 @@
         }
       }
     },
+    "Page: “%@”": {
+      "comment": "browser_sign_in sheet; argument: the page's title",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページ：「%@」"
+          }
+        }
+      }
+    },
     "… %@ characters not kept: the chat keeps the start and end of long output …": {
       "comment": "chat view (#1028): in place of the middle of a long tool or command output; %@ is how many characters",
       "localizations": {
@@ -395,6 +406,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "保持部分を表示（%lld 行）"
+          }
+        }
+      }
+    },
+    "The form has no button: cmds sends it.": {
+      "comment": "browser_sign_in sheet",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォームにボタンがないため、cmds がそのまま送信します。"
           }
         }
       }
@@ -6761,6 +6783,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "cmds がパスワードを入力してフォームを送信します。エージェントにパスワードは渡しません。ただし、エージェントが前もってページに入れたスクリプトは、入力している間のパスワードを読める可能性があります。このアカウントを任せてよいエージェントにだけ許可してください。"
+          }
+        }
+      }
+    },
+    "cmds presses a button without words.": {
+      "comment": "browser_sign_in sheet",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds は、文字のないボタンを押します。"
+          }
+        }
+      }
+    },
+    "cmds presses the button “%@”.": {
+      "comment": "browser_sign_in sheet; argument: the words on the page's button",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds は、ボタン「%@」を押します。"
           }
         }
       }

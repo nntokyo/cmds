@@ -589,12 +589,22 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   command, MCP tool or iPhone message reads or lists one. The scripts that watch the form and fill it run apart from
   the page's own scripts and the agent tools, so a page cannot call them.
 - **Agents signing in** (#510): the MCP tool `browser_sign_in` lets an agent sign in with a saved password, in a
-  browser pane its terminal opened and that is on screen. A sheet over the pane names the agent and the site; you pick
-  the account and choose **Sign In** or **Deny** (no answer in two minutes: denied), then confirm with Touch ID or your
-  Mac's password every time, whatever the fill setting. cmds fills the form and sends it; the agent never gets the
-  password, only whether the form was sent and, if not, why.
+  browser pane its terminal opened and that is on screen. A sheet over the pane names the agent, the site, the page's
+  title and the button that cmds will press (or that the form has none); you pick the account and choose **Sign In** or
+  **Deny** (no answer in two minutes: denied), then confirm with Touch ID or your Mac's password every time, whatever
+  the fill setting. cmds fills the form and sends it; the agent never gets the password, only whether the form was
+  sent and, if not, why.
   - cmds sends nothing, and says why, when the page has no clear sign-in form or button, asks for a new password, or would
     send the password to another site or in an address. Sign in there yourself.
+  - A button may say something other than "Sign in", such as "Confirm" or "Sign in to continue", or the form may have no
+    button. cmds then also reads the page's title, its headings and the text around the form, and refuses when it
+    recognizes that they are about deleting, paying or changing something. That can also stop a usual sign-in with such
+    words beside it: sign in there yourself.
+  - The check knows words in English and Japanese only, can miss an unusual wording and does not read every part of a
+    page. So read the title and the button in the sheet before you allow a sign-in. The page chooses both, so they do not
+    prove what it does: look at the page itself too, and choose **Deny** if you are not sure. With such a button, or
+    none, cmds also sends nothing when the page's address, the address its form sends to or the button's text has changed
+    since you were asked.
   - If the page has not moved on 10 seconds after the form was sent, cmds takes the password out of its field. Until then it
     refuses commands and agents' tools that read the pane or act in it. A script that an agent put into the page earlier can
     still read the field during that time, so allow a sign-in only for an agent you trust with that account.
