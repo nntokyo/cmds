@@ -187,7 +187,9 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
   and not one model's window such as "Opus weekly limit reached"). It takes local terminal panes whose reported
   account (`Pane.claudeAccount`, never the default-folder guess) is the limited one or shares its sign-in, with Claude
   Code's own process on the terminal (`claudePID(onTerminalOf:)`), and not already switching. Each gets the limited
-  pane's target (one destination for all) and `together`. A pane with a `switchProblem` gets `.offered(problem:)`.
+  pane's target (one destination for all) and `together`. A pane with a `switchProblem` stays and
+  gets an offer of its own (`offerAccountSwitch(notify: false)`: another account that works, or the problem), never an
+  automatic switch to a different account (#1385).
 - A `together` switch is not quit while the pane's input box holds typed text or it shows a numbered choice
   (`holdsPersonsInput`): the person may not have seen that pane stop. The limited pane itself keeps the old rule.
 - The config-difference notice is read for each account the moved panes come from.

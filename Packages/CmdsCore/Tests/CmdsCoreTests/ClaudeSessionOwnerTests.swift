@@ -65,6 +65,67 @@ final class ClaudeSessionOwnerTests: XCTestCase {
         XCTAssertNil(pick("owner-default", nil, [a, b]))
         XCTAssertEqual(pick("owner-b", nil, [a, b]), "b")
     }
+
+    /// What a resume under each account does; nothing is read twice for all accounts and panes (#1385).
+    func testReadsAskOncePerFile() {
+        var read: [String] = []
+        let ids = ["/a": "owner-a", "/b": "owner-b", "/a2": "owner-a"]
+        let reads = ClaudeSessionOwner.Reads(
+            home: "/home",
+            transcript: { id, dir in read.append("list \(dir) \(id)"); return dir == "/alone" ? nil : "\(dir)/\(id)" },
+            owner: { read.append("owner \($0)"); return $0 == "/a/one" ? "owner-a" : nil },
+            accountID: { read.append("id \($0)"); return ids[String($0.dropLast("/.claude.json".count))] })
+        let one = AgentSession(agent: .claude, sessionID: "one", configDir: "/a")
+        let noOwner = AgentSession(agent: .claude, sessionID: "two", configDir: "/a")
+        func account(_ name: String) -> ClaudeAccount { ClaudeAccount(name: name, configDir: "/" + name) }
+        for _ in 0..<2 {
+            XCTAssertFalse(reads.leavesConversation(one, configDir: "/b"))
+            XCTAssertTrue(reads.leavesConversation(one, configDir: "/alone"))
+            XCTAssertEqual(reads.resume(one, configDir: "/a"), .continues)
+            XCTAssertEqual(reads.resume(one, configDir: "/b"), .asks)
+            // Signed out, or an API key: neither "goes on" nor "asks".
+            XCTAssertEqual(reads.resume(one, configDir: "/signed-out"), .unknownLogin)
+            // No owner recorded: goes on under any login, but not known to without one.
+            XCTAssertEqual(reads.resume(noOwner, configDir: "/b"), .continues)
+            XCTAssertEqual(reads.resume(noOwner, configDir: "/signed-out"), .unknownLogin)
+            XCTAssertTrue(reads.sameSignIn(account("a"), account("a2")))
+            XCTAssertFalse(reads.sameSignIn(account("a"), account("b")))
+            XCTAssertFalse(reads.sameSignIn(account("signed-out"), account("a")))
+        }
+        XCTAssertEqual(read.count, Set(read).count, "\(read)")
+        XCTAssertEqual(read.filter { $0.hasPrefix("id") },
+                       ["id /a/.claude.json", "id /b/.claude.json", "id /signed-out/.claude.json", "id /a2/.claude.json"])
+    }
+
+    /// A press on "Continue with …" when the account changed since it was offered (#1385).
+    func testAfterPress() {
+        func after(_ pressed: ClaudeSessionOwner.Pressed, _ resume: ClaudeSessionOwner.Resume, skipped: Bool = false) -> ClaudeSessionOwner.AfterPress {
+            ClaudeSessionOwner.afterPress(pressed, resume: resume, skippedOthers: skipped)
+        }
+        for pressed in [ClaudeSessionOwner.Pressed.offer, .resumeAgain, .underWay] {
+            XCTAssertEqual(after(pressed, .continues, skipped: true), .goesOn)
+            // The very next account with an API key: as always.
+            XCTAssertEqual(after(pressed, .unknownLogin), .goesOn)
+        }
+        XCTAssertEqual(after(.offer, .asks), .offersAgain)
+        XCTAssertEqual(after(.offer, .unknownLogin, skipped: true), .offersAgain)
+        // After Exit at the question, the bar's Continue resumes under the same account again.
+        XCTAssertEqual(after(.resumeAgain, .asks), .goesOn)
+        XCTAssertEqual(after(.resumeAgain, .unknownLogin, skipped: true), .goesOn)
+        XCTAssertEqual(after(.underWay, .asks), .leaves)
+        XCTAssertEqual(after(.underWay, .unknownLogin, skipped: true), .leaves)
+    }
+
+    /// The same with files: a session nobody prompted yet leaves nothing behind.
+    func testReadsFromFiles() {
+        let reads = ClaudeSessionOwner.Reads(home: home)
+        let session = AgentSession(agent: .claude, sessionID: sid, configDir: "\(home)/.claude-a")
+        XCTAssertFalse(reads.leavesConversation(session, configDir: "\(home)/.claude-b"))
+        XCTAssertTrue(reads.leavesConversation(session, configDir: "\(home)/.claude-c"))
+        let unused = AgentSession(agent: .claude, sessionID: "99999999-2222-3333-4444-555555555555", configDir: "\(home)/.claude-a")
+        XCTAssertFalse(reads.leavesConversation(unused, configDir: "\(home)/.claude-c"))
+        XCTAssertEqual(reads.resume(session, configDir: "\(home)/.claude-b"), .continues)
+    }
 }
 
 /// An account whose sign-in failed is not picked by switches for 12 hours (#797).

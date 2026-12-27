@@ -243,15 +243,21 @@ public enum ClaudeAccounts {
     /// the file of a plain `claude`, which is how cmds runs that account (#360). nil when not signed in (or not
     /// readable). Only for comparing accounts: never stored, logged or sent anywhere.
     public static func signIn(of account: ClaudeAccount, home: String = NSHomeDirectory()) -> String? {
+        signInFiles(of: account, home: home).lazy.compactMap(accountID(inFile:)).first
+    }
+
+    /// The files `signIn` looks in, in order.
+    static func signInFiles(of account: ClaudeAccount, home: String) -> [String] {
         let dir = expandedPath(account.configDir, home: home)
-        var files = [dir + "/.claude.json"]
-        if isDefaultConfigDir(dir, home: home) { files.insert(home + "/.claude.json", at: 0) }
-        for file in files {
-            guard let data = FileManager.default.contents(atPath: file),
-                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            if let id = (object["oauthAccount"] as? [String: Any])?["accountUuid"] as? String, !id.isEmpty { return id }
-        }
-        return nil
+        return (isDefaultConfigDir(dir, home: home) ? [home + "/.claude.json"] : []) + [dir + "/.claude.json"]
+    }
+
+    /// The account id Claude Code records in a `.claude.json`.
+    public static func accountID(inFile path: String) -> String? {
+        guard let data = FileManager.default.contents(atPath: path),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = (object["oauthAccount"] as? [String: Any])?["accountUuid"] as? String, !id.isEmpty else { return nil }
+        return id
     }
 
     /// The other accounts signed in to the same Claude account as `account` (one limit for all of them).
@@ -266,9 +272,50 @@ public enum ClaudeAccounts {
     /// every other account is limited or missing.
     public static func next(after current: String?, in accounts: [ClaudeAccount], now: Date = Date(),
                             usable: (ClaudeAccount) -> Bool = { configDirExists($0) }) -> ClaudeAccount? {
+        free(after: current, in: accounts, now: now).first(where: usable)
+    }
+
+    /// The accounts `next` chooses from, in its order.
+    private static func free(after current: String?, in accounts: [ClaudeAccount], now: Date) -> [ClaudeAccount] {
         let start = current.flatMap { name in accounts.firstIndex { $0.hasName(name) } }
         let ordered = start.map { Array(accounts[($0 + 1)...] + accounts[..<$0]) } ?? accounts
-        return ordered.first { !$0.isLimited(at: now) && !$0.signInFailed(at: now) && usable($0) }
+        return ordered.filter { !$0.isLimited(at: now) && !$0.signInFailed(at: now) }
+    }
+
+    /// Whether a session can go on under an account (`toOffer`).
+    public enum Fit<Problem> {
+        case works
+        /// Whose login the account has cannot be read: signed out, or an API key. It may work, or start at a sign-in.
+        case unknownLogin
+        case problem(Problem)
+    }
+
+    /// What `toOffer` found.
+    public struct Offer<Problem> {
+        public var account: ClaudeAccount
+        /// Why the session cannot go on under `account`; nil: it can.
+        public var problem: Problem?
+        /// An account before it in the order was passed over: only a person (or a command) may choose this one. An
+        /// automatic switch goes to the first account or nowhere.
+        public var skippedOthers: Bool
+    }
+
+    /// The account to offer after `current` hit its limit (#1385): the first of `next`'s accounts that works for the
+    /// session. When there is none, the first one with its problem, to say why; nil when no account is free. One whose
+    /// login is unknown is offered only when it is `next`'s own answer, never in place of another account. `fit` may read
+    /// files: it is asked once per account, and no further than the first that is offered.
+    public static func toOffer<Problem>(after current: String?, in accounts: [ClaudeAccount], now: Date = Date(),
+                                        usable: (ClaudeAccount) -> Bool = { configDirExists($0) },
+                                        fit: (ClaudeAccount) -> Fit<Problem>) -> Offer<Problem>? {
+        var first: Offer<Problem>?
+        for account in free(after: current, in: accounts, now: now) where usable(account) {
+            switch fit(account) {
+            case .works: return Offer(account: account, problem: nil, skippedOthers: first != nil)
+            case .unknownLogin: if first == nil { return Offer(account: account, problem: nil, skippedOthers: false) }
+            case .problem(let problem): first = first ?? Offer(account: account, problem: problem, skippedOthers: false)
+            }
+        }
+        return first
     }
 
     /// `--account auto`: the first account in order without an active limit whose config directory exists (`usable`).

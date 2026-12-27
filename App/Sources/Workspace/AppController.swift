@@ -178,6 +178,8 @@ final class AppController {
     /// "from→to": the instruction items that differ between two accounts' config folders, read when a switch is
     /// offered and named when it happens (#858).
     var accountConfigWarnings: [String: [String]] = [:]
+    /// The pairs being read for it now: the panes of one round share a read.
+    var accountConfigReading: Set<String> = []
     /// Schedules (App/Sources/Schedule): started by the app delegate after session restore.
     private(set) lazy var scheduleRunner = ScheduleRunner(controller: self)
     /// Instructions kept for busy panes (`cmds queue`).
@@ -210,6 +212,10 @@ final class AppController {
     var tileZoomedWorkspaceID: String?
     /// Divider positions per tiling set and grid shape (`tileRatiosKey`).
     var tileRatios: [String: TileRatios] = [:]
+    /// How often agents point the user to a pane (#1385).
+    var panePointers = PanePointer.Limit()
+    /// The selected workspace had no row in the sidebar when it was selected (`TileSource.tiled`).
+    var selectedWithoutRow = false
     /// The last chosen set (View › Tile Selected Workspaces brings it back).
     var lastTileSelection: [String] = []
     /// Workspace ids in sidebar order with its filter applied (set by the window); nil = all workspaces.
@@ -231,6 +237,9 @@ final class AppController {
         if let id, isTiling, !tileCandidates.contains(id) { tileMode = .off }
         // A workspace in a collapsed group shows its group (⌘N, next/previous, a notification, the API).
         if let group = id.flatMap(workspace(id:))?.group { collapsedGroups.remove(group) }
+        if id != selectedWorkspaceID {
+            selectedWithoutRow = tileMode == .all && id.map { visibleWorkspaceOrder?().contains($0) == false } == true
+        }
         selectedWorkspaceID = id
     }
 
@@ -340,10 +349,7 @@ final class AppController {
         removeChangesFolder(workspaceID: workspace.id)
         if selectedWorkspaceID == workspace.id {
             // Stay in the tiled view when another tile is left: the next tile takes the keyboard.
-            let remainingTiles = tiledWorkspaceIDs
-            let next = tiled.firstIndex(of: workspace.id).flatMap { position in
-                remainingTiles.isEmpty ? nil : remainingTiles[min(position, remainingTiles.count - 1)]
-            }
+            let next = TileSource.afterClosing(workspace.id, before: tiled, left: tiledWorkspaceIDs)
             setSelectedWorkspace(next ?? (workspaces.isEmpty ? nil : workspaces[min(index, workspaces.count - 1)].id))
         }
         updateDockBadge()
@@ -1382,16 +1388,18 @@ final class AppController {
         focusedPane?.focus()
     }
 
-    /// The keys are in the console at the right of the window (#1118), where a person types to an agent.
-    var consoleHasKeyboard: Bool {
-        (window?.windowController as? MainWindowController)?.console.hasKeyboard == true
+    /// The keys are in the console at the right of the window (#1118), where a person types to an agent, or in the
+    /// sidebar's filter (#1385).
+    var typingOutsidePanes: Bool {
+        guard let main = window?.windowController as? MainWindowController else { return false }
+        return main.console.hasKeyboard || main.sidebar.filterHasKeyboard
     }
 
     /// After a pane or workspace changed by itself or from elsewhere (closed by an agent, `cmds close` or the sidebar,
     /// moved, its SSH session back or gone, its shell restarted): the selected workspace's pane takes the keys again,
-    /// unless they are in the console. The rest of a message typed to an agent there must not run in a terminal.
+    /// unless they are in the console or the sidebar's filter. The rest of what is typed there must not run in a terminal.
     func refocusSelectedPaneView() {
-        guard !consoleHasKeyboard else { return }
+        guard !typingOutsidePanes else { return }
         focusSelectedPaneView()
     }
 
@@ -1400,24 +1408,51 @@ final class AppController {
         NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
     }
 
-    func postUserNotification(pane: Pane, workspace: Workspace, title: String?, body: String, category: String?) {
+    /// `account`: the account its action continues with (`accountKey`).
+    func postUserNotification(pane: Pane, workspace: Workspace, title: String?, body: String, category: String?,
+                              account: String? = nil) {
         let content = UNMutableNotificationContent()
         content.title = title ?? workspace.displayTitle
         content.subtitle = title == nil ? "" : workspace.displayTitle
         content.body = body
         content.sound = .default
         content.userInfo = ["paneID": pane.id]
+        if let account { content.userInfo[Self.accountKey] = account }
         if let category { content.categoryIdentifier = category }
         #if DEBUG
         // Tests (`debug.schedule_clock` with `capture`): kept, not shown, so nothing appears on screen.
         if debugCapturesNotifications {
-            debugNotifications.append(["title": .string(content.title), "body": .string(body), "pane": .string(pane.id)])
+            debugNotifications.append(.object(["title": .string(content.title), "body": .string(body), "pane": .string(pane.id)]
+                .merging(account.map { ["account": .string($0)] } ?? [:]) { $1 }))
             return
         }
         #endif
         let request = UNNotificationRequest(identifier: "cmds.\(pane.id).\(UUID().uuidString)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
+
+    /// The notification of an agent that points the user to `target` (#1385): its click shows that pane, as any
+    /// notification's shows its own; shown while cmds is in front too (`pointerKey`, AppDelegate).
+    func postPointer(to target: Pane, title: String, subtitle: String, body: String) {
+        #if DEBUG
+        if debugCapturesNotifications {
+            debugNotifications.append(["title": .string(title), "subtitle": .string(subtitle), "body": .string(body),
+                                       "pane": .string(target.id)])
+            return
+        }
+        #endif
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.subtitle = subtitle
+        content.body = body
+        content.sound = .default
+        content.userInfo = ["paneID": target.id, Self.pointerKey: true]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "cmds.\(target.id).\(UUID().uuidString)",
+                                                                     content: content, trigger: nil))
+    }
+
+    nonisolated static let pointerKey = "pointsToPane"
+    nonisolated static let accountKey = "account"
 
     func resolveWorkspace(_ id: String?) throws -> Workspace {
         if let id {

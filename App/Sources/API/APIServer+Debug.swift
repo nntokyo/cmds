@@ -378,6 +378,19 @@ extension APIServer {
                                        session: pane.agentSession, phase: .quitting)
             controller.finishAccountSwitch(pane, change, now: Date())
             connection.reply(id: id, result: ["account": pane.claudeAccount.map(JSONValue.string) ?? .null])
+        case "debug.account_continue":
+            // Tests only: a press on the button of a limit's notification that named `account` (none: one of an older
+            // cmds). `to`: the account the pane's offer or switch names after it. `press` false: only that (#1385).
+            // `declined`: first, the pane's offer becomes the one after Exit at Claude Code's account question.
+            let pane = try controller.resolvePane(try params.required("pane"))
+            let named = try params.string("account")
+            if try params.bool("declined") ?? false { pane.accountSwitch?.phase = .offered(problem: .resumeDeclined) }
+            if try params.bool("press") ?? true { controller.continueAccountSwitch(pane, named: named) }
+            var problem: AccountSwitchProblem?
+            if case .offered(let why)? = pane.accountSwitch?.phase { problem = why }
+            connection.reply(id: id, result: ["to": pane.accountSwitch?.to.map(JSONValue.string) ?? .null,
+                                              "switching": .bool(pane.accountSwitch?.isBusy == true),
+                                              "problem": (problem?.english).map(JSONValue.string) ?? .null])
         case "debug.block_main":
             // Tests only: holds the main thread for `seconds` (at most 120), as a hang would (HangWatchdog).
             guard case .number(let seconds)? = params.value?["seconds"], seconds > 0, seconds <= 120 else {
@@ -607,6 +620,19 @@ extension APIServer {
                 throw RPCError.notFound("no main window")
             }
             connection.reply(id: id, result: .object(window.debugSidebarWidth(set: try params.double("width")).mapValues { .number($0) }))
+        case "debug.sidebar_filter":
+            // Tests only: `key` in the sidebar's filter (begin, return, escape), `text` typed into it ("" clears it), as a
+            // person does; who has the keyboard now (#1385).
+            guard let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar else {
+                throw RPCError.notFound("no main window")
+            }
+            if let key = try params.string("key") { sidebar.debugFilterKey(key) }
+            if let text = try params.string("text") { sidebar.debugFilter(text) }
+            let responder = sidebar.view.window?.firstResponder as? NSView
+            let pane = controller.focusedPane.flatMap { responder?.isDescendant(of: $0.container) == true ? $0.id : nil }
+            connection.reply(id: id, result: ["rows": .array(sidebar.visibleWorkspaceIDs.map(JSONValue.string)),
+                                              "typing": .bool(sidebar.filterHasKeyboard),
+                                              "pane": pane.map(JSONValue.string) ?? .null])
         case "debug.sidebar_port":
             // Tests only: a click on port `index` (default 0) of a workspace's sidebar row (#171).
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))

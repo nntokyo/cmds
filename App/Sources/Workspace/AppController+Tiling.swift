@@ -4,7 +4,7 @@ import CmdsCore
 /// Which workspaces the content area tiles (docs/guide/workspaces-and-panes.md "Tiled view").
 enum TileMode: Equatable {
     case off
-    /// Every workspace the sidebar shows (with its filter), in sidebar order.
+    /// Every workspace the sidebar shows (with its filter), in sidebar order, and the selected one (`TileSource`).
     case all
     /// A chosen set (sidebar ⌘-click / ⇧-click, `view.tile` with workspaces).
     case selected([String])
@@ -21,7 +21,8 @@ extension AppController {
         case .off:
             return []
         case .all:
-            return visible
+            return TileSource.tiled(visible: visible, all: workspaces.map(\.id), shown: selectedWorkspaceID,
+                                    cameWithoutRow: selectedWithoutRow)
         case .selected(let ids):
             // A dragged arrangement has its own order.
             if let tileArrangement { return tileArrangement.ids.filter(known.contains) }
@@ -123,20 +124,21 @@ extension AppController {
         focusedPane?.focus()
     }
 
-    /// The sidebar's rows changed (filter, grouping): with "tile all" the set follows, and the keyboard stays in a tile.
-    func tileSourceDidChange() {
+    /// The sidebar's rows changed (filter, grouping, a rename, a move): with "tile all" the set follows. Only the text the
+    /// person typed into the filter (`filtering`) shows another workspace (`TileSource`, #1385). While the filter field has
+    /// the keyboard (`typingInFilter`) it stays there: the next letters must not go to a terminal or an agent. Return and
+    /// Esc give it to the shown pane.
+    func tileSourceDidChange(filtering: Bool, typingInFilter: Bool) {
         guard tileMode != .off else { return }
-        let candidates = tileCandidates
-        if candidates.count == 1, let only = candidates.first, only != selectedWorkspaceID {
-            // The filter left one workspace: show it (tiling resumes when more match again).
-            setSelectedWorkspace(only)
+        // Has a row now; losing it later is no reason to leave the tiles.
+        if selectedWithoutRow, let shown = selectedWorkspaceID, visibleWorkspaceOrder?().contains(shown) == true {
+            selectedWithoutRow = false
+        }
+        if tileMode == .all, let visible = visibleWorkspaceOrder?(),
+           let next = TileSource.next(visible: visible, shown: selectedWorkspaceID, filtering: filtering) {
+            setSelectedWorkspace(next)
             emit(.workspaces)
-            focusedPane?.focus()
-        } else if isTiling, let selected = selectedWorkspaceID, !tiledWorkspaceIDs.contains(selected),
-           let first = tiledWorkspaceIDs.first {
-            setSelectedWorkspace(first)
-            emit(.workspaces)
-            focusedPane?.focus()
+            if !typingInFilter { focusedPane?.focus() }
         } else {
             emit(.workspaces)
         }

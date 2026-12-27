@@ -39,11 +39,114 @@ public enum ClaudeSessionOwner {
 
     /// The account id `configDir` is signed in with (nil: not signed in, or not readable).
     public static func login(configDir: String, home: String = NSHomeDirectory()) -> String? {
-        guard let data = FileManager.default.contents(atPath: ClaudeFolderTrust.configFile(configDir: configDir, home: home)),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let account = json["oauthAccount"] as? [String: Any], let id = account["accountUuid"] as? String,
-              !id.isEmpty else { return nil }
-        return id
+        ClaudeAccounts.accountID(inFile: ClaudeFolderTrust.configFile(configDir: configDir, home: home))
+    }
+
+    /// What Claude Code does when a session is resumed under an account.
+    public enum Resume: Equatable, Sendable {
+        /// It goes on: the account's login owns the session, or no owner is recorded.
+        case continues
+        /// It stops at "This session belongs to another account".
+        case asks
+        /// The account's login cannot be read: signed out, or an API key.
+        case unknownLogin
+    }
+
+    /// What a press on "Continue with …" was made on (`afterPress`).
+    public enum Pressed: Sendable {
+        /// An offer.
+        case offer
+        /// The offer to resume again after Claude Code exited at its account question, or did not come back: the person
+        /// has seen the question and chose the account.
+        case resumeAgain
+        /// A switch under way (an older notification's button).
+        case underWay
+    }
+
+    public enum AfterPress: Equatable, Sendable {
+        case goesOn
+        /// The account does not take the session any more as it was offered: the offer is worked out again.
+        case offersAgain
+        /// The switch under way stays as it was asked for: it checks the account itself before it quits Claude Code.
+        case leaves
+    }
+
+    /// What a press on the button that names an account does, when the session would now resume there as `resume` says
+    /// (the account was signed in to another login or signed out since). `skippedOthers`: it was offered in place of
+    /// another account (`ClaudeAccounts.Offer`) (#1385).
+    public static func afterPress(_ pressed: Pressed, resume: Resume, skippedOthers: Bool) -> AfterPress {
+        guard resume == .asks || (resume == .unknownLogin && skippedOthers) else { return .goesOn }
+        switch pressed {
+        case .offer: return .offersAgain
+        case .resumeAgain: return .goesOn
+        case .underWay: return .leaves
+        }
+    }
+
+    /// The files that say whether a session can go on under an account: directory listings, a transcript's owner, the
+    /// accounts' logins. Each is read once, when first needed: one of these is made for one offer (or one round over
+    /// several panes, #1385), never kept.
+    public final class Reads {
+        private var transcripts: [String: String?] = [:]
+        private var owners: [String: String?] = [:]
+        private var ids: [String: String?] = [:]
+        private let home: String
+        private let readTranscript: (_ sessionID: String, _ configDir: String) -> String?
+        private let readOwner: (_ transcript: String) -> String?
+        private let readID: (_ file: String) -> String?
+
+        /// `transcript`: the path of a session's transcript as seen from a config directory; `accountID`: the account id
+        /// in a `.claude.json`.
+        public init(home: String = NSHomeDirectory(),
+                    transcript: ((_ sessionID: String, _ configDir: String) -> String?)? = nil,
+                    owner: @escaping (String) -> String? = { ClaudeSessionOwner.owner(transcriptAt: $0) },
+                    accountID: @escaping (String) -> String? = { ClaudeAccounts.accountID(inFile: $0) }) {
+            self.home = home
+            readTranscript = transcript ?? { ClaudeTurnState.transcriptPath(sessionID: $0, configDir: $1, home: home) }
+            readOwner = owner
+            readID = accountID
+        }
+
+        /// The session has a conversation that cannot be reached from `configDir` (sessions not shared): resumed there,
+        /// Claude Code would start anew and leave it behind.
+        public func leavesConversation(_ session: AgentSession, configDir: String) -> Bool {
+            guard transcript(session.sessionID, configDir) == nil else { return false }
+            // Other agents and SSH sessions: not checked, as `AgentResume.hasConversation`.
+            guard session.agent == .claude, session.host == nil else { return true }
+            return transcript(session.sessionID, session.configDir ?? ClaudeAccounts.defaultConfigDir) != nil
+        }
+
+        public func resume(_ session: AgentSession, configDir: String) -> Resume {
+            guard session.agent == .claude, session.host == nil else { return .continues }
+            guard let login = id(inFile: ClaudeFolderTrust.configFile(configDir: configDir, home: home)) else { return .unknownLogin }
+            guard let path = transcript(session.sessionID, session.configDir ?? ClaudeAccounts.defaultConfigDir),
+                  let owner = once(&owners, path, { readOwner(path) }) else { return .continues }
+            return login == owner ? .continues : .asks
+        }
+
+        /// The two accounts are signed in to the same Claude account (`ClaudeAccounts.sameSignIn`): one limit for both.
+        public func sameSignIn(_ account: ClaudeAccount, _ other: ClaudeAccount) -> Bool {
+            guard !account.hasName(other.name), let own = signIn(of: account) else { return false }
+            return signIn(of: other) == own
+        }
+
+        private func signIn(of account: ClaudeAccount) -> String? {
+            ClaudeAccounts.signInFiles(of: account, home: home).lazy.compactMap { self.id(inFile: $0) }.first
+        }
+
+        private func id(inFile path: String) -> String? { once(&ids, path) { readID(path) } }
+
+        private func transcript(_ sessionID: String, _ configDir: String) -> String? {
+            let dir = ClaudeAccounts.expandedPath(configDir, home: home)
+            return once(&transcripts, sessionID + "\n" + dir) { readTranscript(sessionID, dir) }
+        }
+
+        private func once(_ cache: inout [String: String?], _ key: String, _ read: () -> String?) -> String? {
+            if let known = cache[key] { return known }
+            let value = read()
+            cache[key] = .some(value)
+            return value
+        }
     }
 
     /// The account to resume `sessionID` (owned by `owner`) under, when `current` (its config directory; nil = the

@@ -901,6 +901,33 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(callTool(server(), "notify_user", #"{"text":"x","level":"loud"}"#)?["isError"], .bool(true))
     }
 
+    /// notify_user with `show_pane` (#1385): the app says which pane a click shows; an older app says nothing.
+    func testNotifyUserPointsToAnotherPane() throws {
+        replies["agent.notify_user"] = .object(["spoken": "off", "notification": "posted", "shows": "p9"])
+        let told = try XCTUnwrap(text(callTool(server(), "notify_user", #"{"text":"Please check","show_pane":" t1a2b3c4d "}"#)))
+        XCTAssertEqual(requests.last?.params["show"] ?? nil, .string("t1a2b3c4d"))
+        XCTAssertEqual(requests.last?.params["pane"] ?? nil, .string("p1"))
+        XCTAssertTrue(told.contains("a click on it shows p9"), told)
+        // An older app ignored it: never "shows p9".
+        replies["agent.notify_user"] = .object(["spoken": "off", "notification": "posted"])
+        let old = try XCTUnwrap(text(callTool(server(), "notify_user", #"{"text":"Please check","show_pane":"p9"}"#)))
+        XCTAssertTrue(old.contains("older version") && old.contains("opens your pane, not p9"), old)
+        // It posted no notification: no word of a click on one.
+        for quiet in ["off", "notNeeded"] {
+            let reply = MCPServer.pointerReply(wanted: "p9", shows: nil, spoken: "off", notification: quiet)
+            XCTAssertTrue(reply.contains("older version") && reply.contains("p9") && !reply.contains("click"), reply)
+        }
+        // Without it nothing is sent, and a wrong type is an error, not a notification that opens the wrong pane.
+        _ = callTool(server(), "notify_user", #"{"text":"x"}"#)
+        XCTAssertNil(requests.last?.params["show"] ?? nil)
+        let count = requests.count
+        XCTAssertEqual(callTool(server(), "notify_user", #"{"text":"x","show_pane":9}"#)?["isError"], .bool(true))
+        XCTAssertEqual(requests.count, count)
+        let off = MCPServer.pointerReply(wanted: "p9", shows: "p9", spoken: "off", notification: "off")
+        XCTAssertTrue(off.contains("no notification appeared") && !off.contains("click"), off)
+        XCTAssertTrue(MCPServer.pointerReply(wanted: "p9", shows: "p9", spoken: nil, notification: "notNeeded").contains("already"))
+    }
+
     func testProposeScheduleSendsADraftAndNeverAdds() throws {
         let result = callTool(server(), "propose_schedule",
                               #"{"options":["--name","Nightly","--every","weekdays","--time","02:00","--send","make test","--to","shell","--pane","p1"]}"#)

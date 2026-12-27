@@ -80,6 +80,8 @@ public enum RemoteAPIPolicy {
         }
         // Only ids the methods above know; anything else (e.g. `id` of workspace.* methods) is dropped.
         object["id"] = nil
+        // `agent.notify_user`'s pane to show (#1385): a server never points the user to another pane.
+        object["show"] = nil
         return object.isEmpty ? nil : .object(object)
     }
 

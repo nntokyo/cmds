@@ -7,6 +7,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.176.0] - 2026-12-28
+Mac only; no iPhone/iPad release.
+
+### Added
+
+- MCP: an agent can point you to another pane. `notify_user` takes `show_pane`: the notification names the asking agent's
+  workspace and says which pane to look at (its workspace and id). Only your click on it shows that pane (#1385).
+- `cmds focus --pane P` works like `cmds focus P` (#1385).
+
+### Fixed
+
+- Claude accounts: when the next free account cannot go on with the conversation without a question ("This session belongs to
+  another account"), or cannot reach it, cmds offers a later account that can. When none can, it says why instead of asking
+  "Continue with …?". If the reason is that question, it also offers to continue when the limit resets. `cmds accounts
+  switch` without `--to` chooses the same way (#1385).
+- **Switch automatically** still moves only to the next free account. It never passes one over by itself: when the session
+  cannot go on there, you get an offer of another account or the reason (#1385).
+- The limit notification's button continues only with the account that the notification named. When the offer has changed
+  since, the pane's bar shows the new one (#1385).
+- Tiled view: with all workspaces side by side, renaming, moving, grouping or collapsing no longer switches you to another
+  workspace, nor moves the keyboard there. Of the changes to the sidebar's rows, only text you type into its filter does
+  (#1385).
+- Sidebar: while you type in the filter, the keyboard stays there when the shown workspace no longer matches in the tiled
+  view, or when a pane or workspace is closed from elsewhere. Before, the next letters went into a terminal (#1385).
+- Tiled view: closing one of two tiled workspaces shows the other one, not one that was not on screen (#1385).
+
 ## [0.175.0] - 2026-12-27
 Mac only; no iPhone/iPad release.
 

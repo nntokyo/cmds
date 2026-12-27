@@ -412,9 +412,9 @@ extension CLI {
             let panes = try perform { try result.decode([PaneInfo].self) }
             for pane in panes { print(Format.pane(pane, currentPane: ctx.envPane)) }
         },
-        Command(name: "focus", usage: "focus <pane>", summary: "Focus a pane (selects its workspace).") { ctx in
-            try ctx.args.expectPositionals(1...1, usage: "cmds focus <pane>")
-            try ctx.call("pane.focus", ["pane": .string(ctx.args.positionals[0])])
+        Command(name: "focus", usage: "focus <pane> | focus --pane P", summary: "Focus a pane (selects its workspace).",
+                options: ["pane"]) { ctx in
+            try ctx.call("pane.focus", ["pane": .string(try focusedPane(ctx.args))])
         },
         Command(name: "close-pane", usage: "close-pane [pane]", summary: "Close a pane (default: the current one).") { ctx in
             try ctx.args.expectPositionals(0...1, usage: "cmds close-pane [pane]")
@@ -980,6 +980,16 @@ extension CLI {
     static func browserTarget(_ ctx: Context) -> [String: JSONValue?] {
         if let pane = ctx.args[option: "pane"] { return ["pane": .string(pane)] }
         return ["workspace": ctx.currentWorkspace().json]
+    }
+
+    /// The pane of `cmds focus P` / `cmds focus --pane P` (#1385). Never the current one: a call without a pane is a mistake.
+    static func focusedPane(_ args: Arguments) throws -> String {
+        let usage = "cmds focus <pane> | cmds focus --pane P"
+        try args.expectPositionals(0...1, usage: usage)
+        let word = args.positionals.first, option = args[option: "pane"]
+        guard let pane = word ?? option else { throw CLIError.usage("usage: \(usage)") }
+        if let option, option != pane { throw CLIError.usage("two different panes given (\(pane) and --pane \(option)); give one") }
+        return pane
     }
 
     /// `pane.move` params of `cmds pane move` (#218), checked before anything is sent; `--to` is resolved later (it

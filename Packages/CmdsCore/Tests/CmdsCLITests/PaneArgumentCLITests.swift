@@ -20,6 +20,19 @@ final class PaneArgumentCLITests: XCTestCase {
         XCTAssertEqual(exitCode(["read"]), CLIError.Code.unavailable.rawValue)
     }
 
+    /// `cmds focus --pane P` as `cmds focus P` (#1385); two different panes, or none, are an error, never a guess.
+    func testFocusTakesThePaneBothWays() throws {
+        let usage = CLIError.Code.usage.rawValue
+        XCTAssertEqual(exitCode(["focus", "--pane", "p2"]), CLIError.Code.unavailable.rawValue)
+        XCTAssertEqual(exitCode(["focus", "p2"]), CLIError.Code.unavailable.rawValue)
+        XCTAssertEqual(exitCode(["focus", "p2", "--pane", "p2"]), CLIError.Code.unavailable.rawValue)
+        XCTAssertEqual(exitCode(["focus", "p2", "--pane", "p3"]), usage)
+        XCTAssertEqual(exitCode(["focus"]), usage)
+        XCTAssertEqual(exitCode(["focus", "p2", "p3"]), usage)
+        XCTAssertEqual(try CLI.focusedPane(try Arguments(["--pane", "p2"], options: ["pane"])), "p2")
+        XCTAssertEqual(try CLI.focusedPane(try Arguments(["p3"], options: ["pane"])), "p3")
+    }
+
     /// `cmds pane export` (#253): one file, the pane only as --pane.
     func testPaneExport() {
         XCTAssertEqual(exitCode(["pane", "export"]), CLIError.Code.usage.rawValue)

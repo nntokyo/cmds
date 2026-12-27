@@ -445,12 +445,12 @@ final class APIServer {
                 // read first, so the reply says whether a banner could appear (#919).
                 let pane = try params.string("pane"), title = try params.string("title")
                 let body: String = try params.required("body"), level = try notificationLevel(params)
-                let speak = try params.bool("speak") ?? true
+                let speak = try params.bool("speak") ?? true, show = try params.string("show")
                 Task { @MainActor in
                     let bannersOff = await NotificationPermission.shared.bannersOff()
                     await respond(id, to: connection) {
                         try self.controller.notifyUser(paneID: pane, title: title, body: body, level: level, speak: speak,
-                                                       bannersOff: bannersOff)
+                                                       show: show, bannersOff: bannersOff)
                     }
                 }
             case "events.subscribe":

@@ -259,8 +259,11 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
 - **Tiled view** (`Workspace/AppController+Tiling.swift`, `Panes/TileViews.swift`, grid math in
   `CmdsCore/TileLayout.swift`): `tileMode` (off / all visible sidebar rows / a chosen set) decides which workspaces
   `WorkspaceContentViewController` shows as `WorkspaceTileView`s in a `TileGridView`; the selected workspace is the
-  active tile. Pane containers are re-parented, never recreated; `GhosttySurfaceView.viewDidMoveToWindow` re-reads
-  size, scale, occlusion and whether it really is first responder. A surface still out of a window at the next
+  active tile. With "all", only the person's filter text moves the selection on, and the keyboard stays in the filter
+  field meanwhile; a selected workspace that lost its row for another reason stays among the tiles
+  (`CmdsCore/TileSource.swift`, #1385). Pane containers are re-parented, never recreated;
+  `GhosttySurfaceView.viewDidMoveToWindow` re-reads size, scale, occlusion and whether it really is first responder. A
+  surface still out of a window at the next
   main-thread turn, and a new one never put in a window, is reported occluded, so libghostty frees its swap chain; on
   becoming visible its `layout()` draws its last cells at once (unless the font, config, scale or appearance changed
   meanwhile; at most 4 surfaces or about 12 ms per turn) (#1171). Terminal panes in no window are sized for where they
@@ -458,6 +461,12 @@ Code: `CmdsCore/ClaudeAccount.swift` (accounts, rules, `claude-accounts.json`), 
   Claude Code started over 45 s ago (`PaneProcessProbe.claudeProcess`: start time and `CLAUDE_CONFIG_DIR` from
   `KERN_PROCARGS2`), drops a remembered session older than the process, and offers Set Up once per folder;
   `switchProblem` returns `notReporting` for such a pane.
+- **The account offered** (#1385): `ClaudeAccounts.toOffer` goes through the free accounts in order (`Fit`: works, unknown
+  login, problem) and stops at the first that works; an unknown login counts only for the very next account. `skippedOthers`:
+  one was passed over, so it is offered, never switched to automatically. `ClaudeSessionOwner.Reads` reads each directory
+  listing, transcript and `.claude.json` once per offer or round (main thread). The notification carries the account it names
+  (`AppController.accountKey`); `continueAccountSwitch(_:named:)` offers again when that is not the one offered now,
+  or when its login changed since (`ClaudeSessionOwner.afterPress`).
 - **Limits**: the metadata scan (2 s, 6 s while quiet and unseen) calls `scanClaudeLimits`: the visible text of local
   panes running Claude Code (read again only when it may have changed, `ScreenReadCache`, see
   [terminal-engine.md](terminal-engine.md#the-boundary-that-already-exists)) goes through `ClaudeLimitDetector.detect` (last 40 lines, a line must start with a limit message); `agent.report`

@@ -269,6 +269,55 @@ final class ClaudeAccountTests: XCTestCase {
         XCTAssertNil(ClaudeAccounts.firstAvailable(in: accounts, now: now, usable: { _ in true }))
     }
 
+    /// #1385: the account offered at a limit is the next one that takes the session without a question of Claude Code's.
+    func testAccountToOffer() {
+        let limit = ClaudeAccountLimit(kind: .usageLimit, resetsAt: now.addingTimeInterval(3600), detectedAt: now)
+        var accounts = [ClaudeAccount(name: "a", configDir: "/a", limit: limit), ClaudeAccount(name: "b", configDir: "/b"),
+                        ClaudeAccount(name: "c", configDir: "/c"), ClaudeAccount(name: "d", configDir: "/d")]
+        var asked: [String] = []
+        func offer(after name: String? = "a", unknown: Set<String> = [], _ problems: [String: String]) -> String? {
+            asked = []
+            return ClaudeAccounts.toOffer(after: name, in: accounts, now: now, usable: { $0.name != "gone" }) { account -> ClaudeAccounts.Fit<String> in
+                asked.append(account.name)
+                if unknown.contains(account.name) { return .unknownLogin }
+                return problems[account.name].map { .problem($0) } ?? .works
+            }.map { "\($0.account.name) \($0.problem ?? "works")\($0.skippedOthers ? " instead" : "")" }
+        }
+        XCTAssertEqual(offer([:]), "b works")
+        XCTAssertEqual(asked, ["b"])
+        // b would stop at the question: c, without asking about d.
+        XCTAssertEqual(offer(["b": "question"]), "c works instead")
+        XCTAssertEqual(asked, ["b", "c"])
+        // In the user's order from the limited account, around the end of the list.
+        XCTAssertEqual(offer(after: "c", ["d": "question"]), "b works instead")
+        // None works: the next one says why; each was looked at once.
+        XCTAssertEqual(offer(["b": "question", "c": "not shared", "d": "question"]), "b question")
+        XCTAssertEqual(asked, ["b", "c", "d"])
+        // A limited account is not offered, even when it is the only one without a question.
+        accounts[2].limit = limit
+        XCTAssertEqual(offer(["b": "question", "d": "question"]), "b question")
+        accounts[1].limit = limit
+        accounts[3].name = "gone"
+        XCTAssertNil(offer([:]))
+        XCTAssertEqual(asked, [])
+    }
+
+    /// An account whose login cannot be read (signed out, or an API key) is offered only as `next`'s own answer: the
+    /// session is not moved to a sign-in in place of an account that would only ask (#1385).
+    func testAnAccountWithAnUnknownLoginIsNeverOfferedInsteadOfAnother() {
+        let limit = ClaudeAccountLimit(kind: .usageLimit, resetsAt: now.addingTimeInterval(3600), detectedAt: now)
+        let accounts = [ClaudeAccount(name: "a", configDir: "/a", limit: limit), ClaudeAccount(name: "b", configDir: "/b"),
+                        ClaudeAccount(name: "c", configDir: "/c"), ClaudeAccount(name: "d", configDir: "/d")]
+        func offer(_ fits: [String: ClaudeAccounts.Fit<String>]) -> String? {
+            ClaudeAccounts.toOffer(after: "a", in: accounts, now: now, usable: { _ in true }) { fits[$0.name] ?? .works }
+                .map { "\($0.account.name) \($0.problem ?? "works")\($0.skippedOthers ? " instead" : "")" }
+        }
+        XCTAssertEqual(offer(["b": .unknownLogin]), "b works")
+        XCTAssertEqual(offer(["b": .problem("question"), "c": .unknownLogin, "d": .problem("question")]), "b question")
+        XCTAssertEqual(offer(["b": .problem("question"), "c": .unknownLogin]), "d works instead")
+        XCTAssertEqual(offer(["b": .problem("not shared"), "c": .unknownLogin]), "d works instead")
+    }
+
     func testNextAccountSkipsMissingConfigDirs() throws {
         let home = try temporaryDirectory().path
         try FileManager.default.createDirectory(atPath: home + "/a", withIntermediateDirectories: true)

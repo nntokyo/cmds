@@ -284,15 +284,15 @@ propose schedules:
 | `set_status` | Sidebar status text for the agent's workspace; `level` `success`, `warning` or `error` colours it (e.g. tests failed) |
 | `team_status` | The team board: every agent pane's state (working, asks/permission, error/api…, idle, stopped), context, cost, limits and kept instructions; `all` adds terminal panes. Other panes' last lines only when the user allows it in Settings › Agents › Orchestration ([Team board](team.md)). Read only |
 | `list_agents` | The agents of every workspace: state (needs you and for how long, working, done, idle, stopped), agent, what it works on, the sidebar's text, its {group} and agent panes. Read only; no screen text |
-| `notify_user` | Tell you something (`text`, at most 1,000 characters; `title`, `level`): your pane's ring, the sidebar's text and a notification while cmds is in the background, as `cmds notify`; with the assistant on and Settings › Assistant › **Read out agents' messages** on (the default), it also reads it out as "An agent in <workspace> says: …" (at most 300 characters, control and format characters removed; one message per workspace every 30 seconds; never during a call or in your [quiet times](assistant.md#quiet-times), where it shows as text). `speak: false` only notifies. When cmds's notifications are off in System Settings, the agent is told that no banner appeared on the Mac (the cmds window and a connected iPhone still show it) |
+| `notify_user` | Tell you something (`text`, at most 1,000 characters; `title`, `level`): your pane's ring, the sidebar's text and a notification while cmds is in the background, as `cmds notify`; with the assistant on and Settings › Assistant › **Read out agents' messages** on (the default), it also reads it out as "An agent in <workspace> says: …" (at most 300 characters, control and format characters removed; one message per workspace every 30 seconds; never during a call or in your [quiet times](assistant.md#quiet-times), where it shows as text). `speak: false` only notifies. When cmds's notifications are off in System Settings, the agent is told that no banner appeared on the Mac (the cmds window and a connected iPhone still show it). With `show_pane` (an id or a tag) it points you to another pane, at most once a minute: the notification, which then also comes while cmds is in front (unless you are already in that pane), says which workspace's agent asks, names the pane and quotes the agent; only your click on it shows that pane, nothing is selected before. The ring and the sidebar's text stay the asking pane's, so the other pane's agent keeps its own (#1385) |
 | `list_schedules` | Your [schedules](schedules.md) that are on (or running now), with their next run, last result and problems. A last line says how many are off, and how many of those have a problem or whose last run failed, was skipped or was missed; `all` lists the off ones too. `group` (a sidebar group) and `pane` (id or tag) list only what concerns that group or pane, and say when another schedule that is on has a problem. A schedule that continues a session is found by the pane it was made for or the one that runs the session now |
 | `propose_schedule` | Propose a schedule (`options`: the words of `cmds schedule add`). Nothing is added by the agent: cmds checks it, notifies you ("An agent proposes a schedule", **Review…**) and opens it in the schedule editor, filled in and marked as an agent's proposal, with what it types or starts shown in full above the fields; only your **Save** adds it (Return does not), **Cancel** drops it. One proposal a minute and two waiting per agent; four spaces in a row in a command are refused. Proposals not reviewed open when you next open the Schedules window (at most 5, for 24 hours; a relaunch forgets them) |
 | `request_schedule_run` | Ask you to run a schedule now (`id`): a notification with **Run Now** (the Mac must be unlocked); it runs only when you click it, within an hour, and only if the schedule still does what the notification said. One request a minute per agent |
 | `list_workspaces` | The workspaces in sidebar order, under a heading per {group}: id, which is the agent's and which is shown, agent state, terminal panes (id, agent and account, `!` when it wants attention), then after a `\|` title, folder and branch; text with spaces is in quotes. `group` lists one group only, `tags` adds the panes' tags |
 | `create_workspace` | Open a workspace with a terminal in a `folder`, in the background (never selected), with an optional `title` and `group`; no command runs |
 | `set_workspace_group` | Put a workspace (default: the agent's) in a `group`, made when new; `""` takes it out |
-| `move_workspace` | Move a workspace (default: the agent's) `to` `up`, `down` or a position (1 = top), as `cmds move`; the answer says where it is now and whether its group changed. In the tiled view, the order of the tiles may change too, except in an arrangement you dragged. With more than nine workspaces, the move can also change which of them are shown. With all workspaces tiled, when only one is left in the sidebar, that one is shown. A position inside a collapsed group is refused: the workspace would disappear from the sidebar |
-| `rename_workspace` | Give a workspace (default: the agent's) a `title`; `""` restores the automatic name. Refused when a schedule that is on types into a workspace with the old or the new title (with `""`, the automatic one), because it would miss its workspace or find another one; also refused when cmds cannot read the schedules. With all workspaces side by side and the sidebar filtered, a workspace whose new title no longer matches leaves the view, and another one may get the keyboard |
+| `move_workspace` | Move a workspace (default: the agent's) `to` `up`, `down` or a position (1 = top), as `cmds move`; the answer says where it is now and whether its group changed. In the tiled view, the order of the tiles may change too, except in an arrangement you dragged. With more than nine workspaces, the move can also change which of them are shown. The workspace you are in keeps the keyboard. A position inside a collapsed group is refused: the workspace would disappear from the sidebar |
+| `rename_workspace` | Give a workspace (default: the agent's) a `title`; `""` restores the automatic name. Refused when a schedule that is on types into a workspace with the old or the new title (with `""`, the automatic one), because it would miss its workspace or find another one; also refused when cmds cannot read the schedules. With all workspaces side by side and the sidebar filtered, a workspace whose new title no longer matches leaves the view, except the one you are in |
 | `track_issue` | Works only while `issue-tracking` is on (refused otherwise): `list`, `create`, `update` or `close` GitHub issues of the agent's repository, and set the linked project's Status, start and target dates ([Issue tracking](#issue-tracking)) |
 | `skill` | A guide of the [skill catalog](#skill-catalog) that is on in Settings › Skills (`name`) |
 
@@ -890,15 +890,23 @@ Then, if you have accounts set up:
 
 - **Ask** (default): a bar at the top of the pane — "“work” hit its limit (resets 15:00)." with **Continue with
   “personal”** and **Dismiss** — the ring, the sidebar text and, when cmds is in the background, a macOS notification
-  with **Continue with Next Account**. When it cannot switch, the bar says why: every other account is limited, the
-  session id is unknown (no status line in that account), or the session is not reachable from the next account
-  (**Settings…** to share sessions). If the offered account hits its limit too before you click, the bar offers the
-  next free one instead.
-- **Automatic** (Settings › Claude Accounts › Switch automatically, `cmds accounts auto on`): the same, without asking.
+  with **Continue with Next Account**. The account offered is the next free one. When Claude Code would stop
+  there at its account question (below), or the session is not reachable from it, cmds passes it over and offers a later
+  account that takes the session; one whose login cmds cannot read (signed out, or an API key) is not offered in place of
+  another. When no account takes the session, the bar says why: every other account is limited, the
+  session id is unknown (no status line in that account), or what stops the next free account. That is either that the
+  session is not reachable from it (**Settings…** to share sessions), or that Claude Code would ask its question; then you
+  can choose the account in the pane's account menu and answer it, or continue at the reset (#1385). If the offered account hits its limit too before you click, the bar offers another one
+  instead. A click continues only with the account that the bar or the notification named: when an older notification
+  names another one, the bar shows the offer of now.
+- **Automatic** (Settings › Claude Accounts › Switch automatically, `cmds accounts auto on`): cmds moves the
+  session to the next free account without asking. It never passes an account over by itself: when the session cannot go
+  on under that one, you get the offer or the reason, as with **Ask**.
   For a usage limit of the whole account (not an API rate limit, nor one model's weekly window), the other local panes
   running Claude Code on that account (or on an account signed in to the same Claude login) move with it, each once
   it is idle and its input box is empty with no question on screen (a draft or a permission prompt is never cleared),
-  so no pane is left behind on a limited account. A pane that cannot move keeps a bar that says why. One notification tells all of it: "“work” hit its limit. 4 panes move to “personal” once idle.
+  so no pane is left behind on a limited account. A pane that cannot move there stays, with a bar that says why or offers
+  another account that takes its session. One notification tells all of it: "“work” hit its limit. 4 panes move to “personal” once idle.
   1 cannot move (p12: …)."
 
 While a pane's account is limited and no switch is moving it, [queued instructions](queue.md) and team orders for it
@@ -906,7 +914,7 @@ wait (`cmds queue list`: "the pane's agent account is at its limit"); they are t
 reset or its Claude Code is seen working again, never into an agent that cannot answer. Codex panes wait the same way
 while Codex's usage limit is used up ([queue](queue.md#when-it-is-typed)).
 
-Switching to the next account in order that has not hit its limit, in that pane only:
+A switch, in that pane only:
 
 1. Waits until Claude Code is idle at its prompt: it is the pane's foreground process, not working, no subagent
    running, and the screen has not changed for 2 s. Never mid-turn.
@@ -933,19 +941,22 @@ records for the id it came from), so the run goes there and a later switch or re
 **Exit Claude Code** or **Change login**, the bar offers the switch again. After a day without the session coming back
 it is offered again too.
 
-Only a switch you ask for yourself (the account menu, the bar's **Continue**, the notification) goes on into that
-question (#1044). A switch nobody watches — `cmds accounts switch` from an agent or a script, **Switch automatically**,
-a pane moved with another — is not started when the transcript's owner is not the target account's login: Claude Code
-would stop there with nobody to answer. The bar and a notification say so; choose the account in the pane's account
-menu and answer Claude Code in the pane, or start a new session under that account. The check is made again just
-before Claude Code is quit, as the session may have been given its first prompt meanwhile.
+Only an account you choose yourself in the pane's account menu, or **Switch Now** while a switch waits, goes on into
+that question (#1044). The bar's **Continue** and the notification name only an account that is not known to ask it,
+except when the bar offers to resume again after you left that question (#1385). A switch nobody watches — `cmds
+accounts switch` from an agent or a script, **Switch automatically**, a pane moved with another — is not started when
+the transcript's owner is not the target account's login: Claude Code would stop there with nobody to answer. The bar
+and a notification say so; choose the account in the pane's account menu and answer Claude Code in the pane, or start
+a new session under that account. The check is made again just before Claude Code is quit, as the session may have
+been given its first prompt meanwhile.
 
-When every other account is limited too, the bar offers **Continue at 15:01** (the notification **Continue When It
-Resets**): a [schedule](schedules.md) types `continue` into the session one minute after the account's reset.
+When every other account is limited too, or would stop at the account question, the bar offers **Continue at 15:01**
+(the notification **Continue When It Resets**): a [schedule](schedules.md) types `continue` into the session one minute
+after the account's reset.
 
-`cmds accounts switch [--pane P] [--to NAME]` does the same on request, also without a limit (refused when Claude Code
-would ask the account question, as above). `cmds accounts switch --cancel [--pane P | --all]` drops a switch that
-waits or is offered, as the bar's **Cancel** does (`--all`: in every pane, leaving those already quitting Claude Code or
+`cmds accounts switch [--pane P] [--to NAME]` does the same on request, also without a limit (without `--to`, to the
+account that would be offered; refused when Claude Code would ask the account question, as above).
+`cmds accounts switch --cancel [--pane P | --all]` drops a switch that waits or is offered, as the bar's **Cancel** does (`--all`: in every pane, leaving those already quitting Claude Code or
 resuming). Accounts are for local
 panes; SSH panes are never switched.
 

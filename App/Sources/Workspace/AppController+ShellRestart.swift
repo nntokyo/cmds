@@ -54,7 +54,7 @@ extension AppController {
                            level: .warning)
         }
         updateAgentActivity(pane, now: now, emitChange: false)
-        if workspace.focusedPaneID == pane.id, workspace.id == selectedWorkspaceID, !consoleHasKeyboard {
+        if workspace.focusedPaneID == pane.id, workspace.id == selectedWorkspaceID, !typingOutsidePanes {
             pane.focus()
         }
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))

@@ -45,7 +45,7 @@ extension AppController {
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
         emit(.workspace(id: pane.workspaceID))
         if let workspace = workspace(id: pane.workspaceID), workspace.focusedPaneID == pane.id,
-           workspace.id == selectedWorkspaceID, !consoleHasKeyboard {
+           workspace.id == selectedWorkspaceID, !typingOutsidePanes {
             pane.focus()
         }
     }
@@ -75,7 +75,7 @@ extension AppController {
         }
         pane.setSSHOverlay(.disconnected)
         if let workspace = workspace(id: pane.workspaceID), workspace.focusedPaneID == pane.id,
-           workspace.id == selectedWorkspaceID, !consoleHasKeyboard {
+           workspace.id == selectedWorkspaceID, !typingOutsidePanes {
             pane.focus()
         }
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
@@ -108,9 +108,11 @@ extension AppController {
     }
 
     /// `category`: the macOS notification's category (its actions, e.g. `accountNotificationCategory`).
+    /// `account`: the account that notification's action continues with.
+    /// `posts` false: the caller posts a macOS notification of its own.
     /// `date`: when it happened (a parked Codex hook event's arrival, #1162), else now.
-    func raiseAttention(pane: Pane, title: String?, body: String, category: String? = nil,
-                        level: NotificationLevel = .info, date: Date = Date()) {
+    func raiseAttention(pane: Pane, title: String?, body: String, category: String? = nil, account: String? = nil,
+                        level: NotificationLevel = .info, date: Date = Date(), posts: Bool = true) {
         guard let workspace = workspace(id: pane.workspaceID) else { return }
         let text = [title, body].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ": ")
         workspace.notificationText = text.isEmpty ? nil : text
@@ -121,8 +123,8 @@ extension AppController {
         if !isVisiblyFocused(pane) {
             pane.setAttention(true, level: level, at: date)
             updateDockBadge()
-            if !NSApp.isActive {
-                postUserNotification(pane: pane, workspace: workspace, title: title, body: body, category: category)
+            if posts, !NSApp.isActive {
+                postUserNotification(pane: pane, workspace: workspace, title: title, body: body, category: category, account: account)
             }
             emit(.pane(workspaceID: workspace.id, paneID: pane.id))
         }
