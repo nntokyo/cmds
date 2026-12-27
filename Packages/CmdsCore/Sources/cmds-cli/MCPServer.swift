@@ -185,6 +185,14 @@ final class MCPServer {
         return nonEmpty(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    private func optionalFlag(_ arguments: JSONValue, _ key: String) throws -> Bool {
+        switch arguments[key] {
+        case nil, .null?: return false
+        case .bool(let value)?: return value
+        default: throw ToolError(message: "\(key) must be true or false")
+        }
+    }
+
     /// Reads messages until stdin closes, answering one at a time. Lines are read on their own thread meanwhile, so
     /// a call the client cancels (or a client that goes away) stops its work (`MCPInput`); a cancelled call is not
     /// answered.
@@ -657,12 +665,7 @@ final class MCPServer {
         case "list_schedules":
             let list = try decode(try call("schedule.list", [:], Self.requestTimeout), as: ScheduleList.self, what: "schedule list")
             let pane = try optionalText(arguments, "pane"), group = try optionalText(arguments, "group")
-            var all = false
-            switch arguments["all"] {
-            case nil, .null?: break
-            case .bool(let value)?: all = value
-            default: throw ToolError(message: "all must be true or false")
-            }
+            let all = try optionalFlag(arguments, "all")
             let filter = pane == nil && group == nil ? nil
                 : try ScheduleFilter(pane: pane, group: group, workspaces: try workspaces(), schedules: list.schedules)
             return [Self.text(Self.schedulesText(list, all: all, filter: filter))]
@@ -686,6 +689,7 @@ final class MCPServer {
             }
             return [Self.text("Asked the user: a notification with Run Now; the schedule runs only when they click it.")]
         case "list_workspaces":
+            let tags = try optionalFlag(arguments, "tags")
             let list = try workspaces()
             var shown = list
             if let group = try optionalText(arguments, "group") {
@@ -694,7 +698,8 @@ final class MCPServer {
             }
             let overview = try? call("agent.overview", [:], Self.requestTimeout).decode(AgentOverviewInfo.self)
             return [Self.text(Self.workspacesText(shown, overview: overview,
-                                                  own: currentWorkspaceID(pane: envPane, started: envWorkspace) { list }))]
+                                                  own: currentWorkspaceID(pane: envPane, started: envWorkspace) { list },
+                                                  tags: tags))]
         case "create_workspace":
             let folder = absolutePath(try argument(arguments, "folder"))
             var isDirectory: ObjCBool = false
@@ -748,16 +753,25 @@ final class MCPServer {
         case "rename_workspace":
             let title = try Self.workspaceTitle(try argument(arguments, "title", allowEmpty: true))
             let (workspace, _) = try targetWorkspace(arguments)
-            // An app that cannot list schedules (an older one) has none to protect.
-            let schedules = try? call("schedule.list", [:], Self.requestTimeout).decode(ScheduleList.self)
-            if let schedules, let problem = Self.renameProblem(from: workspace.title, to: nonEmpty(title), schedules: schedules) {
+            // An older app without schedules has none to protect; a list that may lack some stops the renaming.
+            let schedules: ScheduleList?
+            do {
+                schedules = try decode(try call("schedule.list", [:], Self.requestTimeout), as: ScheduleList.self, what: "schedule list")
+            } catch let error as CLIError where error.isMethodNotFound {
+                schedules = nil
+            }
+            if schedules?.readOnly == true {
+                throw ToolError(message: "not renamed: cmds cannot read all schedules, and one may type into this workspace by its title; the user can rename it in cmds")
+            }
+            if let schedules, let problem = Self.renameProblem(from: workspace.title, to: nonEmpty(title) ?? Self.automaticTitle(workspace),
+                                                               schedules: schedules) {
                 throw ToolError(message: problem)
             }
             _ = try call("workspace.rename", ["id": .string(workspace.id), "title": .string(title)], Self.requestTimeout)
             if !title.isEmpty { return [Self.text("\(workspace.id) is now titled \(title).")] }
-            // The automatic name is known only now: a schedule that names it is told, not prevented.
+            // The folder may have changed meanwhile: a schedule that names the title it has now is told.
             let automatic = (try? workspaces())?.first { $0.id == workspace.id }?.title
-            let named = automatic.flatMap { name in schedules.flatMap { Self.scheduleNaming(name, in: $0) } }
+            let named = automatic.flatMap { name in ScheduleTarget.sameTitle(name, workspace.title) ? nil : schedules.flatMap { Self.scheduleNaming(name, in: $0) } }
             return [Self.text("\(workspace.id) has its automatic name again" + (automatic.map { ": \(AgentOverviewInfo.oneLine($0, 80))" } ?? "") + "."
                 + (named.map { " Schedule \($0.schedule.id) types into the workspace with this title: tell the user." } ?? ""))]
         case "track_issue":

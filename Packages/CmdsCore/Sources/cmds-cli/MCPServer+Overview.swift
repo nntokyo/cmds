@@ -10,11 +10,11 @@ extension MCPServer {
     /// A heading per group, then one line per workspace: id, state, terminal panes, then after `|` title, folder and branch:
     ///
     ///     collapsed {Shop}
-    ///     w1 (yours) working p1 claude/work t1a2b3c4d !, p2|API ~/src/api main
+    ///     w1 (yours) working p1 claude/work !, p2|API ~/src/api main
     ///
     /// `{}` heads workspaces without a group that follow a group. The state is the workspace's (`agent.overview`); `!`
-    /// marks a pane whose ring is lit.
-    static func workspacesText(_ workspaces: [WorkspaceInfo], overview: AgentOverviewInfo?, own: String?) -> String {
+    /// marks a pane whose ring is lit. `tags` adds the panes' tags, off by default to keep the list short.
+    static func workspacesText(_ workspaces: [WorkspaceInfo], overview: AgentOverviewInfo?, own: String?, tags: Bool = false) -> String {
         guard !workspaces.isEmpty else { return "No workspaces." }
         let states = Dictionary((overview?.workspaces ?? []).map { ($0.id, $0.state) }, uniquingKeysWith: { first, _ in first })
         var lines: [String] = []
@@ -29,7 +29,7 @@ extension MCPServer {
             if workspace.selected { parts.append("(shown)") }
             if let state = states[workspace.id] { parts.append(AgentOverviewInfo.stateWords(state)) }
             let terminals = workspace.panes.filter { $0.kind == .terminal }
-            if !terminals.isEmpty { parts.append(terminals.map(paneText).joined(separator: ", ")) }
+            if !terminals.isEmpty { parts.append(terminals.map { paneText($0, tag: tags) }.joined(separator: ", ")) }
             var outside = [word(workspace.title, 80)]
             if let folder = workspace.workingDirectory {
                 outside.append(word(workspace.remoteHost.map { "\($0):\(folder)" } ?? Format.abbreviate(folder)))
@@ -40,15 +40,15 @@ extension MCPServer {
         return lines.joined(separator: "\n")
     }
 
-    /// `p1 claude/work t1a2b3c4d !`, `p7 ssh box`.
-    private static func paneText(_ pane: PaneInfo) -> String {
+    /// `p1 claude/work !`, `p7 ssh box`; `p1 claude/work t1a2b3c4d !` with its tag.
+    private static func paneText(_ pane: PaneInfo, tag: Bool) -> String {
         var text = pane.id
         if let host = pane.remote?.host { text += " ssh \(word(host))" }
         if let agent = pane.agent?.agent {
             text += " \(agent == .other ? "agent" : agent.rawValue)"
             if let model = pane.localModel { text += "/local:\(word(model))" } else if let account = pane.account { text += "/\(word(account))" }
         }
-        if let tag = pane.tag { text += " \(tag)" }
+        if tag, let tag = pane.tag { text += " \(tag)" }
         if pane.attention { text += " !" }
         return text
     }
@@ -72,8 +72,8 @@ extension MCPServer {
     }
 
     static func unknownGroup(_ name: String, known: [String]) -> ToolError {
-        ToolError(message: "no group named \(line(name, 60)); "
-            + (known.isEmpty ? "there are no groups" : "groups: " + known.map { line($0, 60) }.joined(separator: ", ")))
+        ToolError(message: "no group named \(word(name, 60)); "
+            + (known.isEmpty ? "there are no groups" : "groups: " + known.map { word($0, 60) }.joined(separator: ", ")))
     }
 
     // MARK: list_schedules
@@ -106,7 +106,7 @@ extension MCPServer {
 
         /// ` for pane p1 in the group Shop`.
         var words: String {
-            (pane.map { " for pane \($0.id)" } ?? "") + (group.map { " in the group \(MCPServer.line($0, 60))" } ?? "")
+            (pane.map { " for pane \($0.id)" } ?? "") + (group.map { " in the group \(MCPServer.word($0, 60))" } ?? "")
         }
 
         func matches(_ entry: ScheduleListEntry) -> Bool {
@@ -237,11 +237,17 @@ extension MCPServer {
         }
     }
 
-    /// Why renaming `old` to `new` (nil: the automatic name, not known yet) would make a schedule miss its pane or find
-    /// another one.
-    static func renameProblem(from old: String, to new: String?, schedules: ScheduleList) -> String? {
-        if let new, ScheduleTarget.sameTitle(old, new) { return nil }
-        for title in [old, new].compactMap({ $0 }) {
+    /// The title the app gives a workspace without a name of its own (`Workspace.title` in the app).
+    static func automaticTitle(_ workspace: WorkspaceInfo) -> String {
+        guard let folder = workspace.workingDirectory else { return "Workspace" }
+        return folder == NSHomeDirectory() ? "~" : (folder as NSString).lastPathComponent
+    }
+
+    /// Why renaming `old` to `new` would make a schedule miss its pane or find another one.
+    /// Also when two workspaces have the old title: the schedule, skipped until then, would start to type into the other.
+    static func renameProblem(from old: String, to new: String, schedules: ScheduleList) -> String? {
+        if ScheduleTarget.sameTitle(old, new) { return nil }
+        for title in [old, new] {
             guard let entry = scheduleNaming(title, in: schedules), case .sendText(let send) = entry.schedule.action,
                   case .workspace(let target) = send.target else { continue }
             return "not renamed: schedule \(entry.schedule.id) types into the workspace titled \(quoted(target, 80)); "
@@ -258,16 +264,16 @@ extension MCPServer {
         let groupOf = Dictionary(list.compactMap { workspace in workspace.group.map { (workspace.id, $0) } }) { first, _ in first }
         guard let joined = WorkspaceGrouping.move(id, to: index, order: list.map(\.id), groupOf: groupOf).groupOf[id],
               joined != groupOf[id], list.contains(where: { $0.group == joined && $0.groupCollapsed == true }) else { return nil }
-        return "position \(index + 1) is inside the collapsed group \(line(joined, 60)), which would hide \(id): choose another position"
+        return "position \(index + 1) is inside the collapsed group \(word(joined, 60)), which would hide \(id): choose another position"
     }
 
     /// Where `id` is in `after` (the app's answer), and what became of its group.
     static func movedText(_ id: String, before: WorkspaceInfo, after: [WorkspaceInfo]) -> String {
         guard let index = after.firstIndex(where: { $0.id == id }) else { return "Moved \(id)." }
-        let old = before.group.map { line($0, 60) }
+        let old = before.group.map { word($0, 60) }
         var text = "\(id) is now \(index + 1) of \(after.count)"
         if let group = after[index].group {
-            text += ", in the group \(line(group, 60))"
+            text += ", in the group \(word(group, 60))"
             if let old, before.group != group { text += " (it was in \(old))" }
         } else if let old {
             text += ", no longer in the group \(old)"

@@ -14,8 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- MCP: `list_workspaces` shows each workspace's terminal panes with their agent, account and tag, so that two workspaces in
-  the same folder can be told apart, and can list one group only (#1384).
+- MCP: `list_workspaces` shows each workspace's terminal panes with their agent and account, so that two workspaces in the
+  same folder can be told apart; `group` lists one group only, `tags` adds the panes' tags (#1384).
 - MCP: `list_schedules` lists the schedules that are on and says how many are off; `all` lists those too, `group` and `pane`
   only those of a sidebar group or a pane (#1384).
 

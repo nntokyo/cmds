@@ -77,10 +77,10 @@ final class MCPOverviewTests: XCTestCase {
         try useShop()
         XCTAssertEqual(call("list_workspaces").text, """
             {Shop}
-            w1 (yours) working p1 claude/work t1a2b3c4d, p2|API ~/src/api main
+            w1 (yours) working p1 claude/work, p2|API ~/src/api main
             w2 (shown) needs the user p4 codex, p5 claude/home !|API ~/src/api fix/cart
             collapsed {Text}
-            w3 p6 t99999999|Docs /srv/docs
+            w3 p6|Docs /srv/docs
             {}
             w4 p7 ssh box, p8 claude/local:qwen3|Server box:/var/www
             """)
@@ -88,7 +88,8 @@ final class MCPOverviewTests: XCTestCase {
 
     func testListWorkspacesOfOneGroup() throws {
         try useShop()
-        XCTAssertEqual(call("list_workspaces", #"{"group":"Text"}"#).text, "collapsed {Text}\nw3 p6 t99999999|Docs /srv/docs")
+        XCTAssertEqual(call("list_workspaces", #"{"group":"Text"}"#).text, "collapsed {Text}\nw3 p6|Docs /srv/docs")
+        XCTAssertEqual(call("list_workspaces", #"{"group":"Text","tags":true}"#).text, "collapsed {Text}\nw3 p6 t99999999|Docs /srv/docs")
         let unknown = call("list_workspaces", #"{"group":"Shops"}"#)
         XCTAssertTrue(unknown.isError)
         XCTAssertEqual(unknown.text, "no group named Shops; groups: Shop, Text")
@@ -135,6 +136,7 @@ final class MCPOverviewTests: XCTestCase {
     func testFiltersThatAreNoTextAreRefused() throws {
         try useSchedules()
         XCTAssertEqual(call("list_workspaces", #"{"group":5}"#).text, "group must be a text")
+        XCTAssertEqual(call("list_workspaces", #"{"tags":"yes"}"#).text, "tags must be true or false")
         for (arguments, reason) in [(#"{"group":5}"#, "group must be a text"), (#"{"pane":1}"#, "pane must be a text"),
                                     (#"{"pane":["p1"]}"#, "pane must be a text"), (#"{"all":"yes"}"#, "all must be true or false")] {
             let said = call("list_schedules", arguments)
@@ -166,7 +168,10 @@ final class MCPOverviewTests: XCTestCase {
             "  Team \(team): " + list.filter { $0.group == "Team \(team)" }.map(\.id).joined(separator: ", ")
         }
         let now = call("list_workspaces").text
-        for index in 1...30 { XCTAssertTrue(now.contains("p\(index) claude/work \(String(format: "t%08x", index))")) }
+        for index in 1...30 { XCTAssertTrue(now.contains("p\(index) claude/work")) }
+        XCTAssertFalse(now.contains("t00000001"), "tags only when asked for")
+        let tagged = call("list_workspaces", #"{"tags":true}"#).text
+        for index in 1...30 { XCTAssertTrue(tagged.contains("p\(index) claude/work \(String(format: "t%08x", index))")) }
         XCTAssertLessThan(now.count, before.joined(separator: "\n").count)
     }
 
@@ -437,6 +442,7 @@ final class MCPOverviewTests: XCTestCase {
 
     func testRenameWorkspace() throws {
         try useShop()
+        replies["schedule.list"] = try .from(ScheduleList(schedules: []))
         XCTAssertEqual(call("rename_workspace", #"{"title":" Cart "}"#).text, "w1 is now titled Cart.")
         XCTAssertEqual(request("workspace.rename")?.params["id"] ?? nil, "w1")
         XCTAssertEqual(request("workspace.rename")?.params["title"] ?? nil, "Cart")
@@ -461,7 +467,6 @@ final class MCPOverviewTests: XCTestCase {
         let old = call("rename_workspace", #"{"title":"Texts","workspace":"w3"}"#)
         XCTAssertTrue(old.isError)
         XCTAssertEqual(old.text, "not renamed: schedule s00000001 types into the workspace titled \"docs\"; the user can rename it in cmds or change the schedule")
-        XCTAssertTrue(call("rename_workspace", #"{"title":"","workspace":"w3"}"#).text.contains("s00000001"))
         XCTAssertTrue(call("rename_workspace", #"{"title":"cart"}"#).text.contains("s00000002"), "two workspaces would have the title")
         XCTAssertNil(request("workspace.rename"))
         // The same title for a schedule, one that is off, one that names a pane.
@@ -470,9 +475,19 @@ final class MCPOverviewTests: XCTestCase {
             XCTAssertFalse(call("rename_workspace", arguments).isError, arguments)
             XCTAssertNotNil(request("workspace.rename"), arguments)
         }
-        // The automatic name is known only afterwards.
+        // The automatic name: the folder's, asked for before; told when it became another one meanwhile.
         requests = []
         replies["schedule.list"] = try .from(ScheduleList(schedules: [entry("s00000005", "Auto", send(.workspace(title: "api")))]))
+        try use([WorkspaceInfo(id: "w1", title: "Old", selected: true, workingDirectory: "/src/api", panes: [pane("p1")])])
+        requests = []
+        XCTAssertTrue(call("rename_workspace", #"{"title":""}"#).text.hasPrefix("not renamed: schedule s00000005"))
+        XCTAssertNil(request("workspace.rename"))
+        try use([WorkspaceInfo(id: "w1", title: "api", selected: true, workingDirectory: "/src/api", panes: [pane("p1")])])
+        XCTAssertEqual(call("rename_workspace", #"{"title":""}"#).text, "w1 has its automatic name again: api.", "nothing changes")
+        try use([WorkspaceInfo(id: "w1", title: "api", selected: true, workingDirectory: "/src/other", panes: [pane("p1")])])
+        requests = []
+        XCTAssertTrue(call("rename_workspace", #"{"title":""}"#).text.hasPrefix("not renamed: schedule s00000005"), "the title it loses")
+        XCTAssertNil(request("workspace.rename"))
         try use([WorkspaceInfo(id: "w1", title: "Old", selected: true, panes: [pane("p1")])])
         requests = []
         afterRename = try .from([WorkspaceInfo(id: "w1", title: "api", selected: true, panes: [pane("p1")])])
@@ -482,8 +497,18 @@ final class MCPOverviewTests: XCTestCase {
 
     func testRenameWorkspaceWithoutAScheduleList() throws {
         try useShop()
-        failures["schedule.list"] = .failure("unknown method")
+        failures["schedule.list"] = .failure("method not found: schedule.list")
         XCTAssertEqual(call("rename_workspace", #"{"title":"Cart"}"#).text, "w1 is now titled Cart.")
         XCTAssertNotNil(request("schedule.list"), "asked first")
+        // Not an older app: whether a schedule names the title is unknown, so nothing is renamed.
+        requests = []
+        failures["schedule.list"] = .failure("timed out")
+        XCTAssertTrue(call("rename_workspace", #"{"title":"Cart"}"#).isError)
+        failures["schedule.list"] = nil
+        replies["schedule.list"] = try .from(ScheduleList(schedules: [], readOnly: true))
+        XCTAssertTrue(call("rename_workspace", #"{"title":"Cart"}"#).text.hasPrefix("not renamed: cmds cannot read all schedules"))
+        replies["schedule.list"] = .object(["schedules": .array([.object(["schedule": .object(["id": "s1"])])]), "readOnly": false])
+        XCTAssertTrue(call("rename_workspace", #"{"title":"Cart"}"#).isError)
+        XCTAssertNil(request("workspace.rename"))
     }
 }
