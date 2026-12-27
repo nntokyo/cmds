@@ -59,8 +59,8 @@ final class MCPServer {
         panes opened from your terminal with the cmds CLI, such as `cmds browser open`, `cmds open` or `cmds split`). \
         When the user should know something now (a long job finished, a decision is needed), tell them once with notify_user \
         (progress goes in set_status). list_agents and list_workspaces show the other agents and workspaces (a project's \
-        repositories are usually the workspaces of your sidebar group); create_workspace and set_workspace_group open and \
-        group workspaces. To run something later or regularly, propose_schedule: the user reviews and saves it.
+        repositories are usually the workspaces of your sidebar group); create_workspace, set_workspace_group, move_workspace \
+        and rename_workspace open and arrange them. To run something later or regularly, propose_schedule: the user reviews and saves it.
         """
 
     /// propose_schedule's answer; `atLimit`: the user already has the most schedules on (#782).
@@ -160,6 +160,29 @@ final class MCPServer {
         currentWorkspaceID(pane: envPane, started: envWorkspace) {
             try call("workspace.list", [:], Self.requestTimeout).decode([WorkspaceInfo].self)
         }
+    }
+
+    private func workspaces() throws -> [WorkspaceInfo] {
+        try decode(try call("workspace.list", [:], Self.requestTimeout), as: [WorkspaceInfo].self, what: "workspace list")
+    }
+
+    /// The workspace a tool changes: the one given, else ours. Always one that exists: the app takes the workspace the
+    /// user has selected when a request names none (#1384). `count`: how many there are.
+    private func targetWorkspace(_ arguments: JSONValue) throws -> (workspace: WorkspaceInfo, count: Int) {
+        if let given = arguments["workspace"], given != .null, given.stringValue == nil {
+            throw ToolError(message: "workspace must be an id such as w1")
+        }
+        let list = try workspaces()
+        guard let id = trimmed(arguments, "workspace") ?? currentWorkspaceID(pane: envPane, started: envWorkspace, workspaces: { list }) else {
+            throw ToolError(message: "no workspace given and yours is not known")
+        }
+        guard let workspace = list.first(where: { $0.id == id }) else { throw ToolError(message: WorkspaceInfo.notFound(id, in: list)) }
+        return (workspace, list.count)
+    }
+
+    /// An optional string argument without spaces around it; nil when absent or empty.
+    private func trimmed(_ arguments: JSONValue, _ key: String) -> String? {
+        nonEmpty(arguments[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// Reads messages until stdin closes, answering one at a time. Lines are read on their own thread meanwhile, so
@@ -633,8 +656,10 @@ final class MCPServer {
                                                notification: result["notification"]?.stringValue))]
         case "list_schedules":
             let list = try decode(try call("schedule.list", [:], Self.requestTimeout), as: ScheduleList.self, what: "schedule list")
-            guard !list.schedules.isEmpty else { return [Self.text("No schedules. To suggest one, use propose_schedule.")] }
-            return [Self.text(Format.schedules(list))]
+            let pane = trimmed(arguments, "pane"), group = trimmed(arguments, "group")
+            let filter = pane == nil && group == nil ? nil
+                : try ScheduleFilter(pane: pane, group: group, workspaces: try workspaces(), schedules: list.schedules)
+            return [Self.text(Self.schedulesText(list, all: arguments["all"]?.boolValue ?? false, filter: filter))]
         case "propose_schedule":
             guard case .array(let raw)? = arguments["options"], !raw.isEmpty else {
                 throw ToolError(message: "options must list the words of `cmds schedule add`, e.g. [\"--name\", \"Nightly\", \"--every\", \"daily\", \"--time\", \"02:00\", \"--start\", \"~/src/app\"]")
@@ -655,12 +680,15 @@ final class MCPServer {
             }
             return [Self.text("Asked the user: a notification with Run Now; the schedule runs only when they click it.")]
         case "list_workspaces":
-            let workspaces = try decode(try call("workspace.list", [:], Self.requestTimeout), as: [WorkspaceInfo].self,
-                                        what: "workspace list")
-            let groups = (try? call("workspace.groups", [:], Self.requestTimeout).decode([WorkspaceGroupInfo].self)) ?? []
+            let list = try workspaces()
+            var shown = list
+            if let group = trimmed(arguments, "group") {
+                shown = list.filter { $0.group == group }
+                guard !shown.isEmpty else { throw Self.unknownGroup(group, known: Self.groupNames(list)) }
+            }
             let overview = try? call("agent.overview", [:], Self.requestTimeout).decode(AgentOverviewInfo.self)
-            return [Self.text(Self.workspacesText(workspaces, groups: groups, overview: overview,
-                                                  own: currentWorkspaceID(pane: envPane, started: envWorkspace) { workspaces }))]
+            return [Self.text(Self.workspacesText(shown, overview: overview,
+                                                  own: currentWorkspaceID(pane: envPane, started: envWorkspace) { list }))]
         case "create_workspace":
             let folder = absolutePath(try argument(arguments, "folder"))
             var isDirectory: ObjCBool = false
@@ -697,6 +725,23 @@ final class MCPServer {
             _ = try call("workspace.set_group", ["workspaces": .array([.string(workspace)]),
                                              "group": group.isEmpty ? .null : .string(try Self.groupName(group))], Self.requestTimeout)
             return [Self.text(group.isEmpty ? "Took \(workspace) out of its group." : "Put \(workspace) in the group \(group).")]
+        case "move_workspace":
+            // A position may come as a number. Checked before anything is asked of the app.
+            let raw = arguments["to"]?.stringValue ?? arguments["to"]?.doubleValue.flatMap(Int.init(exactly:)).map(String.init) ?? ""
+            guard var place = CLI.movePlace(raw) else {
+                throw ToolError(message: "to must be up, down or a position (1 = top)")
+            }
+            let (workspace, count) = try targetWorkspace(arguments)
+            if case .number(let index)?? = place["index"] { place["index"] = .number(min(index, Double(count - 1))) }
+            let result = try call("workspace.move", place.merging(["workspace": .string(workspace.id)]) { $1 }, Self.requestTimeout)
+            return [Self.text(Self.movedText(workspace.id, before: workspace, after: (try? result.decode([WorkspaceInfo].self)) ?? []))]
+        case "rename_workspace":
+            let title = try Self.workspaceTitle(try argument(arguments, "title", allowEmpty: true))
+            let (workspace, _) = try targetWorkspace(arguments)
+            _ = try call("workspace.rename", ["id": .string(workspace.id), "title": .string(title)], Self.requestTimeout)
+            if !title.isEmpty { return [Self.text("\(workspace.id) is now titled \(title).")] }
+            let automatic = (try? workspaces())?.first { $0.id == workspace.id }?.title
+            return [Self.text("\(workspace.id) has its automatic name again" + (automatic.map { ": \(AgentOverviewInfo.oneLine($0, 80))" } ?? "") + ".")]
         case "track_issue":
             // Only with the skill on: the user chose to let agents write to their repositories' issues.
             guard try loadSkills().contains(where: { $0.name == "issue-tracking" }) else {
@@ -774,32 +819,6 @@ final class MCPServer {
         }
         guard title.count <= 100 else { throw ToolError(message: "the title has at most 100 characters") }
         return title
-    }
-
-    /// list_workspaces: one line per workspace (`w3 API {Backend}  ~/src/api  main  working  (yours)`), then the groups.
-    static func workspacesText(_ workspaces: [WorkspaceInfo], groups: [WorkspaceGroupInfo], overview: AgentOverviewInfo?,
-                               own: String?) -> String {
-        guard !workspaces.isEmpty else { return "No workspaces." }
-        let states = Dictionary((overview?.workspaces ?? []).map { ($0.id, $0.state) }, uniquingKeysWith: { first, _ in first })
-        var lines = workspaces.map { workspace -> String in
-            var line = "\(workspace.id) \(AgentOverviewInfo.oneLine(workspace.title, 80))"
-            if let group = workspace.group { line += " {\(AgentOverviewInfo.oneLine(group, 60))}" }
-            if let host = workspace.remoteHost { line += "  ssh \(host)" }
-            if let folder = workspace.workingDirectory { line += "  \(folder)" }
-            if let branch = workspace.gitBranch { line += "  \(branch)" }
-            if let state = states[workspace.id] { line += "  agent \(AgentOverviewInfo.stateWords(state))" }
-            if workspace.selected { line += "  (shown)" }
-            if workspace.id == own { line += "  (yours)" }
-            return line
-        }
-        if !groups.isEmpty {
-            lines.append("")
-            lines.append("Groups:")
-            for group in groups {
-                lines.append("  \(AgentOverviewInfo.oneLine(group.name, 60)): \(group.workspaces.joined(separator: ", "))")
-            }
-        }
-        return lines.joined(separator: "\n")
     }
 
     /// What terminal_read and terminal_send do to a pane (`ownTerminalPane`'s refusals name it).

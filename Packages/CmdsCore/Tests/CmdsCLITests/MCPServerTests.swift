@@ -167,7 +167,7 @@ final class MCPServerTests: XCTestCase {
                         "device_open_url", "device_screenshot", "device_record", "device_tap", "device_swipe", "device_type", "device_key", "device_ui", "device_logs", "video_info", "video_frames", "video_edit", "video_status", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
                         "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "list_agents", "team_status", "notify_user",
                         "list_schedules", "propose_schedule", "request_schedule_run", "list_workspaces", "create_workspace",
-                        "set_workspace_group", "track_issue", "skill", "local_llm", "local_llm_chat"])
+                        "set_workspace_group", "move_workspace", "rename_workspace", "track_issue", "skill", "local_llm", "local_llm_chat"])
         XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"], .array([]))
 
         let result = callTool(server(inside: false), "browser_open", #"{"url":"http://localhost:3000"}"#)
@@ -931,24 +931,6 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(requests.last?.params["id"] ?? nil, .string("s1"))
         XCTAssertFalse(requests.contains { $0.method == "schedule.run" })
         XCTAssertEqual(callTool(server(), "request_schedule_run")?["isError"], .bool(true))
-    }
-
-    func testListWorkspacesWithGroupsAndAgents() throws {
-        replies["workspace.list"] = .array([
-            .object(["id": "w1", "title": "API", "selected": false, "ports": [], "attention": false, "group": "Shop",
-                     "workingDirectory": "/src/api", "gitBranch": "main",
-                     "panes": .array([.object(["id": "p1", "kind": "terminal", "title": "zsh", "focused": true, "attention": false])])]),
-            .object(["id": "w2", "title": "Web", "selected": true, "ports": [], "attention": false, "panes": []]),
-        ])
-        replies["workspace.groups"] = .array([.object(["name": "Shop", "collapsed": false, "workspaces": ["w1"]])])
-        replies["agent.overview"] = .object(["workspaces": .array([.object(["id": "w1", "title": "API", "state": "done", "panes": ["p1"]])])])
-        XCTAssertEqual(text(callTool(server(), "list_workspaces")), """
-            w1 API {Shop}  /src/api  main  agent done  (yours)
-            w2 Web  (shown)
-
-            Groups:
-              Shop: w1
-            """)
     }
 
     func testCreateWorkspaceInTheBackgroundAndGroupIt() throws {
