@@ -164,7 +164,7 @@ enum AccountSwitchProblem: Equatable {
         case .noOtherAccount: return String(localized: "Every other account has hit its limit.")
         case .notShared(let account): return String(localized: "The session cannot be reached from “\(account)”: share sessions in Settings › Claude Accounts first.")
         case .sameSignIn(let account): return String(localized: "“\(account)” is signed in to the same Claude account, so it has the same limit. Sign it in to another account (the account menu’s Sign In).")
-        case .notSignedIn(let account): return String(localized: "“\(account)” is not signed in yet. Sign in first (the account menu’s Sign In).")
+        case .notSignedIn(let account): return String(localized: "“\(account)” is not signed in. Sign in first (the account menu’s Sign In).")
         case .quitUnknown: return String(localized: "macOS did not tell in time whether Claude Code quit. Look at the pane, then try again.")
         case .didNotQuit: return String(localized: "Claude Code did not quit. Quit it yourself, then try again.")
         case .resumeDeclined: return String(localized: "Claude Code exited before continuing the session. Resume it again?")

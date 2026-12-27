@@ -23539,12 +23539,12 @@
         }
       }
     },
-    "“%@” is not signed in yet. Sign in first (the account menu’s Sign In).": {
+    "“%@” is not signed in. Sign in first (the account menu’s Sign In).": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”はまだサインインしていません。先にサインインしてください（アカウントメニューの「サインイン」）。"
+            "value": "“%@”はサインインしていません。先にサインインしてください（アカウントメニューの「サインイン」）。"
           }
         }
       }
