@@ -68,21 +68,13 @@ extension CLI {
                 details: """
                     up/down acts like Workspace › Move Workspace Up/Down (⌃⌥⌘↑/↓): inside a group it swaps with the
                     next workspace and past the group's edge it leaves the group; a workspace without a group steps over
-                    a whole group. A position keeps the workspace's group (its members stay together). --group moves a
-                    whole group one step.
+                    a whole group. A position between two workspaces of a group joins that group; beside its own group
+                    a workspace stays in it, elsewhere it leaves it. --group moves a whole group one step.
                     """,
                 options: ["group"]) { ctx in
             try ctx.args.expectPositionals(1...2, usage: "cmds move [workspace] up|down|<position>")
             let positionals = ctx.args.positionals
-            let how = positionals.last!.lowercased()
-            var params: [String: JSONValue?] = [:]
-            switch how {
-            case "up": params["by"] = -1
-            case "down": params["by"] = 1
-            default:
-                guard let position = Int(how), position >= 1 else { throw CLIError.usage("cmds move [workspace] up|down|<position>") }
-                params["index"] = .number(Double(position - 1))
-            }
+            guard var params = movePlace(positionals.last!) else { throw CLIError.usage("cmds move [workspace] up|down|<position>") }
             if let group = ctx.args[option: "group"] {
                 guard params["by"] != nil, positionals.count == 1 else { throw CLIError.usage("cmds move --group G up|down") }
                 params["group"] = .string(group)
@@ -93,6 +85,17 @@ extension CLI {
             if ctx.json { ctx.printJSON(result) }
         },
     ]
+
+    /// `up`, `down` or a position (1 = top) as `workspace.move` takes it; nil for anything else (also MCP move_workspace).
+    static func movePlace(_ how: String) -> [String: JSONValue?]? {
+        switch how.lowercased() {
+        case "up": return ["by": -1]
+        case "down": return ["by": 1]
+        default:
+            guard let position = Int(how), position >= 1 else { return nil }
+            return ["index": .number(Double(position - 1))]
+        }
+    }
 
     /// The workspaces named (by id, index or title), else the current one (the app's selected one outside cmds).
     private static func targets(_ ctx: Context, _ selectors: [String]) throws -> [String: JSONValue?] {

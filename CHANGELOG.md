@@ -7,6 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.175.0] - 2026-12-27
+Mac only; no iPhone/iPad release.
+
+### Added
+
+- MCP: `move_workspace` and `rename_workspace` move a workspace in the sidebar and rename it, for agents that put your
+  workspaces in order when you ask. A rename that would make a schedule miss its workspace is refused (#1384).
+
+### Changed
+
+- MCP: `list_workspaces` shows each workspace's terminal panes with their agent and account, so that two workspaces in the
+  same folder can be told apart; `group` lists one group only, `tags` adds the panes' tags (#1384).
+- MCP: `list_schedules` lists the schedules that are on and says how many are off; `all` lists those too, `group` and `pane`
+  only those of a sidebar group or a pane (#1384).
+
 ## [0.174.2] - 2026-12-27
 Mac only; no iPhone/iPad release.
 
