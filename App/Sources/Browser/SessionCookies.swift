@@ -8,7 +8,7 @@ import WebKit
 ///
 /// Written once while cmds quits (`saveBeforeQuit`). At the next launch file and key are deleted first and the cookies put
 /// back then; until that is done no web page loads (`PaneWebView`, `whenReady`). Whatever fails, and after
-/// `timeLimit`, the pages load without them, as before. Cookies' names and values are never logged.
+/// the time limit, the pages load without them, as before. Cookies' names and values are never logged.
 @MainActor
 final class SessionCookies {
     static let shared = SessionCookies()
@@ -16,7 +16,7 @@ final class SessionCookies {
     /// Settings › Browser. Only the settings window changes it: no command, socket method or agent's tool does.
     typealias Choice = SessionCookieVault.Choice
 
-    /// Neither a launch nor a quit waits longer.
+    /// A launch waits no longer; a quit: `SessionCookieCopy.longestWait`.
     private static let timeLimit: TimeInterval = 3
     /// Isolated instances and Debug builds share WebKit's data with the cmds in use, so they carry nothing over; a test
     /// turns it on for the login profiles it made (never for the shared data).
@@ -38,6 +38,8 @@ final class SessionCookies {
     /// cmds is ending and waits for the copy.
     private(set) var isSaving = false
     private var quitFinished: (() -> Void)?
+    /// WebKit has answered; the copy is being written.
+    private var isWriting = false
 
     private init() {
         let isolated = CmdsEnv.supportDirectoryOverride() != nil
@@ -133,7 +135,7 @@ final class SessionCookies {
     // MARK: - Quit
 
     /// Writes the copy when this quit is one to carry sign-ins over. True: `finished` runs once it is written, at most
-    /// `timeLimit` later, and cmds must not end before.
+    /// `SessionCookieCopy.longestWait` later, and cmds must not end before.
     ///
     /// Nothing here goes through the main queue or a main-actor task: AppKit waits for the answer in a run loop of its own,
     /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
@@ -158,8 +160,12 @@ final class SessionCookies {
         guard !stores.isEmpty else { return false }
         isSaving = true
         quitFinished = finished
-        let limit = Timer(timeInterval: Self.timeLimit, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.finishQuit() }
+        let limit = Timer(timeInterval: SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.quitFinished != nil else { return }
+                NSLog("cmds: browser sign-ins are not kept: \(self.isWriting ? "the copy was not written" : "WebKit did not answer") in time")
+                self.finishQuit()
+            }
         }
         RunLoop.main.add(limit, forMode: .common)
         collect(stores[...], found: [], reason: reason)
@@ -175,6 +181,7 @@ final class SessionCookies {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
             let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: kept)
             let vault = vault
+            isWriting = true
             let left = SessionCookieCopy.siteCount(found.map(\.identity)) - SessionCookieCopy.siteCount(copy.cookies.map(\.identity))
             DispatchQueue.global(qos: .userInitiated).async {
                 // Numbers only, never which sites.

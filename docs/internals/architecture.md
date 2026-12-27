@@ -117,13 +117,19 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   Paths are filtered by `BrowserWatch.isIgnored` (the `file://` page's own folder
   is exempt from the folder rules) and a `WatchDebounce` (0.3 s trailing, 2 s ceiling) schedules `reload()` (all
   frames in the responsive view). Not saved in session.json or bundles; no sync protocol change.
+- **Loads during an agent's sign-in** (`CmdsCore/SignInGuard.swift`): from the moment `agentSignIn` fills the form until it ends,
+  `BrowserPageDelegate` asks the guard about every load of the pane, its frames and its popups. It ends soon after the page has moved on, else
+  after about 3 to 10 s (`clearPassword`); 60 s is only the most it can ever last. The rules are pure and
+  tested alone and in WebKit (`SignInGuardWebTests`: redirects, SAML, frames, popups). The guard's
+  reasons are fixed texts: no address and no password in errors or logs. `BrowserPane.currentURL` and the console and request
+  records leave out what the guard hides, and an address the page changed by itself is looked at once more before the guard goes.
 - **Sign-ins kept over a restart** (#1314; `Browser/SessionCookies.swift`, rules and file format in
   `CmdsCore/SessionCookieCopy.swift`, file and key in `SessionCookieVault.swift`): WebKit forgets cookies without a date when the process ends. `applicationShouldTerminate`
   copies the undated ones of all stores (without `Secure` too, and a site's all or none: half a sign-in is worse than none, #1338), when Sparkle installs at this quit or the person chose every quit, into
   `session-cookies/copy` (AES-GCM; 0600 in a 0700 folder; no backup). Its key, made for each copy, is in the Keychain. At launch
   file and key are deleted **before** a cookie is put back, so a copy works once; age, build and choice are checked by the pure
   type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`
-  refuses a plain `WKWebView` there). Launch and quit each wait 3 s at most; every failure means "sign in again", never an old
+  refuses a plain `WKWebView` there). Launch and a usual quit each wait 3 s at most, a quit that installs an update 8 s (#1392); every failure means "sign in again", never an old
   sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
   Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
   the copy a missing choice counts as none: nothing is kept until the person chooses again. An
@@ -876,6 +882,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Responsive view: a frame's URL loaded in the others (`FrameBounce`) | a URL change in a frame that is not loading or settling | 3 changes that come from another frame than the one before, or 100 in all | the first change after a click, scroll or key in the pane, or a page opened by the pane |
 | Reload after a web process ended (`CrashReloads`) | the crash callback, for each web view on its own | once in 60 s, 3 in a row, then a notice (a responsive frame: its label; a pop-up stays blank) | Reload on the notice, an address opened, or an hour since the last reload |
 | Looking for the form an agent wants to sign in with (`BrowserPane.signInButton`, #1348) | an agent's `browser_sign_in`, before the person is asked; it only reads the page | a look every 0.3 s until the form and its button are there, 1.5 s for a form without a button, 5 s in all; then the agent is told why not | the agent's next call |
+| Waiting for the load a sent form asks for (`BrowserPane.agentSignIn`) | a sign-in a person allowed, once its form was sent | once, 0.05 s | as below: one sign-in per pane |
 | Looking whether a password an agent's sign-in filled in is gone (`BrowserPasswords.clearPassword`, #1343) | a sign-in a person allowed; one per pane, a second is refused | the page moved on, or the field was gone for 3 s; after 10 s the field is emptied. The script's own watch for a form drawn again ends after 60 s, 20 times, the person's next key or with the page | the next sign-in a person allows |
 | Windows, panes and tabs a page opens, and links it follows to other apps (`PageWindowGuard`) | the page asks for one; the one opened may ask again when it loads | 10 in a row, counted for a page and everything opened from it, then a notice and a console line | a click or key in one of these pages, an address typed, or an agent's `browser.click`, `browser.upload` or `browser.navigate` |
 | Assistant's microphone (`AssistantListening.Restarts`) | the audio engine stopped as its device changed, or another microphone chosen; the start may change it again | 5 in 10 s, 10 in a row less than a minute apart; the assistant then pauses, Settings › Assistant says why | a new start (Resume), or a minute without a stop |

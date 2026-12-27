@@ -36,22 +36,28 @@ extension BrowserPane {
 
     func receiveConsole(_ messages: [[String: Any]]) {
         for message in messages {
-            if let entry = ConsoleEntry(message: message) { consoleBuffer.append(entry) }
+            guard let entry = ConsoleEntry(message: message) else { continue }
+            // While cmds signs in, nothing with the password in it is kept: neither texts nor the page's address then.
+            if passwords.signInGuard?.hides([entry.text, entry.url, entry.location]) == true { continue }
+            consoleBuffer.append(entry)
         }
         consoleDrawer?.setNeedsRefresh()
     }
 
     /// An entry cmds writes itself (a page's dialog, a download, #919), so agents reading `browser.console` see it.
     func noteConsole(_ source: ConsoleEntry.Source, level: ConsoleEntry.Level, _ text: String, url: URL? = nil) {
+        if passwords.signInGuard?.hides([text, url?.absoluteString]) == true { return }
         consoleBuffer.append(ConsoleEntry(level: level, source: source, text: String(text.prefix(ConsoleBuffer.maxTextLength)),
                                           time: Date().timeIntervalSince1970,
-                                          url: (url ?? webView.url).map { String($0.absoluteString.prefix(ConsoleBuffer.maxURLLength)) }))
+                                          url: (url ?? currentURL).map { String($0.absoluteString.prefix(ConsoleBuffer.maxURLLength)) }))
         consoleDrawer?.setNeedsRefresh()
     }
 
     func receiveNetwork(_ records: [[String: Any]]) {
         for record in records {
-            if let entry = NetworkEntry(message: record) { networkBuffer.append(entry) }
+            guard let entry = NetworkEntry(message: record) else { continue }
+            if passwords.signInGuard?.hides([entry.url, entry.page, entry.error]) == true { continue }
+            networkBuffer.append(entry)
         }
     }
 

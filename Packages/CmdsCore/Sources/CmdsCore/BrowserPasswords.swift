@@ -376,6 +376,8 @@ public enum BrowserPasswords {
         /// The page's own script did not take the form, which would have put the password in the page's address. The form was
         /// stopped; a script of the page may have sent something by itself.
         case notReady
+        /// The page wrote the password into its own address, without a load cmds could refuse. Only the app finds this.
+        case inAddress
         /// The page is about deleting, paying or changing something, and the button says something else, or more, than that it signs in (#1348).
         case otherMatter
     }

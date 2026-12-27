@@ -30,7 +30,7 @@ App/Sources/Browser/BrowserPane+DevTools.swift	1	one shot: 0.4 s wait for a file
 App/Sources/Browser/BrowserPane+Device.swift	1	one shot, replaced by a newer one: breakpoint label 0.25 s after a load or resize
 App/Sources/Browser/BrowserPane+Favicon.swift	5	deferred page loaded once; 3 polls for a load, each with a deadline
 App/Sources/Browser/BrowserPane+LoadErrors.swift	3	table: CrashReloads
-App/Sources/Browser/BrowserPane+Passwords.swift	4	one shot: drops the save-password offer after 120 s; DEBUG: a 0.3 s wait; the page an agent signs in to is waited for 10 s at most (#1343), its form is looked for every 0.3 s, 5 s at most (#1348)
+App/Sources/Browser/BrowserPane+Passwords.swift	5	one shot: drops the save-password offer after 120 s; DEBUG: a 0.3 s wait; the page an agent signs in to is waited for 10 s at most (#1343), its form is looked for every 0.3 s, 5 s at most (#1348); one wait of 0.05 s after a sign-in was sent, for the load it asks for
 App/Sources/Browser/BrowserPane+Point.swift	1	one shot: gives up an agent's request to point at its timeout
 App/Sources/Browser/BrowserPane+Profile.swift	1	once: loads the page again when the pane's login profile changes
 App/Sources/Browser/BrowserPane+Snapshot.swift	3	once for a snapshot: one load, its 30 s timeout, 0.6 s to settle
@@ -45,7 +45,7 @@ App/Sources/Browser/ChromeBookmarksBar.swift	3	no timer: bar rebuilt when the bo
 App/Sources/Browser/DirectoryWatcher.swift	1	table: ReloadGuard (the watch itself)
 App/Sources/Browser/OffscreenRenderHost.swift	1	one shot: 0.5 s wait to paint before a snapshot off screen
 App/Sources/Browser/ResponsiveView.swift	6	table: FrameBounce; file:// page: one reload per change of the file (FileSignature); Reload by a person
-App/Sources/Browser/SessionCookies.swift	2	one shots of 3 s, one at launch and one at quit (a Timer: the main queue may stand still then): pages load, or cmds ends, without the kept sign-ins
+App/Sources/Browser/SessionCookies.swift	2	one shots, 3 s at launch, 3 s (8 s with an update, #1392) at quit (a Timer: the main queue may stand still then): pages load, or cmds ends, without the kept sign-ins
 App/Sources/Dashboard/ConsoleViewController.swift	3	3 s timer while the console shows, no reads out of view; one shots 0.15 s and 3.1 s
 App/Sources/Dashboard/ConsoleWorkspaces.swift	1	one shot: looks 15 s after a Start whether the agent runs
 App/Sources/Dashboard/DashboardWindowController.swift	3	3 s timer to windowWillClose, no reads out of view; one shots 0.15 s and 3.1 s

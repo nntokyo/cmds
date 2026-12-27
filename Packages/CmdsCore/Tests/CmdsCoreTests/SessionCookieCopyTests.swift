@@ -20,6 +20,11 @@ final class SessionCookieCopyTests: XCTestCase {
         do { _ = try body(); return nil } catch { return error as? SessionCookieCopy.Refusal }
     }
 
+    func testAnUpdateWaitsLongerForTheCopyThanAUsualQuit() {
+        XCTAssertEqual(SessionCookieCopy.longestWait(installsUpdate: true), 8)
+        XCTAssertEqual(SessionCookieCopy.longestWait(installsUpdate: false), 3)
+    }
+
     func testOpensWithItsKeyAndHidesNamesAndValues() throws {
         let store = UUID()
         let copy = SessionCookieCopy(header: .init(reason: .quit, build: "205", created: start),

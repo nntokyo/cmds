@@ -7,6 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.178.0] - 2026-12-29
+Mac only; no iPhone/iPad release.
+
+### Changed
+
+- Browser: while an agent signs in with a saved password (`browser_sign_in`), the checks of where the form goes now also run in cmds
+  itself, not only in the page. What cmds cannot prevent stays the same; the guide lists it.
+
+### Fixed
+
+- Browser: on a very busy Mac, short sign-ins (those that end when the browser quits) could be gone after an update of cmds. When cmds
+  quits to install an update, it now takes up to 8 seconds to keep them, instead of 3. Usually it takes less than a second (#1392).
+
 ## [0.177.0] - 2026-12-28
 Mac only; no iPhone/iPad release.
 

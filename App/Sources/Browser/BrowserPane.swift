@@ -206,7 +206,13 @@ final class BrowserPane: NSView {
 
     /// The page shown, or the one that failed to load (the address bar and `browser.get_url` keep it).
     /// A page not loaded yet (restored or suspended) is the one shown in the address bar, the API and the session.
-    var currentURL: URL? { pendingURL ?? loadFailure?.url ?? (webView as? PaneWebView)?.waitingURL ?? webView.url }
+    /// While cmds signs in, an address the page wrote the password into is never given out (the API, the address bar, the session
+    /// file, a duplicated tab): the last one without it is.
+    var currentURL: URL? {
+        let url = pendingURL ?? loadFailure?.url ?? (webView as? PaneWebView)?.waitingURL ?? webView.url
+        return url.map(isHiddenAddress) == true ? lastCommittedURL : url
+    }
+    private func isHiddenAddress(_ url: URL) -> Bool { passwords.signInGuard?.holdsPassword(url) == true }
     var pageTitle: String { suspendedTitle ?? (loadFailure != nil ? "" : (webView.title ?? "")) }
 
     init(emulation: BrowserEmulation = BrowserEmulation(), profile: String? = nil) {
@@ -814,7 +820,7 @@ final class BrowserPane: NSView {
     }
 
     func stateDidChange() {
-        if let url = webView.url, loadFailure == nil { lastCommittedURL = url }
+        if let url = webView.url, loadFailure == nil, !isHiddenAddress(url) { lastCommittedURL = url }
         if pointToken != nil, webView.url != pointURL { endPointing() }  // the element is gone with its page
         if window?.firstResponder !== addressField.currentEditor() {
             let url = currentURL

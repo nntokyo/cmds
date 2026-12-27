@@ -393,6 +393,10 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        // While cmds signs in with a saved password: also for a frame or another window the page sends its form to.
+        if pane?.passwords.signInGuard?.allows(navigationAction, in: webView, page: pane?.webView) == false {
+            return decisionHandler(.cancel)
+        }
         // `mailto:`, `tel:`…: a link the user follows goes to the app that handles it; WebKit cannot load them (#338).
         if let url = navigationAction.request.url, !BrowserAddress.loadsInPane(url),
            !WKWebView.handlesURLScheme(url.scheme ?? "") {
@@ -459,6 +463,7 @@ extension BrowserPageDelegate {
         if webView === pane?.webView {
             commits += 1
             navigationPending = false
+            pane?.passwords.signInGuard?.pageCame()
         }
         pane?.pageDidStartLoading(in: webView)
     }
