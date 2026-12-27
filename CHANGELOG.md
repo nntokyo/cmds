@@ -19,7 +19,10 @@ Mac only; no iPhone/iPad release.
 
 ### Fixed
 
-- Browser: the way an agent's sign-in with a saved password (`browser_sign_in`) handles a page's form.
+- Browser: the way an agent's sign-in with a saved password (`browser_sign_in`) handles a page's form. Even after the fix in
+  0.173.2, versions up to 0.174.0 could send the password in the page's address (URL) when an agent signed in with a saved
+  password (`browser_sign_in`) on certain rare kinds of pages; this is fixed in 0.174.1. If you have seen your password in a
+  page's address, change it on that site and on every other site where you use it.
 
 ## [0.174.0] - 2026-12-27
 Mac only; no iPhone/iPad release.
