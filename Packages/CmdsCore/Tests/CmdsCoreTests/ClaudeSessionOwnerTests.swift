@@ -85,8 +85,9 @@ final class ClaudeSessionOwnerTests: XCTestCase {
             XCTAssertEqual(reads.resume(one, configDir: "/b"), .asks)
             // Signed out, or an API key: neither "goes on" nor "asks".
             XCTAssertEqual(reads.resume(one, configDir: "/signed-out"), .unknownLogin)
-            // No owner recorded: goes on, whatever the login.
-            XCTAssertEqual(reads.resume(noOwner, configDir: "/signed-out"), .continues)
+            // No owner recorded: goes on under any login, but not known to without one.
+            XCTAssertEqual(reads.resume(noOwner, configDir: "/b"), .continues)
+            XCTAssertEqual(reads.resume(noOwner, configDir: "/signed-out"), .unknownLogin)
             XCTAssertTrue(reads.sameSignIn(account("a"), account("a2")))
             XCTAssertFalse(reads.sameSignIn(account("a"), account("b")))
             XCTAssertFalse(reads.sameSignIn(account("signed-out"), account("a")))

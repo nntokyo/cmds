@@ -1389,15 +1389,16 @@ final class AppController {
     }
 
     /// The keys are in the console at the right of the window (#1118), where a person types to an agent.
-    var consoleHasKeyboard: Bool {
-        (window?.windowController as? MainWindowController)?.console.hasKeyboard == true
+    var typingOutsidePanes: Bool {
+        guard let main = window?.windowController as? MainWindowController else { return false }
+        return main.console.hasKeyboard || main.sidebar.filterHasKeyboard
     }
 
     /// After a pane or workspace changed by itself or from elsewhere (closed by an agent, `cmds close` or the sidebar,
     /// moved, its SSH session back or gone, its shell restarted): the selected workspace's pane takes the keys again,
-    /// unless they are in the console. The rest of a message typed to an agent there must not run in a terminal.
+    /// unless they are in the console or the sidebar's filter. The rest of what is typed there must not run in a terminal.
     func refocusSelectedPaneView() {
-        guard !consoleHasKeyboard else { return }
+        guard !typingOutsidePanes else { return }
         focusSelectedPaneView()
     }
 

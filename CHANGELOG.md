@@ -25,8 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   pane's bar shows the new one (#1385).
 - Tiled view: with all workspaces side by side, a rename, a move, a group or a collapsed group no longer shows another workspace
   and takes the keyboard there. Only what you type into the sidebar's filter shows another one (#1385).
-- Tiled view: the keyboard stays in the sidebar's filter while you type. Before, when the shown workspace no longer matched, the
-  next letters went into a terminal (#1385).
+- Sidebar: the keyboard stays in the filter while you type. Before, the next letters went into a terminal when the shown
+  workspace no longer matched in the tiled view, or when a pane or workspace was closed from elsewhere (#1385).
 - Tiled view: closing one of two tiles shows the other one, not a workspace that was not on screen (#1385).
 
 ## [0.175.0] - 2026-12-27

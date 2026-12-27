@@ -941,8 +941,9 @@ records for the id it came from), so the run goes there and a later switch or re
 **Exit Claude Code** or **Change login**, the bar offers the switch again. After a day without the session coming back
 it is offered again too.
 
-Only a switch you ask for yourself (the account menu, the bar's **Continue**, the notification) goes on into that
-question (#1044). A switch nobody watches — `cmds accounts switch` from an agent or a script, **Switch automatically**,
+Only an account you choose yourself in the pane's account menu, or **Switch Now** while a switch waits, goes on into
+that question (#1044). The bar's **Continue** and the notification name only an account that is not known to ask it
+(#1385). A switch nobody watches — `cmds accounts switch` from an agent or a script, **Switch automatically**,
 a pane moved with another — is not started when the transcript's owner is not the target account's login: Claude Code
 would stop there with nobody to answer. The bar and a notification say so; choose the account in the pane's account
 menu and answer Claude Code in the pane, or start a new session under that account. The check is made again just

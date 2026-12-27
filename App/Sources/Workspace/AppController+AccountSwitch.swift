@@ -305,10 +305,13 @@ extension AppController {
         if case .offered(.ownerQuestion?) = change.phase {
             return offerAccountSwitch(pane, from: change.from, notify: false)
         }
-        // Offered in place of another account because it worked, and signed out since.
-        if change.skippedOthers, let session = switchableSession(pane), let target = claudeAccounts.account(named: named),
-           ClaudeSessionOwner.Reads().resume(session, configDir: target.configDir) == .unknownLogin {
-            return offerAccountSwitch(pane, from: change.from, notify: false)
+        // Offered because it worked, and since then signed in to another Claude account, or (chosen in place of another
+        // account) signed out.
+        if let session = switchableSession(pane), let target = claudeAccounts.account(named: named) {
+            let resume = ClaudeSessionOwner.Reads().resume(session, configDir: target.configDir)
+            if resume == .asks && !change.isInProgress || resume == .unknownLogin && change.skippedOthers {
+                return offerAccountSwitch(pane, from: change.from, notify: false)
+            }
         }
         do {
             try requestAccountSwitch(paneID: pane.id, to: named, byPerson: true)
@@ -512,7 +515,7 @@ extension AppController {
                 return
             case .unknownLogin where change.skippedOthers:
                 // Chosen in place of another account because it worked, and signed out since: the offer is worked out again.
-                offerAccountSwitch(pane, from: change.from, now: now)
+                offerAccountSwitch(pane, from: change.from, notify: change.automatic, now: now)
                 return
             case .unknownLogin, .continues:
                 break

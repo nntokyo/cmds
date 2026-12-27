@@ -45,7 +45,7 @@ extension AppController {
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
         emit(.workspace(id: pane.workspaceID))
         if let workspace = workspace(id: pane.workspaceID), workspace.focusedPaneID == pane.id,
-           workspace.id == selectedWorkspaceID, !consoleHasKeyboard {
+           workspace.id == selectedWorkspaceID, !typingOutsidePanes {
             pane.focus()
         }
     }
@@ -75,7 +75,7 @@ extension AppController {
         }
         pane.setSSHOverlay(.disconnected)
         if let workspace = workspace(id: pane.workspaceID), workspace.focusedPaneID == pane.id,
-           workspace.id == selectedWorkspaceID, !consoleHasKeyboard {
+           workspace.id == selectedWorkspaceID, !typingOutsidePanes {
             pane.focus()
         }
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))

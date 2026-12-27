@@ -48,7 +48,7 @@ public enum ClaudeSessionOwner {
         case continues
         /// It stops at "This session belongs to another account".
         case asks
-        /// The session has an owner, but the account's login cannot be read: signed out, or an API key.
+        /// The account's login cannot be read: signed out, or an API key.
         case unknownLogin
     }
 
@@ -86,10 +86,10 @@ public enum ClaudeSessionOwner {
         }
 
         public func resume(_ session: AgentSession, configDir: String) -> Resume {
-            guard session.agent == .claude, session.host == nil,
-                  let path = transcript(session.sessionID, session.configDir ?? ClaudeAccounts.defaultConfigDir),
-                  let owner = once(&owners, path, { readOwner(path) }) else { return .continues }
+            guard session.agent == .claude, session.host == nil else { return .continues }
             guard let login = id(inFile: ClaudeFolderTrust.configFile(configDir: configDir, home: home)) else { return .unknownLogin }
+            guard let path = transcript(session.sessionID, session.configDir ?? ClaudeAccounts.defaultConfigDir),
+                  let owner = once(&owners, path, { readOwner(path) }) else { return .continues }
             return login == owner ? .continues : .asks
         }
 

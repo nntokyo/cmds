@@ -315,6 +315,7 @@ final class ClaudeAccountTests: XCTestCase {
         XCTAssertEqual(offer(["b": .unknownLogin]), "b works")
         XCTAssertEqual(offer(["b": .problem("question"), "c": .unknownLogin, "d": .problem("question")]), "b question")
         XCTAssertEqual(offer(["b": .problem("question"), "c": .unknownLogin]), "d works instead")
+        XCTAssertEqual(offer(["b": .problem("not shared"), "c": .unknownLogin]), "d works instead")
     }
 
     func testNextAccountSkipsMissingConfigDirs() throws {
