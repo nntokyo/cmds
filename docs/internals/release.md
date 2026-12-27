@@ -116,13 +116,13 @@ notifications. Check them on the signed build before publishing it.
 > Apple's own check agrees: `syspolicy_check distribution` passed the app of 0.176.0 and reported "Notary Ticket
 > Missing" for the DMG of 0.175.0. `make-appcast.sh` refuses a DMG whose app is not notarized, but does not look at the
 > DMG's own ticket; only `build-dmg.sh` does, when it notarizes the DMG with the profile.
-> That is on purpose (#1324): on 2026-12-28, macOS 27.4 opened the DMG of 0.176.0, downloaded with a browser pane of cmds
-> and marked `com.apple.quarantine`, without a warning, although its own check refuses the DMG as "Unnotarized Developer
-> ID". Tried on one Mac, which knew cmds; starting the app from it was not part of the test. If a macOS warns, notarize
-> the DMG too: the Xcode account cannot (`xcodebuild` takes an archive only), and `notarytool` needs credentials of its
-> own. Create the `cmds-notary` profile (above) once, then submit the signed DMG with `notarytool submit … --wait` and
-> staple it, as `build-dmg.sh` does (not tried yet with a DMG made this way). `build-dmg.sh` itself staples only the DMG,
-> not the app inside.
+> Notarizing only the app is on purpose (#1324). On 2026-12-28, the DMG of 0.176.0 was downloaded with a browser pane of
+> cmds and marked `com.apple.quarantine`; macOS 27.4 opened it without a warning. `spctl` still rejects that DMG as
+> "Unnotarized Developer ID". This was tried on one Mac, which already had cmds installed; starting the app from the DMG
+> was not part of the test. If macOS ever warns about the DMG, notarize it too: the Xcode account cannot (`xcodebuild`
+> takes an archive only), and `notarytool` needs credentials of its own. Create the `cmds-notary` profile (above) once,
+> then submit the signed DMG with `notarytool submit … --wait` and staple it, as `build-dmg.sh` does (not tried yet with
+> a DMG made this way). `build-dmg.sh` itself staples only the DMG, not the app inside.
 > Before removing the archive, keep its dSYMs: `scripts/release/keep-dsyms.sh X.Y.Z build/release/cmds.xcarchive`
 > (`build/dsyms/X.Y.Z/`, never deleted; hang reports of that release are symbolicated with them, #714).
 
