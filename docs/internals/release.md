@@ -106,16 +106,20 @@ notifications. Check them on the signed build before publishing it.
 
 ### Mac app
 
-> Without a `cmds-notary` profile (the usual way so far), notarize through the Xcode account instead:
+> Without a `cmds-notary` profile (0.1.0 and at least 0.171.2 to 0.176.0 were cut this way), notarize through the Xcode
+> account instead:
 > `xcodebuild archive -scheme CmdsApp -configuration Release -archivePath build/release/cmds.xcarchive`, then
 > `xcodebuild -exportArchive` with ExportOptions `method=developer-id`, `destination=upload`, `teamID=LY354RVYHA`,
 > then repeat `xcodebuild -exportNotarizedApp -archivePath … -exportPath build/release/notarized` until it succeeds
 > (stapled app). Build the DMG from that app as `build-dmg.sh` does and sign it with the Developer ID SHA-1 that does
 > not prompt for keychain access; the app inside is notarized and stapled, the DMG itself is signed only.
-> Apple's own check says the same: `syspolicy_check distribution` passes the app, and reports "Notary Ticket Missing"
-> for the DMG. `make-appcast.sh` refuses a DMG whose app is not notarized; nothing checks the DMG's own ticket. What
-> macOS shows when such a DMG, downloaded with a browser, is opened on a Mac that never had cmds is not checked (#1324).
-> To notarize the DMG too, a person creates the `cmds-notary` profile (above) once.
+> Apple's own check agrees: `syspolicy_check distribution` passed the app of 0.176.0 and reported "Notary Ticket
+> Missing" for the DMG of 0.175.0. `make-appcast.sh` refuses a DMG whose app is not notarized, but does not look at the
+> DMG's own ticket; only `build-dmg.sh` does, when it notarizes the DMG with the profile.
+> Not tested yet: what macOS shows when such a DMG is downloaded with a browser and opened on a Mac that never had cmds
+> (#1324). To notarize the DMG too, create the `cmds-notary` profile (above) once, then submit the signed DMG with
+> `notarytool submit … --wait` and staple it, as `build-dmg.sh` does (not tried yet with a DMG made this way).
+> `build-dmg.sh` itself staples only the DMG, not the app inside.
 > Before removing the archive, keep its dSYMs: `scripts/release/keep-dsyms.sh X.Y.Z build/release/cmds.xcarchive`
 > (`build/dsyms/X.Y.Z/`, never deleted; hang reports of that release are symbolicated with them, #714).
 
@@ -139,9 +143,11 @@ notifications. Check them on the signed build before publishing it.
    - creates `build/release/cmds-X.Y.Z.dmg` (the app and an `Applications` link) and signs it,
    - submits it with `xcrun notarytool submit --keychain-profile cmds-notary --wait`, staples the ticket and checks
      it with `stapler validate` and `spctl`,
-   - writes `site/public/download/SHA256SUMS` and `latest.json` (version, size, SHA-256, the GitHub download URL).
+   - writes `site/public/download/SHA256SUMS` and `latest.json` (version, size, SHA-256, the GitHub download URL;
+     its `notarized` is about the app, not the DMG).
    `--skip-notarize` stops after the signed DMG (for testing; not for publishing).
 6. Smoke-test the DMG on a Mac: open it, drag cmds to Applications, start it. Gatekeeper must not warn.
+   (A DMG built on this Mac is not quarantined, so this does not show what a browser download does; see the note above.)
    Check terminal, browser, preview, sync with a phone, notifications, Install Command Line Tool…, and that
    cmds › Check for Updates… is enabled.
 7. `scripts/release/make-appcast.sh build/release/cmds-X.Y.Z.dmg [notes.html]` writes and signs

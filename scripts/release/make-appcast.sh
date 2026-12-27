@@ -66,7 +66,7 @@ codesign --verify --deep --strict "$app" || { echo "$app: invalid signature" >&2
 case "$archive" in
   *.zip) ;;
   *) spctl -a -t exec -vv "$app" 2>&1 | grep -q 'source=Notarized Developer ID' \
-       || { echo "$app is not notarized: publish only the notarized DMG" >&2; exit 1; }
+       || { echo "$app is not notarized: publish only a DMG whose app is notarized" >&2; exit 1; }
      scripts/release/check-app-resources.sh "$app" ;;
 esac
 plist="$app/Contents/Info.plist"
