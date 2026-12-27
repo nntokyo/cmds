@@ -44,7 +44,16 @@ fresh_issue() {
     -F n="$1" -q '.data as $d | $d.repository.issueOrPullRequest as $i | if $i.__typename == "Issue" and $i.state == "OPEN" and $i.author.login == $d.viewer.login and (now - ($i.createdAt | fromdateiso8601)) < 900 then "fresh" else "no" end' 2>/dev/null || echo no
 }
 
-items_json() { gh project item-list "$PROJECT" --owner "$OWNER" --format json --limit 1000; }
+# Every open issue with its dates on the project, one JSON object a line. Asked from the issues: one point of GitHub's hourly GraphQL
+# limit per 100 of them. `gh project item-list` costs about 100 points per 100 items, closed ones too, and this runs with every message.
+open_issues() {
+  gh api graphql --paginate -f query='query($endCursor: String) { repository(owner: "nntokyo", name: "cmds") {
+    issues(states: OPEN, first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number projectItems(first: 10) { nodes {
+      project { number }
+      start: fieldValueByName(name: "Start date") { ... on ProjectV2ItemFieldDateValue { date } }
+      target: fieldValueByName(name: "Target date") { ... on ProjectV2ItemFieldDateValue { date } } } } } } } }' \
+    -q '.data.repository.issues.nodes[]'
+}
 
 if [ "${1:-}" = "--hook" ]; then
   # stdin: the hook's JSON. Prints "<status> <numbers>" for the gh commands that change an issue's state.
@@ -115,18 +124,16 @@ except ValueError: print(False)')
 fi
 
 if [ "${1:-}" = "--check" ]; then
-  items=$(items_json)
-  open=$(gh issue list --repo "$REPO" --state open --limit 500 --json number -q '.[].number')
+  issues=$(open_issues) || exit 2
   python3 -I -c '
 import json, sys
-items = {i["content"].get("number"): i for i in json.loads(sys.argv[1])["items"] if i.get("content", {}).get("type") == "Issue"}
 bad = []
-for n in sys.argv[2].split():
-    it = items.get(int(n))
-    if not it: bad.append(f"#{n}: not on the project")
-    elif not it.get("start date") or not it.get("target date"): bad.append(f"#{n}: no start or target date")
+for issue in map(json.loads, sys.argv[2].splitlines()):
+    item = next((i for i in issue["projectItems"]["nodes"] if i["project"]["number"] == int(sys.argv[1])), None)
+    if not item: bad.append("#%d: not on the project" % issue["number"])
+    elif not item["start"] or not item["target"]: bad.append("#%d: no start or target date" % issue["number"])
 print("\n".join(bad) if bad else "every open issue is on the project with both dates")
-sys.exit(1 if bad else 0)' "$items" "$open"
+sys.exit(1 if bad else 0)' "$PROJECT" "$issues"
   exit $?
 fi
 
@@ -145,10 +152,11 @@ done
 
 url="https://github.com/$REPO/issues/$issue"
 item=$(gh project item-add "$PROJECT" --owner "$OWNER" --url "$url" --format json -q .id)
-current=$(items_json | python3 -I -c '
-import json, sys
-for i in json.load(sys.stdin)["items"]:
-    if i.get("id") == sys.argv[1]: print(i.get("start date") or "-", i.get("target date") or "-", i.get("status") or "-", sep="\t")' "$item")
+current=$(gh api graphql -f id="$item" -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2Item {
+    start: fieldValueByName(name: "Start date") { ... on ProjectV2ItemFieldDateValue { date } }
+    target: fieldValueByName(name: "Target date") { ... on ProjectV2ItemFieldDateValue { date } }
+    status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } }' \
+  -q '.data.node | [.start.date // "-", .target.date // "-", .status.name // "-"] | @tsv')
 cur_start=$(printf '%s' "$current" | cut -f1); [ "$cur_start" = "-" ] && cur_start=""
 cur_target=$(printf '%s' "$current" | cut -sf2); [ "$cur_target" = "-" ] && cur_target=""
 cur_status=$(printf '%s' "$current" | cut -sf3); [ "$cur_status" = "-" ] && cur_status=""
