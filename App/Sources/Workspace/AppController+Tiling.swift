@@ -4,7 +4,7 @@ import CmdsCore
 /// Which workspaces the content area tiles (docs/guide/workspaces-and-panes.md "Tiled view").
 enum TileMode: Equatable {
     case off
-    /// Every workspace the sidebar shows (with its filter), in sidebar order.
+    /// Every workspace the sidebar shows (with its filter), in sidebar order, and the selected one (`TileSource`).
     case all
     /// A chosen set (sidebar ⌘-click / ⇧-click, `view.tile` with workspaces).
     case selected([String])
@@ -21,7 +21,7 @@ extension AppController {
         case .off:
             return []
         case .all:
-            return visible
+            return TileSource.tiled(visible: visible, all: workspaces.map(\.id), shown: selectedWorkspaceID)
         case .selected(let ids):
             // A dragged arrangement has its own order.
             if let tileArrangement { return tileArrangement.ids.filter(known.contains) }
@@ -123,18 +123,13 @@ extension AppController {
         focusedPane?.focus()
     }
 
-    /// The sidebar's rows changed (filter, grouping): with "tile all" the set follows, and the keyboard stays in a tile.
-    func tileSourceDidChange() {
+    /// The sidebar's rows changed (filter, grouping, a rename, a move): with "tile all" the set follows. Only the text the
+    /// person typed into the filter (`filtering`) gives the keyboard to another workspace (`TileSource`, #1385).
+    func tileSourceDidChange(filtering: Bool) {
         guard tileMode != .off else { return }
-        let candidates = tileCandidates
-        if candidates.count == 1, let only = candidates.first, only != selectedWorkspaceID {
-            // The filter left one workspace: show it (tiling resumes when more match again).
-            setSelectedWorkspace(only)
-            emit(.workspaces)
-            focusedPane?.focus()
-        } else if isTiling, let selected = selectedWorkspaceID, !tiledWorkspaceIDs.contains(selected),
-           let first = tiledWorkspaceIDs.first {
-            setSelectedWorkspace(first)
+        if tileMode == .all, let visible = visibleWorkspaceOrder?(),
+           let next = TileSource.next(visible: visible, shown: selectedWorkspaceID, filtering: filtering) {
+            setSelectedWorkspace(next)
             emit(.workspaces)
             focusedPane?.focus()
         } else {

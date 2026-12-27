@@ -224,7 +224,8 @@ final class SidebarViewController: NSViewController {
     /// The toggle button at the top of the sidebar was clicked (the window controller resizes the split).
     var onToggleCompact: (() -> Void)?
     /// The rows changed without a state change (filter, grouping): "tile all" follows the visible rows.
-    var onRowsChanged: (() -> Void)?
+    /// True when the person's filter text changed them (not when the filter was cleared).
+    var onRowsChanged: ((_ filtering: Bool) -> Void)?
 
     /// Workspace ids in row order (filter and grouping applied): the order of the tiled view.
     var visibleWorkspaceIDs: [String] {
@@ -241,6 +242,8 @@ final class SidebarViewController: NSViewController {
     }
 
     private var filterText = ""
+    /// During the reload for a filter text the person changed, which tells `onRowsChanged` itself.
+    private var filterJustChanged = false
     private var isFilterShown = false
 
     /// Rows grouped under their project directory (git top level, else the directory). Saved like the compact state:
@@ -286,8 +289,11 @@ final class SidebarViewController: NSViewController {
             if wasClick, NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true,
                let id = rows[safe: tableView.mouseDownRow]?.workspaceID, let workspace = controller.workspace(id: id),
                controller.isTiling ? controller.tiledWorkspaceIDs.contains(id) : id == controller.selectedWorkspaceID,
-               let asking = controller.paneThatAsks(in: workspace) {
-                try? controller.focusPane(id: asking)
+               // Or, tiled, the row of a tile without the keyboard when it is the only marked row: the selected
+               // workspace may have none (`TileSource`), and AppKit reports no change of the selection.
+               let pane = controller.paneThatAsks(in: workspace)
+                ?? (id == controller.selectedWorkspaceID ? nil : workspace.focusedPane?.id) {
+                try? controller.focusPane(id: pane)
             }
             return
         }
@@ -674,9 +680,9 @@ final class SidebarViewController: NSViewController {
             rows = newRows
             rowHeights = [:]
             tableView.reloadData()
-            if visibleChanged, controller.tileMode != .off {
+            if visibleChanged, !filterJustChanged, controller.tileMode != .off {
                 // After this reload: the controller's change re-enters reload().
-                DispatchQueue.main.async { [weak self] in self?.onRowsChanged?() }
+                DispatchQueue.main.async { [weak self] in self?.onRowsChanged?(false) }
             }
         } else {
             let settings = WorkspaceCellView.Settings.current
@@ -843,8 +849,22 @@ final class SidebarViewController: NSViewController {
     @objc private func filterChanged() {
         guard filterField.stringValue != filterText else { return }
         filterText = filterField.stringValue
+        filterJustChanged = true
         reload()
+        filterJustChanged = false
+        guard controller.tileMode != .off else { return }
+        // Also when the same rows show: the shown workspace may have lost its row before, by a rename (#1385).
+        let filtering = !filterText.trimmingCharacters(in: .whitespaces).isEmpty
+        DispatchQueue.main.async { [weak self] in self?.onRowsChanged?(filtering) }
     }
+
+    #if DEBUG
+    /// `debug.sidebar_filter`: the text as typed into the field, without showing it or moving the keyboard there.
+    func debugFilter(_ text: String) {
+        filterField.stringValue = text
+        filterChanged()
+    }
+    #endif
 
     /// Return in the filter: go to the first match.
     private func openFirstMatch() {

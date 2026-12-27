@@ -335,6 +335,10 @@ Shows several workspaces side by side, each as a live tile you can type in — e
 - **View › Tile All Workspaces** (⌃⌘T) tiles every workspace the sidebar shows (a filter applies; new workspaces
   join), and ⌃⌘T again shows one workspace. **View › Tile Selected Workspaces** brings back the last ⌘-click
   selection; **View › Show Single Workspace** (or Esc while the sidebar has the keyboard) leaves the tiled view.
+- With all workspaces tiled, the text you type into the sidebar's filter decides which are shown: when yours no longer
+  matches, the first match gets the keyboard. Any other change (a rename, a move, a collapsed group; by you, the CLI or an
+  agent) leaves you where you are: your workspace keeps its tile, even without a row in the sidebar, until you go to
+  another one (#1385).
 - Layout follows the count and the window shape: 2 side by side (stacked in a tall window), 3 in a row when the
   window is wide, else 2 + 1, 4 as 2 × 2, 5 as 3 + 2, 6 as 3 × 2, up to 9 in three rows. More than 9 are not shown
   (a note says how many; the workspace you select always gets a tile). Drag the gaps between tiles to resize, double-click a gap to even it out; positions are

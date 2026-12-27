@@ -607,6 +607,13 @@ extension APIServer {
                 throw RPCError.notFound("no main window")
             }
             connection.reply(id: id, result: .object(window.debugSidebarWidth(set: try params.double("width")).mapValues { .number($0) }))
+        case "debug.sidebar_filter":
+            // Tests only: `text` typed into the sidebar's filter ("" clears it), as a person does (#1385).
+            guard let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar else {
+                throw RPCError.notFound("no main window")
+            }
+            sidebar.debugFilter(try params.required("text"))
+            connection.reply(id: id, result: ["rows": .array(sidebar.visibleWorkspaceIDs.map(JSONValue.string))])
         case "debug.sidebar_port":
             // Tests only: a click on port `index` (default 0) of a workspace's sidebar row (#171).
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))

@@ -102,7 +102,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onToggleCompact = { [weak self] in self?.toggleCompactSidebar() }
         // The tiled view follows the sidebar's order and filter.
         controller.visibleWorkspaceOrder = { [weak self] in self?.sidebar.visibleWorkspaceIDs ?? [] }
-        sidebar.onRowsChanged = { [weak self] in self?.controller.tileSourceDidChange() }
+        sidebar.onRowsChanged = { [weak self] filtering in self?.controller.tileSourceDidChange(filtering: filtering) }
         controller.currentTileShape = { [weak self] in self?.content.tileGridShape ?? [] }
         refresh()
         if Self.storedCompact { setCompactSidebar(true, persist: false) }

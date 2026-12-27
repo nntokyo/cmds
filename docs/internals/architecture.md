@@ -259,8 +259,10 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
 - **Tiled view** (`Workspace/AppController+Tiling.swift`, `Panes/TileViews.swift`, grid math in
   `CmdsCore/TileLayout.swift`): `tileMode` (off / all visible sidebar rows / a chosen set) decides which workspaces
   `WorkspaceContentViewController` shows as `WorkspaceTileView`s in a `TileGridView`; the selected workspace is the
-  active tile. Pane containers are re-parented, never recreated; `GhosttySurfaceView.viewDidMoveToWindow` re-reads
-  size, scale, occlusion and whether it really is first responder. A surface still out of a window at the next
+  active tile. With "all", only the person's filter text moves the selection on; a selected workspace that lost its row
+  for another reason stays among the tiles (`CmdsCore/TileSource.swift`, #1385). Pane containers are re-parented,
+  never recreated; `GhosttySurfaceView.viewDidMoveToWindow` re-reads size, scale, occlusion and whether it really is
+  first responder. A surface still out of a window at the next
   main-thread turn, and a new one never put in a window, is reported occluded, so libghostty frees its swap chain; on
   becoming visible its `layout()` draws its last cells at once (unless the font, config, scale or appearance changed
   meanwhile; at most 4 surfaces or about 12 ms per turn) (#1171). Terminal panes in no window are sized for where they
