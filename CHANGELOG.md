@@ -7,10 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.175.0] - 2026-12-27
+Mac only; no iPhone/iPad release.
+
 ### Added
 
 - MCP: `move_workspace` and `rename_workspace` move a workspace in the sidebar and rename it, for agents that put your
-  workspaces in order when you ask (#1384).
+  workspaces in order when you ask. A rename that would make a schedule miss its workspace is refused (#1384).
 
 ### Changed
 
