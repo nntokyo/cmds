@@ -23,16 +23,58 @@ public enum PanePointer {
 
     /// `text` (an agent's words, a workspace's title) to put between quotation marks: on one line, without control and
     /// format characters (bidi overrides, zero-width), at most `limit` characters, and with its own double quotation
-    /// marks as `'`, so that it cannot end the quotation and go on as if cmds or another agent spoke.
+    /// marks as `'`, so that it cannot end the quotation and go on as if cmds or another agent spoke. Only the joiner
+    /// inside an emoji (👩‍💻) stays.
     public static func quotable(_ text: String, limit: Int) -> String {
-        let marks: Set<Unicode.Scalar> = ["\"", "“", "”", "„", "‟", "«", "»", "「", "」", "『", "』", "＂", "｢", "｣", "〝", "〞", "〟"]
-        let plain = String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
-            if marks.contains(scalar) { return "'" }
-            switch scalar.properties.generalCategory {
-            case .control, .format, .lineSeparator, .paragraphSeparator: return " "
-            default: return scalar
+        let scalars = Array(text.unicodeScalars)
+        var plain = String.UnicodeScalarView()
+        var joined = 0
+        for (index, scalar) in scalars.enumerated() {
+            if joinsEmoji(scalars, at: index), joined < maxJoins {
+                joined += 1
+                plain.append(scalar)
+                continue
             }
-        })).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return plain.count > limit ? String(plain.prefix(limit - 1)) + "…" : plain
+            // Counted per emoji: what no kept joiner leads to starts anew.
+            if !isEmojiAttachment(scalar), plain.last != joiner { joined = 0 }
+            if quotationMarks.contains(scalar) {
+                plain.append("'")
+                continue
+            }
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: plain.append(" ")
+            default: plain.append(scalar)
+            }
+        }
+        let line = String(plain).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.count > limit ? String(line.prefix(limit - 1)) + "…" : line
+    }
+
+    private static let quotationMarks: Set<Unicode.Scalar> = [
+        "\"", "“", "”", "„", "‟", "«", "»", "「", "」", "『", "』", "＂", "｢", "｣", "〝", "〞", "〟", "❝", "❞",
+        "\u{1F676}", "\u{1F677}", "\u{1F678}",
+    ]
+
+    private static let joiner: Unicode.Scalar = "\u{200D}"
+    /// The most joiners in one emoji (a family of four). A longer chain is no emoji: shown as many, counted as one
+    /// character, it would go around `limit`.
+    private static let maxJoins = 3
+
+    /// The scalar is a joiner between two emoji; anywhere else it is an invisible character like the others.
+    private static func joinsEmoji(_ scalars: [Unicode.Scalar], at index: Int) -> Bool {
+        guard scalars[index] == joiner, index + 1 < scalars.count, isPicture(scalars[index + 1]) else { return false }
+        var before = index - 1
+        while before >= 0, isEmojiAttachment(scalars[before]) { before -= 1 }
+        return before >= 0 && isPicture(scalars[before])
+    }
+
+    /// An emoji by itself: not the digits, `#`, `*`, © and ™, which are letters and signs of a text too.
+    private static func isPicture(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isEmoji && scalar.value >= 0x2190 && !scalar.properties.isEmojiModifier
+    }
+
+    /// A skin tone or the "as an emoji" selector after a picture.
+    private static func isEmojiAttachment(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isEmojiModifier || scalar == "\u{FE0F}"
     }
 }

@@ -21,7 +21,8 @@ extension AppController {
         case .off:
             return []
         case .all:
-            return TileSource.tiled(visible: visible, all: workspaces.map(\.id), shown: selectedWorkspaceID)
+            return TileSource.tiled(visible: visible, all: workspaces.map(\.id), shown: selectedWorkspaceID,
+                                    cameWithoutRow: selectedWithoutRow)
         case .selected(let ids):
             // A dragged arrangement has its own order.
             if let tileArrangement { return tileArrangement.ids.filter(known.contains) }
@@ -124,14 +125,20 @@ extension AppController {
     }
 
     /// The sidebar's rows changed (filter, grouping, a rename, a move): with "tile all" the set follows. Only the text the
-    /// person typed into the filter (`filtering`) gives the keyboard to another workspace (`TileSource`, #1385).
-    func tileSourceDidChange(filtering: Bool) {
+    /// person typed into the filter (`filtering`) shows another workspace (`TileSource`, #1385). While the filter field has
+    /// the keyboard (`typingInFilter`) it stays there: the next letters must not go to a terminal or an agent. Return and
+    /// Esc give it to the shown pane.
+    func tileSourceDidChange(filtering: Bool, typingInFilter: Bool) {
         guard tileMode != .off else { return }
+        // Has a row now; losing it later is no reason to leave the tiles.
+        if selectedWithoutRow, let shown = selectedWorkspaceID, visibleWorkspaceOrder?().contains(shown) == true {
+            selectedWithoutRow = false
+        }
         if tileMode == .all, let visible = visibleWorkspaceOrder?(),
            let next = TileSource.next(visible: visible, shown: selectedWorkspaceID, filtering: filtering) {
             setSelectedWorkspace(next)
             emit(.workspaces)
-            focusedPane?.focus()
+            if !typingInFilter { focusedPane?.focus() }
         } else {
             emit(.workspaces)
         }

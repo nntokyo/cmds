@@ -33,4 +33,24 @@ final class TileSourceTests: XCTestCase {
         XCTAssertNil(TileSource.next(visible: ["w1", "w3"], shown: "w3", filtering: true))
         XCTAssertNil(TileSource.next(visible: [], shown: "w3", filtering: true))
     }
+
+    /// `cmds focus` on a workspace the filter leaves out, with one row left: it alone, as when nothing is tiled.
+    func testAWorkspaceSelectedWithoutARowDoesNotStartTiling() {
+        XCTAssertEqual(TileSource.tiled(visible: ["w1"], all: all, shown: "w3", cameWithoutRow: true), ["w1"])
+        XCTAssertEqual(TileSource.tiled(visible: [], all: all, shown: "w3", cameWithoutRow: true), [])
+        // Several rows are tiled anyway: it must be among them.
+        XCTAssertEqual(TileSource.tiled(visible: ["w1", "w4"], all: all, shown: "w3", cameWithoutRow: true), ["w1", "w3", "w4"])
+        XCTAssertEqual(TileSource.tiled(visible: ["w3"], all: all, shown: "w3", cameWithoutRow: true), ["w3"])
+    }
+
+    func testClosingATileShowsOneThatWasOnScreen() {
+        // The row-less w1 beside w4: w4, not w2 of a collapsed group.
+        XCTAssertEqual(TileSource.afterClosing("w1", before: ["w1", "w4"], left: []), "w4")
+        XCTAssertEqual(TileSource.afterClosing("w4", before: ["w1", "w4"], left: []), "w1")
+        // Tiles left: the one now in its place, else the last.
+        XCTAssertEqual(TileSource.afterClosing("w2", before: ["w1", "w2", "w3"], left: ["w1", "w3"]), "w3")
+        XCTAssertEqual(TileSource.afterClosing("w3", before: ["w1", "w2", "w3"], left: ["w1", "w2"]), "w2")
+        // Not a tile: the caller's own rule.
+        XCTAssertNil(TileSource.afterClosing("w1", before: [], left: []))
+    }
 }

@@ -66,19 +66,45 @@ final class ClaudeSessionOwnerTests: XCTestCase {
         XCTAssertEqual(pick("owner-b", nil, [a, b]), "b")
     }
 
-    /// Whether a resume would stop at the account question; files are read once for all accounts and panes (#1385).
+    /// What a resume under each account does; nothing is read twice for all accounts and panes (#1385).
     func testReadsAskOncePerFile() {
         var read: [String] = []
-        let logins = ["/a": "owner-a", "/b": "owner-b"]
-        let reads = ClaudeSessionOwner.Reads(owner: { read.append($0); return $0 == "/t1" ? "owner-a" : nil },
-                                             login: { read.append($0); return logins[$0] })
+        let ids = ["/a": "owner-a", "/b": "owner-b", "/a2": "owner-a"]
+        let reads = ClaudeSessionOwner.Reads(
+            home: "/home",
+            transcript: { id, dir in read.append("list \(dir) \(id)"); return dir == "/alone" ? nil : "\(dir)/\(id)" },
+            owner: { read.append("owner \($0)"); return $0 == "/a/one" ? "owner-a" : nil },
+            accountID: { read.append("id \($0)"); return ids[String($0.dropLast("/.claude.json".count))] })
+        let one = AgentSession(agent: .claude, sessionID: "one", configDir: "/a")
+        let noOwner = AgentSession(agent: .claude, sessionID: "two", configDir: "/a")
+        func account(_ name: String) -> ClaudeAccount { ClaudeAccount(name: name, configDir: "/" + name) }
         for _ in 0..<2 {
-            XCTAssertFalse(reads.asks(transcript: "/t1", configDir: "/a"))
-            XCTAssertTrue(reads.asks(transcript: "/t1", configDir: "/b"))
-            XCTAssertFalse(reads.asks(transcript: "/t1", configDir: "/signed-out"))
-            XCTAssertFalse(reads.asks(transcript: "/no-owner", configDir: "/b"))
+            XCTAssertFalse(reads.leavesConversation(one, configDir: "/b"))
+            XCTAssertTrue(reads.leavesConversation(one, configDir: "/alone"))
+            XCTAssertEqual(reads.resume(one, configDir: "/a"), .continues)
+            XCTAssertEqual(reads.resume(one, configDir: "/b"), .asks)
+            // Signed out, or an API key: neither "goes on" nor "asks".
+            XCTAssertEqual(reads.resume(one, configDir: "/signed-out"), .unknownLogin)
+            // No owner recorded: goes on, whatever the login.
+            XCTAssertEqual(reads.resume(noOwner, configDir: "/signed-out"), .continues)
+            XCTAssertTrue(reads.sameSignIn(account("a"), account("a2")))
+            XCTAssertFalse(reads.sameSignIn(account("a"), account("b")))
+            XCTAssertFalse(reads.sameSignIn(account("signed-out"), account("a")))
         }
-        XCTAssertEqual(read, ["/t1", "/a", "/b", "/signed-out", "/no-owner"])
+        XCTAssertEqual(read.count, Set(read).count, "\(read)")
+        XCTAssertEqual(read.filter { $0.hasPrefix("id") },
+                       ["id /a/.claude.json", "id /b/.claude.json", "id /signed-out/.claude.json", "id /a2/.claude.json"])
+    }
+
+    /// The same with files: a session nobody prompted yet leaves nothing behind.
+    func testReadsFromFiles() {
+        let reads = ClaudeSessionOwner.Reads(home: home)
+        let session = AgentSession(agent: .claude, sessionID: sid, configDir: "\(home)/.claude-a")
+        XCTAssertFalse(reads.leavesConversation(session, configDir: "\(home)/.claude-b"))
+        XCTAssertTrue(reads.leavesConversation(session, configDir: "\(home)/.claude-c"))
+        let unused = AgentSession(agent: .claude, sessionID: "99999999-2222-3333-4444-555555555555", configDir: "\(home)/.claude-a")
+        XCTAssertFalse(reads.leavesConversation(unused, configDir: "\(home)/.claude-c"))
+        XCTAssertEqual(reads.resume(session, configDir: "\(home)/.claude-b"), .continues)
     }
 }
 

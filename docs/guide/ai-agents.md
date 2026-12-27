@@ -890,18 +890,23 @@ Then, if you have accounts set up:
 
 - **Ask** (default): a bar at the top of the pane — "“work” hit its limit (resets 15:00)." with **Continue with
   “personal”** and **Dismiss** — the ring, the sidebar text and, when cmds is in the background, a macOS notification
-  with **Continue with Next Account**. The account offered is the next free one that takes the session without Claude
-  Code's account question (below). When it cannot switch, the bar says why: every other account is limited, the
-  session id is unknown (no status line in that account), the session is not reachable from the next account
-  (**Settings…** to share sessions), or Claude Code would ask that question under every free account: then you can choose
-  the account in the pane's account menu and answer it, or continue at the reset (#1385). If the offered account hits
-  its limit too before you click, the bar offers the next free one instead.
-- **Automatic** (Settings › Claude Accounts › Switch automatically, `cmds accounts auto on`): the same, without asking.
+  with **Continue with Next Account**. The account offered is the next free one. When Claude Code would stop
+  there at its account question (below), or the session is not reachable from it, cmds passes it over and offers a later
+  account that takes the session; one whose login cmds cannot read (signed out, or an API key) is not offered in place of
+  another. When no account takes the session, the bar says why for the next free one: every other account is limited, the
+  session id is unknown (no status line in that account), the session is not reachable (**Settings…** to share sessions),
+  or Claude Code would ask its question: then you can choose the account in the pane's account menu and answer it, or
+  continue at the reset (#1385). If the offered account hits its limit too before you click, the bar offers another one
+  instead. A click continues only with the account that the bar or the notification named: when an older notification
+  names another one, the bar shows the offer of now.
+- **Automatic** (Settings › Claude Accounts › Switch automatically, `cmds accounts auto on`): cmds moves the
+  session to the next free account without asking. It never passes an account over by itself: when the session cannot go
+  on under that one, you get the offer or the reason, as with **Ask**.
   For a usage limit of the whole account (not an API rate limit, nor one model's weekly window), the other local panes
   running Claude Code on that account (or on an account signed in to the same Claude login) move with it, each once
   it is idle and its input box is empty with no question on screen (a draft or a permission prompt is never cleared),
-  so no pane is left behind on a limited account. A pane that cannot move keeps a bar that says why, or offers another
-  account that takes its session. One notification tells all of it: "“work” hit its limit. 4 panes move to “personal” once idle.
+  so no pane is left behind on a limited account. A pane that cannot move there stays, with a bar that says why or offers
+  another account that takes its session. One notification tells all of it: "“work” hit its limit. 4 panes move to “personal” once idle.
   1 cannot move (p12: …)."
 
 While a pane's account is limited and no switch is moving it, [queued instructions](queue.md) and team orders for it
@@ -909,8 +914,7 @@ wait (`cmds queue list`: "the pane's agent account is at its limit"); they are t
 reset or its Claude Code is seen working again, never into an agent that cannot answer. Codex panes wait the same way
 while Codex's usage limit is used up ([queue](queue.md#when-it-is-typed)).
 
-Switching to the next account in order that has not hit its limit and takes the session without a question, in that pane
-only:
+A switch, in that pane only:
 
 1. Waits until Claude Code is idle at its prompt: it is the pane's foreground process, not working, no subagent
    running, and the screen has not changed for 2 s. Never mid-turn.
@@ -945,11 +949,12 @@ menu and answer Claude Code in the pane, or start a new session under that accou
 before Claude Code is quit, as the session may have been given its first prompt meanwhile.
 
 When every other account is limited too, or would stop at the account question, the bar offers **Continue at 15:01**
-(the notification **Continue When It Resets**): a [schedule](schedules.md) types `continue` into the session one minute after the account's reset.
+(the notification **Continue When It Resets**): a [schedule](schedules.md) types `continue` into the session one minute
+after the account's reset.
 
-`cmds accounts switch [--pane P] [--to NAME]` does the same on request, also without a limit (refused when Claude Code
-would ask the account question, as above). `cmds accounts switch --cancel [--pane P | --all]` drops a switch that
-waits or is offered, as the bar's **Cancel** does (`--all`: in every pane, leaving those already quitting Claude Code or
+`cmds accounts switch [--pane P] [--to NAME]` does the same on request, also without a limit (without `--to`, to the
+account that would be offered; refused when Claude Code would ask the account question, as above).
+`cmds accounts switch --cancel [--pane P | --all]` drops a switch that waits or is offered, as the bar's **Cancel** does (`--all`: in every pane, leaving those already quitting Claude Code or
 resuming). Accounts are for local
 panes; SSH panes are never switched.
 

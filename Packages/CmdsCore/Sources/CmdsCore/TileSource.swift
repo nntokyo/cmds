@@ -7,8 +7,11 @@ import Foundation
 public enum TileSource {
     /// The workspaces to tile, in order: the rows the sidebar shows (`visible`) and, when it has none, the shown workspace
     /// (`shown`) in its place: after the nearest one before it in `all` (the workspaces' order) that has a row.
-    public static func tiled(visible: [String], all: [String], shown: String?) -> [String] {
+    /// `cameWithoutRow`: it had no row when it was selected (`cmds focus`, a notification) rather than losing it while it
+    /// was shown. When the sidebar shows a single row, it then does not start a tiled view with it: it is shown alone.
+    public static func tiled(visible: [String], all: [String], shown: String?, cameWithoutRow: Bool = false) -> [String] {
         guard let shown, !visible.contains(shown), let own = all.firstIndex(of: shown) else { return visible }
+        if cameWithoutRow, visible.count < 2 { return visible }
         let before = all[..<own].last(where: visible.contains).flatMap(visible.firstIndex)
         var tiles = visible
         tiles.insert(shown, at: before.map { $0 + 1 } ?? 0)
@@ -20,5 +23,14 @@ public enum TileSource {
     public static func next(visible: [String], shown: String?, filtering: Bool) -> String? {
         guard filtering, shown.map(visible.contains) != true else { return nil }
         return visible.first
+    }
+
+    /// The workspace to show after the shown one, `closed`, was closed: the tile now in its place, else (fewer than two
+    /// tiles left) one that was on screen beside it, not a neighbour in the sidebar's order that was not. `before` and
+    /// `left`: the tiles before and after; nil: it was not a tile.
+    public static func afterClosing(_ closed: String, before: [String], left: [String]) -> String? {
+        guard let position = before.firstIndex(of: closed) else { return nil }
+        let rest = left.isEmpty ? before.filter { $0 != closed } : left
+        return rest.isEmpty ? nil : rest[min(position, rest.count - 1)]
     }
 }

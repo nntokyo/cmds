@@ -344,6 +344,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let aboutSchedules = userInfo["schedules"] as? Bool == true
         let aboutAntigravity = userInfo[AntigravitySetup.noticeUserInfoKey] as? Bool == true
         let action = response.actionIdentifier
+        let account = userInfo[AppController.accountKey] as? String
         let noticeSchedule = userInfo[ScheduleRunner.noticeScheduleKey] as? String
         let noticeDue = userInfo[ScheduleRunner.noticeDueKey] as? Double
         let missedSchedule = userInfo[ScheduleRunner.missedScheduleKey] as? String
@@ -378,8 +379,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                     return
                 }
                 if action == AppController.accountSwitchAction, let paneID, let pane = self.controller.pane(id: paneID) {
-                    // The banner's Continue: the offered account, or the offer worked out again.
-                    self.controller.continueAccountSwitch(pane)
+                    // The banner's Continue: the account the notification named, or the offer worked out again.
+                    self.controller.continueAccountSwitch(pane, named: account)
                 }
                 if action == AppController.continueAtResetAction, let paneID, let pane = self.controller.pane(id: paneID) {
                     self.controller.continueWhenLimitResets(pane)

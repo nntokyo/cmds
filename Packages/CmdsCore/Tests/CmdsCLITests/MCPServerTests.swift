@@ -912,6 +912,11 @@ final class MCPServerTests: XCTestCase {
         replies["agent.notify_user"] = .object(["spoken": "off", "notification": "posted"])
         let old = try XCTUnwrap(text(callTool(server(), "notify_user", #"{"text":"Please check","show_pane":"p9"}"#)))
         XCTAssertTrue(old.contains("older version") && old.contains("opens your pane, not p9"), old)
+        // It posted no notification: no word of a click on one.
+        for quiet in ["off", "notNeeded"] {
+            let reply = MCPServer.pointerReply(wanted: "p9", shows: nil, spoken: "off", notification: quiet)
+            XCTAssertTrue(reply.contains("older version") && reply.contains("p9") && !reply.contains("click"), reply)
+        }
         // Without it nothing is sent, and a wrong type is an error, not a notification that opens the wrong pane.
         _ = callTool(server(), "notify_user", #"{"text":"x"}"#)
         XCTAssertNil(requests.last?.params["show"] ?? nil)

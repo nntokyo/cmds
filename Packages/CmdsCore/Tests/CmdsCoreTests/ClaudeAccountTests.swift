@@ -275,20 +275,21 @@ final class ClaudeAccountTests: XCTestCase {
         var accounts = [ClaudeAccount(name: "a", configDir: "/a", limit: limit), ClaudeAccount(name: "b", configDir: "/b"),
                         ClaudeAccount(name: "c", configDir: "/c"), ClaudeAccount(name: "d", configDir: "/d")]
         var asked: [String] = []
-        func offer(after name: String? = "a", _ problems: [String: String]) -> String? {
+        func offer(after name: String? = "a", unknown: Set<String> = [], _ problems: [String: String]) -> String? {
             asked = []
-            return ClaudeAccounts.toOffer(after: name, in: accounts, now: now, usable: { $0.name != "gone" }) {
-                asked.append($0.name)
-                return problems[$0.name]
-            }.map { "\($0.account.name) \($0.problem ?? "works")" }
+            return ClaudeAccounts.toOffer(after: name, in: accounts, now: now, usable: { $0.name != "gone" }) { account -> ClaudeAccounts.Fit<String> in
+                asked.append(account.name)
+                if unknown.contains(account.name) { return .unknownLogin }
+                return problems[account.name].map { .problem($0) } ?? .works
+            }.map { "\($0.account.name) \($0.problem ?? "works")\($0.skippedOthers ? " instead" : "")" }
         }
         XCTAssertEqual(offer([:]), "b works")
         XCTAssertEqual(asked, ["b"])
         // b would stop at the question: c, without asking about d.
-        XCTAssertEqual(offer(["b": "question"]), "c works")
+        XCTAssertEqual(offer(["b": "question"]), "c works instead")
         XCTAssertEqual(asked, ["b", "c"])
         // In the user's order from the limited account, around the end of the list.
-        XCTAssertEqual(offer(after: "c", ["d": "question"]), "b works")
+        XCTAssertEqual(offer(after: "c", ["d": "question"]), "b works instead")
         // None works: the next one says why; each was looked at once.
         XCTAssertEqual(offer(["b": "question", "c": "not shared", "d": "question"]), "b question")
         XCTAssertEqual(asked, ["b", "c", "d"])
@@ -299,6 +300,21 @@ final class ClaudeAccountTests: XCTestCase {
         accounts[3].name = "gone"
         XCTAssertNil(offer([:]))
         XCTAssertEqual(asked, [])
+    }
+
+    /// An account whose login cannot be read (signed out, or an API key) is offered only as `next`'s own answer: the
+    /// session is not moved to a sign-in in place of an account that would only ask (#1385).
+    func testAnAccountWithAnUnknownLoginIsNeverOfferedInsteadOfAnother() {
+        let limit = ClaudeAccountLimit(kind: .usageLimit, resetsAt: now.addingTimeInterval(3600), detectedAt: now)
+        let accounts = [ClaudeAccount(name: "a", configDir: "/a", limit: limit), ClaudeAccount(name: "b", configDir: "/b"),
+                        ClaudeAccount(name: "c", configDir: "/c"), ClaudeAccount(name: "d", configDir: "/d")]
+        func offer(_ fits: [String: ClaudeAccounts.Fit<String>]) -> String? {
+            ClaudeAccounts.toOffer(after: "a", in: accounts, now: now, usable: { _ in true }) { fits[$0.name] ?? .works }
+                .map { "\($0.account.name) \($0.problem ?? "works")\($0.skippedOthers ? " instead" : "")" }
+        }
+        XCTAssertEqual(offer(["b": .unknownLogin]), "b works")
+        XCTAssertEqual(offer(["b": .problem("question"), "c": .unknownLogin, "d": .problem("question")]), "b question")
+        XCTAssertEqual(offer(["b": .problem("question"), "c": .unknownLogin]), "d works instead")
     }
 
     func testNextAccountSkipsMissingConfigDirs() throws {

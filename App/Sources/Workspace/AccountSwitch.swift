@@ -39,6 +39,8 @@ struct AccountSwitch {
     /// Claude Code's account question. Otherwise (the API and CLI, automatic switches) a switch that would stop at it
     /// is not started (`AccountSwitchProblem.ownerQuestion`).
     var byPerson = false
+    /// cmds chose `to`, and passed over an account before it in the order (`ClaudeAccounts.Offer`).
+    var skippedOthers = false
     /// Attempts to quit (a double Ctrl-C each), and when the last one was.
     var quitAttempts = 0
     var lastQuitAt: Date?

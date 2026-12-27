@@ -846,6 +846,11 @@ final class SidebarViewController: NSViewController {
         controller.focusedPane?.focus()
     }
 
+    /// The person is typing in the filter field.
+    var filterHasKeyboard: Bool {
+        filterField.currentEditor().map { $0 === view.window?.firstResponder } ?? false
+    }
+
     @objc private func filterChanged() {
         guard filterField.stringValue != filterText else { return }
         filterText = filterField.stringValue
@@ -859,10 +864,26 @@ final class SidebarViewController: NSViewController {
     }
 
     #if DEBUG
-    /// `debug.sidebar_filter`: the text as typed into the field, without showing it or moving the keyboard there.
+    /// `debug.sidebar_filter`: the text as typed into the field, without showing it or moving the keyboard there; typed
+    /// into its editor when it has the keyboard.
     func debugFilter(_ text: String) {
-        filterField.stringValue = text
+        if filterHasKeyboard, let editor = filterField.currentEditor() as? NSTextView {
+            editor.selectAll(nil)
+            editor.insertText(text, replacementRange: editor.selectedRange())
+        } else {
+            filterField.stringValue = text
+        }
         filterChanged()
+    }
+
+    /// `debug.sidebar_filter` with `key`: `begin` (⌥⌘F), `return` or `escape` in the field.
+    func debugFilterKey(_ key: String) {
+        switch key {
+        case "begin": beginFilter()
+        case "return": openFirstMatch()
+        case "escape": endFilter()
+        default: break
+        }
     }
     #endif
 

@@ -105,9 +105,11 @@ final class MCPServer {
     /// says it; nil from an older app, which ignored it: its notification opens the agent's own pane.
     static func pointerReply(wanted: String, shows: String?, spoken: String?, notification: String?) -> String {
         guard let shows else {
+            let posted = notification != "off" && notification != "notNeeded"
             return notifyReply(spoken: spoken, notification: notification)
-                + " But this cmds is an older version that cannot point to another pane: a click on the notification opens "
-                + "your pane, not \(wanted). Tell the user in your reply which pane to look at."
+                + " But this cmds is an older version that cannot point to another pane: "
+                + (posted ? "a click on the notification opens your pane, not \(wanted)." : "nothing names \(wanted) to the user.")
+                + " Tell the user in your reply which pane to look at."
         }
         switch notification {
         case "off":

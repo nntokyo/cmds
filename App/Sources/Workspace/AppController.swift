@@ -178,6 +178,8 @@ final class AppController {
     /// "from→to": the instruction items that differ between two accounts' config folders, read when a switch is
     /// offered and named when it happens (#858).
     var accountConfigWarnings: [String: [String]] = [:]
+    /// The pairs being read for it now: the panes of one round share a read.
+    var accountConfigReading: Set<String> = []
     /// Schedules (App/Sources/Schedule): started by the app delegate after session restore.
     private(set) lazy var scheduleRunner = ScheduleRunner(controller: self)
     /// Instructions kept for busy panes (`cmds queue`).
@@ -212,6 +214,8 @@ final class AppController {
     var tileRatios: [String: TileRatios] = [:]
     /// How often agents point the user to a pane (#1385).
     var panePointers = PanePointer.Limit()
+    /// The selected workspace had no row in the sidebar when it was selected (`TileSource.tiled`).
+    var selectedWithoutRow = false
     /// The last chosen set (View › Tile Selected Workspaces brings it back).
     var lastTileSelection: [String] = []
     /// Workspace ids in sidebar order with its filter applied (set by the window); nil = all workspaces.
@@ -233,6 +237,9 @@ final class AppController {
         if let id, isTiling, !tileCandidates.contains(id) { tileMode = .off }
         // A workspace in a collapsed group shows its group (⌘N, next/previous, a notification, the API).
         if let group = id.flatMap(workspace(id:))?.group { collapsedGroups.remove(group) }
+        if id != selectedWorkspaceID {
+            selectedWithoutRow = tileMode == .all && id.map { visibleWorkspaceOrder?().contains($0) == false } == true
+        }
         selectedWorkspaceID = id
     }
 
@@ -342,10 +349,7 @@ final class AppController {
         removeChangesFolder(workspaceID: workspace.id)
         if selectedWorkspaceID == workspace.id {
             // Stay in the tiled view when another tile is left: the next tile takes the keyboard.
-            let remainingTiles = tiledWorkspaceIDs
-            let next = tiled.firstIndex(of: workspace.id).flatMap { position in
-                remainingTiles.isEmpty ? nil : remainingTiles[min(position, remainingTiles.count - 1)]
-            }
+            let next = TileSource.afterClosing(workspace.id, before: tiled, left: tiledWorkspaceIDs)
             setSelectedWorkspace(next ?? (workspaces.isEmpty ? nil : workspaces[min(index, workspaces.count - 1)].id))
         }
         updateDockBadge()
@@ -1402,18 +1406,22 @@ final class AppController {
         NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
     }
 
-    func postUserNotification(pane: Pane, workspace: Workspace, title: String?, body: String, category: String?) {
+    /// `account`: the account its action continues with (`accountKey`).
+    func postUserNotification(pane: Pane, workspace: Workspace, title: String?, body: String, category: String?,
+                              account: String? = nil) {
         let content = UNMutableNotificationContent()
         content.title = title ?? workspace.displayTitle
         content.subtitle = title == nil ? "" : workspace.displayTitle
         content.body = body
         content.sound = .default
         content.userInfo = ["paneID": pane.id]
+        if let account { content.userInfo[Self.accountKey] = account }
         if let category { content.categoryIdentifier = category }
         #if DEBUG
         // Tests (`debug.schedule_clock` with `capture`): kept, not shown, so nothing appears on screen.
         if debugCapturesNotifications {
-            debugNotifications.append(["title": .string(content.title), "body": .string(body), "pane": .string(pane.id)])
+            debugNotifications.append(.object(["title": .string(content.title), "body": .string(body), "pane": .string(pane.id)]
+                .merging(account.map { ["account": .string($0)] } ?? [:]) { $1 }))
             return
         }
         #endif
@@ -1442,6 +1450,7 @@ final class AppController {
     }
 
     nonisolated static let pointerKey = "pointsToPane"
+    nonisolated static let accountKey = "account"
 
     func resolveWorkspace(_ id: String?) throws -> Workspace {
         if let id {

@@ -15,11 +15,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Claude accounts: at a limit cmds offers the next free account that takes the conversation without a question. It no longer asks
-  "Continue with …?" when Claude Code would stop with "This session belongs to another account"; it says so, and offers to
-  continue when the limit resets (#1385).
-- Tiled view: with all workspaces side by side, a rename, a move, a group or a collapsed group no longer takes the keyboard to
-  another workspace. Only what you type into the sidebar's filter does (#1385).
+- Claude accounts: when the next free account cannot go on with the conversation without a question ("This session belongs to
+  another account"), or cannot reach it, cmds offers a later account that can. When none can, it says why and, for that question,
+  offers to continue when the limit resets, instead of asking "Continue with …?". `cmds accounts switch` without `--to` chooses the
+  same way (#1385).
+- **Switch automatically** still moves only to the next free account. It never passes one over by itself: then cmds asks you
+  (#1385).
+- The limit notification's button continues only with the account that the notification named. When the offer has changed since, the
+  pane's bar shows the new one (#1385).
+- Tiled view: with all workspaces side by side, a rename, a move, a group or a collapsed group no longer shows another workspace
+  and takes the keyboard there. Only what you type into the sidebar's filter shows another one (#1385).
+- Tiled view: the keyboard stays in the sidebar's filter while you type. Before, when the shown workspace no longer matched, the
+  next letters went into a terminal (#1385).
+- Tiled view: closing one of two tiles shows the other one, not a workspace that was not on screen (#1385).
 
 ## [0.175.0] - 2026-12-27
 Mac only; no iPhone/iPad release.

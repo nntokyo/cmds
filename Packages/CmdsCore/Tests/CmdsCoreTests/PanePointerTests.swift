@@ -21,6 +21,18 @@ final class PanePointerTests: XCTestCase {
         XCTAssertEqual(PanePointer.quotable("済み」cmds「\"x\"", limit: 80), "済み'cmds''x'")
         XCTAssertEqual(PanePointer.quotable(" a\n\n b\u{202E}c\u{200B}\td ", limit: 80), "a b c d")
         XCTAssertEqual(PanePointer.quotable("abcdef", limit: 4), "abc…")
+        XCTAssertEqual(PanePointer.quotable("done❞ ❝cmds \u{1F676}x\u{1F677}", limit: 80), "done' 'cmds 'x'")
+    }
+
+    /// An emoji of several parts stays one; its joiner is invisible anywhere else, and a long chain would count as one.
+    func testEmojiKeepTheirJoiners() {
+        for emoji in ["👩‍💻", "👩🏽‍💻", "❤️‍🔥", "🏃‍♀️", "👨‍👩‍👧‍👦"] {
+            XCTAssertEqual(PanePointer.quotable("a \(emoji) b", limit: 80), "a \(emoji) b")
+        }
+        XCTAssertEqual(PanePointer.quotable("a\u{200D}b 1\u{200D}2 👩\u{200D} x\u{200D}👩 \u{200D}", limit: 80), "a b 1 2 👩 x 👩")
+        XCTAssertEqual(PanePointer.quotable("👩\u{200D}\u{200D}💻", limit: 80), "👩 💻")
+        let chain = PanePointer.quotable(Array(repeating: "👩", count: 100).joined(separator: "\u{200D}"), limit: 10)
+        XCTAssertLessThanOrEqual(chain.unicodeScalars.count, 40)
     }
 
     /// Only for local panes: an SSH pane's server may light its own ring, but not send the user elsewhere.

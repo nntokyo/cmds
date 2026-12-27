@@ -39,36 +39,82 @@ public enum ClaudeSessionOwner {
 
     /// The account id `configDir` is signed in with (nil: not signed in, or not readable).
     public static func login(configDir: String, home: String = NSHomeDirectory()) -> String? {
-        guard let data = FileManager.default.contents(atPath: ClaudeFolderTrust.configFile(configDir: configDir, home: home)),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let account = json["oauthAccount"] as? [String: Any], let id = account["accountUuid"] as? String,
-              !id.isEmpty else { return nil }
-        return id
+        ClaudeAccounts.accountID(inFile: ClaudeFolderTrust.configFile(configDir: configDir, home: home))
     }
 
-    /// Whether Claude Code would stop at "This session belongs to another account" when a session is resumed under an
-    /// account. Each transcript's owner and each account's login is read once, when first needed: one of these is made
-    /// for one offer (or one round over several panes, #1385), never kept.
-    public final class Reads {
-        private var owners: [String: String?] = [:]
-        private var logins: [String: String?] = [:]
-        private let readOwner: (_ transcript: String) -> String?
-        private let readLogin: (_ configDir: String) -> String?
+    /// What Claude Code does when a session is resumed under an account.
+    public enum Resume: Equatable, Sendable {
+        /// It goes on: the account's login owns the session, or no owner is recorded.
+        case continues
+        /// It stops at "This session belongs to another account".
+        case asks
+        /// The session has an owner, but the account's login cannot be read: signed out, or an API key.
+        case unknownLogin
+    }
 
-        public init(owner: @escaping (String) -> String? = { ClaudeSessionOwner.owner(transcriptAt: $0) },
-                    login: @escaping (String) -> String? = { ClaudeSessionOwner.login(configDir: $0) }) {
+    /// The files that say whether a session can go on under an account: directory listings, a transcript's owner, the
+    /// accounts' logins. Each is read once, when first needed: one of these is made for one offer (or one round over
+    /// several panes, #1385), never kept.
+    public final class Reads {
+        private var transcripts: [String: String?] = [:]
+        private var owners: [String: String?] = [:]
+        private var ids: [String: String?] = [:]
+        private let home: String
+        private let readTranscript: (_ sessionID: String, _ configDir: String) -> String?
+        private let readOwner: (_ transcript: String) -> String?
+        private let readID: (_ file: String) -> String?
+
+        /// `transcript`: the path of a session's transcript as seen from a config directory; `accountID`: the account id
+        /// in a `.claude.json`.
+        public init(home: String = NSHomeDirectory(),
+                    transcript: ((_ sessionID: String, _ configDir: String) -> String?)? = nil,
+                    owner: @escaping (String) -> String? = { ClaudeSessionOwner.owner(transcriptAt: $0) },
+                    accountID: @escaping (String) -> String? = { ClaudeAccounts.accountID(inFile: $0) }) {
+            self.home = home
+            readTranscript = transcript ?? { ClaudeTurnState.transcriptPath(sessionID: $0, configDir: $1, home: home) }
             readOwner = owner
-            readLogin = login
+            readID = accountID
         }
 
-        /// The owner of the transcript at `path` is not the login of `configDir`. False when either is unknown.
-        public func asks(transcript path: String, configDir: String) -> Bool {
-            let owner = owners[path] ?? readOwner(path)
-            owners[path] = .some(owner)
-            guard let owner else { return false }
-            let login = logins[configDir] ?? readLogin(configDir)
-            logins[configDir] = .some(login)
-            return login.map { $0 != owner } ?? false
+        /// The session has a conversation that cannot be reached from `configDir` (sessions not shared): resumed there,
+        /// Claude Code would start anew and leave it behind.
+        public func leavesConversation(_ session: AgentSession, configDir: String) -> Bool {
+            guard transcript(session.sessionID, configDir) == nil else { return false }
+            // Other agents and SSH sessions: not checked, as `AgentResume.hasConversation`.
+            guard session.agent == .claude, session.host == nil else { return true }
+            return transcript(session.sessionID, session.configDir ?? ClaudeAccounts.defaultConfigDir) != nil
+        }
+
+        public func resume(_ session: AgentSession, configDir: String) -> Resume {
+            guard session.agent == .claude, session.host == nil,
+                  let path = transcript(session.sessionID, session.configDir ?? ClaudeAccounts.defaultConfigDir),
+                  let owner = once(&owners, path, { readOwner(path) }) else { return .continues }
+            guard let login = id(inFile: ClaudeFolderTrust.configFile(configDir: configDir, home: home)) else { return .unknownLogin }
+            return login == owner ? .continues : .asks
+        }
+
+        /// The two accounts are signed in to the same Claude account (`ClaudeAccounts.sameSignIn`): one limit for both.
+        public func sameSignIn(_ account: ClaudeAccount, _ other: ClaudeAccount) -> Bool {
+            guard !account.hasName(other.name), let own = signIn(of: account) else { return false }
+            return signIn(of: other) == own
+        }
+
+        private func signIn(of account: ClaudeAccount) -> String? {
+            ClaudeAccounts.signInFiles(of: account, home: home).lazy.compactMap { self.id(inFile: $0) }.first
+        }
+
+        private func id(inFile path: String) -> String? { once(&ids, path) { readID(path) } }
+
+        private func transcript(_ sessionID: String, _ configDir: String) -> String? {
+            let dir = ClaudeAccounts.expandedPath(configDir, home: home)
+            return once(&transcripts, sessionID + "\n" + dir) { readTranscript(sessionID, dir) }
+        }
+
+        private func once(_ cache: inout [String: String?], _ key: String, _ read: () -> String?) -> String? {
+            if let known = cache[key] { return known }
+            let value = read()
+            cache[key] = .some(value)
+            return value
         }
     }
 

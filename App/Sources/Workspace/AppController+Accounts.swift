@@ -212,10 +212,15 @@ extension AppController {
             throw RPCError(code: Self.internalErrorCode, message: "sharing sessions failed: \(error)")
         }
         NotificationCenter.default.post(name: Self.accountsDidChange, object: nil)
-        // Offers that waited for sharing may work now.
+        // Offers that waited for sharing may work now; also those that name an account which would ask its question,
+        // as another account may reach the session now (#1385).
+        let reads = ClaudeSessionOwner.Reads()
         for pane in workspaces.flatMap(\.orderedPanes) {
-            if case .offered(.notShared?)? = pane.accountSwitch?.phase {
-                offerAccountSwitch(pane, from: pane.accountSwitch?.from, notify: false)
+            switch pane.accountSwitch?.phase {
+            case .offered(.notShared?)?, .offered(.ownerQuestion?)?:
+                offerAccountSwitch(pane, from: pane.accountSwitch?.from, notify: false, reads: reads)
+            default:
+                break
             }
         }
         return steps

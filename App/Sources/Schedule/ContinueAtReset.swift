@@ -2,8 +2,8 @@ import AppKit
 import CmdsCore
 
 /// The limit banner's "Continue at 15:01" and the notification's "Continue When It Resets": when every other account
-/// is limited too, or would stop at Claude Code's account question (`AccountSwitchProblem.waitsForReset`), a `limitReset` + `continueSession` schedule types
-/// "continue" into the pane's session once its account's limit resets.
+/// is limited too, or would stop at Claude Code's account question (`AccountSwitchProblem.waitsForReset`), a
+/// `limitReset` + `continueSession` schedule types "continue" into the pane's session once its account's limit resets.
 extension AppController {
     /// The delay after the reset.
     static let continueAtResetDelay = ScheduleLimits.defaultDelay
