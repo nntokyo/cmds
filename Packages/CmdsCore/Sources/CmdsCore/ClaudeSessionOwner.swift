@@ -46,6 +46,32 @@ public enum ClaudeSessionOwner {
         return id
     }
 
+    /// Whether Claude Code would stop at "This session belongs to another account" when a session is resumed under an
+    /// account. Each transcript's owner and each account's login is read once, when first needed: one of these is made
+    /// for one offer (or one round over several panes, #1385), never kept.
+    public final class Reads {
+        private var owners: [String: String?] = [:]
+        private var logins: [String: String?] = [:]
+        private let readOwner: (_ transcript: String) -> String?
+        private let readLogin: (_ configDir: String) -> String?
+
+        public init(owner: @escaping (String) -> String? = { ClaudeSessionOwner.owner(transcriptAt: $0) },
+                    login: @escaping (String) -> String? = { ClaudeSessionOwner.login(configDir: $0) }) {
+            readOwner = owner
+            readLogin = login
+        }
+
+        /// The owner of the transcript at `path` is not the login of `configDir`. False when either is unknown.
+        public func asks(transcript path: String, configDir: String) -> Bool {
+            let owner = owners[path] ?? readOwner(path)
+            owners[path] = .some(owner)
+            guard let owner else { return false }
+            let login = logins[configDir] ?? readLogin(configDir)
+            logins[configDir] = .some(login)
+            return login.map { $0 != owner } ?? false
+        }
+    }
+
     /// The account to resume `sessionID` (owned by `owner`) under, when `current` (its config directory; nil = the
     /// default) is signed in with another login: the first account signed in as the owner that can reach the
     /// transcript (else `--resume` would find nothing and start anew) and is not at its limit (a switch away from it

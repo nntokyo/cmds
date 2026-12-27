@@ -269,6 +269,38 @@ final class ClaudeAccountTests: XCTestCase {
         XCTAssertNil(ClaudeAccounts.firstAvailable(in: accounts, now: now, usable: { _ in true }))
     }
 
+    /// #1385: the account offered at a limit is the next one that takes the session without a question of Claude Code's.
+    func testAccountToOffer() {
+        let limit = ClaudeAccountLimit(kind: .usageLimit, resetsAt: now.addingTimeInterval(3600), detectedAt: now)
+        var accounts = [ClaudeAccount(name: "a", configDir: "/a", limit: limit), ClaudeAccount(name: "b", configDir: "/b"),
+                        ClaudeAccount(name: "c", configDir: "/c"), ClaudeAccount(name: "d", configDir: "/d")]
+        var asked: [String] = []
+        func offer(after name: String? = "a", _ problems: [String: String]) -> String? {
+            asked = []
+            return ClaudeAccounts.toOffer(after: name, in: accounts, now: now, usable: { $0.name != "gone" }) {
+                asked.append($0.name)
+                return problems[$0.name]
+            }.map { "\($0.account.name) \($0.problem ?? "works")" }
+        }
+        XCTAssertEqual(offer([:]), "b works")
+        XCTAssertEqual(asked, ["b"])
+        // b would stop at the question: c, without asking about d.
+        XCTAssertEqual(offer(["b": "question"]), "c works")
+        XCTAssertEqual(asked, ["b", "c"])
+        // In the user's order from the limited account, around the end of the list.
+        XCTAssertEqual(offer(after: "c", ["d": "question"]), "b works")
+        // None works: the next one says why; each was looked at once.
+        XCTAssertEqual(offer(["b": "question", "c": "not shared", "d": "question"]), "b question")
+        XCTAssertEqual(asked, ["b", "c", "d"])
+        // A limited account is not offered, even when it is the only one without a question.
+        accounts[2].limit = limit
+        XCTAssertEqual(offer(["b": "question", "d": "question"]), "b question")
+        accounts[1].limit = limit
+        accounts[3].name = "gone"
+        XCTAssertNil(offer([:]))
+        XCTAssertEqual(asked, [])
+    }
+
     func testNextAccountSkipsMissingConfigDirs() throws {
         let home = try temporaryDirectory().path
         try FileManager.default.createDirectory(atPath: home + "/a", withIntermediateDirectories: true)

@@ -115,6 +115,13 @@ enum AccountSwitchProblem: Equatable {
     /// The resume can be asked for again from the banner (Continue).
     var offersResume: Bool { self == .resumeDeclined || self == .resumeDidNotComeBack }
 
+    /// No account takes the session unasked: the bar offers Continue at the reset. The other problems are for the
+    /// person to put right.
+    var waitsForReset: Bool {
+        if case .ownerQuestion = self { return true }
+        return self == .noOtherAccount
+    }
+
     var needsSharing: Bool {
         if case .notShared = self { return true }
         return false

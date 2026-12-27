@@ -445,9 +445,10 @@ extension AppController {
     /// `name` hit its limit: offers elsewhere to continue with it are worked out again (the next free account, or why
     /// there is none), so Continue never moves a session to an account that is limited.
     private func refreshOffers(to name: String, except pane: Pane, now: Date) {
+        let reads = ClaudeSessionOwner.Reads()
         for other in workspaces.flatMap(\.orderedPanes) where other !== pane {
             guard let change = other.accountSwitch, !change.isBusy, change.to == name else { continue }
-            offerAccountSwitch(other, from: change.from, notify: false, now: now)
+            offerAccountSwitch(other, from: change.from, notify: false, now: now, reads: reads)
         }
     }
 }

@@ -17,15 +17,16 @@ extension AppController {
     /// Offers (or, with `autoSwitch`, starts) moving the pane's session to the next free account. `notify` false:
     /// only refreshes the offer (after sharing, or when the chosen account is no longer free).
     /// `announceAuto` false: an automatic switch is started without its notification (`moveOtherPanes` tells it).
-    func offerAccountSwitch(_ pane: Pane, from: String?, notify: Bool = true, announceAuto: Bool = true, now: Date = Date()) {
-        let target = nextAccount(after: from, now: now)
+    /// The account is the next one the session moves to without Claude Code's account question; when a person could
+    /// still move it there, the offer says so instead of asking "Continue with …?" (`accountToOffer`, #1385).
+    func offerAccountSwitch(_ pane: Pane, from: String?, notify: Bool = true, announceAuto: Bool = true, now: Date = Date(),
+                            reads: ClaudeSessionOwner.Reads = .init()) {
         let session = switchableSession(pane)
-        let problem = switchProblem(pane, session: session, from: from, target: target, byPerson: true)
+        let (target, problem) = accountToOffer(pane, session: session, from: from, now: now, reads: reads)
         if let target { readConfigDifferences(from: from, to: target) }
         var change = AccountSwitch(from: from, to: target?.name, session: session, phase: .offered(problem: problem))
         let fromName = AccountSwitch.displayName(from)
-        if problem == nil, notify, claudeAccounts.autoSwitch, let target, let session,
-           !wouldAskOwner(session, target: target) {
+        if problem == nil, notify, claudeAccounts.autoSwitch, let target {
             change.phase = .waitingForIdle
             change.automatic = true
             pane.accountSwitch = change
@@ -75,6 +76,7 @@ extension AppController {
         var moving: [Pane] = []
         var stuck: [(pane: Pane, problem: AccountSwitchProblem)] = []
         var readFrom: Set<String> = []
+        let reads = ClaudeSessionOwner.Reads()
         for other in workspaces.flatMap(\.orderedPanes) where other !== pane {
             // The account its Claude Code reported (not the default-folder guess), and Claude Code itself running on
             // the terminal (not Codex or another program in a pane that once ran Claude Code).
@@ -88,9 +90,10 @@ extension AppController {
             let session = switchableSession(other)
             // The limited pane's account: free, and not signed in to the same Claude account as any of `limited`.
             let target = pane.accountSwitch?.to.flatMap { claudeAccounts.account(named: $0) }
-            if let problem = switchProblem(other, session: session, from: account, target: target, byPerson: false) {
-                other.accountSwitch = AccountSwitch(from: account, to: target?.name, session: session, phase: .offered(problem: problem))
+            if let problem = switchProblem(other, session: session, from: account, target: target, byPerson: false, reads: reads) {
                 stuck.append((other, problem))
+                // It stays; its bar offers what works for its own session (another account, or why there is none).
+                offerAccountSwitch(other, from: account, notify: false, now: now, reads: reads)
             } else if let target {
                 var change = AccountSwitch(from: account, to: target.name, session: session, phase: .waitingForIdle)
                 change.automatic = true
@@ -164,17 +167,35 @@ extension AppController {
         return nil
     }
 
-    /// The next account after `from` a session can move to: free, its directory exists, and not signed in to the
-    /// same Claude account as `from` (that one has the same limit).
-    func nextAccount(after from: String?, now: Date = Date()) -> ClaudeAccount? {
+    /// The account to offer for the pane's session, or to switch it to without a name: the next free one after `from` it
+    /// moves to without a problem, Claude Code's account question included; else the next free one and why not
+    /// (`ClaudeAccounts.toOffer`). Never one signed in to the same Claude account as `from`: that has the same limit.
+    private func accountToOffer(_ pane: Pane, session: AgentSession?, from: String?, now: Date,
+                                reads: ClaudeSessionOwner.Reads) -> (account: ClaudeAccount?, problem: AccountSwitchProblem?) {
         let same = Set(accountsSharingSignIn(with: from).map { $0.name.lowercased() })
-        return ClaudeAccounts.next(after: from, in: claudeAccounts.accounts, now: now) {
-            ClaudeAccounts.configDirExists($0) && !same.contains($0.name.lowercased())
+        let usable: (ClaudeAccount) -> Bool = { ClaudeAccounts.configDirExists($0) && !same.contains($0.name.lowercased()) }
+        let paneProblem = paneSwitchProblem(pane, session: session)
+        guard paneProblem == nil, let session else {
+            return (ClaudeAccounts.next(after: from, in: claudeAccounts.accounts, now: now, usable: usable), paneProblem ?? .noSession)
         }
+        let offer = ClaudeAccounts.toOffer(after: from, in: claudeAccounts.accounts, now: now, usable: usable) {
+            moveProblem(session, target: $0, byPerson: false, reads: reads)
+        }
+        return offer.map { ($0.account, $0.problem) } ?? (nil, .noOtherAccount)
     }
 
     private func switchProblem(_ pane: Pane, session: AgentSession?, from: String?, target: ClaudeAccount?,
-                               byPerson: Bool) -> AccountSwitchProblem? {
+                               byPerson: Bool, reads: ClaudeSessionOwner.Reads = .init()) -> AccountSwitchProblem? {
+        if let problem = paneSwitchProblem(pane, session: session) { return problem }
+        guard let session else { return .noSession }
+        guard let target else { return .noOtherAccount }
+        guard ClaudeAccounts.configDirExists(target) else { return .notSignedIn(account: target.name) }
+        if accountsSharingSignIn(with: from).contains(where: { $0.hasName(target.name) }) { return .sameSignIn(account: target.name) }
+        return moveProblem(session, target: target, byPerson: byPerson, reads: reads)
+    }
+
+    /// Why the pane's session cannot move to any account.
+    private func paneSwitchProblem(_ pane: Pane, session: AgentSession?) -> AccountSwitchProblem? {
         guard pane.ssh == nil else { return .notLocal }
         // A local model's agent (#1121): its conversation must never be resumed on an account.
         guard pane.localModel == nil else { return .localModel }
@@ -183,25 +204,26 @@ extension AppController {
             return .notReporting(configDir: (silent.configDir as NSString).abbreviatingWithTildeInPath)
         }
         guard let session, session.host == nil else { return .noSession }
-        guard let target else { return .noOtherAccount }
-        guard ClaudeAccounts.configDirExists(target) else { return .notSignedIn(account: target.name) }
-        if accountsSharingSignIn(with: from).contains(where: { $0.hasName(target.name) }) { return .sameSignIn(account: target.name) }
+        return nil
+    }
+
+    /// Why `session` cannot move to the account `target`, whose directory exists.
+    private func moveProblem(_ session: AgentSession, target: ClaudeAccount, byPerson: Bool,
+                             reads: ClaudeSessionOwner.Reads) -> AccountSwitchProblem? {
         // Not reachable from the target: sessions are not shared, unless the session has no conversation yet (never
         // prompted, so Claude Code wrote no transcript): then nothing is lost and Claude Code starts anew under the
         // target (`AgentResume.typedCommand`).
         if leavesConversationBehind(session, target: target) { return .notShared(account: target.name) }
-        if !byPerson, wouldAskOwner(session, target: target) { return .ownerQuestion(account: target.name) }
+        if !byPerson, wouldAskOwner(session, target: target, reads: reads) { return .ownerQuestion(account: target.name) }
         return nil
     }
 
     /// Resumed under `target`, Claude Code would stop at "This session belongs to another account": the transcript's
     /// owner (`ClaudeSessionOwner`) is not `target`'s login. False when either is unknown.
-    func wouldAskOwner(_ session: AgentSession, target: ClaudeAccount) -> Bool {
+    func wouldAskOwner(_ session: AgentSession, target: ClaudeAccount, reads: ClaudeSessionOwner.Reads = .init()) -> Bool {
         guard session.agent == .claude, session.host == nil,
-              let path = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir),
-              let owner = ClaudeSessionOwner.owner(transcriptAt: path),
-              let login = ClaudeSessionOwner.login(configDir: target.configDir) else { return false }
-        return owner != login
+              let path = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir) else { return false }
+        return reads.asks(transcript: path, configDir: target.configDir)
     }
 
     /// Why the pane's session cannot move to `name` now (the sidebar's account menu, before it asks): nil when it can.
@@ -219,6 +241,8 @@ extension AppController {
         let pane = try resolvePane(paneID)
         guard pane.kind == .terminal else { throw RPCError.invalidParams("pane \(pane.id) is not a terminal") }
         let from = limitedAccount(of: pane)
+        let session = switchableSession(pane)
+        let reads = ClaudeSessionOwner.Reads()
         let target: ClaudeAccount?
         if let name {
             target = try account(named: name)
@@ -232,14 +256,14 @@ extension AppController {
                 throw RPCError.invalidParams("pane \(pane.id) already uses \(name)")
             }
         } else {
-            target = nextAccount(after: from)
+            // The account a limit's offer names.
+            target = accountToOffer(pane, session: session, from: from, now: Date(), reads: reads).account
         }
         // Resuming: Claude Code (or its account question) is the person's until the session is back (#858).
         if pane.accountSwitch?.isResuming == true {
             throw RPCError.invalidParams("pane \(pane.id) is resuming its session under \(pane.accountSwitch?.to ?? "another account"): answer Claude Code in the pane, or cancel the switch first")
         }
-        let session = switchableSession(pane)
-        if let problem = switchProblem(pane, session: session, from: from, target: target, byPerson: byPerson) {
+        if let problem = switchProblem(pane, session: session, from: from, target: target, byPerson: byPerson, reads: reads) {
             throw RPCError.invalidParams(problem.english)
         }
         guard let target else { throw RPCError.invalidParams(AccountSwitchProblem.noOtherAccount.english) }
@@ -264,6 +288,11 @@ extension AppController {
         guard let change = pane.accountSwitch else { return }
         if let name = change.to, let target = claudeAccounts.account(named: name),
            target.isLimited() || target.signInFailed() {
+            return offerAccountSwitch(pane, from: change.from, notify: false)
+        }
+        // An older notification's button: the offer became "it would ask, choose the account yourself" since. A click on
+        // "Continue with Next Account" is not that choice.
+        if case .offered(.ownerQuestion?) = change.phase {
             return offerAccountSwitch(pane, from: change.from, notify: false)
         }
         do {
@@ -599,7 +628,7 @@ extension AppController {
         case .offered(let problem?) where problem.offersResume:
             banner = AccountSwitchBannerView(state: .offered(text: "\(lead) \(problem.localized)", target: change.to ?? ""))
         case .offered(let problem?):
-            let later = problem == .noOtherAccount ? continueAtResetTime(pane).map { $0.formatted(date: .omitted, time: .shortened) } : nil
+            let later = problem.waitsForReset ? continueAtResetTime(pane).map { $0.formatted(date: .omitted, time: .shortened) } : nil
             banner = AccountSwitchBannerView(state: .problem(text: "\(lead) \(problem.localized)", canShare: problem.needsSharing,
                                                              continueAt: later))
         case .offered(nil):

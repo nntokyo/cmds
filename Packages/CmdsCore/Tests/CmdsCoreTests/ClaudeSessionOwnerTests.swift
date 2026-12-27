@@ -65,6 +65,21 @@ final class ClaudeSessionOwnerTests: XCTestCase {
         XCTAssertNil(pick("owner-default", nil, [a, b]))
         XCTAssertEqual(pick("owner-b", nil, [a, b]), "b")
     }
+
+    /// Whether a resume would stop at the account question; files are read once for all accounts and panes (#1385).
+    func testReadsAskOncePerFile() {
+        var read: [String] = []
+        let logins = ["/a": "owner-a", "/b": "owner-b"]
+        let reads = ClaudeSessionOwner.Reads(owner: { read.append($0); return $0 == "/t1" ? "owner-a" : nil },
+                                             login: { read.append($0); return logins[$0] })
+        for _ in 0..<2 {
+            XCTAssertFalse(reads.asks(transcript: "/t1", configDir: "/a"))
+            XCTAssertTrue(reads.asks(transcript: "/t1", configDir: "/b"))
+            XCTAssertFalse(reads.asks(transcript: "/t1", configDir: "/signed-out"))
+            XCTAssertFalse(reads.asks(transcript: "/no-owner", configDir: "/b"))
+        }
+        XCTAssertEqual(read, ["/t1", "/a", "/b", "/signed-out", "/no-owner"])
+    }
 }
 
 /// An account whose sign-in failed is not picked by switches for 12 hours (#797).

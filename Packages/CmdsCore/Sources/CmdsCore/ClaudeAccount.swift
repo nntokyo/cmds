@@ -266,9 +266,29 @@ public enum ClaudeAccounts {
     /// every other account is limited or missing.
     public static func next(after current: String?, in accounts: [ClaudeAccount], now: Date = Date(),
                             usable: (ClaudeAccount) -> Bool = { configDirExists($0) }) -> ClaudeAccount? {
+        free(after: current, in: accounts, now: now).first(where: usable)
+    }
+
+    /// The accounts `next` chooses from, in its order.
+    private static func free(after current: String?, in accounts: [ClaudeAccount], now: Date) -> [ClaudeAccount] {
         let start = current.flatMap { name in accounts.firstIndex { $0.hasName(name) } }
         let ordered = start.map { Array(accounts[($0 + 1)...] + accounts[..<$0]) } ?? accounts
-        return ordered.first { !$0.isLimited(at: now) && !$0.signInFailed(at: now) && usable($0) }
+        return ordered.filter { !$0.isLimited(at: now) && !$0.signInFailed(at: now) }
+    }
+
+    /// The account to offer (or switch to unasked) after `current` hit its limit (#1385): the first of `next`'s accounts
+    /// the session moves to without a `problem` (a question of Claude Code's, a conversation it cannot reach). When there
+    /// is none, the first one with its problem, to say why; nil when no account is free. `problem` may read files: it is
+    /// asked once per account, and no further than the first without one.
+    public static func toOffer<Problem>(after current: String?, in accounts: [ClaudeAccount], now: Date = Date(),
+                                        usable: (ClaudeAccount) -> Bool = { configDirExists($0) },
+                                        problem: (ClaudeAccount) -> Problem?) -> (account: ClaudeAccount, problem: Problem?)? {
+        var first: (account: ClaudeAccount, problem: Problem?)?
+        for account in free(after: current, in: accounts, now: now) where usable(account) {
+            guard let found = problem(account) else { return (account, nil) }
+            if first == nil { first = (account, found) }
+        }
+        return first
     }
 
     /// `--account auto`: the first account in order without an active limit whose config directory exists (`usable`).
