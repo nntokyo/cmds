@@ -356,7 +356,7 @@ public enum BrowserPasswords {
         /// The page is at another site now.
         case wrongSite
         case noForm
-        /// Several sign-in forms: which one is meant is not known.
+        /// Several sign-in forms, or several fields for the user name: which one is meant is not known.
         case unclear
         /// The page asks for a new password.
         case changePassword
@@ -419,6 +419,26 @@ public enum BrowserPasswords {
         let button = findButton();
         if (!button && !sendable) return { problem: "noButton" };
         if (otherMatter()) return { problem: "otherMatter" };
+        // Without a password field, the user name goes only into the one field for it (#1350).
+        // Read wider than where a user name is looked for: also what the field is called on the page, except for a code.
+        const mayBeUser = (i) => {
+          const says = i.autocomplete || "", names = [i.name, i.id];
+          if (says === "one-time-code") return false;
+          if (/username|email|webauthn/.test(says) || attribute(i, "type") === "email") return true;
+          if (names.some((n) => /^((e-?)?mail([-_]?address)?|user([-_]?(name|id))?|login([-_]?id)?)$/i.test(n))) return true;
+          if (names.some((n) => (/(?<![A-Za-z])otp|Otp|OTP/.test(n) || /captcha|(mail|sms|pass|pin|verif\w*|auth\w*|confirm\w*|security|one.?time)[-_]?code$/i.test(n)) && !/(mail|user|name|login)$/i.test(n))) return false;
+          const called = cmdsPlain([...[...(i.labels || [])].map((l) => l.textContent), cmdsNamedBy(i), attribute(i, "aria-label"), i.placeholder, i.title].join(" "));
+          const code = /(pass|one.?time|verification|security|log.?in|\d.digit) ?code|code (we|sent|from)|(認証|確認|ワンタイム).{0,3}コード|(届いた|届く|送られた|送信した|受信した|受け取った).{0,12}\d ?桁/i.test(called);
+          // "We'll send you a code" stands at the user name, not at the code.
+          if (code && !/\b(send|get|receive|(email|text) you)\b[^.]*\bcode\b|コードを(お)?(送(?!(り|信し)まし)|受け)/i.test(called)) return false;
+          return cmdsNamesUser(i) || names.some((n) => /identifier|^uid$|member.?(id|no|num)/i.test(n))
+            || /user.?(name|id)|\b(user|log.?in|(e-?)?mail|account|member|id)\b|メール|ユーザー|アカウント|ログイン|(会員|お客様).{0,2}番号/i.test(called)
+            || /(?<![A-Za-z])ID(?![A-Za-z])/.test(called);
+        };
+        // Another form with a field and a button that says only that it signs in is the sign-in, whatever its field is called.
+        const unclearUser = () => !pw && (cmdsTextInputs(document).filter(mayBeUser).length > 1
+          || cmdsTextInputs(document).some((i) => i.form && i.form !== form && cmdsButtonsOf(i, i.form).some(cmdsOnlySaysSignIn)));
+        if (unclearUser()) return { problem: "unclear" };
         """#
 
     /// Body for `callAsyncJavaScript` in `worldName` with `origin`: what `signInScript` would press, for the permission sheet
@@ -486,6 +506,7 @@ public enum BrowserPasswords {
         if (button && off(button)) return refuse("notAccepted");
         if (!allowed()) return refuse("notAccepted");
         if (otherMatter()) return refuse("otherMatter");
+        if (unclearUser()) return refuse("unclear"); // a field that came while it was typed
         if (form && !staysHere()) return refuse("otherSite");
         let left = false;
         if (form && pw) {
