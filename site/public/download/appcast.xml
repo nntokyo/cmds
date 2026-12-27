@@ -7,15 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.174.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.174.0</link>
-      <sparkle:version>216</sparkle:version>
-      <sparkle:shortVersionString>0.174.0</sparkle:shortVersionString>
+      <title>cmds 0.174.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.174.1</link>
+      <sparkle:version>217</sparkle:version>
+      <sparkle:shortVersionString>0.174.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 26 Dec 2026 17:54:48 GMT</pubDate>
+      <pubDate>Sun, 27 Dec 2026 00:12:07 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.173.3 からの変更</h2>
+<h2>0.174.0 からの変更</h2>
+<h3>修正</h3>
+<ul>
+<li>ブラウザ：エージェントが保存済みのパスワードでログインするとき（<code>browser_sign_in</code>）の、サインインのフォームの扱いを直しました。</li>
+</ul>
+<h2>0.174.0 で入った変更（0.173.3 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
 <ul>
 <li>ヘルプ › フィードバックを送信…（#1352、⌥⌘/）：壊れているところ、使いづらいところ、ほしい機能を、cmds の中から知らせられます。cmds のリポジトリの公開のイシューになります。だれでも読め、あなたの GitHub アカウント名も表示されます。送る文章は、送る前にすべて表示します。送信には GitHub のアカウントが必要です。GitHub CLI が無いか、サインインしていないときは、ブラウザで続けます。</li>
@@ -174,10 +179,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.174.0/cmds-0.174.0.dmg" length="29471359" type="application/octet-stream" sparkle:edSignature="jLTh4v7AElDH6RSgdl5wU9d99OzZK+rFNeLslf4N7rOr5eiuTeTG8n0AQvIWg1S1lDN2EeYWTaWtD/tuGLwcDw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.174.1/cmds-0.174.1.dmg" length="29471638" type="application/octet-stream" sparkle:edSignature="zFcGyaAQ6z1jn6dw9bUYsN3xp+zuj24PqIvuEjMMD+2U/gB/bn5N0bDDlUL8nzqOq3f9M4pEEL3Rt05ae+3MCw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: +RI7MBLgx34JYptLObQ4Zv0RYioI2eCBPN+M4yQ8BtXxfDtvhCSqhluQaFrQrnVDv+B9rKho/M2lpvZmYfIaAQ==
-length: 25637
+edSignature: WS57TW6gd7cpebcUmiNsnmpAdhUtZB378MKdOdMf1r4q2qVBr/NXryFrWT9T2fhgr92Giypq2Bkcr7FBeMASBg==
+length: 25980
 -->
