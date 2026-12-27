@@ -7,15 +7,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.175.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.175.0</link>
-      <sparkle:version>219</sparkle:version>
-      <sparkle:shortVersionString>0.175.0</sparkle:shortVersionString>
+      <title>cmds 0.176.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.176.0</link>
+      <sparkle:version>220</sparkle:version>
+      <sparkle:shortVersionString>0.176.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 27 Dec 2026 12:32:10 GMT</pubDate>
+      <pubDate>Sun, 27 Dec 2026 18:33:45 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.174.2 からの変更</h2>
+<h2>0.175.0 からの変更</h2>
+<h3>追加</h3>
+<ul>
+<li>エージェント用の道具（MCP、#1385）：エージェントが、見てほしいペインを通知で知らせられます（<code>notify_user</code> の <code>show_pane</code>）。通知には、頼んだエージェントのワークスペース名と、見てほしいペインのワークスペース名と ID が出ます。あなたが通知を押したときだけ、そのペインを表示します。</li>
+<li>コマンド（#1385）：<code>cmds focus --pane P</code> を、<code>cmds focus P</code> と同じように使えます。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>Claude のアカウント（#1385）：上限になったとき、会話をそのまま続けられるアカウントを勧めます。次の空いているアカウントで Claude Code が「This session belongs to another account」と確認してくる場合や、そのアカウントと会話を共有していない場合は、続けられる別のアカウントを探します。どれも続けられないときは、理由を示します。理由が Claude Code の確認なら、上限のリセット後に続けることもできます。<code>--to</code> を付けない <code>cmds accounts switch</code> も、同じ選び方をします。</li>
+<li>Claude のアカウント（#1385）：設定の「アカウントが上限に達したら自動で切り替える」で移る先は、これまでどおり、次の空いているアカウントだけです。そのアカウントで続けられないときは、自動ではほかのアカウントへ移らず、続けられるアカウントか、続けられない理由を示します。</li>
+<li>Claude のアカウント（#1385）：上限の通知のボタンは、通知に名前が出ているアカウントでだけ続けます。その後で勧めるアカウントが変わっていれば、切り替えずに、ペインのバーに新しい提案を出します。</li>
+<li>並べて表示（#1385）：「すべてのワークスペースを並べて表示」にしているときに、名前の変更、移動、グループの変更や折りたたみで、別のワークスペースに変わってキー入力もそちらへ移ることがなくなりました。サイドバーの行が変わったことで別のワークスペースに移るのは、あなたが絞り込みに文字を入力したときだけです。</li>
+<li>サイドバー（#1385）：絞り込みに入力している間に、並べて表示で表示中のワークスペースが絞り込みに合わなくなったり、ペインやワークスペースがほかの所から閉じられたりしても、キー入力は絞り込みに残ります。これまでは、続きの文字がターミナルに入っていました。</li>
+<li>並べて表示（#1385）：並べた 2 つのワークスペースのうち 1 つを閉じると、残りの 1 つを表示します。画面に出ていなかったワークスペースに変わることはありません。</li>
+</ul>
+<h2>0.175.0 で入った変更（0.174.2 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
 <ul>
 <li>エージェント用の道具（MCP、#1384）：<code>move_workspace</code> でサイドバーのワークスペースを並べ替え、<code>rename_workspace</code> で名前を変えられます。ワークスペースの整理を頼まれたエージェントが使います。名前を変えるとスケジュールが対象のワークスペースを見つけられなくなる場合は、変えずに断ります。</li>
@@ -114,7 +129,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.174.2</h2>
+<h2>Changes since 0.175.0</h2>
+<h3>Added</h3>
+<ul>
+<li>MCP: an agent can point you to another pane (<code>show_pane</code> of <code>notify_user</code>). The notification names the asking agent's workspace and says which pane to look at (its workspace and id). Only your click on it shows that pane (#1385).</li>
+<li>Command line: <code>cmds focus --pane P</code> works like <code>cmds focus P</code> (#1385).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Claude accounts: when the next free account cannot go on with the conversation without a question ("This session belongs to another account"), or cannot reach it, cmds offers a later account that can. When none can, it says why. If the reason is that question, it also offers to continue when the limit resets. <code>cmds accounts switch</code> without <code>--to</code> chooses the same way (#1385).</li>
+<li>Claude accounts: <strong>Switch automatically</strong> still moves only to the next free account. It never passes one over by itself: when the session cannot go on there, you get an offer of another account or the reason (#1385).</li>
+<li>Claude accounts: the limit notification's button continues only with the account that the notification named. When the offer has changed since, the pane's bar shows the new one (#1385).</li>
+<li>Tiled view: with all workspaces side by side, renaming, moving, grouping or collapsing no longer switches you to another workspace, nor moves the keyboard there. Of the changes to the sidebar's rows, only text you type into its filter does (#1385).</li>
+<li>Sidebar: while you type in the filter, the keyboard stays there when the shown workspace no longer matches in the tiled view, or when a pane or workspace is closed from elsewhere. Before, the next letters went into a terminal (#1385).</li>
+<li>Tiled view: closing one of two tiled workspaces shows the other one, not one that was not on screen (#1385).</li>
+</ul>
+<h2>Changes that came with 0.175.0 (if you update from 0.174.2 or earlier, read these too)</h2>
 <h3>Added</h3>
 <ul>
 <li>MCP: <code>move_workspace</code> and <code>rename_workspace</code> move a workspace in the sidebar and rename it, for agents that put your workspaces in order when you ask. A rename that would make a schedule miss its workspace is refused (#1384).</li>
@@ -214,10 +244,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.175.0/cmds-0.175.0.dmg" length="29532084" type="application/octet-stream" sparkle:edSignature="PPAUcHoiBOqqaIFoHkhqHKCv6tItr0bzpQOQtRk3gqMWCc5d7gvGTlZYRJMtIi4+Gph+w12S8WY5e6Mm9WWsCg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.176.0/cmds-0.176.0.dmg" length="29579408" type="application/octet-stream" sparkle:edSignature="ylWZXpO+MMNXFxKq/dwRTHZBqlrWWKTeW7cvGBSw3C0GRSCiiPDKiCrnc4n37QxaW01sVd8D2Yj590b3+ysJBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: er4yR59VT/rGZqrS/2vaEQQ4+H43QwaY8zOGIYqLGLHtDf+GsoG06J3lQZznm+ybKVwh21Br+cpAY29RITAnCg==
-length: 30017
+edSignature: YQxB6GWjayTQ0bVLo8luhvaGnCrjdS+/i3WJB/e/P9qhvT4GvohObmfB/uOzjIgkg5zKQuUwW/9YljZaFo66DA==
+length: 35163
 -->
