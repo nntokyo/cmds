@@ -68,8 +68,8 @@ extension CLI {
                 details: """
                     up/down acts like Workspace › Move Workspace Up/Down (⌃⌥⌘↑/↓): inside a group it swaps with the
                     next workspace and past the group's edge it leaves the group; a workspace without a group steps over
-                    a whole group. A position keeps the workspace's group (its members stay together). --group moves a
-                    whole group one step.
+                    a whole group. A position between two workspaces of a group joins that group; beside its own group
+                    a workspace stays in it, elsewhere it leaves it. --group moves a whole group one step.
                     """,
                 options: ["group"]) { ctx in
             try ctx.args.expectPositionals(1...2, usage: "cmds move [workspace] up|down|<position>")

@@ -167,22 +167,22 @@ final class MCPServer {
     }
 
     /// The workspace a tool changes: the one given, else ours. Always one that exists: the app takes the workspace the
-    /// user has selected when a request names none (#1384). `count`: how many there are.
-    private func targetWorkspace(_ arguments: JSONValue) throws -> (workspace: WorkspaceInfo, count: Int) {
-        if let given = arguments["workspace"], given != .null, given.stringValue == nil {
-            throw ToolError(message: "workspace must be an id such as w1")
-        }
+    /// user has selected when a request names none (#1384). `list`: all of them.
+    private func targetWorkspace(_ arguments: JSONValue) throws -> (workspace: WorkspaceInfo, list: [WorkspaceInfo]) {
         let list = try workspaces()
-        guard let id = trimmed(arguments, "workspace") ?? currentWorkspaceID(pane: envPane, started: envWorkspace, workspaces: { list }) else {
+        guard let id = try optionalText(arguments, "workspace") ?? currentWorkspaceID(pane: envPane, started: envWorkspace, workspaces: { list }) else {
             throw ToolError(message: "no workspace given and yours is not known")
         }
         guard let workspace = list.first(where: { $0.id == id }) else { throw ToolError(message: WorkspaceInfo.notFound(id, in: list)) }
-        return (workspace, list.count)
+        return (workspace, list)
     }
 
-    /// An optional string argument without spaces around it; nil when absent or empty.
-    private func trimmed(_ arguments: JSONValue, _ key: String) -> String? {
-        nonEmpty(arguments[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines))
+    /// An optional string argument without spaces around it; nil when absent, null or empty. Anything else is an error:
+    /// a filter must not turn into the whole list, nor a workspace into ours.
+    private func optionalText(_ arguments: JSONValue, _ key: String) throws -> String? {
+        guard let given = arguments[key], given != .null else { return nil }
+        guard let text = given.stringValue else { throw ToolError(message: "\(key) must be a text") }
+        return nonEmpty(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// Reads messages until stdin closes, answering one at a time. Lines are read on their own thread meanwhile, so
@@ -656,10 +656,16 @@ final class MCPServer {
                                                notification: result["notification"]?.stringValue))]
         case "list_schedules":
             let list = try decode(try call("schedule.list", [:], Self.requestTimeout), as: ScheduleList.self, what: "schedule list")
-            let pane = trimmed(arguments, "pane"), group = trimmed(arguments, "group")
+            let pane = try optionalText(arguments, "pane"), group = try optionalText(arguments, "group")
+            var all = false
+            switch arguments["all"] {
+            case nil, .null?: break
+            case .bool(let value)?: all = value
+            default: throw ToolError(message: "all must be true or false")
+            }
             let filter = pane == nil && group == nil ? nil
                 : try ScheduleFilter(pane: pane, group: group, workspaces: try workspaces(), schedules: list.schedules)
-            return [Self.text(Self.schedulesText(list, all: arguments["all"]?.boolValue ?? false, filter: filter))]
+            return [Self.text(Self.schedulesText(list, all: all, filter: filter))]
         case "propose_schedule":
             guard case .array(let raw)? = arguments["options"], !raw.isEmpty else {
                 throw ToolError(message: "options must list the words of `cmds schedule add`, e.g. [\"--name\", \"Nightly\", \"--every\", \"daily\", \"--time\", \"02:00\", \"--start\", \"~/src/app\"]")
@@ -682,7 +688,7 @@ final class MCPServer {
         case "list_workspaces":
             let list = try workspaces()
             var shown = list
-            if let group = trimmed(arguments, "group") {
+            if let group = try optionalText(arguments, "group") {
                 shown = list.filter { $0.group == group }
                 guard !shown.isEmpty else { throw Self.unknownGroup(group, known: Self.groupNames(list)) }
             }
@@ -731,17 +737,29 @@ final class MCPServer {
             guard var place = CLI.movePlace(raw) else {
                 throw ToolError(message: "to must be up, down or a position (1 = top)")
             }
-            let (workspace, count) = try targetWorkspace(arguments)
-            if case .number(let index)?? = place["index"] { place["index"] = .number(min(index, Double(count - 1))) }
+            let (workspace, list) = try targetWorkspace(arguments)
+            if let given = place["index"]??.doubleValue {
+                let index = Int(min(given, Double(list.count - 1)))
+                if let problem = Self.moveProblem(workspace.id, to: index, in: list) { throw ToolError(message: problem) }
+                place["index"] = .number(Double(index))
+            }
             let result = try call("workspace.move", place.merging(["workspace": .string(workspace.id)]) { $1 }, Self.requestTimeout)
             return [Self.text(Self.movedText(workspace.id, before: workspace, after: (try? result.decode([WorkspaceInfo].self)) ?? []))]
         case "rename_workspace":
             let title = try Self.workspaceTitle(try argument(arguments, "title", allowEmpty: true))
             let (workspace, _) = try targetWorkspace(arguments)
+            // An app that cannot list schedules (an older one) has none to protect.
+            let schedules = try? call("schedule.list", [:], Self.requestTimeout).decode(ScheduleList.self)
+            if let schedules, let problem = Self.renameProblem(from: workspace.title, to: nonEmpty(title), schedules: schedules) {
+                throw ToolError(message: problem)
+            }
             _ = try call("workspace.rename", ["id": .string(workspace.id), "title": .string(title)], Self.requestTimeout)
             if !title.isEmpty { return [Self.text("\(workspace.id) is now titled \(title).")] }
+            // The automatic name is known only now: a schedule that names it is told, not prevented.
             let automatic = (try? workspaces())?.first { $0.id == workspace.id }?.title
-            return [Self.text("\(workspace.id) has its automatic name again" + (automatic.map { ": \(AgentOverviewInfo.oneLine($0, 80))" } ?? "") + ".")]
+            let named = automatic.flatMap { name in schedules.flatMap { Self.scheduleNaming(name, in: $0) } }
+            return [Self.text("\(workspace.id) has its automatic name again" + (automatic.map { ": \(AgentOverviewInfo.oneLine($0, 80))" } ?? "") + "."
+                + (named.map { " Schedule \($0.schedule.id) types into the workspace with this title: tell the user." } ?? ""))]
         case "track_issue":
             // Only with the skill on: the user chose to let agents write to their repositories' issues.
             guard try loadSkills().contains(where: { $0.name == "issue-tracking" }) else {

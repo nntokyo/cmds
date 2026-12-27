@@ -2,17 +2,18 @@ import CmdsCore
 import Foundation
 
 // What MCP list_workspaces, list_schedules, move_workspace and rename_workspace say (#1384): pure functions over the
-// app's answers. Titles, folders and accounts come from other panes: always on one line, so none can fake another line.
+// app's answers. Titles, folders, branches, accounts, hosts and names are chosen elsewhere: always on one line and quoted
+// when they are not one plain word (`word`, `quoted`), after what cmds itself knows, so none can pass for another field.
 extension MCPServer {
     // MARK: list_workspaces
 
-    /// A heading per group, then one line per workspace with its terminal panes:
+    /// A heading per group, then one line per workspace: id, state, terminal panes, then after `|` title, folder and branch:
     ///
-    ///     {Shop} collapsed
-    ///     w1 API ~/src/api main working p1 claude/work t1a2b3c4d, p2 (yours)
+    ///     collapsed {Shop}
+    ///     w1 (yours) working p1 claude/work t1a2b3c4d !, p2|API ~/src/api main
     ///
     /// `{}` heads workspaces without a group that follow a group. The state is the workspace's (`agent.overview`); `!`
-    /// marks the panes whose ring is lit where there are several to choose from.
+    /// marks a pane whose ring is lit.
     static func workspacesText(_ workspaces: [WorkspaceInfo], overview: AgentOverviewInfo?, own: String?) -> String {
         guard !workspaces.isEmpty else { return "No workspaces." }
         let states = Dictionary((overview?.workspaces ?? []).map { ($0.id, $0.state) }, uniquingKeysWith: { first, _ in first })
@@ -21,39 +22,49 @@ extension MCPServer {
         for workspace in workspaces {
             if workspace.group != heading {
                 heading = workspace.group
-                lines.append("{\(line(workspace.group ?? "", 60))}" + (workspace.groupCollapsed == true ? " collapsed" : ""))
+                lines.append((workspace.groupCollapsed == true ? "collapsed " : "") + "{\(line(workspace.group ?? "", 60))}")
             }
-            var text = "\(workspace.id) \(line(workspace.title, 80))"
-            if let host = workspace.remoteHost { text += " ssh \(line(host))" }
-            if let folder = workspace.workingDirectory { text += " \(line(workspace.remoteHost == nil ? Format.abbreviate(folder) : folder))" }
-            if let branch = workspace.gitBranch { text += " \(line(branch))" }
+            var parts = [workspace.id]
+            if workspace.id == own { parts.append("(yours)") }
+            if workspace.selected { parts.append("(shown)") }
+            if let state = states[workspace.id] { parts.append(AgentOverviewInfo.stateWords(state)) }
             let terminals = workspace.panes.filter { $0.kind == .terminal }
-            let details = [states[workspace.id].map(AgentOverviewInfo.stateWords),
-                           terminals.isEmpty ? nil : terminals.map {
-                               paneText($0, workspaceHost: workspace.remoteHost, marksAttention: terminals.count > 1)
-                           }.joined(separator: ", ")].compactMap { $0 }
-            if !details.isEmpty { text += " " + details.joined(separator: " ") }
-            if workspace.selected { text += " (shown)" }
-            if workspace.id == own { text += " (yours)" }
-            lines.append(text)
+            if !terminals.isEmpty { parts.append(terminals.map(paneText).joined(separator: ", ")) }
+            var outside = [word(workspace.title, 80)]
+            if let folder = workspace.workingDirectory {
+                outside.append(word(workspace.remoteHost.map { "\($0):\(folder)" } ?? Format.abbreviate(folder)))
+            }
+            if let branch = workspace.gitBranch { outside.append(word(branch)) }
+            lines.append(parts.joined(separator: " ") + "|" + outside.joined(separator: " "))
         }
         return lines.joined(separator: "\n")
     }
 
-    /// `p1 claude/work t1a2b3c4d`; a pane without an agent: its id (and its SSH host when the workspace's line lacks it).
-    private static func paneText(_ pane: PaneInfo, workspaceHost: String?, marksAttention: Bool) -> String {
+    /// `p1 claude/work t1a2b3c4d !`, `p7 ssh box`.
+    private static func paneText(_ pane: PaneInfo) -> String {
         var text = pane.id
-        if let host = pane.remote?.host, host != workspaceHost { text += " ssh \(line(host))" }
+        if let host = pane.remote?.host { text += " ssh \(word(host))" }
         if let agent = pane.agent?.agent {
             text += " \(agent == .other ? "agent" : agent.rawValue)"
-            if let model = pane.localModel { text += "/local:\(line(model))" } else if let account = pane.account { text += "/\(line(account))" }
-            if let tag = pane.tag { text += " \(tag)" }
+            if let model = pane.localModel { text += "/local:\(word(model))" } else if let account = pane.account { text += "/\(word(account))" }
         }
-        if marksAttention, pane.attention { text += " !" }
+        if let tag = pane.tag { text += " \(tag)" }
+        if pane.attention { text += " !" }
         return text
     }
 
     private static func line(_ text: String, _ limit: Int = 1000) -> String { AgentOverviewInfo.oneLine(text, limit) }
+
+    /// `"text"` on one line; a quote in it becomes `'`, so the text cannot end early.
+    private static func quoted(_ text: String, _ limit: Int = 1000) -> String {
+        "\"" + line(text, limit).replacingOccurrences(of: "\"", with: "'") + "\""
+    }
+
+    /// Bare when it is one plain word (a path, branch, host or account mostly is), else `quoted`.
+    private static func word(_ text: String, _ limit: Int = 1000) -> String {
+        let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-~@:/+#=%"))
+        return !text.isEmpty && text.count <= limit && text.unicodeScalars.allSatisfy(plain.contains) ? text : quoted(text, limit)
+    }
 
     /// The groups' names in sidebar order.
     static func groupNames(_ workspaces: [WorkspaceInfo]) -> [String] {
@@ -103,9 +114,9 @@ extension MCPServer {
             guard let group else { return true }
             if Self.startedGroup(entry.schedule.action) == group { return true }
             let members = workspaces.filter { $0.group == group }
-            // By title also when the title names no single pane now: the schedule is still about that workspace.
+            // By title also when that workspace has no terminal to type into now.
             if case .sendText(let send) = entry.schedule.action, case .workspace(let title) = send.target,
-               members.contains(where: { Self.normalized($0.title) == Self.normalized(title) }) { return true }
+               members.contains(where: { ScheduleTarget.sameTitle($0.title, title) }) { return true }
             return members.flatMap(\.panes).contains { targets(entry, $0) }
         }
 
@@ -118,14 +129,17 @@ extension MCPServer {
                 if let tag = action.paneTag, tag == pane.tag { return true }
                 return !action.ownPaneOnly && pane.agent?.sessionID == action.sessionID
             case .sendText(let action):
-                if let target = entry.targetPane { return target == pane.id }
-                let candidates = workspaces.flatMap { workspace in
-                    workspace.panes.map {
-                        ScheduleTarget.Candidate(paneID: $0.id, workspaceID: workspace.id, workspaceTitle: workspace.title, tag: $0.tag,
-                                                 isLocalTerminal: $0.kind == .terminal && $0.remote == nil)
+                // Also one of several a title may mean: such a schedule does not run, which matters for each of them.
+                if entry.targetPane == pane.id { return true }
+                guard pane.remote == nil else { return false }
+                switch action.target {
+                case .tag(let tag): return tag == pane.tag
+                case .pane(let id): return id == pane.id
+                case .workspace(let title):
+                    return workspaces.contains { workspace in
+                        ScheduleTarget.sameTitle(workspace.title, title) && workspace.panes.contains { $0.id == pane.id }
                     }
                 }
-                return ScheduleTarget.resolve(action.target, in: candidates) == .pane(pane.id)
             }
         }
 
@@ -133,12 +147,11 @@ extension MCPServer {
             if case .startWorkspace(let start) = action { return start.group }
             return nil
         }
-
-        /// As `ScheduleTarget` compares titles.
-        private static func normalized(_ title: String) -> String { title.trimmingCharacters(in: .whitespaces).lowercased() }
     }
 
-    /// The schedules that are on or running now (`all`: every one), one line each, then how many off ones were left out.
+    /// The schedules that are on or running now (`all`: every one), one line each, then how many off ones were left out
+    /// (with those that need a look), and how many the filter left out that are on and have a problem: one whose pane is
+    /// gone belongs to no pane or group.
     static func schedulesText(_ list: ScheduleList, all: Bool, filter: ScheduleFilter? = nil, now: Date = Date(),
                               timeZone: TimeZone = .current) -> String {
         var lines = list.readOnly ? ["read only: the schedule files were written by a newer cmds or could not be read"] : []
@@ -151,31 +164,102 @@ extension MCPServer {
         let words = filter?.words ?? ""
         let off = matching.count - shown.count
         if off > 0 {
-            let problems = matching.filter { !$0.schedule.enabled && $0.activeRun == nil && $0.problem != nil }.count
+            let hidden = matching.filter { !$0.schedule.enabled && $0.activeRun == nil }
+            let problems = hidden.filter { $0.problem != nil }.count
+            let notes = (problems > 0 ? ["\(problems) with a problem"] : [])
+                + [ScheduleRunState.failed, .skipped, .missed].compactMap { state in
+                    let count = hidden.filter { $0.problem == nil && $0.lastRun?.state == state }.count
+                    return count > 0 ? "\(count) \(state.rawValue)" : nil
+                }
             lines.append((shown.isEmpty ? "No schedules are on\(words). \(off)" : "\(off) more") + (off == 1 ? " is off" : " are off")
-                + (problems > 0 ? " (\(problems) with a problem)" : "") + "; all: true lists \(off == 1 ? "it" : "them").")
+                + (notes.isEmpty ? "" : " (\(notes.joined(separator: ", ")))") + "; all: true lists \(off == 1 ? "it" : "them").")
         } else if matching.isEmpty {
             lines.append("No schedules\(words).")
+        }
+        if let filter {
+            let missed = list.schedules.filter { $0.schedule.enabled && $0.problem != nil && !filter.matches($0) }.count
+            if missed > 0 {
+                lines.append("\(missed) more that " + (missed == 1 ? "is on has a problem" : "are on have a problem")
+                    + "; call without group and pane to see \(missed == 1 ? "it" : "them").")
+            }
         }
         return lines.joined(separator: "\n")
     }
 
-    /// `Format.schedules`' line without the padding, "on", and the next time of a single run (it is the trigger's).
+    /// As `Format.schedules`' line, without the padding, "on", and the next time of a single run (it is the trigger's):
+    /// first what cmds knows, then the name and the action.
+    ///
+    ///     s1a2b3c4d weekdays 09:00  next 2026-12-28 09:00  last succeeded 2 h ago  "Tests" → send to the agent in pane t1a2b3c4d: "go on"
     private static func scheduleLine(_ entry: ScheduleListEntry, now: Date, timeZone: TimeZone) -> String {
-        let schedule = entry.schedule
-        var text = "\(schedule.id) \(line(schedule.name, 24))\(schedule.enabled ? "" : " (off)")  "
-            + "\(Format.scheduleWhen(schedule, timeZone: timeZone)) → \(Format.scheduleAction(schedule.action))"
-        if let run = entry.activeRun {
-            text += "  [running: \(run.state.rawValue) \(run.id)]"
-        } else if let next = entry.nextFireAt, schedule.enabled, schedule.trigger != .once(at: next) {
-            text += "  next \(Format.scheduleTime(next, timeZone: timeZone))"
+        var schedule = entry.schedule
+        if case .limitReset(let account, let delay, let repeats) = schedule.trigger {
+            schedule.trigger = .limitReset(account: word(account), delay: delay, repeats: repeats)
         }
-        if let last = entry.lastRun { text += "  last \(last.state.rawValue) \(AgentResume.relative(last.lastActivityAt, now: now))" }
-        if let problem = entry.problem { text += "  ! \(problem)" }
-        return line(text, .max)
+        var parts = ["\(schedule.id)\(schedule.enabled ? "" : " (off)") \(Format.scheduleWhen(schedule, timeZone: timeZone))"]
+        if let run = entry.activeRun {
+            parts.append("[running: \(run.state.rawValue) \(run.id)]")
+        } else if let next = entry.nextFireAt, schedule.enabled, schedule.trigger != .once(at: next) {
+            parts.append("next \(Format.scheduleTime(next, timeZone: timeZone))")
+        }
+        if let last = entry.lastRun { parts.append("last \(last.state.rawValue) \(AgentResume.relative(last.lastActivityAt, now: now))") }
+        if let problem = entry.problem { parts.append("! \(quoted(problem))") }
+        parts.append("\(quoted(schedule.name, 24)) → \(actionText(schedule.action))")
+        return parts.joined(separator: "  ")
+    }
+
+    /// `Format.scheduleAction` with the target before the text, and every free text quoted.
+    private static func actionText(_ action: ScheduleAction) -> String {
+        switch action {
+        case .startWorkspace(let start):
+            return "start \(word(Format.abbreviate(start.cwd)))" + (start.account.map { " (\(word($0)))" } ?? "")
+                + (start.command.map { ": \(quoted($0, 80))" + (start.prompt != nil ? " + prompt" : "") } ?? "")
+        case .continueSession(let session):
+            return "continue \(session.agent == .codex ? "Codex " : "")session \(word(String(session.sessionID.prefix(8))))"
+                + (session.account.map { " (\(word($0)))" } ?? "") + ": \(quoted(session.prompt, 24))"
+        case .sendText(let send):
+            let target: String
+            switch send.target {
+            case .tag(let pane), .pane(let pane): target = "pane \(word(pane))"
+            case .workspace(let title): target = "workspace \(quoted(title, 80))"
+            }
+            return "send to the \(send.to.rawValue) in \(target): \(quoted(send.text, 24))"
+        }
+    }
+
+    // MARK: rename_workspace
+
+    /// The first schedule that is on (or running) and types into the workspace with this title, compared as its run does.
+    static func scheduleNaming(_ title: String, in list: ScheduleList) -> ScheduleListEntry? {
+        list.schedules.first { entry in
+            guard entry.schedule.enabled || entry.activeRun != nil, case .sendText(let send) = entry.schedule.action,
+                  case .workspace(let target) = send.target else { return false }
+            return ScheduleTarget.sameTitle(target, title)
+        }
+    }
+
+    /// Why renaming `old` to `new` (nil: the automatic name, not known yet) would make a schedule miss its pane or find
+    /// another one.
+    static func renameProblem(from old: String, to new: String?, schedules: ScheduleList) -> String? {
+        if let new, ScheduleTarget.sameTitle(old, new) { return nil }
+        for title in [old, new].compactMap({ $0 }) {
+            guard let entry = scheduleNaming(title, in: schedules), case .sendText(let send) = entry.schedule.action,
+                  case .workspace(let target) = send.target else { continue }
+            return "not renamed: schedule \(entry.schedule.id) types into the workspace titled \(quoted(target, 80)); "
+                + "the user can rename it in cmds or change the schedule"
+        }
+        return nil
     }
 
     // MARK: move_workspace
+
+    /// Why `id` must not go to `index`: it would join a collapsed group. Its row would disappear, and in the tiled view
+    /// the app would then select another workspace. Moving by one step never joins a group (`WorkspaceGrouping.step`).
+    static func moveProblem(_ id: String, to index: Int, in list: [WorkspaceInfo]) -> String? {
+        let groupOf = Dictionary(list.compactMap { workspace in workspace.group.map { (workspace.id, $0) } }) { first, _ in first }
+        guard let joined = WorkspaceGrouping.move(id, to: index, order: list.map(\.id), groupOf: groupOf).groupOf[id],
+              joined != groupOf[id], list.contains(where: { $0.group == joined && $0.groupCollapsed == true }) else { return nil }
+        return "position \(index + 1) is inside the collapsed group \(line(joined, 60)), which would hide \(id): choose another position"
+    }
 
     /// Where `id` is in `after` (the app's answer), and what became of its group.
     static func movedText(_ id: String, before: WorkspaceInfo, after: [WorkspaceInfo]) -> String {

@@ -67,6 +67,9 @@ public enum ScheduleTarget {
         }
     }
 
+    /// Whether a schedule's workspace title means a workspace titled `other`.
+    public static func sameTitle(_ title: String, _ other: String) -> Bool { normalized(title) == normalized(other) }
+
     private static func normalized(_ title: String) -> String {
         title.trimmingCharacters(in: .whitespaces).lowercased()
     }
