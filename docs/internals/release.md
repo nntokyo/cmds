@@ -118,8 +118,9 @@ notifications. Check them on the signed build before publishing it.
 > DMG's own ticket; only `build-dmg.sh` does, when it notarizes the DMG with the profile.
 > Notarizing only the app is on purpose (#1324). On 2026-12-28, the DMG of 0.176.0 was downloaded with a browser pane of
 > cmds and marked `com.apple.quarantine`; macOS 27.4 opened it without a warning. `spctl` still rejects that DMG as
-> "Unnotarized Developer ID". This was tried on one Mac, which already had cmds installed; starting the app from the DMG
-> was not part of the test. If macOS ever warns about the DMG, notarize it too: the Xcode account cannot (`xcodebuild`
+> "Unnotarized Developer ID". This was tried on one Mac, which already had cmds installed; a Mac without cmds, and starting
+> the app from the DMG, are not tested. Look at it again when someone reports a warning or a DMG that does not open, or
+> with a new major macOS. If macOS warns, notarize the DMG too: the Xcode account cannot (`xcodebuild`
 > takes an archive only), and `notarytool` needs credentials of its own. Create the `cmds-notary` profile (above) once,
 > then submit the signed DMG with `notarytool submit … --wait` and staple it, as `build-dmg.sh` does (not tried yet with
 > a DMG made this way). `build-dmg.sh` itself staples only the DMG, not the app inside.
