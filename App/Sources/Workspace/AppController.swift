@@ -210,6 +210,8 @@ final class AppController {
     var tileZoomedWorkspaceID: String?
     /// Divider positions per tiling set and grid shape (`tileRatiosKey`).
     var tileRatios: [String: TileRatios] = [:]
+    /// How often agents point the user to a pane (#1385).
+    var panePointers = PanePointer.Limit()
     /// The last chosen set (View › Tile Selected Workspaces brings it back).
     var lastTileSelection: [String] = []
     /// Workspace ids in sidebar order with its filter applied (set by the window); nil = all workspaces.
@@ -1418,6 +1420,28 @@ final class AppController {
         let request = UNNotificationRequest(identifier: "cmds.\(pane.id).\(UUID().uuidString)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
+
+    /// The notification of an agent that points the user to `target` (#1385): its click shows that pane, as any
+    /// notification's shows its own; shown while cmds is in front too (`pointerKey`, AppDelegate).
+    func postPointer(to target: Pane, title: String, subtitle: String, body: String) {
+        #if DEBUG
+        if debugCapturesNotifications {
+            debugNotifications.append(["title": .string(title), "subtitle": .string(subtitle), "body": .string(body),
+                                       "pane": .string(target.id)])
+            return
+        }
+        #endif
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.subtitle = subtitle
+        content.body = body
+        content.sound = .default
+        content.userInfo = ["paneID": target.id, Self.pointerKey: true]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "cmds.\(target.id).\(UUID().uuidString)",
+                                                                     content: content, trigger: nil))
+    }
+
+    nonisolated static let pointerKey = "pointsToPane"
 
     func resolveWorkspace(_ id: String?) throws -> Workspace {
         if let id {

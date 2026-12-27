@@ -404,7 +404,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        // The ring and sidebar already show it while the app is frontmost; a schedule's notice has no pane to show it.
-        completionHandler(notification.request.content.userInfo["schedules"] as? Bool == true ? [.banner, .sound] : [])
+        // The ring and sidebar already show it while the app is frontmost; a schedule's notice has no pane to show it, and
+        // an agent that points to another pane (#1385) has no other way there.
+        let info = notification.request.content.userInfo
+        let shown = info["schedules"] as? Bool == true || info[AppController.pointerKey] as? Bool == true
+        completionHandler(shown ? [.banner, .sound] : [])
     }
 }

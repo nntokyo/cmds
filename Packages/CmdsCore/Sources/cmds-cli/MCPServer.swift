@@ -87,14 +87,37 @@ final class MCPServer {
         case "notNeeded": told = "Told the user (sidebar; they are looking at cmds, so no notification was needed)"
         default: told = "Told the user (sidebar, notification)"
         }
-        let reply: String
-        switch spoken {
-        case "queued": reply = told + " and the assistant reads it out."
-        case "tooSoon": reply = told + "; not read out: your workspace had a message read out less than 30 s ago."
-        case "queueFull": reply = told + "; not read out: several messages are already waiting to be read out."
-        default: reply = told + "."
-        }
+        let reply = told + spokenWords(spoken)
         return notification == "off" ? reply + " If it is urgent and they may be away, say so in your reply as well." : reply
+    }
+
+    /// The end of notify_user's answer: whether the assistant reads the message out.
+    private static func spokenWords(_ spoken: String?) -> String {
+        switch spoken {
+        case "queued": return " and the assistant reads it out."
+        case "tooSoon": return "; not read out: your workspace had a message read out less than 30 s ago."
+        case "queueFull": return "; not read out: several messages are already waiting to be read out."
+        default: return "."
+        }
+    }
+
+    /// notify_user's answer with `show_pane` (#1385). `shows`: the pane a click on the notification shows, as the app
+    /// says it; nil from an older app, which ignored it: its notification opens the agent's own pane.
+    static func pointerReply(wanted: String, shows: String?, spoken: String?, notification: String?) -> String {
+        guard let shows else {
+            return notifyReply(spoken: spoken, notification: notification)
+                + " But this cmds is an older version that cannot point to another pane: a click on the notification opens "
+                + "your pane, not \(wanted). Tell the user in your reply which pane to look at."
+        }
+        switch notification {
+        case "off":
+            return "Told the user in the cmds window (the sidebar names \(shows)), but no notification appeared on the Mac: "
+                + "cmds's notifications are turned off in macOS System Settings" + spokenWords(spoken)
+                + " Name the pane in your reply as well."
+        case "notNeeded": return "Told the user (sidebar; they are in \(shows) already)" + spokenWords(spoken)
+        default:
+            return "Told the user (sidebar, notification: a click on it shows \(shows), nothing is selected before)" + spokenWords(spoken)
+        }
     }
 
     /// notify_user: characters of a message at most.
@@ -659,9 +682,16 @@ final class MCPServer {
                     throw ToolError(message: error.description)
                 }
             }
+            let show = try optionalText(arguments, "show_pane")
+            if let show {
+                guard envPane != nil else { throw ToolError(message: "show_pane works only from a cmds terminal: the notification names your workspace") }
+                params["show"] = .string(show)
+            }
             let result = try newMethod("agent.notify_user") { try call("agent.notify_user", params, Self.requestTimeout) }
-            return [Self.text(Self.notifyReply(spoken: result["spoken"]?.stringValue,
-                                               notification: result["notification"]?.stringValue))]
+            let spoken = result["spoken"]?.stringValue, notification = result["notification"]?.stringValue
+            guard let show else { return [Self.text(Self.notifyReply(spoken: spoken, notification: notification))] }
+            return [Self.text(Self.pointerReply(wanted: show, shows: result["shows"]?.stringValue, spoken: spoken,
+                                                notification: notification))]
         case "list_schedules":
             let list = try decode(try call("schedule.list", [:], Self.requestTimeout), as: ScheduleList.self, what: "schedule list")
             let pane = try optionalText(arguments, "pane"), group = try optionalText(arguments, "group")

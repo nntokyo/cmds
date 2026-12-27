@@ -25347,6 +25347,50 @@
         }
       }
     },
+    "An agent in “%@” asks you to look at a pane" : {
+      "comment" : "notification title (#1385)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」のエージェントが、ペインを見るよう求めています"
+          }
+        }
+      }
+    },
+    "Look at “%@” (%@): “%@”" : {
+      "comment" : "sidebar text: an agent points the user to another pane (#1385); its workspace, its id, the agent's words",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」（%2$@）を見てください：「%3$@」"
+          }
+        }
+      }
+    },
+    "The agent says: “%@”" : {
+      "comment" : "notification body: the words of the agent that asks (#1385)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントの言葉：「%@」"
+          }
+        }
+      }
+    },
+    "“%@” (%@): click to show it" : {
+      "comment" : "notification subtitle: the workspace and id of the pane a click shows (#1385)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」（%2$@）：クリックで表示"
+          }
+        }
+      }
+    },
     "An agent in %@ says: %@" : {
       "comment" : "assistant: a message an agent sent the user (notify_user), read out with its workspace's name (#551)",
       "localizations" : {
