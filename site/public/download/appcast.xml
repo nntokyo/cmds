@@ -7,18 +7,23 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.174.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.174.1</link>
-      <sparkle:version>217</sparkle:version>
-      <sparkle:shortVersionString>0.174.1</sparkle:shortVersionString>
+      <title>cmds 0.174.2</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.174.2</link>
+      <sparkle:version>218</sparkle:version>
+      <sparkle:shortVersionString>0.174.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 27 Dec 2026 00:12:07 GMT</pubDate>
+      <pubDate>Sun, 27 Dec 2026 06:31:50 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.174.0 からの変更</h2>
+<h2>0.174.1 からの変更</h2>
 <h3>修正</h3>
 <ul>
-<li>ブラウザ：エージェントが保存済みのパスワードでログインするとき（<code>browser_sign_in</code>）の、サインインのフォームの扱いを直しました。</li>
+<li>ブラウザ：エージェントが保存済みのパスワードでログインするとき（<code>browser_sign_in</code>）に、入力するページの選び方を直しました（#1350）。</li>
+</ul>
+<h2>0.174.1 で入った変更（0.174.0 以前から更新する方は、こちらもご覧ください）</h2>
+<h3>修正</h3>
+<ul>
+<li>ブラウザ：エージェントが保存済みのパスワードでログインするとき（<code>browser_sign_in</code>）の、サインインのフォームの扱いを直しました。0.173.2 での修正の後も、0.174.0 までの版では、エージェントが保存済みのパスワードでログインする機能（<code>browser_sign_in</code>）をまれなつくりのページで使うと、パスワードがページのアドレス（URL）に入って送られるおそれがありました。0.174.1 で直しました。ページのアドレスに自分のパスワードが入っているのを見た場合は、そのサイトと、同じパスワードを使っているほかのサイトのパスワードを変えてください。</li>
 </ul>
 <h2>0.174.0 で入った変更（0.173.3 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
@@ -99,7 +104,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.173.3</h2>
+<h2>Changes since 0.174.1</h2>
+<h3>Fixed</h3>
+<ul>
+<li>Browser: which pages an agent's sign-in with a saved password (<code>browser_sign_in</code>) fills in (#1350).</li>
+</ul>
+<h2>Changes that came with 0.174.1 (if you update from 0.174.0 or earlier, read these too)</h2>
+<h3>Fixed</h3>
+<ul>
+<li>Browser: the way an agent's sign-in with a saved password (<code>browser_sign_in</code>) handles a page's form.</li>
+</ul>
+<h2>Changes that came with 0.174.0 (if you update from 0.173.3 or earlier, read these too)</h2>
 <h3>Added</h3>
 <ul>
 <li>Help › Send Feedback… (#1352, ⌥⌘/): tell us from inside cmds what is broken, hard to use or missing. It becomes a public issue in cmds' repository: anybody can read it, and it shows the name of your GitHub account. You see the whole text before it is sent. You need a GitHub account. If the GitHub CLI is missing or not signed in, you continue in your browser.</li>
@@ -179,10 +194,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.174.1/cmds-0.174.1.dmg" length="29471638" type="application/octet-stream" sparkle:edSignature="zFcGyaAQ6z1jn6dw9bUYsN3xp+zuj24PqIvuEjMMD+2U/gB/bn5N0bDDlUL8nzqOq3f9M4pEEL3Rt05ae+3MCw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.174.2/cmds-0.174.2.dmg" length="29511161" type="application/octet-stream" sparkle:edSignature="IFF336X1jhcliTMxEy/zBXva9vI4oW6Vg1T//YCucgQz8ISt1/NGYLC5eJE9WPnqHFv0goeg9aIR4lXnhE2fAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: WS57TW6gd7cpebcUmiNsnmpAdhUtZB378MKdOdMf1r4q2qVBr/NXryFrWT9T2fhgr92Giypq2Bkcr7FBeMASBg==
-length: 25980
+edSignature: AKvCAX0+k7N0S12kWp9njHOFzI2vkr+cY+YKjgfZGQVwt7TGzafdD3E72gvQJYcg0RjE8D2PqXT7t47Nkz5SDw==
+length: 27384
 -->
