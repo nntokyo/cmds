@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- MCP: an agent can point you to another pane. `notify_user` takes `show_pane`: the notification names the asking agent's
+  workspace and the pane, and only your click on it shows that pane (#1385).
+- `cmds focus --pane P` works like `cmds focus P` (#1385).
+
+### Fixed
+
+- Claude accounts: at a limit cmds offers the next free account that takes the conversation without a question. It no longer asks
+  "Continue with …?" when Claude Code would stop with "This session belongs to another account"; it says so, and offers to
+  continue when the limit resets (#1385).
+- Tiled view: with all workspaces side by side, a rename, a move, a group or a collapsed group no longer takes the keyboard to
+  another workspace. Only what you type into the sidebar's filter does (#1385).
+
 ## [0.175.0] - 2026-12-27
 Mac only; no iPhone/iPad release.
 
