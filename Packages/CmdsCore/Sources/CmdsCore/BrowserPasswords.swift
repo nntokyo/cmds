@@ -494,7 +494,7 @@ public enum BrowserPasswords {
           // that did not take it, it is not sent. As a second guard it would go as POST.
           for (const [el, name] of [[form, "method"], [button, "formmethod"]]) {
             if (!el || (name === "formmethod" && !el.hasAttribute(name))) continue;
-            if (!["post", "dialog"].includes((attribute(el, name) || "get").trim().toLowerCase())) {
+            if (!["post", "dialog"].includes((attribute(el, name) || "get").toLowerCase())) {
               left = true;
               methods.push([el, name, attribute(el, name)]);
               Element.prototype.setAttribute.call(el, name, "post");

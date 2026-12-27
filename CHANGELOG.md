@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.174.1] - 2026-12-27
+Mac only; no iPhone/iPad release.
+
+### Fixed
+
+- Browser: the way an agent's sign-in with a saved password (`browser_sign_in`) handles a page's form.
+
 ## [0.174.0] - 2026-12-27
 Mac only; no iPhone/iPad release.
 
