@@ -308,9 +308,11 @@ extension AppController {
         // Offered because it worked, and since then signed in to another Claude account, or (chosen in place of another
         // account) signed out.
         if let session = switchableSession(pane), let target = claudeAccounts.account(named: named) {
-            let resume = ClaudeSessionOwner.Reads().resume(session, configDir: target.configDir)
-            if resume == .asks && !change.isInProgress || resume == .unknownLogin && change.skippedOthers {
-                return offerAccountSwitch(pane, from: change.from, notify: false)
+            switch ClaudeSessionOwner.afterPress(change.pressed, resume: ClaudeSessionOwner.Reads().resume(session, configDir: target.configDir),
+                                                 skippedOthers: change.skippedOthers) {
+            case .goesOn: break
+            case .offersAgain: return offerAccountSwitch(pane, from: change.from, notify: false)
+            case .leaves: return
             }
         }
         do {
@@ -514,8 +516,8 @@ extension AppController {
                 stopAccountSwitch(pane, change, problem: .ownerQuestion(account: target.name))
                 return
             case .unknownLogin where change.skippedOthers:
-                // Chosen in place of another account because it worked, and signed out since: the offer is worked out again.
-                offerAccountSwitch(pane, from: change.from, notify: change.automatic, now: now)
+                // Chosen by `cmds accounts switch` in place of another account because it worked, and signed out since.
+                stopAccountSwitch(pane, change, problem: .notSignedIn(account: target.name))
                 return
             case .unknownLogin, .continues:
                 break

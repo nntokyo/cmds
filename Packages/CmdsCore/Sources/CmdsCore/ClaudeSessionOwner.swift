@@ -52,6 +52,37 @@ public enum ClaudeSessionOwner {
         case unknownLogin
     }
 
+    /// What a press on "Continue with …" was made on (`afterPress`).
+    public enum Pressed: Sendable {
+        /// An offer.
+        case offer
+        /// The offer to resume again after Claude Code exited at its account question, or did not come back: the person
+        /// has seen the question and chose the account.
+        case resumeAgain
+        /// A switch under way (an older notification's button).
+        case underWay
+    }
+
+    public enum AfterPress: Equatable, Sendable {
+        case goesOn
+        /// The account does not take the session any more as it was offered: the offer is worked out again.
+        case offersAgain
+        /// The switch under way stays as it was asked for: it checks the account itself before it quits Claude Code.
+        case leaves
+    }
+
+    /// What a press on the button that names an account does, when the session would now resume there as `resume` says
+    /// (the account was signed in to another login or signed out since). `skippedOthers`: it was offered in place of
+    /// another account (`ClaudeAccounts.Offer`) (#1385).
+    public static func afterPress(_ pressed: Pressed, resume: Resume, skippedOthers: Bool) -> AfterPress {
+        guard resume == .asks || (resume == .unknownLogin && skippedOthers) else { return .goesOn }
+        switch pressed {
+        case .offer: return .offersAgain
+        case .resumeAgain: return .goesOn
+        case .underWay: return .leaves
+        }
+    }
+
     /// The files that say whether a session can go on under an account: directory listings, a transcript's owner, the
     /// accounts' logins. Each is read once, when first needed: one of these is made for one offer (or one round over
     /// several panes, #1385), never kept.

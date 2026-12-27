@@ -1388,7 +1388,8 @@ final class AppController {
         focusedPane?.focus()
     }
 
-    /// The keys are in the console at the right of the window (#1118), where a person types to an agent.
+    /// The keys are in the console at the right of the window (#1118), where a person types to an agent, or in the
+    /// sidebar's filter (#1385).
     var typingOutsidePanes: Bool {
         guard let main = window?.windowController as? MainWindowController else { return false }
         return main.console.hasKeyboard || main.sidebar.filterHasKeyboard

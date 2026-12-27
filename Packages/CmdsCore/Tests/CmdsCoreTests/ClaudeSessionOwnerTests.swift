@@ -97,6 +97,25 @@ final class ClaudeSessionOwnerTests: XCTestCase {
                        ["id /a/.claude.json", "id /b/.claude.json", "id /signed-out/.claude.json", "id /a2/.claude.json"])
     }
 
+    /// A press on "Continue with …" when the account changed since it was offered (#1385).
+    func testAfterPress() {
+        func after(_ pressed: ClaudeSessionOwner.Pressed, _ resume: ClaudeSessionOwner.Resume, skipped: Bool = false) -> ClaudeSessionOwner.AfterPress {
+            ClaudeSessionOwner.afterPress(pressed, resume: resume, skippedOthers: skipped)
+        }
+        for pressed in [ClaudeSessionOwner.Pressed.offer, .resumeAgain, .underWay] {
+            XCTAssertEqual(after(pressed, .continues, skipped: true), .goesOn)
+            // The very next account with an API key: as always.
+            XCTAssertEqual(after(pressed, .unknownLogin), .goesOn)
+        }
+        XCTAssertEqual(after(.offer, .asks), .offersAgain)
+        XCTAssertEqual(after(.offer, .unknownLogin, skipped: true), .offersAgain)
+        // After Exit at the question, the bar's Continue resumes under the same account again.
+        XCTAssertEqual(after(.resumeAgain, .asks), .goesOn)
+        XCTAssertEqual(after(.resumeAgain, .unknownLogin, skipped: true), .goesOn)
+        XCTAssertEqual(after(.underWay, .asks), .leaves)
+        XCTAssertEqual(after(.underWay, .unknownLogin, skipped: true), .leaves)
+    }
+
     /// The same with files: a session nobody prompted yet leaves nothing behind.
     func testReadsFromFiles() {
         let reads = ClaudeSessionOwner.Reads(home: home)

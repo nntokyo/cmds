@@ -381,8 +381,10 @@ extension APIServer {
         case "debug.account_continue":
             // Tests only: a press on the button of a limit's notification that named `account` (none: one of an older
             // cmds). `to`: the account the pane's offer or switch names after it. `press` false: only that (#1385).
+            // `declined`: first, the pane's offer becomes the one after Exit at Claude Code's account question.
             let pane = try controller.resolvePane(try params.required("pane"))
             let named = try params.string("account")
+            if try params.bool("declined") ?? false { pane.accountSwitch?.phase = .offered(problem: .resumeDeclined) }
             if try params.bool("press") ?? true { controller.continueAccountSwitch(pane, named: named) }
             var problem: AccountSwitchProblem?
             if case .offered(let why)? = pane.accountSwitch?.phase { problem = why }

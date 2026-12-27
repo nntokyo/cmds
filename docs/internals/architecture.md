@@ -465,7 +465,8 @@ Code: `CmdsCore/ClaudeAccount.swift` (accounts, rules, `claude-accounts.json`), 
   login, problem) and stops at the first that works; an unknown login counts only for the very next account. `skippedOthers`:
   one was passed over, so it is offered, never switched to automatically. `ClaudeSessionOwner.Reads` reads each directory
   listing, transcript and `.claude.json` once per offer or round (main thread). The notification carries the account it names
-  (`AppController.accountKey`); `continueAccountSwitch(_:named:)` offers again when that is not the one offered now.
+  (`AppController.accountKey`); `continueAccountSwitch(_:named:)` offers again when that is not the one offered now,
+  or when its login changed since (`ClaudeSessionOwner.afterPress`).
 - **Limits**: the metadata scan (2 s, 6 s while quiet and unseen) calls `scanClaudeLimits`: the visible text of local
   panes running Claude Code (read again only when it may have changed, `ScreenReadCache`, see
   [terminal-engine.md](terminal-engine.md#the-boundary-that-already-exists)) goes through `ClaudeLimitDetector.detect` (last 40 lines, a line must start with a limit message); `agent.report`

@@ -77,6 +77,13 @@ struct AccountSwitch {
         return false
     }
 
+    /// What a press on the button that names `to` is made on.
+    var pressed: ClaudeSessionOwner.Pressed {
+        if isInProgress { return .underWay }
+        if case .offered(let problem?) = phase, problem.offersResume { return .resumeAgain }
+        return .offer
+    }
+
     var saved: Saved? {
         guard case .resuming(let since) = phase, let to else { return nil }
         return Saved(from: from, to: to, since: since, automatic: automatic ? true : nil)
@@ -96,7 +103,8 @@ enum AccountSwitchProblem: Equatable {
     case notShared(account: String)
     /// `account` is signed in to the same Claude account as the pane's: the limit is the same one.
     case sameSignIn(account: String)
-    /// `account`'s config directory does not exist yet: nobody signed in there.
+    /// `account`'s config directory does not exist yet (nobody signed in there), or it signed out while a switch to it
+    /// waited.
     case notSignedIn(account: String)
     case didNotQuit
     /// macOS did not tell whether Claude Code quit (#1312).
@@ -113,7 +121,6 @@ enum AccountSwitchProblem: Equatable {
     /// on one.
     case localModel
 
-    /// Sharing the sessions (Settings › Claude Accounts) would solve it.
     /// The resume can be asked for again from the banner (Continue).
     var offersResume: Bool { self == .resumeDeclined || self == .resumeDidNotComeBack }
 
@@ -124,6 +131,7 @@ enum AccountSwitchProblem: Equatable {
         return self == .noOtherAccount
     }
 
+    /// Sharing the sessions (Settings › Claude Accounts) would solve it.
     var needsSharing: Bool {
         if case .notShared = self { return true }
         return false
@@ -138,7 +146,7 @@ enum AccountSwitchProblem: Equatable {
         case .noOtherAccount: return "every other account has hit its limit (or there is no other account)"
         case .notShared(let account): return "the session's transcript is not reachable from account \(account): share sessions first (cmds accounts share)"
         case .sameSignIn(let account): return "account \(account) is signed in to the same Claude account, so it has the same limit (sign it in to another one: cmds accounts login \(account))"
-        case .notSignedIn(let account): return "account \(account) is not signed in yet (its config directory does not exist): cmds accounts login \(account)"
+        case .notSignedIn(let account): return "account \(account) is not signed in: cmds accounts login \(account)"
         case .quitUnknown: return "macOS did not tell in time whether Claude Code quit; look at the pane, then run cmds accounts switch again"
         case .didNotQuit: return "Claude Code did not quit (Ctrl-C); quit it yourself and run cmds accounts switch again"
         case .resumeDeclined: return "Claude Code exited before continuing the session (Exit or Change login at its account question); switch again to resume it"
