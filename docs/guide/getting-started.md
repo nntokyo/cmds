@@ -5,8 +5,8 @@
 
 ## Install
 
-Download the notarized DMG from [cmds.n-n.tokyo](https://cmds.n-n.tokyo/) (Apple silicon Mac, macOS 14 or later), or
-build from source as described in the [README](../../README.md#build-from-source).
+Download the DMG from [cmds.n-n.tokyo](https://cmds.n-n.tokyo/) (Apple silicon Mac, macOS 14 or later), or
+build from source as described in the [README](../../README.md#build-from-source). The app in the DMG is notarized by Apple.
 
 1. Drag `cmds.app` to `/Applications` (or `~/Applications`) and open it from there. Keep it in one place:
    macOS ties the firewall and notification permissions to the app's path and signature.

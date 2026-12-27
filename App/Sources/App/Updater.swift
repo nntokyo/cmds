@@ -4,7 +4,7 @@ import Security
 import Sparkle
 
 /// Automatic updates (Sparkle; docs/internals/release.md#automatic-updates): a daily background check of the
-/// EdDSA-signed appcast on cmds.n-n.tokyo; an update (the notarized DMG of the GitHub release, EdDSA-signed too) is
+/// EdDSA-signed appcast on cmds.n-n.tokyo; an update (the DMG of the GitHub release with the notarized app, EdDSA-signed too) is
 /// downloaded in the background and installed when cmds quits, or right away from cmds › Check for Updates….
 /// The two switches live in cmds › Settings… › Updates.
 ///

@@ -1,7 +1,7 @@
 # Versioning, signing and release builds
 
 > How versions are numbered, how the apps are signed (hardened runtime, entitlements), and how to cut a release:
-> signed and notarized DMG, website, GitHub release; the companion's App Store builds.
+> signed DMG with the notarized app, website, GitHub release; the companion's App Store builds.
 
 ## Versions
 
@@ -106,12 +106,24 @@ notifications. Check them on the signed build before publishing it.
 
 ### Mac app
 
-> Without a `cmds-notary` profile (0.1.0 was cut this way), notarize through the Xcode account instead:
+> Without a `cmds-notary` profile (0.1.0 and at least 0.171.2 to 0.176.0 were cut this way), notarize through the Xcode
+> account instead:
 > `xcodebuild archive -scheme CmdsApp -configuration Release -archivePath build/release/cmds.xcarchive`, then
 > `xcodebuild -exportArchive` with ExportOptions `method=developer-id`, `destination=upload`, `teamID=LY354RVYHA`,
 > then repeat `xcodebuild -exportNotarizedApp -archivePath … -exportPath build/release/notarized` until it succeeds
 > (stapled app). Build the DMG from that app as `build-dmg.sh` does and sign it with the Developer ID SHA-1 that does
 > not prompt for keychain access; the app inside is notarized and stapled, the DMG itself is signed only.
+> Apple's own check agrees: `syspolicy_check distribution` passed the app of 0.176.0 and reported "Notary Ticket
+> Missing" for the DMG of 0.175.0. `make-appcast.sh` refuses a DMG whose app is not notarized, but does not look at the
+> DMG's own ticket; only `build-dmg.sh` does, when it notarizes the DMG with the profile.
+> Notarizing only the app is on purpose (#1324). On 2026-12-28, the DMG of 0.176.0 was downloaded with a browser pane of
+> cmds and marked `com.apple.quarantine`; macOS 27.4 opened it without a warning. `spctl` still rejects that DMG as
+> "Unnotarized Developer ID". This was tried on one Mac, which already had cmds installed; a Mac without cmds, and starting
+> the app from the DMG, are not tested. Look at it again when someone reports a warning or a DMG that does not open, or
+> with a new major macOS. If macOS warns, notarize the DMG too: the Xcode account cannot (`xcodebuild`
+> takes an archive only), and `notarytool` needs credentials of its own. Create the `cmds-notary` profile (above) once,
+> then submit the signed DMG with `notarytool submit … --wait` and staple it, as `build-dmg.sh` does (not tried yet with
+> a DMG made this way). `build-dmg.sh` itself staples only the DMG, not the app inside.
 > Before removing the archive, keep its dSYMs: `scripts/release/keep-dsyms.sh X.Y.Z build/release/cmds.xcarchive`
 > (`build/dsyms/X.Y.Z/`, never deleted; hang reports of that release are symbolicated with them, #714).
 
@@ -135,9 +147,11 @@ notifications. Check them on the signed build before publishing it.
    - creates `build/release/cmds-X.Y.Z.dmg` (the app and an `Applications` link) and signs it,
    - submits it with `xcrun notarytool submit --keychain-profile cmds-notary --wait`, staples the ticket and checks
      it with `stapler validate` and `spctl`,
-   - writes `site/public/download/SHA256SUMS` and `latest.json` (version, size, SHA-256, the GitHub download URL).
+   - writes `site/public/download/SHA256SUMS` and `latest.json` (version, size, SHA-256, the GitHub download URL;
+     its `notarized` is about the app, not the DMG).
    `--skip-notarize` stops after the signed DMG (for testing; not for publishing).
-6. Smoke-test the stapled DMG on a Mac: open it, drag cmds to Applications, start it. Gatekeeper must not warn.
+6. Smoke-test the DMG on a Mac: open it, drag cmds to Applications, start it. Gatekeeper must not warn.
+   (A DMG built on this Mac is not quarantined, so this does not show what a browser download does; see the note above.)
    Check terminal, browser, preview, sync with a phone, notifications, Install Command Line Tool…, and that
    cmds › Check for Updates… is enabled.
 7. `scripts/release/make-appcast.sh build/release/cmds-X.Y.Z.dmg [notes.html]` writes and signs
@@ -161,7 +175,7 @@ The Mac app updates itself with [Sparkle](https://sparkle-project.org) 2 (`App/S
 Info.plist keys are in `project.yml`).
 
 - **Feed**: `https://cmds.n-n.tokyo/download/appcast.xml`, committed as `site/public/download/appcast.xml` and cached
-  for 5 minutes. One item, the latest release; its enclosure is the notarized DMG of the GitHub release. Sparkle
+  for 5 minutes. One item, the latest release; its enclosure is the DMG of the GitHub release. Sparkle
   compares `CFBundleVersion`, so every Mac release needs a higher `CURRENT_PROJECT_VERSION`.
 - **Keys**: EdDSA. The private key is in the login keychain (Sparkle's `generate_keys --account cmds`) and exported to
   `~/.keys/cmds-sparkle-ed25519` (mode 600). Keep a backup outside this Mac: without the key no update can reach the
