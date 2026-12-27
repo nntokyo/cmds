@@ -11,7 +11,7 @@ final class SessionCookieCopyTests: XCTestCase {
     }
 
     private func copy(_ reason: SessionCookieCopy.Reason = .update, names: [String] = ["sid"], created: Date? = nil,
-                      earlier: [SessionCookieCopy.Identity: Date] = [:]) -> SessionCookieCopy {
+                      earlier: [SessionCookieCopy.Identity: [SessionCookieCopy.Kept]] = [:]) -> SessionCookieCopy {
         SessionCookieCopy(header: .init(reason: reason, build: "205", created: created ?? start),
                           found: names.map { (identity($0), Data("secret-\($0)".utf8)) }, earlier: earlier)
     }
@@ -72,13 +72,13 @@ final class SessionCookieCopyTests: XCTestCase {
 
     /// However often cmds restarts, a cookie is kept for 7 days from the first copy on; another one starts anew.
     func testNoCookieIsKeptWithoutAnEnd() throws {
-        var earlier: [SessionCookieCopy.Identity: Date] = [:]
+        var earlier: [SessionCookieCopy.Identity: [SessionCookieCopy.Kept]] = [:]
         var now = start
         for day in 0..<7 {
             now = start + Double(day) * 86400
             let kept = try copy(.quit, created: now, earlier: earlier).usable(now: now + 60, build: "205", keepsAfterQuit: true)
             XCTAssertEqual(kept.map(\.firstKept), [start], "day \(day)")
-            earlier = Dictionary(uniqueKeysWithValues: kept.map { ($0.identity, $0.firstKept) })
+            earlier = Dictionary(uniqueKeysWithValues: kept.map { ($0.identity, [.init($0)]) })
         }
         now = start + 7 * 86400
         let last = copy(.quit, names: ["sid", "new"], created: now, earlier: earlier)
@@ -174,6 +174,60 @@ final class SessionCookieCopyTests: XCTestCase {
     func testDatedCookiesAreLeftToWebKit() throws {
         let dated = try cookie("dated", ["Expires": Date(timeIntervalSinceNow: 86400), "Secure": "TRUE"])
         XCTAssertEqual(SessionCookieCopy.found(in: [dated], store: nil).count, 0)
+    }
+
+    /// The copy written on `day` with these values, when the cookies of `before` were put back at the launch before.
+    private func copy(day: Double, _ values: [String: String], after before: SessionCookieCopy? = nil) throws -> SessionCookieCopy {
+        let cookies = try values.map { name, value in
+            try XCTUnwrap(HTTPCookie(properties: [.name: name, .value: value, .domain: "example.com", .path: "/", .discard: "TRUE"]))
+        }
+        return SessionCookieCopy(header: .init(reason: .quit, build: "205", created: start + day * 86400),
+                                 found: SessionCookieCopy.found(in: cookies, store: nil),
+                                 earlier: Self.kept(before))
+    }
+
+    private static func kept(_ before: SessionCookieCopy?) -> [SessionCookieCopy.Identity: [SessionCookieCopy.Kept]] {
+        Dictionary(grouping: before?.cookies ?? [], by: \.identity).mapValues { $0.map { .init($0) } }
+    }
+
+    /// Signing in again gives the cookie another value: its 7 days start anew (#1349).
+    func testASignInRenewedStartsItsTimeAnew() throws {
+        let first = try copy(day: 0, ["sid": "a"])
+        let renewed = try copy(day: 6, ["sid": "b"], after: first)
+        XCTAssertEqual(try copy(day: 8, ["sid": "b"], after: renewed).cookies.map(\.firstKept), [start + 6 * 86400])
+        XCTAssertEqual(try copy(day: 13, ["sid": "b"], after: renewed).cookies, [], "7 days after it was renewed")
+        XCTAssertEqual(try copy(day: 7, ["sid": "a"], after: try copy(day: 6, ["sid": "a"], after: first)).cookies, [], "never changed")
+    }
+
+    /// With only some cookies renewed, the oldest value still ends the whole site, and only while it is there (#1338, #1349).
+    func testASiteEndsWithItsOldestValue() throws {
+        let first = try copy(day: 0, ["sid": "a", "seen": "x"])
+        let renewed = try copy(day: 6, ["sid": "b", "seen": "x"], after: first)
+        XCTAssertEqual(renewed.cookies.count, 2)
+        XCTAssertEqual(try copy(day: 7, ["sid": "b", "seen": "x"], after: renewed).cookies, [])
+        XCTAssertEqual(try copy(day: 7, ["sid": "b"], after: renewed).cookies.map(\.firstKept), [start + 6 * 86400], "the old one is gone")
+        XCTAssertEqual(try copy(day: 7, ["sid": "b", "seen": "y"], after: renewed).cookies.count, 2, "all renewed")
+    }
+
+    /// A partitioned cookie is there once for each embedding site, with one name: each value has its own time.
+    func testEachPartOfACookieEndsWithItsOwnValue() throws {
+        func copy(day: Double, _ values: [String], after before: SessionCookieCopy? = nil) throws -> SessionCookieCopy {
+            SessionCookieCopy(header: .init(reason: .quit, build: "205", created: start + day * 86400),
+                              found: SessionCookieCopy.found(in: try values.map { try cookie("p", ["Discard": "TRUE", "Value": $0]) }, store: nil),
+                              earlier: Self.kept(before))
+        }
+        for order in [["a", "b"], ["b", "a"]] {
+            let first = try copy(day: 0, order)
+            let changed = try copy(day: 4, order.map { $0 == "b" ? "b2" : $0 }, after: first)
+            XCTAssertEqual(changed.cookies.count, 2)
+            XCTAssertEqual(try copy(day: 7, order.map { $0 == "b" ? "b3" : $0 }, after: changed).cookies, [], "the one that never changed ends the site")
+        }
+    }
+
+    /// A clock set back: no time lies after the copy itself.
+    func testNoTimeIsLaterThanTheCopy() throws {
+        let first = try copy(day: 1, ["sid": "a"])
+        XCTAssertEqual(try copy(day: 0.5, ["sid": "a"], after: first).cookies.map(\.firstKept), [start + 0.5 * 86400])
     }
 
     /// A copy an older version wrote, with a time for each cookie: a site still ends as a whole.

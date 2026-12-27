@@ -399,10 +399,10 @@ private extension BrowserPasswords.SignInProblem {
         case .unclear: "the page has more than one sign-in form, or more than one field for the user name; nothing was sent. The user signs in here"
         case .changePassword: "the page asks for a new password; nothing was filled in. The user has to do this"
         case .otherAccount: "the page is for another user name than the one chosen; nothing was filled in"
-        case .otherSite: "the form sends the password to another site; nothing was sent. The user signs in here"
+        case .otherSite: "the form sends the password to another site; cmds did not send it. The page's own script may have sent something: look at the page before anything else. The user signs in here"
         case .noButton: "no button that clearly signs in was found; nothing was sent. The user signs in here"
         case .notAccepted: "the page did not take the values (its button stayed off, or the page changed); nothing was sent"
-        case .otherMatter: "the page seems to be about deleting, paying or changing something, and its button does not say that it signs in; nothing was sent. The user does this here"
+        case .otherMatter: "the page seems to be about deleting, paying or changing something, and it has no button that says only that it signs in (\"Sign in to continue\" says more); nothing was sent. The user does this here"
         case .notReady: "cmds stopped the form, which would have put the password in the page's address. The page's own script may have sent the sign-in: look at the page before anything else"
         }
     }

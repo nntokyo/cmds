@@ -270,7 +270,7 @@ extension FilesPane {
 
     /// ⌘V copies the files on the pasteboard into the shown folder; ⌥⌘V moves them.
     func paste(move: Bool) {
-        guard let sources = Self.locations(.general), !sources.isEmpty else { return NSSound.beep() }
+        guard let sources = Self.locations(.forPaste), !sources.isEmpty else { return NSSound.beep() }
         copyOrMoveHere(sources, move: move)
     }
 

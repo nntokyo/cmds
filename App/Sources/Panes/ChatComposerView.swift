@@ -1,5 +1,6 @@
 import AppKit
 import CmdsCore
+import CmdsPasteboard
 
 /// The bottom of the chat view (#593): the message box with Send and Stop, and the agent's question as buttons when
 /// its CLI asks one. What it sends goes to the agent's CLI in the terminal below (`AppController.chatSend`), as if
@@ -899,7 +900,7 @@ extension ChatComposerView {
 final class ComposerTextView: NSTextView {
     var onAttach: (([String]) -> Void)?
 
-    override func paste(_ sender: Any?) { paste(from: .general, sender: sender) }
+    override func paste(_ sender: Any?) { paste(from: .forPaste, sender: sender) }
 
     /// A paste from `board` (the general pasteboard; a private one in tests, so they never touch the clipboard).
     func paste(from board: NSPasteboard, sender: Any?) {
@@ -928,8 +929,8 @@ final class ComposerTextView: NSTextView {
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if item.action == #selector(paste(_:)) {
-            let board = NSPasteboard.general
-            return isEditable && (board.string(forType: .string) != nil || Self.filePaths(on: board) != nil || Self.imageData(on: board) != nil)
+            let board = NSPasteboard.forPaste
+            return isEditable && (PasteboardOffer.hasText(board) || PasteboardOffer.hasFiles(board) || PasteboardOffer.hasImage(board))
         }
         return super.validateUserInterfaceItem(item)
     }

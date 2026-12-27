@@ -446,6 +446,15 @@ final class APIServer {
                 let pane = try params.string("pane"), title = try params.string("title")
                 let body: String = try params.required("body"), level = try notificationLevel(params)
                 let speak = try params.bool("speak") ?? true, show = try params.string("show")
+                // Pointing the user to another pane (#1385) is for the agent in `pane` itself.
+                if show != nil, let pane {
+                    _ = try controller.resolvePane(pane)  // unknown or closed: says so
+                    guard callerPane(pane, connection) != nil else {
+                        throw RPCError.invalidParams("nothing was shown: cmds could not confirm that this call comes from a program in "
+                            + "pane \(pane)'s own terminal (it never can inside tmux, screen or zellij). Tell the user in your reply "
+                            + "which pane to look at")
+                    }
+                }
                 Task { @MainActor in
                     let bannersOff = await NotificationPermission.shared.bannersOff()
                     await respond(id, to: connection) {

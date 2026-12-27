@@ -33,8 +33,8 @@ final class SessionCookies {
     /// Whether web pages may load.
     private(set) var isReady = false
     private var waiting: [() -> Void] = []
-    /// When the cookies put back at this launch were first kept.
-    private var firstKept: [SessionCookieCopy.Identity: Date] = [:]
+    /// The cookies put back at this launch: since when they are kept, and a digest of their value.
+    private var kept: [SessionCookieCopy.Identity: [SessionCookieCopy.Kept]] = [:]
     /// cmds is ending and waits for the copy.
     private(set) var isSaving = false
     private var quitFinished: (() -> Void)?
@@ -96,7 +96,7 @@ final class SessionCookies {
             guard values.count == site.count, let store = BrowserProfiles.openStore(withID: site[0].identity.store) else { continue }
             // All of a site at once, with no wait between them: so the time limit cannot let a page load, or website data be
             // deleted, with half of them put back (#1338). WebKit does what is asked of it later, a load or a deletion, after them.
-            for cookie in site { firstKept[cookie.identity] = cookie.firstKept }
+            for cookie in site { kept[cookie.identity, default: []].append(.init(cookie)) }
             await withCheckedContinuation { (all: CheckedContinuation<Void, Never>) in
                 let group = DispatchGroup()
                 for value in values {
@@ -173,7 +173,7 @@ final class SessionCookies {
         guard quitFinished != nil else { return }
         guard let (id, store) = stores.first else {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-            let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: firstKept)
+            let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: kept)
             let vault = vault
             let left = SessionCookieCopy.siteCount(found.map(\.identity)) - SessionCookieCopy.siteCount(copy.cookies.map(\.identity))
             DispatchQueue.global(qos: .userInitiated).async {

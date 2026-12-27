@@ -1,5 +1,6 @@
 import AppKit
 import CmdsCore
+import CmdsPasteboard
 
 /// The own engine's view (stage 4): shows the images `VTScreenRenderer` makes of the screen, and sends keys and input
 /// methods to the session.
@@ -1200,7 +1201,7 @@ extension VTTerminalView: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(copy(_:)): !closed && !(session.selectionText() ?? "").isEmpty
-        case #selector(paste(_:)), #selector(pasteAsPlainText(_:)): !closed && (session.reportsPastes || TerminalPasteboard.text(.general) != nil)
+        case #selector(paste(_:)), #selector(pasteAsPlainText(_:)): !closed && (session.reportsPastes || PasteboardOffer.hasFiles(.forPaste) || PasteboardOffer.hasText(.forPaste))
         case #selector(selectAll(_:)): !closed
         default: true
         }

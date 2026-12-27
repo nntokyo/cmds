@@ -1,5 +1,6 @@
 import AppKit
 import CmdsCore
+import CmdsPasteboard
 
 /// The list of a files pane: keys (FilesTableView), cells, sorting, type-to-select, rename in place, drag and drop.
 extension FilesPane: NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
@@ -450,7 +451,9 @@ final class FilesTableView: NSTableView, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(copy(_:)): return selectedRow >= 0
-        case #selector(paste(_:)): return FilesPane.locations(.general)?.isEmpty == false
+        case #selector(paste(_:)):
+            return NSPasteboard.forPaste.availableType(from: [FilesPane.remoteFileType]) != nil
+                || PasteboardOffer.hasFiles(.forPaste)
         default: return true
         }
     }

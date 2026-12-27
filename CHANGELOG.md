@@ -7,6 +7,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.177.0] - 2026-12-28
+Mac only; no iPhone/iPad release.
+
+### Changed
+
+- MCP: `notify_user` with `show_pane` (pointing you to another pane) now works only for an agent that runs directly in its
+  pane's terminal, not inside tmux, screen or zellij (#1389).
+
+### Fixed
+
+- In terminals, the chat's message box and the files pane, pressing a shortcut could stop all of cmds for a moment: macOS
+  may ask then whether Paste is possible, and cmds read the clipboard's contents for the answer, waiting for the program
+  that owns them. Now cmds looks only at what kind of contents there is. Pasting itself still reads them.
+- Claude accounts: pressing the button of an earlier limit notification could stop a switch that was already quitting Claude
+  Code. Now the switch goes on (#1389).
+- When you click a notification whose pane has been closed, or one from before cmds restarted, cmds now tells you that the
+  pane was closed or not found. Before, it only showed the pane you used last, without a word (#1389).
+- Browser (#1373): an agent's sign-in with a saved password (`browser_sign_in`) recognizes more pages that are about something other
+  than signing in, and refuses them. On such a page, a button that says more than that it signs in, such as "Sign in to continue", is
+  not enough; the reason that the agent gets now says so. The form is handled more strictly.
+- Browser (#1349): a short sign-in (one that ends when the browser quits) was dropped 7 days after it was first carried over, even if
+  you had signed in again since. Now a cookie's 7 days start anew when the site gives it another value, so a sign-in that the site
+  keeps renewing can last longer than 7 days. A site is still kept as a whole or not at all, and ends with its oldest short cookie.
+- Docs (#1351): the guide now says what cmds checks about where a password goes, namely the destination that the form names, and what it cannot
+  prevent.
+
 ## [0.176.0] - 2026-12-28
 Mac only; no iPhone/iPad release.
 

@@ -100,6 +100,66 @@ public enum BrowserPasswords {
 
     // MARK: - Page scripts (run in `worldName`)
 
+    /// Whether the page of `field` is about another matter, by what `cmdsNamesOtherMatter` says of its texts. Its own constant because
+    /// `signInMore` reads the same texts for more words.
+    private static let otherMatter = #"""
+        const cmdsOtherMatter = (field) => {
+          const form = field.form, dialogs = "dialog, [role=dialog], [role=alertdialog]";
+          // The field may be tied to its form from outside of it (form=…).
+          const around = (part) => part.contains(field) || (!!form && part.contains(form));
+          const own = [form, field.closest(dialogs), form?.closest(dialogs)].filter(Boolean);
+          const beside = (el, parts, heading = false) => {
+            for (let part = el.closest(parts); part; part = part.parentElement?.closest(parts)) {
+              if (around(part)) continue;
+              if (part.localName === "form") {
+                // The form beside it that only leads back ("Edit") often has what is confirmed as its heading.
+                if (heading && !part.querySelector("select, textarea, input:not([type=hidden], [type=submit], [type=button], [type=image])")) continue;
+              } else if (!part.matches(dialogs) && own.some((o) => o.contains(part))) continue; // the footer of its own form
+              return true;
+            }
+            return false;
+          };
+          const elsewhere = "footer, nav, form, [role=contentinfo], [role=navigation]";
+          const drawn = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+          const get = (el, name) => Element.prototype.getAttribute.call(el, name); // a field named "title" hides the property
+          // Without its links and buttons.
+          const words = (el) => {
+            const copy = el.cloneNode(true);
+            copy.querySelectorAll("a, button, [role=button], [role=link], select, script, style").forEach((x) => x.remove());
+            return copy.textContent;
+          };
+          const named = (el) => [...["aria-label", "aria-description", "title", "alt", "placeholder"].map((name) => get(el, name)),
+            ...["aria-labelledby", "aria-describedby"].flatMap((name) => (get(el, name) || "").split(/\s+/).map((id) => id && document.getElementById(id))
+              .filter((it) => it && (name === "aria-labelledby" || drawn(it))).map(words))];
+          const said = [document.querySelector("title")?.textContent];
+          for (const h of document.querySelectorAll("h1, h2, h3, h4, h5, h6, legend, [role=heading]")) {
+            if (beside(h, elsewhere, true) || !(drawn(h) || [...h.querySelectorAll("*")].some(drawn))) continue;
+            said.push(h.innerText, h.textContent, ...named(h), ...[...h.querySelectorAll("img, [aria-label]")].flatMap(named));
+          }
+          for (const start of [field, form]) for (let el = start; el; el = el.parentElement) said.push(...named(el));
+          const range = document.createRange();
+          const part = (el) => el.closest(dialogs + ", main, [role=main]") || document.body;
+          // The other fields with it: an amount, "type DELETE".
+          const scope = cmdsScope(field), near = form ? document : scope === document ? part(field) : scope;
+          const fields = [...near.querySelectorAll("input, textarea, select")].filter((i) => i.type !== "hidden" && cmdsShown(i) && (form ? i.form === form : !i.form) && !cmdsIsSearch(i));
+          for (const i of new Set([field, ...fields])) said.push(...named(i), ...[...(i.labels || [])].map(words));
+          for (const root of new Set([part(field), form ? part(form) : part(field)])) {
+            const pieces = [];
+            for (const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); walker.nextNode();) {
+              const node = walker.currentNode, el = node.parentElement;
+              if (!node.data.trim() || !el || el.closest("a, button, [role=button], [role=link], select, textarea, script, style, noscript")) continue;
+              if (beside(el, elsewhere + ", " + dialogs)) continue;
+              range.selectNodeContents(node);
+              if (range.getClientRects().length && getComputedStyle(el).visibility !== "hidden") pieces.push(node.data);
+            }
+            // Both ways: a word may be split over elements, and two words may touch without a space between them.
+            // Amazon asks "Buying for work?" (お仕事のための物品購入ですか？) under its sign-in: that is not the matter.
+            said.push(...[pieces.join(""), pieces.join(" ")].map((text) => cmdsPlain(text).replace(/\bbuying for work\b|物品購入ですか/gi, " ")));
+          }
+          return said.some((text) => typeof text === "string" && cmdsNamesOtherMatter(text));
+        };
+        """#
+
     /// Shared by the scripts: visible fields, the sign-in's button, the user name field of a password field.
     private static let helpers = #"""
         // Shown, and not a decoy for form fillers (see-through, a dot, outside the page).
@@ -215,61 +275,7 @@ public enum BrowserPasswords {
         };
         // Whether the page of `field` is about such a matter: its title and headings, and the text around the field. Not links and
         // buttons (a password step has "Change password" too), nor the page's footer, menus and other forms.
-        const cmdsOtherMatter = (field) => {
-          const form = field.form, dialogs = "dialog, [role=dialog], [role=alertdialog]";
-          // The field may be tied to its form from outside of it (form=…).
-          const around = (part) => part.contains(field) || (!!form && part.contains(form));
-          const own = [form, field.closest(dialogs), form?.closest(dialogs)].filter(Boolean);
-          const beside = (el, parts, heading = false) => {
-            for (let part = el.closest(parts); part; part = part.parentElement?.closest(parts)) {
-              if (around(part)) continue;
-              if (part.localName === "form") {
-                // The form beside it that only leads back ("Edit") often has what is confirmed as its heading.
-                if (heading && !part.querySelector("select, textarea, input:not([type=hidden], [type=submit], [type=button], [type=image])")) continue;
-              } else if (!part.matches(dialogs) && own.some((o) => o.contains(part))) continue; // the footer of its own form
-              return true;
-            }
-            return false;
-          };
-          const elsewhere = "footer, nav, form, [role=contentinfo], [role=navigation]";
-          const drawn = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
-          const get = (el, name) => Element.prototype.getAttribute.call(el, name); // a field named "title" hides the property
-          // Without its links and buttons.
-          const words = (el) => {
-            const copy = el.cloneNode(true);
-            copy.querySelectorAll("a, button, [role=button], [role=link], select, script, style").forEach((x) => x.remove());
-            return copy.textContent;
-          };
-          const named = (el) => [...["aria-label", "aria-description", "title", "alt", "placeholder"].map((name) => get(el, name)),
-            ...["aria-labelledby", "aria-describedby"].flatMap((name) => (get(el, name) || "").split(/\s+/).map((id) => id && document.getElementById(id))
-              .filter((it) => it && (name === "aria-labelledby" || drawn(it))).map(words))];
-          const said = [document.querySelector("title")?.textContent];
-          for (const h of document.querySelectorAll("h1, h2, h3, h4, h5, h6, legend, [role=heading]")) {
-            if (beside(h, elsewhere, true) || !(drawn(h) || [...h.querySelectorAll("*")].some(drawn))) continue;
-            said.push(h.innerText, h.textContent, ...named(h), ...[...h.querySelectorAll("img, [aria-label]")].flatMap(named));
-          }
-          for (const start of [field, form]) for (let el = start; el; el = el.parentElement) said.push(...named(el));
-          const range = document.createRange();
-          const part = (el) => el.closest(dialogs + ", main, [role=main]") || document.body;
-          // The other fields with it: an amount, "type DELETE".
-          const scope = cmdsScope(field), near = form ? document : scope === document ? part(field) : scope;
-          const fields = [...near.querySelectorAll("input, textarea, select")].filter((i) => i.type !== "hidden" && cmdsShown(i) && (form ? i.form === form : !i.form) && !cmdsIsSearch(i));
-          for (const i of new Set([field, ...fields])) said.push(...named(i), ...[...(i.labels || [])].map(words));
-          for (const root of new Set([part(field), form ? part(form) : part(field)])) {
-            const pieces = [];
-            for (const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); walker.nextNode();) {
-              const node = walker.currentNode, el = node.parentElement;
-              if (!node.data.trim() || !el || el.closest("a, button, [role=button], [role=link], select, textarea, script, style, noscript")) continue;
-              if (beside(el, elsewhere + ", " + dialogs)) continue;
-              range.selectNodeContents(node);
-              if (range.getClientRects().length && getComputedStyle(el).visibility !== "hidden") pieces.push(node.data);
-            }
-            // Both ways: a word may be split over elements, and two words may touch without a space between them.
-            // Amazon asks "Buying for work?" (お仕事のための物品購入ですか？) under its sign-in: that is not the matter.
-            said.push(...[pieces.join(""), pieces.join(" ")].map((text) => cmdsPlain(text).replace(/\bbuying for work\b|物品購入ですか/gi, " ")));
-          }
-          return said.some((text) => typeof text === "string" && cmdsNamesOtherMatter(text));
-        };
+        \#(otherMatter)
         const cmdsLoneUserField = (scope) => cmdsTextInputs(scope).find((i) =>
           /username|email/.test(i.autocomplete || "") || (i.getAttribute("type") || "") === "email");
         const cmdsHolding = (password) => [...document.querySelectorAll("input")].filter((i) => i.value === password);
@@ -370,7 +376,7 @@ public enum BrowserPasswords {
         /// The page's own script did not take the form, which would have put the password in the page's address. The form was
         /// stopped; a script of the page may have sent something by itself.
         case notReady
-        /// The page is about deleting, paying or changing something, and the button does not say that it signs in (#1348).
+        /// The page is about deleting, paying or changing something, and the button says something else, or more, than that it signs in (#1348).
         case otherMatter
     }
 
@@ -441,6 +447,45 @@ public enum BrowserPasswords {
         if (unclearUser()) return { problem: "unclear" };
         """#
 
+    /// After `signInForm`: more pages that are about something else (#1373). It only adds to what is refused: `helpers` and `signInForm` decide
+    /// first and choose the button.
+    /// `testOnlyAddsToWhatIsRefused` compares both.
+    private static let signInMore = #"""
+        // Each with what it is about: "turn on" or "will be lost" alone stands beside many usual sign-ins (cookies, Caps Lock, a session).
+        // No \b before a "never": the page is also read with its parts joined without a space ("WelcomeNever give …"),
+        // and "Don't" has none before its "n't". A "not" counts only right before what it is about, or over an "or" that goes on about anybody: the next words of the
+        // page may be another sentence without a full stop between.
+        const cmdsNamesMore = (text) => {
+          const plain = cmdsPlain(text);
+          return /円を.{0,15}[にへ]送(る|り|っ)|(株|株式|口|枚|通貨|コイン)を売る|(?<!保存(して|されて)いない|未保存の)(データ|ファイル|写真|履歴|残高|アクセス権?)[^。]{0,6}失(う(?!(こと|心配)[はが]?(ありません|な[いくし]))|われ(?!ません|な[いくか]|ず|ること[はが]?(ありません|な[いくし]))|いま(?!せん))|(認証|共有|リモート.{0,6}|開発者モード)を ?(有効|オン)(?!にして(い|お)る|化?済)|(キー|トークン)[をの]?(新規)?(作成|生成)(?!され)/.test(plain)
+            || /\b((enabl(e|ing)|(turn|switch)(ing)? on)\b[^.!?。]{0,12}?|turn(ing)? [^.!?。]{0,20}?(?=[^.!?。]{0,30}\bon\b))\b((two|2|multi).?(factor|step)|2fa|mfa|auto(matic)?.?(pay|top.?ups?)|remote access|sharing|developer mode)\b/i.test(plain)
+            || /(?<!(never|not|n['’]t) (ever )?)(?<!(never|not|n['’]t) [^.!?。]{1,80} n?or (?=\w+ (any(one|body)|some(one|body)|others?)\b))\b(giv(e|ing)|allow(ing)?) (?!you\b)([^.!?]|\.(?=\S)){1,50}?\baccess (to )?(all )?your\b|\bgranted access to (all )?your\b/i.test(plain)
+            || /(?<!(n['’]t|never|not|if you|avoid|prevent|without) )\blos(e|ing) (all|access|(your )?(data|files|everything))\b|(?<!unsaved )\b(data|files|photos|everything)\b[^.!?]{0,20}(?<!never|not|n['’]t) be lost\b/i.test(plain)
+            || /\b(creat|generat)(e|ing) (a|an|your)\b[^.!?]{0,20}?\b(tokens?|(api|secret|access) keys?)\b/i.test(plain)
+            || /(?<!(never|not|n['’]t) )\bbe ((turned|switched) off|billed|debited|paid (from|with))\b|(never|not|n['’]t) be (billed|debited)\b[^.!?。]{0,20}? (until|unless) you\b/i.test(plain);
+        };
+        const cmdsMoreMatter = ((cmdsNamesOtherMatter) => {
+          \#(otherMatter)
+          return cmdsOtherMatter;
+        })(cmdsNamesMore);
+        // What is seen of a part of the page, without its links and buttons, both ways as in `cmdsOtherMatter`.
+        const seenIn = (part) => {
+          const pieces = [], range = document.createRange();
+          for (const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT); walker.nextNode();) {
+            const node = walker.currentNode, el = node.parentElement;
+            if (!node.data.trim() || el.closest("a, button, [role=button], [role=link], select, textarea, script, style, noscript")) continue;
+            range.selectNodeContents(node);
+            if (range.getClientRects().length && getComputedStyle(el).visibility !== "hidden") pieces.push(node.data);
+          }
+          return [pieces.join(""), pieces.join(" ")];
+        };
+        // Also what the button says of itself beside its text.
+        const buttonSays = () => button ? [cmdsWords(button), attribute(button, "aria-description"),
+          ...(attribute(button, "aria-describedby") || "").split(/\s+/).map((id) => id && document.getElementById(id)).filter(Boolean).flatMap(seenIn)].filter(Boolean) : [];
+        const moreMatter = () => !signsIn() && (cmdsMoreMatter(field) || buttonSays().some((text) => cmdsNamesOtherMatter(text) || cmdsNamesMore(text)));
+        if (moreMatter()) return { problem: "otherMatter" };
+        """#
+
     /// Body for `callAsyncJavaScript` in `worldName` with `origin`: what `signInScript` would press, for the permission sheet
     /// (#1348). Returns `{button, place}` (its words, null: the form has none; where it is and goes, for
     /// `signInScript`) or `{problem}`.
@@ -448,6 +493,7 @@ public enum BrowserPasswords {
         if (location.origin !== origin) return { problem: "wrongSite" };
         \#(helpers)
         \#(signInForm)
+        \#(signInMore)
         return { button: label(), place: place() };
         """#
 
@@ -461,6 +507,7 @@ public enum BrowserPasswords {
         if (location.origin !== origin) return { problem: "wrongSite" };
         \#(helpers)
         \#(signInForm)
+        \#(signInMore)
         // A user name the page shows and nobody can change (not a masked one, a***@…).
         const fixed = user ? (user.readOnly ? user : null) : [...scope.querySelectorAll("input:disabled")].find((i) =>
           cmdsShown(i) && cmdsIsText(i) && cmdsNamesUser(i));
@@ -468,7 +515,7 @@ public enum BrowserPasswords {
           return { problem: "otherAccount" };
         // Where the form goes. Read as attributes: a field named "action" hides the property.
         const runsScript = () => /^\s*javascript:/i.test(attribute(button, "formaction") || attribute(form, "action") || "");
-        const staysHere = () => [attribute(form, "action"), attribute(button, "formaction")].every((to) => {
+        const staysHere = (by = button) => [attribute(form, "action"), attribute(by, "formaction")].every((to) => {
           if (!to || /^\s*javascript:/i.test(to)) return true;
           try { return new URL(to, document.baseURI).origin === origin; } catch (e) { return false; }
         });
@@ -478,62 +525,110 @@ public enum BrowserPasswords {
         const allowed = () => signsIn() || (label() === named && place() === seen);
         if (place() !== seen && !signsIn()) return { problem: "notAccepted" };
         const before = user ? user.value : "";
-        const methods = []; // changed below: [element, attribute, value before]
+        // Changed below: [element, attribute, value before]. Written in a way no page writes it: a page may make its form a POST by itself
+        // meanwhile, which is then the page's own.
+        const methods = [], ours = "PoSt";
+        const isPost = (el, name) => ["post", "dialog"].includes((attribute(el, name) || "get").toLowerCase());
+        // Not one the page made a POST.
+        const stillOurs = ([el, name]) => attribute(el, name) === ours || !isPost(el, name);
         const refuse = (problem) => {
           // Emptied before the method is back.
           if (pw) cmdsEmpty([...new Set([pw, ...cmdsHolding(password)])]);
           if (user && !user.readOnly && user.value !== before) cmdsSet(user, before);
           if (pw) cmdsHolding(password).forEach(cmdsClear); // put back by the page
           for (const [el, name, value] of methods) {
+            if (attribute(el, name) !== ours) continue;
             if (value === null) Element.prototype.removeAttribute.call(el, name); else Element.prototype.setAttribute.call(el, name, value);
           }
           return { problem, filled: true };
         };
+        // The password belongs in no address: a form that says GET (or nothing) is meant for the page's own script, and is not sent when
+        // that did not take it.
+        const asPost = () => {
+          if (!form || !pw) return;
+          // They stay a POST after a sign-in that the page took.
+          const own = [...document.querySelectorAll("button[formmethod], input[formmethod]")].filter((b) => b.form === form).map((b) => [b, "formmethod"]);
+          for (const [el, name] of [[form, "method"], ...own]) {
+            if (isPost(el, name)) continue;
+            const known = methods.find((m) => m[0] === el && m[1] === name), value = attribute(el, name);
+            if (known) known[2] = value; else methods.push([el, name, value]);
+            Element.prototype.setAttribute.call(el, name, ours);
+          }
+        };
+        asPost();
         window.__cmdsAgain?.disconnect(); // the watch of an earlier sign-in
-        if (user && username && !user.readOnly) cmdsSet(user, username);
-        if (pw) cmdsSet(pw, password);
+        // `check` runs once the page's own listeners are done with a submit of the form. Returns what ends that.
+        const afterPage = (check) => {
+          const parts = new Set([window]);
+          const run = (e) => { if (e.cancelBubble || (e.currentTarget === window && e.eventPhase === Event.BUBBLING_PHASE)) check(e); };
+          // Not by the form's own names: a field may be called like one of them.
+          const listen = (what, part, phase) => EventTarget.prototype[what].call(part, "submit", run, phase);
+          const drop = (part) => [true, false].forEach((phase) => listen("removeEventListener", part, phase));
+          const add = (e) => {
+            if (e.target !== form) return;
+            for (const part of e.composedPath()) {
+              parts.add(part);
+              for (const phase of part === window ? [false] : [true, false]) { // the window's first turn is under way: `run` is there already
+                listen("removeEventListener", part, phase); // last again
+                listen("addEventListener", part, phase);
+              }
+            }
+          };
+          window.addEventListener("submit", add, true);
+          listen("addEventListener", window, true);
+          return () => { window.removeEventListener("submit", add, true); parts.forEach(drop); };
+        };
+        // Every submit of the form: not to another site, and as a POST. What a page's own script sends, cmds cannot stop (the guide says so).
+        let elsewhere = false;
+        const early = (e) => {
+          if (e.target !== form) return;
+          if (staysHere(e.submitter)) return asPost();
+          elsewhere = true;
+          e.preventDefault();
+        };
+        window.addEventListener("submit", early, true);
+        const noLate = afterPage((e) => { if (!e.defaultPrevented) early(e); });
         const off = (b) => b.disabled || attribute(b, "aria-disabled") === "true";
-        // By the clock: a page that is not on screen gets its timers only once a second.
-        for (const end = Date.now() + 3000; Date.now() < end;) {
-          await new Promise((next) => setTimeout(next, 50));
-          button = findButton();
-          if (button && !off(button)) break;
-          if (sendable) break;
-        }
+        try {
+          if (user && username && !user.readOnly) cmdsSet(user, username);
+          if (pw && !elsewhere) cmdsSet(pw, password);
+          // By the clock: a page that is not on screen gets its timers only once a second.
+          for (const end = Date.now() + 3000; Date.now() < end;) {
+            await new Promise((next) => setTimeout(next, 50));
+            button = findButton();
+            if (button && !off(button)) break;
+            if (sendable || elsewhere) break;
+          }
+          if (elsewhere) return refuse("otherSite"); // emptying the fields tells the page too
+        } finally { window.removeEventListener("submit", early, true); noLate(); }
         if (location.origin !== origin) return refuse("wrongSite");
         if (!field.isConnected || field.form !== form || (pw && pw.value !== password)) return refuse("notAccepted");
         if (!button && !sendable) return refuse("noButton");
         if (button && off(button)) return refuse("notAccepted");
         if (!allowed()) return refuse("notAccepted");
-        if (otherMatter()) return refuse("otherMatter");
+        if (otherMatter() || moreMatter()) return refuse("otherMatter");
         if (unclearUser()) return refuse("unclear"); // a field that came while it was typed
         if (form && !staysHere()) return refuse("otherSite");
-        let left = false;
         if (form && pw) {
           if (!form.noValidate && !(button && button.formNoValidate) && Element.prototype.matches.call(form, ":invalid")) return refuse("notAccepted");
-          // The password belongs in no address: a form that says GET (or nothing) is meant for the page's own script. When
-          // that did not take it, it is not sent. As a second guard it would go as POST.
-          for (const [el, name] of [[form, "method"], [button, "formmethod"]]) {
-            if (!el || (name === "formmethod" && !el.hasAttribute(name))) continue;
-            if (!["post", "dialog"].includes((attribute(el, name) || "get").toLowerCase())) {
-              left = true;
-              methods.push([el, name, attribute(el, name)]);
-              Element.prototype.setAttribute.call(el, name, "post");
-            }
-          }
+          asPost(); // put back by the page, or another button by now
         }
-        let untaken = false, elsewhere = false;
+        // Looked at when it is sent: a page may change it at the click.
+        // Whoever wrote it: what would be sent as a GET now is stopped.
+        const sendsGet = (by) => attribute(by, "formmethod") !== null ? !isPost(by, "formmethod") : !isPost(form, "method");
+        const left = (by) => !!pw && (sendsGet(by) || methods.some((m) => [form, button, by].includes(m[0]) && stillOurs(m)));
+        let untaken = false;
         const last = (e) => {
           if (e.target !== form || e.defaultPrevented || runsScript()) return;
-          if (!staysHere()) elsewhere = true; else if (left) untaken = true; else return;
+          if (!staysHere() || !staysHere(e.submitter)) elsewhere = true; else if (left(e.submitter)) untaken = true; else return;
           e.preventDefault();
         };
-        window.addEventListener("submit", last);
+        const noLast = afterPage(last);
         // The page left behind is kept for Back: not with the password in it. (The form's data is taken before this.)
         if (pw) window.addEventListener("pagehide", () => cmdsHolding(password).forEach(cmdsClear));
         try {
           if (button) button.click(); else HTMLFormElement.prototype.requestSubmit.call(form);
-        } finally { window.removeEventListener("submit", last); }
+        } finally { noLast(); }
         // A page that takes its form away and, when the sign-in fails later, draws it again with the password: not for a minute.
         if (pw) {
           let gone = false, times = 0;

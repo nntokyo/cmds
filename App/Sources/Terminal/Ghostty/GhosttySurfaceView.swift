@@ -3,6 +3,7 @@
 
 import AppKit
 import CmdsCore
+import CmdsPasteboard
 import GhosttyKit
 
 /// NSView hosting one `ghostty_surface_t`. libghostty installs its own CAMetalLayer on this view
@@ -940,8 +941,7 @@ extension GhosttySurfaceView: NSMenuItemValidation {
             guard let surface else { return false }
             return ghostty_surface_has_selection(surface)
         case #selector(paste(_:)), #selector(pasteAsPlainText(_:)):
-            return NSPasteboard.general.string(forType: .string) != nil
-                || NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: nil)
+            return PasteboardOffer.hasText(.forPaste) || PasteboardOffer.hasURL(.forPaste)
         case #selector(selectAll(_:)):
             return surface != nil
         default:

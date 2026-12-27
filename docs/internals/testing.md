@@ -32,6 +32,7 @@ the same jobs here ([ci.md](ci.md)).
 | `Packages/CmdsCore` | `swift test --filter 'SFTP\|FileLocation\|SSHFileCommand\|RemoteEdit\|FolderSync'` | the SFTP codec and client, ssh arguments and failure classification, `HOST:PATH`, the server Trash, the transfer job and queue, editing a server's file (download, save, the conflict answers, upload timing), and comparing and syncing folders (plans, one-way and two-way runs, the Trash, items changed since the comparison, retry) (in-process server, no network) |
 | `Packages/CmdsCore` | `swift test --filter 'Assistant\|PaidFeatures'` | the voice assistant (#243): addressing by name and the follow-up window (`AssistantAddressingTests`), Japanese and English commands (`AssistantIntentTests`), which actions a spoken yes may confirm (`AssistantSafetyTests`), finding the workspace and pane, asking back, the status text (`AssistantPlannerTests`), the HUD's state machine (`AssistantMachineTests`), which questions go to Claude with web search, the on-device model's `[[NEEDS_WEB]]` answer and Claude's answer made speakable (`AssistantWebTests`), commands for several sessions, the interpreter's JSON, what goes to it and that its result is only a proposal (`AssistantManySessionsTests`), the voice list and the Personal Voice fallback and notes without its permission (`AssistantVoicesTests`), the paid-feature gate and its free beta (`PaidFeaturesTests`) |
 | `Packages/CmdsCore` | `swift test --filter CmdsCLITests` | the CLI's English output, `cmds schedule` argument mapping (`ScheduleCLITests`), the `cmds mcp` server with the app API stubbed (`MCPServerTests`) |
+| `Packages/CmdsCore` | `swift test --filter CmdsPasteboardTests` | what a pasteboard offers for Paste in the menus, without asking for its contents (`PasteboardOfferTests`, on private pasteboards) |
 | `Packages/CmdsSSH` | `swift test` (in that directory; fetches swift-nio-ssh and friends on first run) | the SSH tunnel; the end-to-end part needs a throwaway sshd ([below](#remote-access-via-ssh)) |
 
 The app targets have no unit test target; logic that needs tests lives in CmdsCore.
@@ -117,6 +118,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `watching` and `composing`; `compose` holds text as an input method does ("" ends it) and `commit` inserts it (#1305: no real
   input method can be driven like this). A fake `ssh` first in the test instance's `PATH` (a small program in raw mode that echoes until a
   flag file exists) stands for a host that stops answering.
+  `debug.paste_check {paste?}` asks the view that has the keyboard whether Paste is possible, as macOS does for its menus and
+  shortcuts, and returns the answer and how many milliseconds it took; `paste` pastes there. It needs an instance started with
+  `CMDS_TEST_PASTEBOARD=<name>`, a private pasteboard that Paste reads instead of the clipboard (DEBUG, isolated instances only).
   `debug.vt_replay {parts, sizes}` (#1047) writes raw output files into an off-screen libghostty surface (no pane,
   no window shown), each part at its size (`sizes`: columns and rows per part), and returns the screen as the terminal
   corpus's `libghostty.json` holds it (rows and history as `StyledRow`s, the cursor);
