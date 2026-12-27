@@ -106,6 +106,78 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertFalse(outcome.fields.contains(password), "the password is in no field \(page)", file: file, line: line)
     }
 
+    /// A step for the user name alone (#1350).
+    func testStepForAUserNameAlone() async throws {
+        let step = #"<form method=post action=/in><input type=email autocomplete=username id=user><button id=ok>Sign in</button></form>"#
+        for html in [
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form>"# + step,
+            #"<form method=post action=/in><input type=text name=username id=user><button id=ok>Sign in</button></form><form method=post action=/news><input type=email id=news><button>Continue</button></form>"#,
+            step + #"<form method=post action=/news><input type=email id=news><button>Subscribe</button></form>"#,
+            #"<form method=post action=/in><input type=email id=news><input autocomplete=username id=user><button id=ok>Sign in</button></form>"#,
+            #"<form method=post action=/in><input type=email id=news><input autocomplete=webauthn id=user><button id=ok>Sign in</button></form>"#,
+        ] {
+            let outcome = try await signIn(html)
+            assertRefused(outcome, .unclear, html)
+            XCTAssertEqual(outcome.previewProblem, "unclear", "before the person is asked: \(html)")
+            XCTAssertEqual(outcome.values, ["news": "", "user": ""], html)
+        }
+        // Known by its label or as an "identifier" only.
+        for html in [
+            #"<form method=post action=/in><label for=who>Username</label><input type=text name=x id=who><button id=ok>Sign in</button></form><form method=post action=/news><input type=email id=news><button>Continue</button></form>"#,
+            #"<form method=post action=/in><input type=text name=identifier id=who><button id=ok>Sign in</button></form><form method=post action=/news><input type=email id=news><button>Continue</button></form>"#,
+            #"<form method=post action=/in><input type=text aria-label="ユーザーコード" id=who><button id=ok>Sign in</button></form><form method=post action=/news><input type=email id=news><button>Continue</button></form>"#,
+            #"<form method=post action=/in><input type=text aria-label="会員ID" id=who><button id=ok>Sign in</button></form><form method=post action=/news><input type=email id=news><button>Continue</button></form>"#,
+            #"<form method=post action=/in><input type=text aria-label="ユーザー名" id=who><button id=ok>Sign in</button></form><form method=post action=/news><input type=email id=news><button>Continue</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><input type=text placeholder="Username" id=who><button id=ok>Sign in</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><input type=text placeholder="Email or username" id=who><button id=ok>Next</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><input type=text title="User name" id=who><button id=ok>Next</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><input type=text placeholder="会員番号" id=who><button id=ok>Next</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><input type=text name=uid id=who><button id=ok>Next</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><label for=who>Email or username. We'll send you a verification code.</label><input type=text id=who><button id=ok>Next</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><label for=who>メールアドレス（確認コードを送ります）</label><input type=text id=who><button id=ok>Next</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><label for=who>Email for your login code</label><input type=text name=email id=who><button id=ok>Next</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><label for=who>会員番号（9桁）</label><input type=text id=who><button id=ok>次へ</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><label for=who>ログインID</label><input type=text placeholder="8桁以上の半角英数字" id=who><button id=ok>次へ</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><input type=text name=otp_email id=who><button id=ok>次へ</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><label for=who>Email. We'll email you a verification code</label><input type=text id=who><button id=ok>次へ</button></form>"#,
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><label for=who>Enter your email to get a verification code</label><input type=text id=who><button id=ok>次へ</button></form>"#,
+            // Not known by any name: its form signs in.
+            #"<form method=post action=/news><input type=email id=news><button>Continue</button></form><form method=post action=/in><input type=tel id=who><button id=ok>Sign in</button></form>"#,
+            #"<form method=post action=/in><input type=text placeholder="Handle" id=who><button id=ok>ログイン</button></form><form method=post action=/news><input type=email id=news><button>Continue</button></form>"#,
+        ] {
+            let outcome = try await signIn(html)
+            assertRefused(outcome, .unclear, html)
+            XCTAssertEqual(outcome.values, ["news": "", "who": ""], html)
+        }
+        let code = try await signIn(step + "<label for=code>Code we sent to your email</label><input id=code>", takes: true)
+        XCTAssertNil(code.problem)
+        XCTAssertEqual(code.values, ["user": "me", "code": ""])
+        // Other fields beside it, by names that only look like one.
+        for name in ["Provider", "Middle name", "Residence", "One-time passcode sent to your email", "認証コード（メールに送信）"] {
+            let page = try await signIn(step + "<label for=other>\(name)</label><input id=other>", takes: true)
+            XCTAssertNil(page.problem, name)
+            XCTAssertEqual(page.values, ["user": "me", "other": ""], name)
+        }
+        // Nor the field of a code or a picture's letters.
+        for field in ["<input name=emailCode id=other>", "<input name=login-otp id=other>", "<input name=login_captcha id=other>",
+                      "<label for=other>Enter the code from your email</label><input id=other>", "<label for=other>メールに届いた6桁の数字</label><input id=other>"] {
+            let page = try await signIn(step + field, takes: true)
+            XCTAssertNil(page.problem, field)
+            XCTAssertEqual(page.values, ["user": "me", "other": ""], field)
+        }
+        // One that comes while it is typed.
+        let late = try await signIn(step + "<div id=more></div><script>user.addEventListener('input', () => { if (user.value) more.innerHTML = '<input type=email id=news>'; })</script>")
+        assertRefused(late, .unclear, "a late field")
+        XCTAssertEqual(late.values, ["user": "", "news": ""])
+        let one = try await signIn(step + "<input type=email id=hidden style='display:none'><input type=search id=search>", takes: true)
+        XCTAssertNil(one.problem)
+        XCTAssertEqual(one.values, ["user": "me", "hidden": "", "search": ""], "the only field for one")
+        // Beside a password field, its own user name field is known.
+        let both = try await signIn(#"<form method=post action=/news><input type=email id=news><button>Subscribe</button></form><form method=post action=/in><input autocomplete=username id=user><input type=password id=pw><button id=ok>Sign in</button></form>"#)
+        XCTAssertNil(both.problem)
+        XCTAssertEqual(both.sent, ["POST https://site.test/in"])
+    }
+
     func testPasswordNeverGoesIntoTheAddress() async throws {
         let fields = #"<input name=login id=user autocomplete=username><input type=password name=password id=pw>"#
         try await assertRefused([

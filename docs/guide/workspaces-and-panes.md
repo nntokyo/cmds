@@ -595,8 +595,9 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   **Deny** (no answer in two minutes: denied), then confirm with Touch ID or your Mac's password every time, whatever
   the fill setting. cmds fills the form and sends it; the agent never gets the password, only whether the form was
   sent and, if not, why.
-  - cmds sends nothing, and says why, when the page has no clear sign-in form or button, asks for a new password, or would
-    send the password to another site or in an address. Sign in there yourself.
+  - cmds sends nothing, and says why, when the page has no clear sign-in form or button, has more than one field that may be for
+    the user name and none for a password, asks for a new password, or would send the password to another site or in an address.
+    Sign in there yourself.
   - A button may say something other than "Sign in", such as "Confirm" or "Sign in to continue", or the form may have no
     button. cmds then also reads the page's title, its headings and the text around the form, and refuses when it
     recognizes that they are about deleting, paying or changing something. That can also stop a usual sign-in with such

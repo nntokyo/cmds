@@ -396,7 +396,7 @@ private extension BrowserPasswords.SignInProblem {
         switch self {
         case .wrongSite: "the page changed to another site; nothing was sent"
         case .noForm: "no sign-in form on the page to fill"
-        case .unclear: "the page has more than one sign-in form; nothing was filled in. The user signs in here"
+        case .unclear: "the page has more than one sign-in form, or more than one field for the user name; nothing was sent. The user signs in here"
         case .changePassword: "the page asks for a new password; nothing was filled in. The user has to do this"
         case .otherAccount: "the page is for another user name than the one chosen; nothing was filled in"
         case .otherSite: "the form sends the password to another site; nothing was sent. The user signs in here"
