@@ -383,36 +383,9 @@ final class BrowserSignInScriptTests: XCTestCase {
     private static let released = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("SignInFixtures/preview-0.173.3.js"), encoding: .utf8)
 
-    /// The same of d4d5f507 (0.177.0 as it was first tested), the last one that read the page's texts once for each judge.
-    private static let beforeReadingOnce = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    /// The same of d4d5f507 (0.177.0 as it was first tested), without the quick look before the patterns that look back.
+    private static let beforeQuickLooks = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("SignInFixtures/preview-0.177.0.js"), encoding: .utf8)
-
-    /// `script` with its reading of the texts written as in 0.173.3. Only that was changed: any other change to the first judge is still seen.
-    private static func readingTwice(_ script: String) throws -> String {
-        var script = script
-        for (now, then) in [
-            ("const cmdsSaid = (field) => {", "const cmdsOtherMatter = (field) => {"),
-            ("""
-              return said.filter((text) => typeof text === "string");
-            };
-            // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two calls.
-            // (While the texts are read it may: a label's copy runs the constructor of the page's own elements.)
-            let cmdsJustSaid = null;
-            const cmdsOtherMatter = (field) => {
-              const texts = cmdsSaid(field), other = texts.some(cmdsNamesOtherMatter);
-              cmdsJustSaid = { field, texts };
-              return other;
-            };
-            """, """
-              return said.some((text) => typeof text === "string" && cmdsNamesOtherMatter(text));
-            };
-            """),
-        ] {
-            XCTAssertEqual(script.components(separatedBy: now).count, 2, "once: \(now.prefix(60))")
-            script = script.replacingOccurrences(of: now, with: then)
-        }
-        return script
-    }
 
     /// About something else: refused before the person is asked.
     private static let otherMatters = [
@@ -468,8 +441,8 @@ final class BrowserSignInScriptTests: XCTestCase {
     func testOnlyAddsToWhatIsRefused() async throws {
         let judge = Self.released.replacingOccurrences(of: "\nreturn { button: label(), place: place() };", with: "")
         XCTAssertNotEqual(judge, Self.released)
-        XCTAssertTrue(try Self.readingTwice(BrowserPasswords.signInPreviewScript).hasPrefix(judge), "0.173.3's judge is as it was, and comes first")
-        XCTAssertTrue(try Self.readingTwice(BrowserPasswords.signInScript).hasPrefix(judge), "also where it is sent")
+        XCTAssertTrue(BrowserPasswords.signInPreviewScript.hasPrefix(judge), "0.173.3's judge is as it was, and comes first")
+        XCTAssertTrue(BrowserPasswords.signInScript.hasPrefix(judge), "also where it is sent")
         let buttons = ["<button>Continue</button>", "<button>確認</button>", "<button></button>", "<button>Sign in</button>", "<button>Sign in to continue</button>", "<button aria-label='Sign in'>Accept</button>",
                        "<button aria-label=Go title='Merge accounts'></button>", "<button><svg width=20 height=20><title>Arrow right</title></svg></button>", "<button>Go</button><button type=button>Sign in</button>",
                        "<button aria-label='Sign in'><img alt=key width=20 height=20></button>", "<button><svg width=20 height=20><title>Chevron</title></svg></button><div role=button>Sign in</div>", "<button>Delete</button>",
@@ -509,12 +482,12 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(result["usual"] as? [String], [], "usual sign-ins refused now that 0.173.3 did not refuse")
     }
 
-    /// Reading the texts once changes no answer: the same texts as above in pages of many shapes, looked at by the script that read them twice
+    /// The quick looks change no answer: the same texts as above in pages of many shapes, looked at by the script without them
     /// and by this one. And by 0.173.3's: nothing it refuses is let through; what is refused in addition is counted.
-    func testReadingOnceAnswersTheSame() async throws {
+    func testQuickLooksAnswerTheSame() async throws {
         let page = await page("")
         let answer = try await page.view.callAsyncJavaScript("""
-            const then = async () => { \(Self.beforeReadingOnce)
+            const then = async () => { \(Self.beforeQuickLooks)
             }, old = async () => { \(Self.released)
             }, now = async () => { \(BrowserPasswords.signInPreviewScript)
             };
@@ -554,13 +527,50 @@ final class BrowserSignInScriptTests: XCTestCase {
             """, arguments: ["origin": "https://site.test", "texts": Self.otherMatters + Self.refusedBefore + Self.usualSentences + Self.afterANot],
             in: nil, contentWorld: Self.world) as? [String: Any]
         let result = try XCTUnwrap(answer), pages = result["pages"] as? Int ?? 0, refused = result["refused"] as? Int ?? 0
-        print("read once: \(pages) pages, \(refused) refused, \(result["addedPages"] ?? 0) of them not by 0.173.3")
+        print("quick looks: \(pages) pages, \(refused) refused, \(result["addedPages"] ?? 0) of them not by 0.173.3")
         for (text, count) in (result["added"] as? [String: Int] ?? [:]).sorted(by: { $0.key < $1.key }) { print("refused in addition: \(count) × \(text)") }
         XCTAssertGreaterThan(pages, 9_000)
         XCTAssertGreaterThan(refused, 3_000)
         XCTAssertGreaterThan(pages - refused, 1_500)
         XCTAssertEqual(result["different"] as? [String], [])
         XCTAssertEqual(result["through"] as? [String], [], "refused by 0.173.3, let through now")
+    }
+
+    /// Each pattern of `cmdsNamesMore` that looks back comes after the same pattern without that, so it fits nowhere the first does not.
+    func testQuickLooksAreTheSamePatterns() throws {
+        /// `pattern` without its `(?<!…)` and `(?<=…)`.
+        func withoutLookingBack(_ pattern: String) -> String {
+            var out = "", rest = Substring(pattern), depth = 0, inClass = false
+            while let c = rest.first {
+                if depth == 0, !inClass, rest.hasPrefix("(?<!") || rest.hasPrefix("(?<=") { depth = 1; rest = rest.dropFirst(4); continue }
+                let piece = c == "\\" ? rest.prefix(2) : rest.prefix(1)
+                if depth == 0 { out += piece }
+                switch piece {
+                case "[": inClass = true
+                case "]": inClass = false
+                case "(" where depth > 0 && !inClass: depth += 1
+                case ")" where depth > 0 && !inClass: depth -= 1
+                default: break
+                }
+                rest = rest.dropFirst(piece.count)
+            }
+            return out
+        }
+        XCTAssertEqual(withoutLookingBack(#"(?<!(not|n['’]t) [^)]{1,8} (?=\w))\ba (?!b)[(]|(?<=x\))c"#), #"\ba (?!b)[(]|c"#)
+        let script = BrowserPasswords.signInPreviewScript
+        let start = try XCTUnwrap(script.range(of: "const cmdsNamesMore = (text) => {")), end = try XCTUnwrap(script.range(of: "\n};", range: start.upperBound..<script.endIndex))
+        let lines = script[start.upperBound..<end.lowerBound].split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        /// `return /…/i.test(plain)` or `|| …`, `&& …`: from the first slash to the last.
+        func pattern(_ line: String) throws -> String {
+            String(line[try XCTUnwrap(line.firstIndex(of: "/"))...(try XCTUnwrap(line.range(of: ".test(plain)", options: .backwards)).lowerBound)].dropLast())
+        }
+        let back = lines.indices.filter { lines[$0].contains("(?<") }
+        XCTAssertEqual(back.count, 4)
+        for at in back {
+            XCTAssertTrue(lines[at].hasPrefix("&& /"), "\(lines[at].prefix(60))")
+            XCTAssertFalse(lines[at - 1].hasPrefix("&&"))
+            XCTAssertEqual(try pattern(lines[at - 1]), withoutLookingBack(try pattern(lines[at])))
+        }
     }
 
     /// The page is read twice as often as in 0.173.3: a very long one must still not hold anything up. Both are measured three times, in

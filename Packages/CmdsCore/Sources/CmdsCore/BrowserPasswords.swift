@@ -100,10 +100,10 @@ public enum BrowserPasswords {
 
     // MARK: - Page scripts (run in `worldName`)
 
-    /// Whether the page of `field` is about another matter, by what `cmdsNamesOtherMatter` says of its texts. `signInMore` judges the same
-    /// texts by more words: `cmdsSaid` reads them once for both, the slow part on a long page.
+    /// Whether the page of `field` is about another matter, by what `cmdsNamesOtherMatter` says of its texts. Its own constant because
+    /// `signInMore` reads the same texts for more words.
     private static let otherMatter = #"""
-        const cmdsSaid = (field) => {
+        const cmdsOtherMatter = (field) => {
           const form = field.form, dialogs = "dialog, [role=dialog], [role=alertdialog]";
           // The field may be tied to its form from outside of it (form=…).
           const around = (part) => part.contains(field) || (!!form && part.contains(form));
@@ -156,15 +156,7 @@ public enum BrowserPasswords {
             // Amazon asks "Buying for work?" (お仕事のための物品購入ですか？) under its sign-in: that is not the matter.
             said.push(...[pieces.join(""), pieces.join(" ")].map((text) => cmdsPlain(text).replace(/\bbuying for work\b|物品購入ですか/gi, " ")));
           }
-          return said.filter((text) => typeof text === "string");
-        };
-        // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two calls.
-        // (While the texts are read it may: a label's copy runs the constructor of the page's own elements.)
-        let cmdsJustSaid = null;
-        const cmdsOtherMatter = (field) => {
-          const texts = cmdsSaid(field), other = texts.some(cmdsNamesOtherMatter);
-          cmdsJustSaid = { field, texts };
-          return other;
+          return said.some((text) => typeof text === "string" && cmdsNamesOtherMatter(text));
         };
         """#
 
@@ -465,20 +457,25 @@ public enum BrowserPasswords {
         // No \b before a "never": the page is also read with its parts joined without a space ("WelcomeNever give …"),
         // and "Don't" has none before its "n't". A "not" counts only right before what it is about, or over an "or" that goes on about anybody: the next words of the
         // page may be another sentence without a full stop between.
+        // A pattern that looks back ("not", "never" before it) is slow on a long page where WebKit does not compile it: the same one without that is
+        // tried first. It fits wherever the other does, so the answer stays the same.
         const cmdsNamesMore = (text) => {
           const plain = cmdsPlain(text);
-          return /円を.{0,15}[にへ]送(る|り|っ)|(株|株式|口|枚|通貨|コイン)を売る|(?<!保存(して|されて)いない|未保存の)(データ|ファイル|写真|履歴|残高|アクセス権?)[^。]{0,6}失(う(?!(こと|心配)[はが]?(ありません|な[いくし]))|われ(?!ません|な[いくか]|ず|ること[はが]?(ありません|な[いくし]))|いま(?!せん))|(認証|共有|リモート.{0,6}|開発者モード)を ?(有効|オン)(?!にして(い|お)る|化?済)|(キー|トークン)[をの]?(新規)?(作成|生成)(?!され)/.test(plain)
+          return /円を.{0,15}[にへ]送(る|り|っ)|(株|株式|口|枚|通貨|コイン)を売る|(データ|ファイル|写真|履歴|残高|アクセス権?)[^。]{0,6}失(う(?!(こと|心配)[はが]?(ありません|な[いくし]))|われ(?!ません|な[いくか]|ず|ること[はが]?(ありません|な[いくし]))|いま(?!せん))|(認証|共有|リモート.{0,6}|開発者モード)を ?(有効|オン)(?!にして(い|お)る|化?済)|(キー|トークン)[をの]?(新規)?(作成|生成)(?!され)/.test(plain)
+              && /円を.{0,15}[にへ]送(る|り|っ)|(株|株式|口|枚|通貨|コイン)を売る|(?<!保存(して|されて)いない|未保存の)(データ|ファイル|写真|履歴|残高|アクセス権?)[^。]{0,6}失(う(?!(こと|心配)[はが]?(ありません|な[いくし]))|われ(?!ません|な[いくか]|ず|ること[はが]?(ありません|な[いくし]))|いま(?!せん))|(認証|共有|リモート.{0,6}|開発者モード)を ?(有効|オン)(?!にして(い|お)る|化?済)|(キー|トークン)[をの]?(新規)?(作成|生成)(?!され)/.test(plain)
             || /\b((enabl(e|ing)|(turn|switch)(ing)? on)\b[^.!?。]{0,12}?|turn(ing)? [^.!?。]{0,20}?(?=[^.!?。]{0,30}\bon\b))\b((two|2|multi).?(factor|step)|2fa|mfa|auto(matic)?.?(pay|top.?ups?)|remote access|sharing|developer mode)\b/i.test(plain)
-            || /(?<!(never|not|n['’]t) (ever )?)(?<!(never|not|n['’]t) [^.!?。]{1,80} n?or (?=\w+ (any(one|body)|some(one|body)|others?)\b))\b(giv(e|ing)|allow(ing)?) (?!you\b)([^.!?]|\.(?=\S)){1,50}?\baccess (to )?(all )?your\b|\bgranted access to (all )?your\b/i.test(plain)
-            || /(?<!(n['’]t|never|not|if you|avoid|prevent|without) )\blos(e|ing) (all|access|(your )?(data|files|everything))\b|(?<!unsaved )\b(data|files|photos|everything)\b[^.!?]{0,20}(?<!never|not|n['’]t) be lost\b/i.test(plain)
+            || /\b(giv(e|ing)|allow(ing)?) (?!you\b)([^.!?]|\.(?=\S)){1,50}?\baccess (to )?(all )?your\b|\bgranted access to (all )?your\b/i.test(plain)
+              && /(?<!(never|not|n['’]t) (ever )?)(?<!(never|not|n['’]t) [^.!?。]{1,80} n?or (?=\w+ (any(one|body)|some(one|body)|others?)\b))\b(giv(e|ing)|allow(ing)?) (?!you\b)([^.!?]|\.(?=\S)){1,50}?\baccess (to )?(all )?your\b|\bgranted access to (all )?your\b/i.test(plain)
+            || /\blos(e|ing) (all|access|(your )?(data|files|everything))\b|\b(data|files|photos|everything)\b[^.!?]{0,20} be lost\b/i.test(plain)
+              && /(?<!(n['’]t|never|not|if you|avoid|prevent|without) )\blos(e|ing) (all|access|(your )?(data|files|everything))\b|(?<!unsaved )\b(data|files|photos|everything)\b[^.!?]{0,20}(?<!never|not|n['’]t) be lost\b/i.test(plain)
             || /\b(creat|generat)(e|ing) (a|an|your)\b[^.!?]{0,20}?\b(tokens?|(api|secret|access) keys?)\b/i.test(plain)
-            || /(?<!(never|not|n['’]t) )\bbe ((turned|switched) off|billed|debited|paid (from|with))\b|(never|not|n['’]t) be (billed|debited)\b[^.!?。]{0,20}? (until|unless) you\b/i.test(plain);
+            || /\bbe ((turned|switched) off|billed|debited|paid (from|with))\b|(never|not|n['’]t) be (billed|debited)\b[^.!?。]{0,20}? (until|unless) you\b/i.test(plain)
+              && /(?<!(never|not|n['’]t) )\bbe ((turned|switched) off|billed|debited|paid (from|with))\b|(never|not|n['’]t) be (billed|debited)\b[^.!?。]{0,20}? (until|unless) you\b/i.test(plain);
         };
-        const cmdsMoreMatter = (field) => {
-          const texts = cmdsJustSaid?.field === field ? cmdsJustSaid.texts : cmdsSaid(field);
-          cmdsJustSaid = null; // a later look reads the page again
-          return texts.some(cmdsNamesMore);
-        };
+        const cmdsMoreMatter = ((cmdsNamesOtherMatter) => {
+          \#(otherMatter)
+          return cmdsOtherMatter;
+        })(cmdsNamesMore);
         // What is seen of a part of the page, without its links and buttons, both ways as in `cmdsOtherMatter`.
         const seenIn = (part) => {
           const pieces = [], range = document.createRange();
