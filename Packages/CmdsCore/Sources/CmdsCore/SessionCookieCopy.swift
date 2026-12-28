@@ -17,6 +17,10 @@ public struct SessionCookieCopy: Equatable, Sendable {
         case quit
     }
 
+    /// The longest cmds waits for the copy while it quits. An update has more time, also when the person keeps sign-ins at every
+    /// quit: a busy Mac can keep WebKit's answer for longer than 3 s (#1392).
+    public static func longestWait(installsUpdate: Bool) -> TimeInterval { installsUpdate ? 8 : 3 }
+
     public struct Header: Codable, Equatable, Sendable {
         /// Names the copy; its key is kept under it.
         public let id: UUID

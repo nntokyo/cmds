@@ -23,6 +23,8 @@ final class PanePasswords {
     var usernamesSite: PasswordSite?
     /// An agent's sign-in is being filled and sent (#1343).
     var isSigningIn = false
+    /// What the page may load while cmds signs in; holds the password only for that time.
+    var signInGuard: SignInGuard?
     /// DEBUG test hook: trust scripted events (`debug.browser` `passwordsTrustScripted`).
     var trustScripted = false
 
@@ -270,22 +272,34 @@ extension BrowserPane {
         try checkNoSignInRuns()
         try checkNoOtherCallRuns()
         passwords.isSigningIn = true
-        defer { passwords.isSigningIn = false }
+        let addressesBefore = SignInGuard.addresses(of: page)
+        passwords.signInGuard = SignInGuard(site: site, page: page.url, username: username, password: password)
+        defer {
+            passwords.isSigningIn = false
+            passwords.signInGuard = nil
+        }
         let result = try? await page.callScript(BrowserPasswords.signInScript,
                                                 arguments: ["origin": site.origin, "username": username, "password": password,
                                                             "named": button.map { $0 as Any } ?? NSNull(), "seen": place],
                                                 in: PanePasswords.world, until: Date().addingTimeInterval(8))
         let answer = result as? [String: Any]
         let problem = (answer?["problem"] as? String).flatMap(BrowserPasswords.SignInProblem.init)
+        try? await Task.sleep(for: .milliseconds(50)) // a form that was sent asks for its load a moment later
+        let isStopped = problem != nil || passwords.signInGuard?.refusal != nil
         // The address alone does not say it: a load that failed leaves the page, and its field, under the notice.
         let cleared = problem != nil && answer?["filled"] == nil ? .movedOn : await BrowserPasswords.clearPassword(
-            within: problem == nil ? 10 : 1, quiet: problem == nil ? 3 : 0.5,
+            within: isStopped ? 1 : 10, quiet: isStopped ? 0.5 : 3,
             samePage: { self.webView === page && self.pageDelegate.commits == commits },
             look: { empty in
                 try? await page.callScript(BrowserPasswords.leftoverScript, arguments: ["password": password, "empty": empty],
                                            in: PanePasswords.world, until: Date().addingTimeInterval(2)) as? Bool
             })
-        if let problem { throw RPCError(code: 409, message: problem.message) }
+        // Before the guard goes, whatever came of the sign-in: from here on the address is given out again.
+        if !isTornDown, passwords.signInGuard?.isPasswordInAddresses(of: webView, before: addressesBefore) == true {
+            replaceWebViewAfterSignIn()
+            throw RPCError(code: 409, message: BrowserPasswords.SignInProblem.inAddress.message)
+        }
+        if let problem = problem ?? passwords.signInGuard?.refusal { throw RPCError(code: 409, message: problem.message) }
         guard answer?["submitted"] as? Bool == true else {
             throw RPCError(code: 409, message: "the page did not answer while it was signed in to: look at the page before trying again")
         }
@@ -296,6 +310,17 @@ extension BrowserPane {
             throw RPCError(code: 409, message: "the sign-in was sent, but the page has not answered since: look at the page before anything else")
         }
         return AgentSignInResult(site: site, username: username, submitted: true, movedOn: cleared == .movedOn)
+    }
+
+    /// The page wrote the password into its address: the page goes, with its Back and Forward and what its console and requests
+    /// noted, and the pane is empty. An empty page alone would leave the way back.
+    private func replaceWebViewAfterSignIn() {
+        replaceWebView()
+        consoleBuffer.clear()
+        networkBuffer.clear()
+        consoleDrawer?.setNeedsRefresh()
+        showStartPage()
+        stateDidChange()
     }
 
     /// The words of the button an agent's sign-in would press, nil when the form has none, and where the page is and sends its form
@@ -403,6 +428,7 @@ private extension BrowserPasswords.SignInProblem {
         case .noButton: "no button that clearly signs in was found; nothing was sent. The user signs in here"
         case .notAccepted: "the page did not take the values (its button stayed off, or the page changed); nothing was sent"
         case .otherMatter: "the page seems to be about deleting, paying or changing something, and it has no button that says only that it signs in (\"Sign in to continue\" says more); nothing was sent. The user does this here"
+        case .inAddress: "the page wrote the password into its own address, so cmds closed the page and emptied the pane. The page may have sent the sign-in. Do not try again here: the user signs in"
         case .notReady: "cmds stopped the form, which would have put the password in the page's address. The page's own script may have sent the sign-in: look at the page before anything else"
         }
     }

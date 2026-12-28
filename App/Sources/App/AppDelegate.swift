@@ -182,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Asked again while the sign-ins are written: the first answer ends cmds, nothing is asked once more.
         if SessionCookies.shared.isSaving { return .terminateLater }
         let answer = quitAnswer()
-        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s.
+        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 8 s with an update.
         guard answer == .terminateNow,
               SessionCookies.shared.saveBeforeQuit({ sender.reply(toApplicationShouldTerminate: true) }) else { return answer }
         return .terminateLater

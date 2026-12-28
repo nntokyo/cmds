@@ -573,7 +573,8 @@ final class BrowserSignInScriptTests: XCTestCase {
         }
     }
 
-    /// The page is read twice as often as in 0.173.3: a very long one must still not hold anything up.
+    /// The page is read twice as often as in 0.173.3: a very long one must still not hold anything up. Both are measured three times, in
+    /// turns, and compared by their middle values: on a busy Mac one measurement alone says little.
     func testALongPageIsReadInTime() async throws {
         let page = await page("<h1>Welcome</h1><form method=post action=/in><input type=password id=pw><button id=ok>Continue</button></form><div id=long></div>")
         let times = try await page.view.callAsyncJavaScript("""
@@ -582,14 +583,18 @@ final class BrowserSignInScriptTests: XCTestCase {
             const old = async () => { \(Self.released)
             }, now = async () => { \(BrowserPasswords.signInPreviewScript)
             };
-            const out = [];
-            for (const look of [old, now]) { const start = performance.now(); const answer = await look(); out.push(answer.button === "Continue" ? performance.now() - start : -1); }
+            const out = [[], []];
+            for (let i = 0; i < 3; i++) for (const [at, look] of [old, now].entries()) {
+              const start = performance.now(), answer = await look();
+              out[at].push(answer.button === "Continue" ? performance.now() - start : -1);
+            }
             return out;
-            """, arguments: ["origin": "https://site.test"], in: nil, contentWorld: Self.world) as? [Double]
-        let (old, now) = (try XCTUnwrap(times?.first), try XCTUnwrap(times?.last))
-        print("long page, 40,000 pieces of text: 0.173.3 \(Int(old)) ms, now \(Int(now)) ms")
-        XCTAssertGreaterThan(old, 0)
-        XCTAssertGreaterThan(now, 0)
+            """, arguments: ["origin": "https://site.test"], in: nil, contentWorld: Self.world) as? [[Double]]
+        let all = try XCTUnwrap(times)
+        print("long page, 40,000 pieces of text: 0.173.3 \(all[0].map { Int($0) }) ms, now \(all[1].map { Int($0) }) ms")
+        XCTAssertEqual(all.map(\.count), [3, 3])
+        XCTAssertGreaterThan(all.joined().min() ?? 0, 0, "every look finds the button")
+        let (old, now) = (all[0].sorted()[1], all[1].sorted()[1])
         XCTAssertLessThan(now, max(2_500, old * 4), "the app waits 3 seconds for the answer")
     }
 
