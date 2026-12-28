@@ -660,8 +660,13 @@ final class AppController {
     /// `browser.sign_in` (#510): an agent signs in with a saved password, only in a browser pane `openedBy`'s terminal
     /// opened, after the user allows it and confirms with Touch ID (BrowserPane.agentSignIn). Every request is noted in
     /// `<support dir>/signins.log` and the sidebar; the password is never returned.
-    func browserSignIn(paneID: String, openedBy: String) async throws -> JSONValue {
+    /// `caller`: `openedBy` when cmds saw itself that the request comes from that terminal.
+    func browserSignIn(paneID: String, openedBy: String?, caller: String? = nil) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
+        if let done = try await standingSignIn(pane, opener: openedBy, caller: caller) { return done }
+        guard let openedBy else {
+            throw RPCError(code: 403, message: "browser.sign_in needs openedBy (the terminal pane that opened the browser pane), unless the user allowed this page with Confirm Password Without Asking… in the pane's key button, also for programs outside cmds' terminals")
+        }
         guard pane.id != openedBy, pane.openedBy == openedBy, resolvePaneIfTerminal(openedBy) else {
             let message = "pane \(pane.id) was not opened from terminal pane \(openedBy): sign in only in a browser pane your terminal opened"
             noteSignIn(origin: pane.browser?.currentURL.flatMap(Self.origin(of:)) ?? "(no page)", outcome: "refused: \(message)",
@@ -683,6 +688,51 @@ final class AppController {
             noteSignIn(origin: origin, outcome: "refused: \(error.message)", pane: pane.id, opener: openedBy)
             throw error
         }
+    }
+
+    /// Where the user allowed it once (#1342, `StandingSignIns`): cmds answers "Confirm your password" on a page of its own; the caller loads the pane
+    /// again. Nil: not allowed there, or it takes a person and one can be asked, so the user is asked as before.
+    private func standingSignIn(_ pane: Pane, opener: String?, caller: String?) async throws -> JSONValue? {
+        guard let browser = pane.browser else { return nil }
+        let origin = browser.currentURL.flatMap(Self.origin(of:)) ?? "(no page)", from = opener ?? "(outside)"
+        let request = StandingSignIn.Request(page: browser.currentURL, profile: browser.profile.flatMap(BrowserProfiles.storeID(of:)), workspace: workspace(id: pane.workspaceID)?.standingSignInID,
+                                             fromTerminal: caller.flatMap { self.pane(id: $0) }?.workspaceID == pane.workspaceID)
+        do {
+            switch try await StandingSignIns.shared.signIn(request, userAgent: browser.webView.customUserAgent) {
+            case nil: return nil
+            case .notNeeded(let entry)?:
+                noteSignIn(origin: origin, outcome: "without asking: not needed", pane: pane.id, opener: from)
+                return ["site": .string(entry.site.origin), "submitted": .bool(false), "emptied": .bool(false), "standing": .string("notNeeded")]
+            case .done(let entry, let first)?:
+                noteSignIn(origin: origin, outcome: "password confirmed without asking", pane: pane.id, opener: from)
+                if first {
+                    raiseAttention(pane: pane, title: nil, body: String(localized: "cmds confirmed your password at \(entry.site.display) without asking, as you allowed. You are not told each time from now on: Settings › Browser shows the last use.", comment: "notification (#1342); argument: the site"))
+                }
+                return ["site": .string(entry.site.origin), "submitted": .bool(true), "emptied": .bool(false), "standing": .string("done")]
+            case .sent(let entry, let first, let stopped)?:
+                if stopped { noteUnsureSignIn(entry, pane: pane) }
+                noteSignIn(origin: origin, outcome: "password sent without asking, not known whether it got through", pane: pane.id, opener: from)
+                if first {
+                    raiseAttention(pane: pane, title: nil, body: String(localized: "cmds sent your password at \(entry.site.display) without asking, as you allowed. The site does not ask any more, but cmds could not check that it got through. You are not told each time from now on: Settings › Browser shows the last use.", comment: "notification (#1342); argument: the site"))
+                }
+                return ["site": .string(entry.site.origin), "submitted": .bool(true), "emptied": .bool(false), "standing": .string("sent")]
+            }
+        } catch {
+            noteSignIn(origin: origin, outcome: "without asking: \(error.message)", pane: pane.id, opener: from)
+            if let entry = error.stopped {
+                raiseAttention(pane: pane, title: nil, body: String(localized: "cmds could not confirm your password at \(entry.site.display) and has stopped. Check first that you can confirm it there yourself, then resume it in Settings › Browser.", comment: "notification (#1342); argument: the site"), level: .warning)
+            }
+            if let entry = error.unsure { noteUnsureSignIn(entry, pane: pane) }
+            if let entry = error.firstSent {
+                raiseAttention(pane: pane, title: nil, body: String(localized: "cmds sent your password at \(entry.site.display) without asking, as you allowed, but the site may still ask here. You are not told each time from now on: Settings › Browser shows the last use.", comment: "notification (#1342); argument: the site"))
+            }
+            if error.canAsk, let opener, pane.id != opener, pane.openedBy == opener, resolvePaneIfTerminal(opener) { return nil }
+            throw RPCError(code: 409, message: error.message)
+        }
+    }
+
+    private func noteUnsureSignIn(_ entry: StandingSignIn, pane: Pane) {
+        raiseAttention(pane: pane, title: nil, body: String(localized: "cmds sent your password at \(entry.site.display) three times in a row without seeing whether it got through, and has stopped. Check there yourself, then resume it in Settings › Browser.", comment: "notification (#1342); argument: the site"), level: .warning)
     }
 
     /// One line per request: time, origin, outcome, browser pane, terminal pane (0600, beside the session).
@@ -842,8 +892,8 @@ final class AppController {
     }
 
     /// ⌘-click on a file path in a terminal (or Space in a files pane): shows it in the workspace's preview pane if it
-    /// has one, else in a new preview split to the right. The pane keeps the keyboard.
-    func openFileFromTerminal(_ pane: Pane, path: String, line: Int? = nil, column: Int? = nil) {
+    /// has one, else in a new preview split to the right. The pane keeps the keyboard, but not with `focus` (Find in Project).
+    func openFileFromTerminal(_ pane: Pane, path: String, line: Int? = nil, column: Int? = nil, focus: Bool = false) {
         guard let workspace = workspace(id: pane.workspaceID) else { return }
         // A preview on screen, else one in the background of another place (brought to the front); never a tab of
         // the terminal's own group, which would hide the terminal.
@@ -859,12 +909,13 @@ final class AppController {
             if let existing, workspace.root?.leaf(for: existing.id)?.selectTab(existing.id) == true {
                 emit(.workspace(id: workspace.id))
             }
+            if focus { try focusPane(id: shown.id) }
         } catch {
             NSSound.beep()
         }
     }
 
-    /// The folder whose repository's issues File › New Issues Pane shows for `pane` (#1119): a terminal's working
+    /// The folder whose repository's issues File › New Issues Pane shows, and that Find in Project searches (#1368), for `pane` (#1119): a terminal's working
     /// directory, a files pane's folder, a preview's file's folder (an issues list's own), else the workspace's folder.
     /// Nil on an SSH host.
     func issuesFolder(for pane: Pane) -> String? {
@@ -1087,7 +1138,8 @@ final class AppController {
             tabGroups: tabGroups.isEmpty ? nil : tabGroups,
             paneProfiles: paneProfiles.isEmpty ? nil : paneProfiles,
             environment: workspace.environment.isEmpty ? nil : workspace.environment.lines,
-            browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns,
+            checkCommand: workspace.checkCommand, checkPaneTag: workspace.checkPaneTag,
+            browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns, standingSignInID: workspace.standingSignInID,
             chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" }, group: workspace.group,
             chatPanes: chatPanes.isEmpty ? nil : chatPanes)
     }
@@ -1166,9 +1218,11 @@ final class AppController {
             // Line by line: a hand-edited session.json loses only its bad lines.
             let variables = (saved.environment ?? []).compactMap { try? WorkspaceEnvironment.parse($0).entries.first }
             workspace.environment = WorkspaceEnvironment(entries: Array(variables.prefix(WorkspaceEnvironment.maxEntries)))
+            (workspace.checkCommand, workspace.checkPaneTag) = (saved.checkCommand, saved.checkPaneTag)
             workspace.browserProfile = saved.browserProfile
             // Saved before workspaces had their own sign-ins (or imported from then): they keep the shared data.
             workspace.separateSignIns = saved.separateSignIns ?? false
+            workspace.standingSignInID = saved.standingSignInID
             workspace.chosenBrowserProfile = saved.chosenBrowserProfile.map { $0.isEmpty ? nil : $0 }
             workspace.group = saved.group
             leafIndex = 0
@@ -1238,6 +1292,11 @@ final class AppController {
         PerfProbe.measure("session.save") { SessionStore.save(sessionState()) }
         PerfProbe.measure("session.agentHistory") { saveAgentHistoryIfNeeded() }
         saveAgentTurnsIfNeeded()
+    }
+
+    func saveSessionBeforeQuit() {
+        saveSession()
+        PerfProbe.measure("session.finish") { SessionStore.finish() }
     }
 
     // MARK: - Internals

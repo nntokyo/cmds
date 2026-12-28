@@ -112,10 +112,12 @@ extension AppController {
         ConsoleWorkspaces.installStartHandling(self)
         // A launch left by a cmds that quit is not typed later either.
         paneQueue.cancelWaiting(from: Self.localModelLaunchSource)
+        paneQueue.cancelWaiting(from: CheckRun.queueSource)
         paneQueue.onLapsed = { [weak self] item in
             guard let self else { return }
             switch item.from {
             case Self.localModelLaunchSource: localModelLaunchLapsed(item)
+            case CheckRun.queueSource: checkLapsed(item)
             case ConsoleWorkspaces.startSource: ConsoleWorkspaces.startLapsed(item, controller: self)
             default: break
             }
@@ -124,6 +126,7 @@ extension AppController {
             guard let self else { return }
             switch item.from {
             case Self.localModelLaunchSource: localModelLaunchEnded(item, outcome, typedAt: typedAt)
+            case CheckRun.queueSource: checkTypingEnded(item, outcome, typedAt: typedAt)
             case ConsoleWorkspaces.startSource: ConsoleWorkspaces.startEnded(item, outcome, controller: self)
             default: break
             }

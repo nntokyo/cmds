@@ -112,6 +112,48 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(failure("To get started with GitHub CLI, please run:  gh auth login", item)?.offersAgain, false)
     }
 
+    /// #1375: a token that may not create issues is refused every time; the browser has a sign-in of its own.
+    func testARefusedTokenCanGoOnInTheBrowser() {
+        func failure(_ stderr: String, at refused: String, _ item: FeedbackItem = FeedbackItem(text: "x")) -> FeedbackSender.Failure? {
+            FeedbackSender(run: { arguments in
+                if arguments.joined(separator: " ").hasPrefix(refused) { return .finished(status: 1, stdout: Data(), stderr: stderr) }
+                return .finished(status: 0, stdout: Data((arguments == FeedbackSender.accountArguments ? "me\n" : "[]").utf8), stderr: "")
+            }, withFile: { _, body in body("/x") }).send(item, facts: facts, shown: "me") { _ in true }.failure
+        }
+        let token = "GraphQL: Resource not accessible by personal access token (createIssue)"
+        let refused = failure(token, at: "issue create")
+        XCTAssertEqual(refused, .unsure(.other(token)), "looked for before it goes on in the browser")
+        XCTAssertEqual(refused?.offersBrowser, true)
+        XCTAssertEqual(failure(token, at: "api user")?.offersBrowser, true)
+        XCTAssertEqual(failure("HTTP 404: Not Found", at: "issue create")?.offersBrowser, true)
+        XCTAssertEqual(failure(token, at: "issue list", FeedbackItem(text: "x", state: .unsure))?.offersBrowser, true)
+        // The browser would not get further.
+        XCTAssertEqual(failure("error connecting to api.github.com", at: "issue create")?.offersBrowser, false)
+        XCTAssertEqual(failure("the 'nntokyo/cmds' repository has disabled issues", at: "issue create")?.offersBrowser, false)
+        XCTAssertEqual(FeedbackSender.Failure.otherAccount("you").offersBrowser, false)
+        XCTAssertEqual(FeedbackSender.Failure.tooOld.offersBrowser, false)
+        XCTAssertEqual(FeedbackSender.Failure.notKept.offersBrowser, false)
+        for reason in [GitHubIssues.Failure.timedOut, .issueNotFound, .notSignedIn] {
+            XCTAssertFalse(FeedbackSender.Failure.unsure(reason).offersBrowser, "\(reason)")
+        }
+        XCTAssertEqual(failure("GraphQL: Unable to create comment because issue is locked (addComment)", at: "issue create")?.offersBrowser, false)
+    }
+
+    func testOnlyTheRefusedTextGoesOnInTheBrowser() {
+        let refused = FeedbackItem(text: "x", state: .unsure), other = FeedbackItem(text: "x")
+        var choice = FeedbackBrowserChoice()
+        XCTAssertFalse(choice.holds(refused))
+        choice.choose(refused)
+        XCTAssertTrue(choice.holds(refused))
+        XCTAssertFalse(choice.holds(other))
+        // Write as New is refused by the same token.
+        let again = refused.again()
+        choice.carry(from: refused, to: again)
+        XCTAssertTrue(choice.holds(again))
+        choice.carry(from: other, to: other.again())
+        XCTAssertFalse(choice.holds(other))
+    }
+
     /// A list full of newer issues says nothing about an older one.
     func testAListThatDoesNotGoBackIsNoAnswer() throws {
         let sent = Date(timeIntervalSince1970: 1_000_000)

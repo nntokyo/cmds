@@ -239,11 +239,11 @@ final class WorktreeTests: XCTestCase {
         try write("README.md", "hello\nunstaged\n", in: record.path)
         try write("staged.txt", "staged\n", in: record.path)
         try git(["add", "staged.txt"], in: record.path)
-        try write("untracked.txt", "u\n", in: record.path)
+        try write("未追跡.txt", "u\n", in: record.path)
         try git(["mv", "old.txt", "new.txt"], in: record.path)
         try git(["rm", "--quiet", "gone.txt"], in: record.path)
         // Whatever the person's git settings say.
-        try git(["config", "diff.renames", "false"], in: record.path)
+        for name in ["diff.renames=false", "diff.noprefix=true", "core.quotePath=true"] { try git(["config"] + name.components(separatedBy: "="), in: record.path) }
         // Another repository in an untracked folder counts as one, and is named.
         let nested = record.path + "/nested"
         try FileManager.default.createDirectory(atPath: nested, withIntermediateDirectories: true)
@@ -255,7 +255,7 @@ final class WorktreeTests: XCTestCase {
         XCTAssertTrue(other.contains("(uncommitted): 6\n") && other.contains("# Untracked, not shown: nested/\n"), other)
         try FileManager.default.removeItem(atPath: nested)
         let text = try check(5)
-        for part in ["+unstaged", "+staged", "+++ b/untracked.txt", "rename to new.txt", "deleted file"] { XCTAssertTrue(text.contains(part), part) }
+        for part in ["+unstaged", "+staged", "+++ b/未追跡.txt", "+++ b/README.md", "rename to new.txt", "deleted file"] { XCTAssertTrue(text.contains(part), part) }
     }
 
     /// The sidebar counts in the working directory, also when a pane of the workspace has left the worktree cmds created.

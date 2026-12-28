@@ -152,6 +152,7 @@ final class PaneQueueRunner {
             holds[item.paneTag] = nil
         }
         save()
+        tellEnded(item, .cancelled, typedAt: nil)
     }
 
     func list() -> PaneQueueList {
@@ -380,10 +381,13 @@ final class PaneQueueRunner {
         holds[item.paneTag] = nil
         save()
         scheduleLog.info("pane queue: \(item.id, privacy: .public) \(outcome.rawValue, privacy: .public)")
-        if onEnded != nil {
-            RunLoop.main.perform(inModes: [.default]) { [weak self] in
-                MainActor.assumeIsolated { self?.onEnded?(item, outcome, typedAt) }
-            }
+        tellEnded(item, outcome, typedAt: typedAt)
+    }
+
+    private func tellEnded(_ item: PaneQueue.Item, _ outcome: PaneQueue.Outcome, typedAt: Date?) {
+        guard onEnded != nil else { return }
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated { self?.onEnded?(item, outcome, typedAt) }
         }
     }
 

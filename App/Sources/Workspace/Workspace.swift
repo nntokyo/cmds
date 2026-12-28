@@ -21,6 +21,9 @@ final class Workspace {
     /// Variables for the terminals opened in this workspace (Workspace › Environment Variables…, #174 G23). Saved
     /// with the session.
     var environment = WorkspaceEnvironment()
+    /// The command of Workspace › Run Check (#1369), given by a person in the app only, and the tag of the pane it runs in. Saved with the session.
+    var checkCommand: String?
+    var checkPaneTag: String?
     /// This workspace's own login profile (`WorkspaceProfile`), named when its first browser pane opens. Saved with the
     /// session, so the name stays when the folder changes.
     var browserProfile: String?
@@ -28,6 +31,9 @@ final class Workspace {
     /// with Use This Workspace's Profile). Workspaces from before keep their sign-ins: false, so they go on with the
     /// profile they used (the shared data unless chosen) and nobody has to sign in again. Saved with the session.
     var separateSignIns = true
+    /// What `StandingSignIn` (#1342) knows this workspace by, set when a page is first allowed in it: `id` is another one after each start and
+    /// could then be another workspace's. Saved with the session.
+    var standingSignInID: String?
     /// The sidebar group it is in (#525, `WorkspaceGrouping`); members stay next to each other in
     /// `AppController.workspaces`. Saved with the session.
     var group: String?
@@ -44,7 +50,11 @@ final class Workspace {
     /// The other workspaces' titles for `gitOverlaps` (the sidebar's tooltip), by id.
     var gitOverlapTitles: [String: String] = [:]
     var ports: [Int] = []
-    var notificationText: String?
+    var notificationText: String? {
+        didSet { notificationSetAt = Date() }
+    }
+    /// When `notificationText` was set, a status text too.
+    private(set) var notificationSetAt = Date.distantPast
     /// The pane whose notification `notificationText` is (nil for `sidebar.set_status` text) and when it came: typing
     /// in that pane or its agent working again clears it.
     var notificationPaneID: String?

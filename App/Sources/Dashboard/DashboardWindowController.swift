@@ -73,6 +73,7 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         timer?.invalidate()
         timer = nil
+        guard !AppDelegate.isTerminating else { return }
         // Nothing stays drawn (the relative times would keep updating in a closed window).
         model.snapshot = nil
         model.workspaces = nil
@@ -126,6 +127,7 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func refresh() {
+        guard !AppDelegate.isTerminating else { return }
         // It reads every few seconds itself: the team board's timer would sample every pane a second time.
         model.read(AppController.shared)
     }

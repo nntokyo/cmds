@@ -79,7 +79,8 @@ final class AgentSessionHistoryTests: XCTestCase {
         history.record(AgentSession(agent: .claude, sessionID: id(1), cwd: "/a", title: "Fix login", model: "Opus",
                                     lastSeen: at(10), account: "work", configDir: "/Users/me/.claude-work"))
         history.record(AgentSession(agent: .codex, sessionID: id(2), cwd: "/srv/app", host: "home", lastSeen: at(20)))
-        try AgentSessionHistoryStore.save(history, to: url)
+        let content = AgentSessionHistoryStore.content(history, to: url)
+        try content.write(content.encode())
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
         let loaded = AgentSessionHistoryStore.load(from: url)

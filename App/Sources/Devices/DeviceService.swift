@@ -420,8 +420,9 @@ final class DeviceService {
 
     /// At quit: the devices cmds started, and only those.
     func shutdownForQuit() {
-        // Only simulators still running (a quick look, at most 3 s): one the person shut down is not touched.
-        let running = Self.bootedSimulators()
+        // Only simulators still running (a quick look, at most 3 s): one the person shut down is not touched. Without any
+        // that cmds started, Xcode is not asked: every quit waited for its answer, 0.5 s and up to 3.6 s on a busy Mac.
+        let running = started.ios.isEmpty ? nil : Self.bootedSimulators()
         for udid in started.ios where running?.contains(udid) ?? false {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: Self.xcrun)

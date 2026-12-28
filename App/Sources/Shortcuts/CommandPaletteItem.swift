@@ -10,6 +10,8 @@ struct CommandPaletteItem {
         case group
         /// A line of a terminal's scrollback (Find in All Terminals).
         case line
+        /// A file of the project, a line of one, and a word about the search (Find in Project, #1368).
+        case file, text, note
 
         var label: String {
             switch self {
@@ -20,6 +22,9 @@ struct CommandPaletteItem {
             case .session: String(localized: "Agent Session")
             case .port: String(localized: "Port")
             case .line: String(localized: "Terminal")
+            case .file: String(localized: "File")
+            case .text: String(localized: "Text")
+            case .note: ""
             }
         }
 
@@ -32,6 +37,9 @@ struct CommandPaletteItem {
             case .session: "clock.arrow.circlepath"
             case .port: "network"
             case .line: "terminal"
+            case .file: "doc"
+            case .text: "text.alignleft"
+            case .note: "info.circle"
             }
         }
     }

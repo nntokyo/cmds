@@ -208,6 +208,11 @@ final class Pane {
     private(set) var progress: TerminalProgress?
     private(set) var progressAt: Date?
     private var progressExpiry: DispatchWorkItem?
+    /// Its run of the workspace's check command (#1369); nil in every other pane.
+    var check: CheckRun?
+    /// When `check` changed, and the queue's item that types it: another command there is not the check, whatever it says it is from.
+    var checkDate = Date.distantPast
+    var checkItemID: String?
     /// The last command that finished (shell integration, OSC 133;D) and those waiting for the next one.
     private(set) var lastCommand: FinishedCommand?
     private var commandWaiters: [(FinishedCommand?) -> Void] = []
@@ -385,6 +390,10 @@ final class Pane {
             guard let self else { return }
             self.title = preview.displayName
             self.controller?.paneDidChange(self)
+        }
+        preview.onFocus = { [weak self] in
+            guard let self else { return }
+            self.controller?.paneDidBecomeFocused(self)
         }
         preview.onMapAction = { [weak self] action, path in self?.controller?.confirmMapAction(action, file: path) }
         preview.onMapOrder = { [weak self] id in self?.controller?.showMapOrder(id) }
@@ -601,6 +610,7 @@ extension Pane: TerminalSurfaceDelegate {
         // A local model's agent (#1121) ended with its shell.
         if localModel != nil { controller?.endLocalModel(self) }
         lastCommand = finished
+        controller?.checkPaneFinished(self)
         let waiting = commandWaiters
         commandWaiters = []
         for waiter in waiting { waiter(finished) }
@@ -615,6 +625,7 @@ extension Pane: TerminalSurfaceDelegate {
         commandWaiters = []
         for waiter in waiting { waiter(finished) }
         controller?.paneCommandFinished(self, exitCode: exitCode, duration: duration)
+        controller?.checkPaneFinished(self) // after it: its line in the sidebar goes before the notice of a long command
     }
 
     /// Waits for a command after `after` to finish (`pane.wait_command`); nil after `timeout` or when the pane closes.

@@ -58,10 +58,15 @@ struct SessionState: Codable {
         /// The workspace's environment variables as `NAME=value` lines (`WorkspaceEnvironment.lines`; a secret only
         /// as its Keychain reference). Added later: older sessions lack it, older versions ignore it.
         var environment: [String]? = nil
+        /// `Workspace.checkCommand` and `checkPaneTag` (#1369). Added later: older sessions lack them, older versions ignore them.
+        var checkCommand: String? = nil
+        var checkPaneTag: String? = nil
         /// `Workspace.browserProfile`. Added later: older sessions lack it, older versions ignore it.
         var browserProfile: String? = nil
         /// `Workspace.separateSignIns`. Absent (a workspace saved before it existed): false, its sign-ins stay as they were.
         var separateSignIns: Bool? = nil
+        /// `Workspace.standingSignInID` (#1342). Added later: an older version drops it, and what was allowed there has to be allowed again.
+        var standingSignInID: String? = nil
         /// `Workspace.chosenBrowserProfile`: a name, "" for the shared data; absent: automatic. Added later: older
         /// versions ignore it.
         var chosenBrowserProfile: String? = nil
@@ -185,23 +190,37 @@ enum SessionStore {
         }
     }
 
+    /// Writes the session, the agent history and the turn log off the main thread (#1362).
+    static let queue = SaveQueue(label: "cmds.save") { name, error in
+        NSLog("cmds: failed to save the \(name) (kept, and tried again with the next save): \(error)")
+    }
+
     @MainActor static func save(_ state: SessionState) {
         guard !saveBlocked else { return }
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = fileURL
+        queue.save("session", SaveQueue.Content(encode: {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(state).write(to: fileURL, options: .atomic)
-        } catch {
-            NSLog("cmds: failed to save session: \(error)")
-        }
+            return try encoder.encode(state)
+        }, write: { data in
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        }, unchanged: { // its date says until when cmds ran (`lastSavedAt`), also after a crash
+            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        }))
+    }
+
+    /// Before cmds ends: all that waits is written.
+    static func finish() {
+        let lost = queue.finish()
+        if !lost.isEmpty { NSLog("cmds: not saved before cmds ended: \(lost.joined(separator: ", "))") }
     }
 }
 
 extension SessionState.WorkspaceState {
     private enum CodingKeys: String, CodingKey {
         case title, workingDirectory, layout, focusedPaneIndex, agentSessions, paneAccounts, paneTags, paneOpeners, worktree,
-             tabGroups, paneProfiles, environment, browserProfile, separateSignIns, chosenBrowserProfile, group, chatPanes
+             tabGroups, paneProfiles, environment, checkCommand, checkPaneTag, browserProfile, separateSignIns, standingSignInID, chosenBrowserProfile, group, chatPanes
     }
 
     init(from decoder: Decoder) throws {
@@ -226,8 +245,11 @@ extension SessionState.WorkspaceState {
             .compactMap(\.value) ?? []
         paneProfiles = profiles.isEmpty ? nil : profiles
         environment = try? c.decodeIfPresent([String].self, forKey: .environment)
+        checkCommand = (try? c.decodeIfPresent(String.self, forKey: .checkCommand)).flatMap { try? CheckRun.command($0) }
+        checkPaneTag = try? c.decodeIfPresent(String.self, forKey: .checkPaneTag)
         browserProfile = (try? c.decodeIfPresent(String.self, forKey: .browserProfile)).flatMap { try? BrowserProfile.validated($0) }
         separateSignIns = try? c.decodeIfPresent(Bool.self, forKey: .separateSignIns)
+        standingSignInID = try? c.decodeIfPresent(String.self, forKey: .standingSignInID)
         chosenBrowserProfile = (try? c.decodeIfPresent(String.self, forKey: .chosenBrowserProfile))
             .flatMap { $0.isEmpty ? "" : (try? BrowserProfile.validated($0)) ?? nil }
         group = (try? c.decodeIfPresent(String.self, forKey: .group)).flatMap { try? WorkspaceGrouping.validatedName($0) }

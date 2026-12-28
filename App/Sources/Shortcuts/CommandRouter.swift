@@ -21,6 +21,8 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     }
 
     private var focusedBrowser: BrowserPane? { controller.focusedPane?.browser }
+    private var focusedPreview: PreviewPane? { controller.focusedPane?.preview }
+    private var focusedPageFind: PageFind? { focusedBrowser?.pageFind ?? focusedPreview?.pageFind }
     private var focusedFiles: FilesPane? { controller.focusedPane?.files }
 
     // MARK: File
@@ -107,19 +109,20 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         return controller.focusedPane?.chatView
     }
 
-    /// ⌘F: the focused terminal's find bar (TerminalFind), or the focused browser pane's (BrowserPane+Find, #338).
+    /// ⌘F: the find bar of the focused terminal (TerminalFind), or of the page in a browser or a preview pane (PageFind, #338, #1367).
     @objc func find(_ sender: Any?) {
         if let chat = keyChat { chat.find.open() }
-        else if let pane = focusedTerminalPane { pane.find.open() } else { focusedBrowser?.openFind() }
+        else if let pane = focusedTerminalPane { pane.find.open() }
+        else if let preview = focusedPreview { preview.openFind() } else { focusedBrowser?.openFind() }
     }
     /// ⌘G / ⇧⌘G: next (terminal: up, older output; browser: down the page) / previous hit.
     @objc func findNext(_ sender: Any?) {
         if let chat = keyChat { chat.find.navigate(next: true) }
-        else if let pane = focusedTerminalPane { pane.find.navigate(next: true) } else { focusedBrowser?.findBarNavigate(forward: true) }
+        else if let pane = focusedTerminalPane { pane.find.navigate(next: true) } else { focusedPageFind?.navigate(forward: true) }
     }
     @objc func findPrevious(_ sender: Any?) {
         if let chat = keyChat { chat.find.navigate(next: false) }
-        else if let pane = focusedTerminalPane { pane.find.navigate(next: false) } else { focusedBrowser?.findBarNavigate(forward: false) }
+        else if let pane = focusedTerminalPane { pane.find.navigate(next: false) } else { focusedPageFind?.navigate(forward: false) }
     }
 
     /// ⇧⌘P: CommandPalette over the main window.
@@ -135,6 +138,9 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         guard let id = controller.selectedWorkspaceID else { return }
         ShowChangesAction.run(workspaceID: id, scope: .lastPrompt, controller: controller, window: windowController?.window)
     }
+    /// Workspace › Run Check and Check Command…: the selected workspace's check command (AppController+Check).
+    @objc func runCheck(_ sender: Any?) { controller.runCheckFromMenu() }
+    @objc func editCheckCommand(_ sender: Any?) { controller.editCheckCommandFromMenu() }
     /// Workspace › Environment Variables…: the selected workspace's variables (AppController+WorkspaceEnvironment).
     @objc func editWorkspaceEnvironment(_ sender: Any?) { controller.editWorkspaceEnvironmentFromMenu() }
 
@@ -142,6 +148,12 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func findInAllTerminals(_ sender: Any?) {
         windowController?.showWindow(nil)
         CommandPalette.presentTerminalSearch(controller: controller, over: windowController?.window)
+    }
+
+    /// ⌥⇧⌘F: Find in Project (CommandPalette.presentProjectSearch).
+    @objc func findInProject(_ sender: Any?) {
+        windowController?.showWindow(nil)
+        CommandPalette.presentProjectSearch(controller: controller, over: windowController?.window)
     }
 
     @objc func showCommandPalette(_ sender: Any?) {
@@ -674,7 +686,11 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(find(_:)):
-            return keyChat != nil || focusedTerminalPane != nil || focusedBrowser != nil
+            return keyChat != nil || focusedTerminalPane != nil || focusedBrowser != nil || focusedPreview?.canFind == true
+        case #selector(findInProject(_:)):
+            return controller.focusedPane.flatMap(controller.issuesFolder(for:)) != nil
+        case #selector(runCheck(_:)):
+            return controller.canRunCheck
         case #selector(exportScrollback(_:)):
             return focusedTerminalPane != nil
         case #selector(restoreCheckpoint(_:)):
@@ -682,7 +698,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         case #selector(findNext(_:)), #selector(findPrevious(_:)):
             if let chat = keyChat { return chat.find.isOpen }
             if let pane = focusedTerminalPane { return pane.find.isOpen }
-            return focusedBrowser?.isFindOpen == true
+            return focusedPageFind?.isOpen == true
         case #selector(browserReload(_:)):
             if controller.focusedDisconnectedSSHPane != nil {
                 menuItem.title = String(localized: "Reconnect SSH")

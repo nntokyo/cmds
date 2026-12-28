@@ -77,6 +77,8 @@ struct WebPageView: UIViewRepresentable {
                      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
             // Rendered files: the page itself loads, a tapped link goes to Safari (never replaces the preview).
             if isHTML, action.navigationType == .linkActivated, let url = action.request.url {
+                // A place on the page itself, as in a diff's list of files (#1367): the page has no address of its own.
+                if url.scheme?.lowercased() == "about", url.absoluteString.contains("#") { return decisionHandler(.allow) }
                 if ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
                     UIApplication.shared.open(url)
                 }

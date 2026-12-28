@@ -41,6 +41,7 @@ cmds shortcuts reset                        # every item back to its default
 | Close workspace | ⇧⌘W | File |
 | Reopen the workspace closed last (#1118) | ⌥⇧⌘T | File |
 | Rename workspace… | ⇧⌘R | Workspace |
+| Run the check command | ⌃⌘R | Workspace |
 | Next / previous workspace | ⇧⌘] / ⇧⌘[, also ⌃Tab / ⌃⇧Tab | Workspace |
 | Move the workspace up / down in the sidebar (#525) | ⌃⌥⌘↑ / ⌃⌥⌘↓ | Workspace |
 | Select workspace 1–9 (again: go to its pane that asks something) | ⌘1 … ⌘9 | Workspace |
@@ -78,9 +79,10 @@ cmds shortcuts reset                        # every item back to its default
 | Move a pane by drag | drag the grip at the pane's top edge | – |
 | Zoom pane (toggle; zooms the tile in the tiled view) | ⇧⌘↩ | View |
 | Next pane that calls: questions, failures, finished work | ⇧⌘U | Pane |
-| Find in the terminal (find bar; Esc closes) | ⌘F | Edit › Find |
+| Find in the terminal, the page or the preview (find bar; Esc closes) | ⌘F | Edit › Find |
 | Export the focused terminal's scrollback to a file | – | Pane › Export Scrollback… |
 | Next / previous hit (also Return / ⇧Return in the find bar) | ⌘G / ⇧⌘G | Edit › Find |
+| Find in the project (files by name and text; Return shows the file) | ⌥⇧⌘F | Edit › Find |
 | Find in all terminals (lines of every scrollback; Return shows the pane with its find bar) | ⇧⌘F | Edit › Find |
 | Close pane (a tab: Close Tab) | ⌘W | File |
 | Open browser split | ⇧⌘B | File |

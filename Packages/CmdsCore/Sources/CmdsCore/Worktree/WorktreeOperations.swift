@@ -190,7 +190,7 @@ public enum Worktrees {
     /// The diff from `from` to the working tree at `top`, with the untracked files, cut at `maxDiffSize`. Renames are told as such,
     /// as `git status` does, whatever the person's git settings say.
     private static func diffBody(from: String, in top: String) throws -> String {
-        let diff = try Git.checkedOutput(["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", from, "--"], in: top)
+        let diff = try Git.checkedOutput(["-c", "core.quotePath=false", "diff", "--src-prefix=a/", "--dst-prefix=b/", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", from, "--"], in: top)
         var body = String(decoding: diff.stdout, as: UTF8.self)
         try appendUntrackedFiles(in: top, to: &body)
         return cut(body)
@@ -227,7 +227,7 @@ public enum Worktrees {
                 continue
             }
             // Exit status 1 = the file differs from nothing, as expected.
-            let added = try Git.run(["diff", "--no-index", "--no-color", "--no-ext-diff", "--", "/dev/null", file], in: top)
+            let added = try Git.run(["-c", "core.quotePath=false", "diff", "--src-prefix=a/", "--dst-prefix=b/", "--no-index", "--no-color", "--no-ext-diff", "--", "/dev/null", file], in: top)
             if added.status <= 1, !added.stdout.isEmpty {
                 body += String(decoding: added.stdout, as: UTF8.self)
             } else { // another repository in it, which git counts as one change

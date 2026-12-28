@@ -157,6 +157,11 @@ extension BrowserPane {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        if passwords.pageHasPasswordField, !passwords.usernames.isEmpty {
+            let standing = NSMenuItem(title: String(localized: "Confirm Password Without Asking…", comment: "key button's menu (#1342)"), action: #selector(allowStandingSignIn), keyEquivalent: "")
+            standing.target = self
+            menu.addItem(standing)
+        }
         let manage = NSMenuItem(title: String(localized: "Saved Passwords…"), action: #selector(showSavedPasswords),
                                 keyEquivalent: "")
         manage.target = self
@@ -272,7 +277,7 @@ extension BrowserPane {
         try checkNoSignInRuns()
         try checkNoOtherCallRuns()
         passwords.isSigningIn = true
-        let addressesBefore = SignInGuard.addresses(of: page)
+        let addressesBefore = SignInGuard.addresses(of: page), windowsBefore = pageDelegate.popupAddresses
         passwords.signInGuard = SignInGuard(site: site, page: page.url, username: username, password: password)
         defer {
             passwords.isSigningIn = false
@@ -295,9 +300,13 @@ extension BrowserPane {
                                            in: PanePasswords.world, until: Date().addingTimeInterval(2)) as? Bool
             })
         // Before the guard goes, whatever came of the sign-in: from here on the address is given out again.
+        let hasClosedWindow = passwords.signInGuard.map { pageDelegate.closePopups(holdingPasswordFor: $0, before: windowsBefore) } ?? false
         if !isTornDown, passwords.signInGuard?.isPasswordInAddresses(of: webView, before: addressesBefore) == true {
             replaceWebViewAfterSignIn()
             throw RPCError(code: 409, message: BrowserPasswords.SignInProblem.inAddress.message)
+        }
+        if hasClosedWindow {
+            throw RPCError(code: 409, message: "a window the page opened had the password in its address, so cmds closed it. The page may have sent the sign-in: look at the page before anything else")
         }
         if let problem = problem ?? passwords.signInGuard?.refusal { throw RPCError(code: 409, message: problem.message) }
         guard answer?["submitted"] as? Bool == true else {
@@ -415,7 +424,7 @@ extension BrowserPane {
     #endif
 }
 
-private extension BrowserPasswords.SignInProblem {
+extension BrowserPasswords.SignInProblem {
     /// For the agent; nothing was sent.
     var message: String {
         switch self {

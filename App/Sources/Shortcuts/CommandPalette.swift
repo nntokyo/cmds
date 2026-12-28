@@ -18,6 +18,8 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
     private let items: [CommandPaletteItem]
     /// Instead of ranking `items`: the results for each query (Find in All Terminals).
     private let search: ((String) -> [(item: CommandPaletteItem, result: FuzzyMatch.Result)])?
+    /// The same, but the results come later (Find in Project).
+    private let finder: ProjectFinder?
     private(set) var results: [(item: CommandPaletteItem, result: FuzzyMatch.Result)] = []
     private var closing = false
     /// Rows Page Up / Page Down move.
@@ -67,6 +69,23 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
         return palette
     }
 
+    /// Edit › Find › Find in Project (⌥⇧⌘F, #1368): the files of the pane's git repository by name, and their lines. Return shows the file in a preview.
+    @discardableResult
+    static func presentProjectSearch(controller: AppController, over window: NSWindow?) -> CommandPalette? {
+        current?.close()
+        guard let window, let pane = controller.focusedPane, let folder = controller.issuesFolder(for: pane) else {
+            NSSound.beep()
+            return nil
+        }
+        let name = (folder as NSString).lastPathComponent
+        let palette = CommandPalette(controller: controller, parent: window, items: [],
+                                     placeholder: String(localized: "Find files and text in the project of “\(name)”", comment: "Find in Project placeholder (#1368); the name of the pane's folder"),
+                                     finder: ProjectFinder(folder: folder, pane: pane, controller: controller))
+        current = palette
+        palette.show()
+        return palette
+    }
+
     /// Reads every terminal's scrollback now and answers each query with its hits as palette results.
     static func terminalSearch(controller: AppController) -> (String) -> [(item: CommandPaletteItem, result: FuzzyMatch.Result)] {
         var sources: [(key: String, text: String)] = []
@@ -94,16 +113,18 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
     }
 
     private init(controller: AppController, parent: NSWindow, items: [CommandPaletteItem], placeholder: String? = nil,
-                 search: ((String) -> [(item: CommandPaletteItem, result: FuzzyMatch.Result)])? = nil) {
+                 search: ((String) -> [(item: CommandPaletteItem, result: FuzzyMatch.Result)])? = nil, finder: ProjectFinder? = nil) {
         self.controller = controller
         self.parent = parent
         self.items = items
         self.search = search
+        self.finder = finder
         panel = PalettePanel(contentRect: NSRect(x: 0, y: 0, width: 620, height: 400),
                              styleMask: [.borderless], backing: .buffered, defer: false)
         super.init()
         build()
         if let placeholder { field.placeholderString = placeholder }
+        finder?.onResults = { [weak self] results, stage in self?.show(results, stage) }
         filter()
     }
 
@@ -190,6 +211,7 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
         guard !closing else { return }
         closing = true
         if Self.current === self { Self.current = nil }
+        finder?.stop()
         parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         if refocus { parent?.makeKeyAndOrderFront(nil) }
@@ -206,9 +228,31 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
     }
 
     private func filter() {
+        if let finder {
+            (awaited, runsNext) = (.only, false)
+            return finder.search(field.stringValue)
+        }
         results = search?(field.stringValue) ?? FuzzyMatch.rank(items, query: field.stringValue) { $0.candidate }
         table.reloadData()
         if !results.isEmpty { select(row: 0) }
+    }
+
+    /// What the finder still owes for the text in the field: everything (`only`), the lines (`whole`) or nothing. Until then the rows are of the text before.
+    private var awaited: ProjectFinder.Stage?
+    /// Return came before the results of the text: the first one opens when it is there.
+    private var runsNext = false
+
+    private func show(_ results: ProjectFinder.Results, _ stage: ProjectFinder.Stage) {
+        awaited = stage == .first ? .whole : nil
+        let keepsRow = stage == .whole
+        defer { if runsNext, !results.isEmpty || awaited == nil { runsNext = false; run() } }
+        let row = keepsRow && !self.results.isEmpty ? max(table.selectedRow, 0) : 0
+        let scrolled = keepsRow ? table.enclosingScrollView?.contentView.bounds.origin : nil
+        self.results = results
+        table.reloadData()
+        guard !results.isEmpty else { return }
+        table.selectRowIndexes(IndexSet(integer: min(row, results.count - 1)), byExtendingSelection: false)
+        if let scrolled { table.scroll(scrolled) } else { table.scrollRowToVisible(row) }
     }
 
     private func move(_ delta: Int) {
@@ -223,7 +267,8 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
 
     /// Closes the palette, gives the main window the keyboard back, then runs result `index` (the selected one).
     func run(_ index: Int? = nil) {
-        guard let entry = results[safe: index ?? table.selectedRow] else { return NSSound.beep() }
+        if index == nil, awaited == .only || (awaited == .whole && results.isEmpty) { return runsNext = true }
+        guard let entry = results[safe: index ?? table.selectedRow], entry.item.kind != .note else { return NSSound.beep() }
         close()
         // After the main window is key again: menu commands without a target go to its first responder.
         DispatchQueue.main.async { MainActor.assumeIsolated { entry.item.run() } }

@@ -24,6 +24,8 @@ public struct SignInGuard: Sendable {
     /// A value that is the user name as a whole says nothing either (`login_hint=me@example.com`).
     private let username: [UInt8]?
     private let end: Date
+    /// Until the next page comes, a form goes to the site alone, also when the server passes it on (cmds' own page, #1342).
+    private let onlySite: Bool
     /// Where a form was posted to the site itself: a form to another site at that place is the server passing the sign-in on.
     private var posted: Set<Place> = []
     /// The page that was filled in has gone: what the next one sends is its own (the server's answer that hands the sign-in over).
@@ -31,8 +33,9 @@ public struct SignInGuard: Sendable {
     /// Why a load was refused, the first time.
     public private(set) var refusal: BrowserPasswords.SignInProblem?
 
-    public init(site: PasswordSite, page: URL? = nil, username: String? = nil, password: String, now: Date = Date()) {
+    public init(site: PasswordSite, page: URL? = nil, username: String? = nil, password: String, onlySite: Bool = false, now: Date = Date()) {
         self.site = site
+        self.onlySite = onlySite
         var all: [[UInt8]] = []
         for encoding in [String.Encoding.utf8, .shiftJIS, .japaneseEUC, .isoLatin1] {
             guard let data = password.data(using: encoding), !data.isEmpty else { continue }
@@ -62,7 +65,7 @@ public struct SignInGuard: Sendable {
         guard isForm, !isPageGone, method?.uppercased() == "POST" else { return true }
         if PasswordSite(url: url) == site {
             posted.insert(place)
-        } else if !posted.contains(place) {
+        } else if onlySite || !posted.contains(place) {
             refusal = refusal ?? .otherSite
             return false
         }
@@ -100,6 +103,16 @@ public struct SignInGuard: Sendable {
             return URL(string: text).map(holdsPassword) == true || (isLong && isPassword(text[...]))
         }
     }
+
+    /// Whether a cookie's name or value is the password, or holds a long one, as it is or written for an address.
+    public func holdsPassword(_ cookie: HTTPCookie) -> Bool {
+        [cookie.name, cookie.value].contains { isPassword($0[...]) || Self.parts($0[...]).contains(where: isPassword) }
+    }
+
+    /// Words of the page for a dialog: with the password in them, nothing of them is shown.
+    public func hidden(_ text: String) -> Bool { !passwords.isEmpty && (isPassword(text[...]) || Self.words(text).contains(where: isPassword)) }
+
+    private static func words(_ text: String) -> [Substring] { text.split { $0.isWhitespace || "\"'“”‘’「」『』()（）:：,、。".contains($0) } }
 
     /// A query or fragment without the pairs that say nothing. What separates the others stays: a password may contain it.
     private func withoutUsualPairs(_ text: Substring) -> Substring {

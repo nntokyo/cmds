@@ -33,6 +33,7 @@ the same jobs here ([ci.md](ci.md)).
 | `Packages/CmdsCore` | `swift test --filter 'Assistant\|PaidFeatures'` | the voice assistant (#243): addressing by name and the follow-up window (`AssistantAddressingTests`), Japanese and English commands (`AssistantIntentTests`), which actions a spoken yes may confirm (`AssistantSafetyTests`), finding the workspace and pane, asking back, the status text (`AssistantPlannerTests`), the HUD's state machine (`AssistantMachineTests`), which questions go to Claude with web search, the on-device model's `[[NEEDS_WEB]]` answer and Claude's answer made speakable (`AssistantWebTests`), commands for several sessions, the interpreter's JSON, what goes to it and that its result is only a proposal (`AssistantManySessionsTests`), the voice list and the Personal Voice fallback and notes without its permission (`AssistantVoicesTests`), the paid-feature gate and its free beta (`PaidFeaturesTests`) |
 | `Packages/CmdsCore` | `swift test --filter CmdsCLITests` | the CLI's English output, `cmds schedule` argument mapping (`ScheduleCLITests`), the `cmds mcp` server with the app API stubbed (`MCPServerTests`) |
 | `Packages/CmdsCore` | `swift test --filter CmdsPasteboardTests` | what a pasteboard offers for Paste in the menus, without asking for its contents (`PasteboardOfferTests`, on private pasteboards) |
+| `Packages/CmdsCore` | `swift test --filter CmdsAppKitTests` | which field of a pane gets the keyboard back when the layout is built again (`EditedFieldTests`, in a window that is never shown) |
 | `Packages/CmdsSSH` | `swift test` (in that directory; fetches swift-nio-ssh and friends on first run) | the SSH tunnel; the end-to-end part needs a throwaway sshd ([below](#remote-access-via-ssh)) |
 
 The app targets have no unit test target; logic that needs tests lives in CmdsCore.
@@ -163,7 +164,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   a `touch` and an atomic save, not for a `cat`; Quick Look reading the file used to reload it in a loop; with
   `imageZoom` `bigger` / `smaller` / `actual` / `double` it zooms a picture first, as the View menu or a double-click,
   and adds `magnification` and `fits`, #919; with `pressNotice` it presses the button of the line under the header,
-  and the reply adds that line's `notice` text, such as a stopped device live view's, #919), and
+  and the reply adds that line's `notice` text, such as a stopped device live view's, #919; `find` opens the find bar as ⌘F and types the text, `next` `true` / `false`
+  goes on or back, `closeFind` is Esc, and the reply adds `find` with `text`, `status` and `keyboard`, #1367), and
   `debug.files_snapshot {pane}` the same for a files pane. DEBUG builds started with `CMDS_DEBUG_DOWNLOADS_DIR=<folder>` save browser downloads there instead of
   `~/Downloads` (#919). `debug.preview_er {pane, …}` drives a Markdown preview's ER diagrams (#878):
   `js` runs in the diagram script's world and returns its result as JSON text; `x`, `y` (page coordinates) with an
@@ -236,6 +238,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   when it opens; in an instance that is not the active app, those that need a key window are missing.
   `terminals {query, run?}` runs Find in All Terminals (⇧⌘F) without showing the panel: its hits (title, detail,
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
+  `open` with `project: true` opens Find in Project (#1368) instead; its results come later, so ask again with `state`.
 - `debug.chat {pane, show?, click_tool?, earlier?, later?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?, text_size?, find?, find_next?, keys?, copy_buttons?, hover?, export?, context_menu?, context_pick?}` (DEBUG builds, #593): a
   Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
   tool call by id as a click does (`thinking`: the first thinking shown; the state's `kinds` has `images N` and

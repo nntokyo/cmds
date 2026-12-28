@@ -46,12 +46,18 @@ public enum AllTerminalsSearch {
     }
 
     private static func hit(key: String, raw: String, range: Range<String.Index>, fromEnd: Int) -> Hit {
+        let shown = shown(raw, match: range)
+        return Hit(key: key, line: shown.line, positions: shown.positions, fromEnd: fromEnd)
+    }
+
+    /// `raw` as a list shows it (`Hit.line`, `Hit.positions`); without a `match`, its start. Also for Find in Project (#1368).
+    static func shown(_ raw: String, match range: Range<String.Index>?) -> (line: String, positions: [Int]) {
         let characters = Array(raw)
-        let start = raw.distance(from: raw.startIndex, to: range.lowerBound)
-        let length = raw.distance(from: range.lowerBound, to: range.upperBound)
+        let start = range.map { raw.distance(from: raw.startIndex, to: $0.lowerBound) } ?? 0
+        let length = range.map { raw.distance(from: $0.lowerBound, to: $0.upperBound) } ?? 0
         // Leading spaces go; a long line keeps some text before the match and is cut after.
         let indent = characters.prefix { $0 == " " || $0 == "\t" }.count
-        var from = min(indent, start)
+        var from = range == nil ? indent : min(indent, start)
         if start - from > 40 { from = start - 40 }
         let to = min(characters.count, from + maxLineLength)
         var line = String(characters[from..<to])
@@ -61,7 +67,6 @@ public enum AllTerminalsSearch {
             shift -= 1
         }
         if to < characters.count { line += "…" }
-        let positions = (start..<min(start + length, to)).map { $0 - shift }
-        return Hit(key: key, line: line, positions: positions, fromEnd: fromEnd)
+        return (line, length == 0 ? [] : (start..<min(start + length, to)).map { $0 - shift })
     }
 }

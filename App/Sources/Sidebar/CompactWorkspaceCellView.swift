@@ -195,7 +195,7 @@ final class CompactWorkspaceCellView: NSTableCellView {
         if WorkspaceCellView.showsUsage(workspace) {
             lines.append(ResourceFormat.usage(cpuPercent: workspace.cpuPercent, memoryBytes: workspace.memoryBytes))
         }
-        if let note = workspace.notificationText { lines.append(workspace.notificationLevel.decorate(note)) }
+        if let note = workspace.statusLine { lines.append(note.level.decorate(note.text)) }
         return lines.joined(separator: "\n")
     }
 }

@@ -298,7 +298,7 @@ final class SessionCookies {
 }
 
 /// The login Keychain, without a dialog of macOS.
-private struct QuietVaultKeychain: SessionCookieKeychain {
+struct QuietVaultKeychain: SessionCookieKeychain {
     private func query(_ service: String, _ account: String?) -> [String: Any] {
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         query[kSecAttrAccount as String] = account

@@ -28,6 +28,16 @@ public struct FeedbackSender: Sendable {
             }
         }
 
+        /// The browser may get through where the GitHub CLI does not: GitHub answers, but refuses, for example because the CLI's token may
+        /// not create issues (#1375). Not without a network, nor where nobody can write.
+        public var offersBrowser: Bool {
+            switch self {
+            case .unsure(.other(let line)) where line.contains("issue is locked"): false
+            case .notSent(.other), .notSent(.notFound), .unsure(.other), .unsure(.notFound): true
+            case .notSent, .unsure, .tooOld, .notKept, .otherAccount: false
+            }
+        }
+
         /// The text could not be handed over, or the draft not be kept: nothing was sent.
         case notKept
         /// The GitHub CLI is signed in to this account now, and the person was shown another one, or none: nothing was sent.

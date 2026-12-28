@@ -1,6 +1,7 @@
 import AppKit
 import WebKit
 import CoreServices
+import CmdsAppKit
 import CmdsCore
 
 /// In-app browser pane: compact toolbar + WKWebView. Also the scripting surface for `browser.*` socket methods.
@@ -34,7 +35,16 @@ final class BrowserPane: NSView {
     var signedOutWarned: Set<String> = []
     /// Moves the pane to its workspace's profile; nil when there is none (the setting is off).
     var onUseWorkspaceProfile: (() -> Void)?
-    private let addressField = AddressField()
+    let addressField = AddressField()
+    /// The field of the pane that is typed in (the address, Find in Page, the console's line, the comment on an element), while the layout
+    /// is built again under the person (#1374).
+    private(set) lazy var editedField = {
+        let edited = EditedField(in: self)
+        edited.onForgotten = { [weak self] in if self?.addressIsBehind == true { self?.refreshAddress() } }
+        return edited
+    }()
+    /// The page moved on while its address could not be written to the field.
+    private var addressIsBehind = false
     private let backButton = BrowserPane.toolbarButton("chevron.left", label: String(localized: "Back"))
     private let forwardButton = BrowserPane.toolbarButton("chevron.right", label: String(localized: "Forward"))
     private let reloadButton = BrowserPane.toolbarButton("arrow.clockwise", label: String(localized: "Reload"))
@@ -185,7 +195,11 @@ final class BrowserPane: NSView {
     /// the responsive view's other frames, pop-ups.
     let crashReloads = NSMapTable<WKWebView, CrashReloadsBox>.weakToStrongObjects()
     // Find in page (BrowserPane+Find.swift, #338).
-    var findBar: TerminalFindBar?
+    private(set) lazy var pageFind = {
+        let find = PageFind("browser") { [weak self] in self?.webView }
+        find.onFocus = { [weak self] in self?.onFocus?() }
+        return find
+    }()
     // Point at Element (BrowserPane+Point.swift).
     let pointButton = BrowserPane.toolbarButton("scope", label: BrowserPane.pointTitle)
     /// The pick in progress or the element being commented on: the token the page marks it with; nil: not pointing.
@@ -258,6 +272,7 @@ final class BrowserPane: NSView {
         responsiveView?.pageOpened()
         crashReloads.removeAllObjects()
         webView.load(URLRequest(url: url))
+        editedField.forget()
         addressField.stringValue = url.absoluteString
         return true
     }
@@ -270,6 +285,7 @@ final class BrowserPane: NSView {
             <html><body style="\(startPageIsDark ? "background:#1c1c1e;color:#8e8e93" : "background:#f5f5f7;color:#6e6e73");font:14px -apple-system;display:flex;\
             align-items:center;justify-content:center;height:90vh">\(String(localized: "Type a URL or search term (⌘L)"))</body></html>
             """, baseURL: nil)
+        editedField.forget()
         addressField.stringValue = ""
     }
 
@@ -304,6 +320,7 @@ final class BrowserPane: NSView {
     }
 
     func focus() {
+        if editedField.takeKeyboard() { return }
         if webView.url == nil || addressField.stringValue.isEmpty { focusAddressBar() } else { window?.makeFirstResponder(webView) }
     }
 
@@ -823,10 +840,7 @@ final class BrowserPane: NSView {
     func stateDidChange() {
         if let url = webView.url, loadFailure == nil, !isHiddenAddress(url) { lastCommittedURL = url }
         if pointToken != nil, webView.url != pointURL { endPointing() }  // the element is gone with its page
-        if window?.firstResponder !== addressField.currentEditor() {
-            let url = currentURL
-            addressField.stringValue = url?.scheme == "about" ? "" : (url?.absoluteString ?? "")
-        }
+        refreshAddress()
         let shown = currentURL
         notSecureIcon.isHidden = !(shown?.scheme?.lowercased() == "http" && !Favicon.isPrivateHost(shown?.host))
         refreshPasswordButton()
@@ -838,9 +852,27 @@ final class BrowserPane: NSView {
         onStateChange?()
     }
 
+    /// Writes the page's address, unless the person types there or the pane is not shown: then once that is over.
+    private func refreshAddress() {
+        guard window != nil, !editedField.holds(addressField), window?.firstResponder !== addressField.currentEditor() else {
+            addressIsBehind = true
+            return
+        }
+        addressIsBehind = false
+        let url = currentURL
+        addressField.stringValue = url?.scheme == "about" ? "" : (url?.absoluteString ?? "")
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        editedField.ownerWillMove(to: newWindow)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        editedField.ownerMoved()
         if window != nil {
+            if addressIsBehind { refreshAddress() }
             hiddenSince = nil
             lastUsed = Date()
             loadIfPending()
@@ -950,7 +982,7 @@ private final class ScriptAnswer {
 }
 
 /// Address field that reports when it gains keyboard focus.
-private final class AddressField: NSTextField {
+final class AddressField: NSTextField {
     var onFocus: (() -> Void)?
 
     override func becomeFirstResponder() -> Bool {

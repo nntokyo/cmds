@@ -90,6 +90,10 @@ extension AppController {
         guard using.isEmpty else {
             throw RPCError.invalidParams("profile \"\(name)\" is used by \(using.joined(separator: ", ")); move or close them first")
         }
+        // Its permissions to confirm the password without asking go first (#1342): a new profile with this name would have them again.
+        if let store = BrowserProfiles.storeID(of: name), !StandingSignIns.shared.removeAll(ofProfile: store) {
+            throw RPCError(code: 409, message: "profile \"\(name)\" was not removed: the Keychain cannot be read or changed now (is it locked?), and what is allowed for the profile there has to go with it. If this goes on with the Keychain unlocked, delete the item \"\(StandingSignIns.shared.service)\" in Keychain Access: that ends all permissions to confirm passwords without asking")
+        }
         try await BrowserProfiles.remove(name) { users().isEmpty }
         // Workspaces that chose it go back to automatic (else their next pane would make it again, empty).
         for workspace in workspacesChoosing(name) { chooseBrowserProfile(nil, forWorkspace: workspace.id) }

@@ -123,13 +123,18 @@ public enum AgentSessionHistoryStore {
         }
     }
 
-    public static func save(_ history: AgentSessionHistory, to url: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let fm = FileManager.default
-        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(history).write(to: url, options: [.atomic])
-        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    /// For `SaveQueue`.
+    public static func content(_ history: AgentSessionHistory, to url: URL) -> SaveQueue.Content {
+        SaveQueue.Content(encode: {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            return try encoder.encode(history)
+        }, write: { data in
+            let fm = FileManager.default
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: [.atomic])
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        })
     }
 }
 

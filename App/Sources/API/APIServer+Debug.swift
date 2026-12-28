@@ -45,6 +45,13 @@ extension APIServer {
             }
             if try params.bool("play") == true { preview.debugPlayVideo() }
             connection.reply(id: id, result: ["rate": .number(Double(preview.debugVideoRate))])
+        case "debug.preview_find":
+            // Tests only (#1374): Find in a preview pane, with `text` and the selection `location`, `length` typed first.
+            guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                throw RPCError.invalidParams("not a preview pane")
+            }
+            let selection = NSRange(location: try params.int("location") ?? 0, length: try params.int("length") ?? 0)
+            connection.reply(id: id, result: .object(["field": preview.debugFind(try params.string("text"), selection: selection)]))
         case "debug.changes_since_prompt":
             // Tests only: Workspace › Show Changes Since the Last Prompt (#1366), with the reason it gives when it cannot.
             let workspace = try params.required("workspace")
@@ -77,6 +84,14 @@ extension APIServer {
             if let imageZoom { preview.debugZoomImage(imageZoom) }
             // `pressNotice` (#919): presses the button of the line under the header (a stopped live view's Resume).
             let pressed = try params.bool("pressNotice") == true ? preview.noticeBar.debugPress() : nil
+            // `find` (#1367): opens the find bar as ⌘F and types the text; `next: true` / `false` goes on, `closeFind` is Esc.
+            if let text = try params.string("find") {
+                preview.openFind()
+                preview.pageFind.bar?.field.stringValue = text
+                preview.pageFind.changed()
+            }
+            if let next = try params.bool("next") { preview.pageFind.navigate(forward: next) }
+            if try params.bool("closeFind") == true { preview.pageFind.close() }
             // `dark`: the pane in the dark appearance (pages follow it through prefers-color-scheme), then back.
             let dark = try params.bool("dark")
             Task { @MainActor in
@@ -89,6 +104,9 @@ extension APIServer {
                         "loads": .number(Double(preview.debugLoadCount))]
                     if let notice = preview.noticeBar.text { result["notice"] = .string(notice) }
                     if let pressed { result["pressed"] = .bool(pressed) }
+                    if let bar = preview.pageFind.bar {
+                        result["find"] = .object(["text": .string(bar.field.stringValue), "status": .string(bar.countLabel.stringValue), "keyboard": .bool(bar.fieldHasKeyboard)])
+                    }
                     if let zoom = preview.debugImageMagnification {
                         result["magnification"] = .number(Double(zoom.magnification))
                         result["fits"] = .bool(zoom.fits)
@@ -172,6 +190,36 @@ extension APIServer {
                     return state
                 }
             }
+        case "debug.standing_sign_in":
+            // Tests only (#1342), an isolated instance alone: `allow` (`pane`: the key button's Confirm Password Without Asking…), `add` (`page`, `username`, `password`, `profile`, `workspace`, `outside`, `button`) as if a
+            // person had allowed it, for a made-up site on this Mac; `resume`; `remove`; always the entries' states.
+            guard CmdsEnv.supportDirectoryOverride() != nil else { throw RPCError.methodNotFound("debug.standing_sign_in") }
+            StandingSignIn.testsAllowLoopback = true
+            let action = try params.string("action") ?? "state"
+            if action == "add" {
+                guard let page = URL(string: try params.required("page")), let site = PasswordSite(url: page),
+                      let store = BrowserProfiles.storeID(of: try params.required("profile")) else { throw RPCError.invalidParams("page or profile") }
+                let user: String = try params.required("username"), workspace = try controller.resolveWorkspace(try params.required("workspace"))
+                workspace.standingSignInID = workspace.standingSignInID ?? UUID().uuidString
+                guard let captured = CapturedPassword(site: site, username: user, password: try params.required("password")), BrowserPasswordStore.save(captured),
+                      let entry = StandingSignIn(page: page, username: user, profile: store, workspaces: [workspace.standingSignInID ?? ""],
+                                                 outsideTerminals: try params.bool("outside") ?? false, title: "", button: try params.string("button"), route: .init(page: page.path, sendsTo: page.path)),
+                      StandingSignIns.shared.add(entry) else { throw RPCError.invalidParams("not taken") }
+            } else if action == "allow" {
+                try controller.resolvePane(try params.string("pane")).browser?.allowStandingSignIn()
+            } else if action == "answer", let sheet = controller.window?.attachedSheet {
+                // `ok`, `outside`: what the person would press in the question; it answers with its words.
+                func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
+                let all = sheet.contentView.map(views) ?? []
+                if try params.bool("outside") ?? false { (all.first { $0.accessibilityIdentifier() == "cmds.standingSignIn.outside" } as? NSButton)?.state = .on }
+                controller.window?.endSheet(sheet, returnCode: try params.bool("ok") ?? false ? .alertFirstButtonReturn : .alertSecondButtonReturn)
+                connection.reply(id: id, result: .array(all.compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty }.map(JSONValue.string)))
+                return true
+            } else if let entry = StandingSignIns.shared.entries.first {
+                if action == "resume" { _ = StandingSignIns.shared.resume(entry.id) }
+                if action == "remove" { _ = StandingSignIns.shared.remove(entry.id) }
+            }
+            connection.reply(id: id, result: .array(StandingSignIns.shared.entries.map { .string("\($0.site.origin) \($0.state) genuine=\(StandingSignIns.isGenuine($0) == true) done=\($0.lastDone != nil) unsure=\($0.lastUnsure != nil) outside=\($0.outsideTerminals)") }))
         case "debug.passwords":
             // Tests only (#503): a browser pane's password state (user names, never a password); `action`:
             // `trust` (the capture script also takes scripted events), `submit` (`username`, `password`: as the
@@ -256,12 +304,15 @@ extension APIServer {
             // bar (`findAction`, `findText`: BrowserPane+Find.swift) and the WebContent process's pid.
             let loadError = browser.debugLoadFailure(action: try params.string("loadErrorAction"))
             browser.debugFindAction(try params.string("findAction"), text: try params.string("findText"))
+            browser.debugEdit(try params.string("editField"), text: try params.string("editText") ?? "",
+                              selection: NSRange(location: try params.int("editLocation") ?? 0, length: try params.int("editLength") ?? 0))
             // `customUserAgent`: Develop › User Agent › Custom…, the text typed and OK pressed (#627).
             if let agent = try params.string("customUserAgent") { browser.debugCustomUserAgent(agent) }
             var state = browser.debugState(answer: answer, text: text)
             if case .object(var object) = state {
                 object["loadError"] = loadError
                 object["find"] = browser.debugFind
+                object["field"] = browser.debugEditedField
                 object["webProcessID"] = browser.debugWebProcessID
                 state = .object(object)
             }
@@ -951,6 +1002,14 @@ extension APIServer {
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))
             try controller.setWorkspaceEnvironment(try params.required("text"), workspace: workspace)
             connection.reply(id: id, result: try controller.workspaceEnvironmentInfo(workspaceID: workspace.id))
+        case "debug.check":
+            // Tests only: sets a workspace's check command as Save in Workspace › Check Command… would (`command`), runs it (`run`), and tells its state.
+            let workspace = try controller.resolveWorkspace(try params.string("workspace"))
+            if let command = try params.string("command") { try controller.setCheckCommand(command, workspace: workspace) }
+            if try params.bool("run") == true { controller.runCheck(workspace) }
+            let pane = controller.checkPane(of: workspace)
+            connection.reply(id: id, result: .object(["command": workspace.checkCommand.map(JSONValue.string) ?? .null, "pane": pane.map { .string($0.id) } ?? .null,
+                                                      "check": pane?.check.map { .string("\($0)") } ?? .null, "line": workspace.statusLine.map { .string($0.text) } ?? .null]))
         case "debug.phone_workspaces":
             // Tests only: the workspaces as a paired phone gets them (an issues pane as a page on GitHub, #1119).
             connection.reply(id: id, result: try .from(SyncServer.issuesAsPages(controller.listWorkspaces())))
@@ -1022,6 +1081,9 @@ extension APIServer {
                 "pixels_wide": .number(Double(drawn.pixelsWide)), "pixels_high": .number(Double(drawn.pixelsHigh)),
                 "app_dark": .bool(dark),
             ]))
+        case "debug.leftover":
+            // Tests only: the Leftover Processes popover (#1155), opened or closed with `press`.
+            connection.reply(id: id, result: LeftoverIndicator.Opener.shared.debugState(press: try params.bool("press") == true, in: controller.window))
         case "debug.sidebar_row":
             // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))
@@ -1101,6 +1163,19 @@ extension APIServer {
                 (manager as? BrowserProfilesWindowController)?.reload()
                 let dark = try params.bool("dark") ?? false
                 png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "standing_sign_in", "standing_sign_ins":
+                // Confirm Password Without Asking (#1342): the question with made-up words, and the list in Settings.
+                let dark = try params.bool("dark") ?? false
+                if try params.string("what") == "standing_sign_ins" {
+                    StandingSignInsWindowController.shared.reload()
+                    png = StandingSignInsWindowController.shared.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+                    break
+                }
+                let page = URL(string: "https://example.com/settings/confirm?next=payout")!
+                let alert = BrowserPane.standingSignInAlert(site: PasswordSite(url: page)!, page: page, title: try params.string("title") ?? "Example", button: try params.string("button"),
+                                                            workspaces: "web, api", profile: "work", usernames: ["me@example.com", "other@example.com"]).alert
+                alert.layout()
+                png = alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "permission_questions":
                 // Window › Permission Questions (#1363): ask twice, the rows are read on the way; `row`: one to select.
                 let dark = try params.bool("dark") ?? false

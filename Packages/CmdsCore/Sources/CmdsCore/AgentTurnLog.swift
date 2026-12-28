@@ -251,12 +251,15 @@ public enum AgentTurnLogStore {
         }
     }
 
-    public static func save(_ log: AgentTurnLog, to url: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let fm = FileManager.default
-        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let data = try encoder.encode(log)
-        try PrivateFile.write(data, to: url)
+    /// For `SaveQueue`.
+    public static func content(_ log: AgentTurnLog, to url: URL) -> SaveQueue.Content {
+        SaveQueue.Content(encode: {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            return try encoder.encode(log)
+        }, write: { data in
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try PrivateFile.write(data, to: url)
+        })
     }
 }

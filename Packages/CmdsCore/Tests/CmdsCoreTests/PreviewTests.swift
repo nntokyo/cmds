@@ -83,18 +83,63 @@ final class DiffHTMLTests: XCTestCase {
 
             """
         let html = DiffHTML.render(diff)
-        XCTAssertTrue(html.contains("<div class=\"file-name\">src/a.swift<span class=\"stat\"><span class=\"a\">+1</span> <span class=\"d\">−1</span>"), html)
+        XCTAssertTrue(html.contains("<h2 class=\"file-name\">src/a.swift <span class=\"stat\"><span class=\"a\">+1</span> <span class=\"d\">−1</span>"), html)
         XCTAssertTrue(html.contains("<tr class=\"del\"><td class=\"ln\">2</td><td class=\"ln\"></td><td class=\"code\">old &lt;x&gt;</td></tr>"), html)
         XCTAssertTrue(html.contains("<tr class=\"add\"><td class=\"ln\"></td><td class=\"ln\">2</td><td class=\"code\">new</td></tr>"), html)
         XCTAssertTrue(html.contains("<tr class=\"ctx\"><td class=\"ln\">3</td><td class=\"ln\">3</td><td class=\"code\">--- not a header</td></tr>"), html)
         XCTAssertEqual(html.components(separatedBy: "class=\"file\"").count, 2)
+        XCTAssertFalse(html.contains("<details"), "one file needs no list")
+    }
+
+    /// #1367: every file with a name is in the list, with its lines, and its link leads to its box. The commits before them are no file.
+    func testListOfFiles() throws {
+        let diff = "commit 1\nAuthor: a\n\ndiff --git a/a<b>.txt b/a<b>.txt\n--- a/a<b>.txt\n+++ b/a<b>.txt\n@@ -1 +1,2 @@\n-x\n+y\n+z\n"
+            + "diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+z\n"
+        let html = DiffHTML.page(diff, title: "t") { "\($0) & more" }
+        let list = try XCTUnwrap(html.range(of: "<details class=\"files\" open>")), end = try XCTUnwrap(html.range(of: "</details>"))
+        let shown = String(html[list.lowerBound..<end.lowerBound])
+        XCTAssertTrue(shown.contains("<summary>2 &amp; more <span class=\"stat\"><span class=\"a\">+3</span> <span class=\"d\">−1</span></span></summary>"), shown)
+        XCTAssertEqual(shown.components(separatedBy: "<li>").count, 3, shown)
+        XCTAssertTrue(shown.contains("<a href=\"#file-2\">a&lt;b&gt;.txt</a> <span class=\"stat\"><span class=\"a\">+2</span> <span class=\"d\">−1</span>"), shown)
+        XCTAssertTrue(shown.contains("<a href=\"#file-3\">new.txt</a>"), shown)
+        XCTAssertTrue(html.contains("id=\"file-2\"><h2 class=\"file-name\">a&lt;b&gt;.txt "), html)
+        XCTAssertTrue(html.contains("id=\"file-3\"><h2 class=\"file-name\">new.txt "), html)
+    }
+
+    /// Files without a `+++` line (binary, renamed, empty) and names git quotes: none is missing from the list, whatever the person's git settings.
+    func testNamesOfFiles() {
+        func name(_ line: String) -> String? { DiffHTML.name(fromDiffGit: "diff --git " + line) }
+        XCTAssertEqual(name(#""a/\347\224\273 1.bin" "b/\347\224\273 1.bin""#), "画 1.bin")
+        XCTAssertEqual(name(#"a/old.bin "b/n\"\\\t.bin""#), "n\"\\\t.bin")
+        XCTAssertEqual(name("a/x y.png b/x y.png"), "x y.png")
+        XCTAssertEqual(name("p b/q.png p b/q.png"), "p b/q.png", "no prefix")
+        XCTAssertEqual(name("i/p.png w/p.png"), "p.png", "other prefixes")
+        XCTAssertEqual(name("a/old.png b/new.png"), "new.png")
+        let html = DiffHTML.render(#"""
+            diff --git "a/\347\224\273.bin" "b/\347\224\273.bin"
+            index 1..2 100644
+            Binary files differ
+            diff --cc merged one.png
+            diff options are read once.
+            diff --git old.png new.png
+            similarity index 100%
+            diff --git "a/\346\227\245.txt" "b/\346\227\245.txt"
+            --- "a/\346\227\245.txt"
+            +++ "b/\346\227\245.txt"
+            @@ -1 +1 @@
+            -x
+            +y
+
+            """#)
+        XCTAssertTrue(html.contains("<summary>4 files "), html)
+        for name in ["画.bin", "merged one.png", "old.png new.png", "日.txt"] { XCTAssertTrue(html.contains("\">\(name)</a>"), name) }
     }
 
     func testTwoFilesWithoutGitHeaders() {
         let diff = "--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n--- c\n+++ d\n@@ -0,0 +1 @@\n+z\n"
         let html = DiffHTML.render(diff)
         XCTAssertEqual(html.components(separatedBy: "class=\"file\"").count, 3, html)
-        XCTAssertTrue(html.contains(">d<span"), html)
+        XCTAssertTrue(html.contains(">d <span"), html)
     }
 }
 

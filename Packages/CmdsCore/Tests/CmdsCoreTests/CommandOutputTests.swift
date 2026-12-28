@@ -51,7 +51,8 @@ final class CommandOutputTests: XCTestCase {
     func testOutcomeStopsATooLargeAnswerAtOnce() {
         // Endless output: stopped when it passes the limit, not at the time limit.
         let start = Date()
-        guard case .tooLarge = outcome("yes", timeout: 20, max: 100_000) else { return XCTFail() }
+        guard case .tooLarge(let read) = outcome("yes", timeout: 20, max: 100_000) else { return XCTFail() }
+        XCTAssertEqual(read.count, 100_000)
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 

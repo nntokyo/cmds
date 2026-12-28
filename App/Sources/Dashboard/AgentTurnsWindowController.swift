@@ -51,10 +51,14 @@ final class AgentTurnsWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        model.turns = []
+        if !AppDelegate.isTerminating { model.turns = [] }
     }
 
-    func refresh() { model.turns = AppController.shared.agentTurns.turns }
+    func refresh() {
+        // The turns that end with cmds each ask for this.
+        guard !AppDelegate.isTerminating else { return }
+        model.turns = AppController.shared.agentTurns.turns
+    }
 
     private func go(to paneID: String) {
         do {

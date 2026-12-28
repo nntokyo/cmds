@@ -25,12 +25,7 @@ extension AppController {
     func saveAgentTurnsIfNeeded() {
         guard agentTurnsDirty, !Self.agentTurnsSaveBlocked else { return }
         agentTurnsDirty = false
-        do {
-            try AgentTurnLogStore.save(agentTurns, to: AgentTurnLogStore.url())
-        } catch {
-            agentTurnsDirty = true // tried again with the next save
-            NSLog("cmds: failed to save the agent turn log: \(error)")
-        }
+        SessionStore.queue.save("agent turn log", AgentTurnLogStore.content(agentTurns, to: AgentTurnLogStore.url()))
     }
 
     /// Edit › Clear in the Agent Turns window.

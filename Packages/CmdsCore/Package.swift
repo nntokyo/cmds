@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "CmdsCore", targets: ["CmdsCore"]),
         .library(name: "CmdsPasteboard", targets: ["CmdsPasteboard"]),
+        .library(name: "CmdsAppKit", targets: ["CmdsAppKit"]),
         .executable(name: "cmds", targets: ["cmds-cli"]),
     ],
     targets: [
@@ -14,11 +15,13 @@ let package = Package(
         // shm_open (VTImageLoader).
         .target(name: "CVTPTY"),
         .target(name: "CmdsCore", dependencies: ["CVTPTY"]),
-        // Apart from CmdsCore: it needs AppKit, which the CLI must not load at every start.
+        // Apart from CmdsCore: they need AppKit, which the CLI must not load at every start.
         .target(name: "CmdsPasteboard"),
+        .target(name: "CmdsAppKit"),
         .executableTarget(name: "cmds-cli", dependencies: ["CmdsCore"]),
         .testTarget(name: "CmdsCoreTests", dependencies: ["CmdsCore", "CVTPTY"]),
         .testTarget(name: "CmdsPasteboardTests", dependencies: ["CmdsPasteboard"]),
+        .testTarget(name: "CmdsAppKitTests", dependencies: ["CmdsAppKit"]),
         // The CLI's text stays English whatever the language (docs/internals/localization.md).
         .testTarget(name: "CmdsCLITests", dependencies: ["cmds-cli", "CmdsCore"]),
     ]
