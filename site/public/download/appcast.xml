@@ -7,24 +7,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.178.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.178.0</link>
-      <sparkle:version>222</sparkle:version>
-      <sparkle:shortVersionString>0.178.0</sparkle:shortVersionString>
+      <title>cmds 0.177.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.177.0</link>
+      <sparkle:version>221</sparkle:version>
+      <sparkle:shortVersionString>0.177.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 28 Dec 2026 03:42:13 GMT</pubDate>
+      <pubDate>Mon, 28 Dec 2026 02:14:15 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.177.0 からの変更</h2>
-<h3>変更</h3>
-<ul>
-<li>ブラウザ：エージェントが保存済みのパスワードでログインする間（<code>browser_sign_in</code>）、フォームの送り先の確認を、ページの中だけでなく、cmds 本体でも行うようになりました。cmds が防げないことは、これまでと同じです（説明書に書いてあります）。</li>
-</ul>
-<h3>修正</h3>
-<ul>
-<li>ブラウザ（#1392）：Mac がとても混んでいると、短いログイン（ブラウザを終了するとログアウトになるもの）が、cmds の更新の後に消えることがありました。消えにくくするために、更新のために終了するときにログインを残す処理を待つ時間を、最大 3 秒から最大 8 秒に延ばしました。ふだんは 1 秒もかかりません。</li>
-</ul>
-<h2>0.177.0 で入った変更（0.176.0 以前から更新する方は、こちらもご覧ください）</h2>
+<h2>0.176.0 からの変更</h2>
 <h3>変更</h3>
 <ul>
 <li>エージェント用の道具（MCP、#1389）：<code>notify_user</code> の <code>show_pane</code>（見てほしいペインを知らせる機能）を使えるのは、cmds のペインのターミナルで直接動いているエージェントだけになりました。tmux、screen、zellij の中で動くエージェントは使えません。</li>
@@ -281,10 +272,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.178.0/cmds-0.178.0.dmg" length="29669378" type="application/octet-stream" sparkle:edSignature="lAFK8vqCrDXd+QF9GCNKjzhTX9lq5FrwNLVHAqbWsmTNY2mJHGaZB8zHHZ7wifpo5VA+DDOlxeJF5uR5s4dyCw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.177.0/cmds-0.177.0.dmg" length="29596879" type="application/octet-stream" sparkle:edSignature="XuXfEObHaIgrJwG7ugXOBOV/BRFNwfDnXS49A01BNZw7a4xWuszDp2+hxcSfDOGMRPeFudscVJxyi1tgAeWcBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: HzejKpTInDVSrNFUK5uE2TNNf0JJ1IJUqzWneprxIb1YM/ROyTsBFFko1jalfNKU5dzheo4eGtNWx8i3PFkEDg==
-length: 41532
+edSignature: 7ulEMdkfF+ncjd0LbiIRZlhP6kQHhXoN+8CXqNnzSnbIUrlhxF0OO4wuP/KihnzjLPD+ViIFWlzRVhQN0fTXBQ==
+length: 40567
 -->
