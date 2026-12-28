@@ -6,6 +6,8 @@ import UserNotifications
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let controller = AppController.shared
     private(set) var windowController: MainWindowController!
+    /// The sheet of `showPane(ofNotification:)`, while it shows.
+    private weak var missingPaneNotice: NSWindow?
     private(set) var router: CommandRouter!
     private var metadataMonitor: MetadataMonitor!
     private var apiServer: APIServer?
@@ -397,10 +399,39 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                     return
                 }
                 self.windowController.showWindow(nil)
-                if let paneID { try? self.controller.focusPane(id: paneID) }
+                if let paneID { self.showPane(ofNotification: paneID) }
             }
             completionHandler()
         }
+    }
+
+    /// The pane a clicked notification is about. When there is none, says so: the window that came forward shows another
+    /// pane, which the person would take for the one meant (#1389).
+    func showPane(ofNotification paneID: String) {
+        // The one of an earlier click: its words are about another pane.
+        let earlier = missingPaneNotice
+        if let earlier { earlier.sheetParent?.endSheet(earlier) }
+        guard controller.pane(id: paneID) == nil else {
+            try? controller.focusPane(id: paneID)
+            return
+        }
+        guard let window = windowController.window else { return }
+        guard window.attachedSheet == nil || window.attachedSheet === earlier else { return NSSound.beep() }
+        let alert = NSAlert()
+        if controller.closedPanes.entry(paneID) != nil {
+            alert.messageText = String(localized: "The pane was closed.")
+            alert.informativeText = String(localized: "The notification was about pane \(paneID), which has been closed since then. cmds shows the pane you used last.",
+                                           comment: "after a click on a notification whose pane was closed (#1389)")
+        } else {
+            // Of an earlier run of cmds: its panes are open again under other ids.
+            alert.messageText = String(localized: "The pane of this notification was not found.",
+                                       comment: "after a click on a notification from before cmds restarted (#1389)")
+            alert.informativeText = String(localized: "Pane ids change when cmds restarts, so pane \(paneID) may be open under another id. cmds shows the pane you used last.",
+                                           comment: "after a click on a notification from before cmds restarted (#1389)")
+        }
+        alert.addButton(withTitle: String(localized: "OK"))
+        missingPaneNotice = alert.window
+        alert.beginSheetModal(for: window)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,

@@ -2824,13 +2824,13 @@
         }
       }
     },
-    "Some sites sign you out whenever the browser quits. cmds can carry these sign-ins over a restart, encrypted and for one use. Doing so whenever cmds quits is less safe: whoever opens cmds within 3 days, an agent too, is still signed in. A sign-in is kept for 7 days at most. One you signed out of does not come back, and after a crash you sign in again.": {
+    "Some sites sign you out whenever the browser quits. cmds can carry these sign-ins over a restart, encrypted and for one use. Doing so whenever cmds quits is less safe: whoever opens cmds within 3 days, an agent too, is still signed in. A sign-in is kept for 7 days at most, counted anew when the site renews it. One you signed out of does not come back, and after a crash you sign in again.": {
       "comment": "Settings › Browser › Sign-ins (#1314)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ブラウザを終了するたびにログアウトになるサイトがあります。cmds は、このログインを暗号化して 1 回だけ再起動のあとに引き継げます。「cmds を終了するたび」は安全性が下がります。3 日以内に cmds を開いた人は、エージェントも含めて、ログインしたままになるためです。引き継ぐのは最長 7 日間です。ログアウトしたサイトのログインは戻りません。cmds が異常終了したときは、ログインし直してください。"
+            "value": "ブラウザを終了するたびにログアウトになるサイトがあります。cmds は、このログインを暗号化して 1 回だけ再起動のあとに引き継げます。「cmds を終了するたび」は安全性が下がります。3 日以内に cmds を開いた人は、エージェントも含めて、ログインしたままになるためです。引き継ぐのは最長 7 日間で、サイトがログインを更新すると数え直します。ログアウトしたサイトのログインは戻りません。cmds が異常終了したときは、ログインし直してください。"
           }
         }
       }
@@ -14551,6 +14551,17 @@
         }
       }
     },
+    "Pane ids change when cmds restarts, so pane %@ may be open under another id. cmds shows the pane you used last.": {
+      "comment": "after a click on a notification from before cmds restarted (#1389)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペインの ID は cmds を起動し直すと変わるため、ペイン %@ は別の ID で開いているかもしれません。最後に使ったペインを表示しています。"
+          }
+        }
+      }
+    },
     "Pane screen": {
       "comment": "menu bar reply panel: the mirror of the pane's screen (VoiceOver)",
       "localizations": {
@@ -18918,6 +18929,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ペインには目印が付くので、cmdsを再起動してもスケジュールはそのペインを見つけられます。シェルのコマンドは空のプロンプトにだけ、プロンプトは何も尋ねていない待機中のエージェントにだけ入力します。そうでなければ実行をスキップします。"
+          }
+        }
+      }
+    },
+    "The notification was about pane %@, which has been closed since then. cmds shows the pane you used last.": {
+      "comment": "after a click on a notification whose pane was closed (#1389)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この通知のペイン（%@）は、通知が出た後に閉じられました。最後に使ったペインを表示しています。"
+          }
+        }
+      }
+    },
+    "The pane of this notification was not found.": {
+      "comment": "after a click on a notification from before cmds restarted (#1389)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この通知のペインが見つかりません。"
           }
         }
       }

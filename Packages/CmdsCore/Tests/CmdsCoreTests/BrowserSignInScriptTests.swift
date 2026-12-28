@@ -302,6 +302,8 @@ final class BrowserSignInScriptTests: XCTestCase {
             ("<h1>Delete your account</h1><form method=post action=/x><input type=password id=pw><button>OK</button></form>", .otherMatter),
             // Said only once something was typed.
             ("<h1 id=h>Hello</h1><form method=post action=/x>\(fields)</form><script>pw.addEventListener('input', () => { h.textContent = 'Delete your account' })</script>", .otherMatter),
+            // Only the second judge names this one: it must not get the texts from before the typing.
+            ("<h1 id=h>Hello</h1><form method=post action=/x>\(fields)</form><script>pw.addEventListener('input', () => { h.textContent = 'Enable two-factor authentication' })</script>", .otherMatter),
         ])
     }
 
@@ -373,6 +375,241 @@ final class BrowserSignInScriptTests: XCTestCase {
                                  "Unlink your phone", "Disconnect this device", "Authorize this app", "Approve the request", "発注内容", "売却の確認", "買付の確認",
                                  "口座引き落とし", "引落口座", "口座振替", "通知をオフにする", "アプリとの連携", "アクセスの許可", "Your card will be charged $49", "Your account will be closed", "取引の承認", "データはすべて消えます", "Allow this app access", "Deposit $500", "入札の確認", "5,000円を送る", "払い戻し", "de&shy;lete it", "ｄｅｌｅｔｅ it", "削&#x200B;除"]
             .flatMap { [("<h1>\($0)</h1>" + form, .otherMatter), ("<h1>Welcome</h1><p>\($0)</p>" + form, .otherMatter)] }, beforeAsking: true)
+    }
+
+    // MARK: Compared with 0.173.3 (#1373)
+
+    /// The preview script of 0.173.3 as that version had it (from its tag): what it refused stays refused, and its button is the one.
+    private static let released = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("SignInFixtures/preview-0.173.3.js"), encoding: .utf8)
+
+    /// The same of d4d5f507 (0.177.0 as it was first tested), without the quick look before the patterns that look back.
+    private static let beforeQuickLooks = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("SignInFixtures/preview-0.177.0.js"), encoding: .utf8)
+
+    /// About something else: refused before the person is asked.
+    private static let otherMatters = [
+        "You will be billed $49", "$49 will be paid from your card", "Your card will be debited", "1,000円を太郎さんに送る", "株を売る", "All your data will be lost",
+        "You will lose all your data", "データはすべて失われます", "This app will be granted access to your account", "Give this app access to your account",
+        "Two-step login will be turned off", "Enable two-factor authentication", "Turn on two-step login", "2段階認証を有効にする", "2段階認証をオンにする",
+        "Create a new access token", "Generate an API key", "APIキーを作成", "Give example.com access to your account", "This app will be granted access to all your data",
+        "Allow the example.com calendar to access your data", "Switch on automatic top-up", "Losing access to your files",
+    ]
+
+    /// Refused by 0.173.3 already, near a usual sentence.
+    private static let refusedBefore = [
+        "Send $500 to J. Doe", "Delete your account", "アカウントを削除します", "Pay $20", "支払いの確認", "Your page will be closed", "Your insurance policy will be updated", "Your loan terms will be updated",
+        "Your terms will be updated", "Four terms will be updated", "Labour conditions will be updated", "The four conditions will be updated", "Our terms will be updated and $5 will be charged",
+        "Open a deposit account", "Security deposit insurance: $12 a month", "Confirm your deposit insurance", "Confirm your deposit</p><p>Insurance: none", "Deposit account: $500", "Your cash session will be closed",
+        "The session will be closed and its totals posted", "The POS session will be closed", "Your session will be closed automatically and its totals posted", "Your session will be closed after the count is posted",
+        "Your session will be closed due to end of shift", "Cookie（自動振替）を有効にする", "JavaScript（口座の削除）を有効にする", "JavaScript の実行と自動送金を有効にする", "Allow example.com access to your account",
+        "Allow example.com to access your data", "Allow cookies access to your account", "Allow JavaScript to access your data", "Switch on cookies and two-step login off", "This gives access to all payment services",
+        "PhotoApp gives access to all billing services", "Gives access to every checkout service", "Gives access to all transfer services", "お支払い方法を変更します", "口座を閉じる", "Transfer all funds",
+    ]
+
+    /// Usual beside a sign-in. None is refused that 0.173.3 did not refuse (it refuses some of them, which stays so).
+    private static let usualSentences = [
+        "2段階認証を有効にしている場合は、次の画面でコードを入力します", "2段階認証を有効化済みの方", "二要素認証をオンにしている場合", "保存されていないデータは失われます", "未保存のデータは失われます",
+        "Your Example ID allows you to access all Example services.", "Your ID gives you access to every service.", "One ID gives access to all services", "Your Example ID enables you to use all services", "Please enable JavaScript to sign in.",
+        "Enable cookies in your browser.", "Turn on JavaScript and cookies.", "Please enable third-party cookies", "Please enable both JavaScript and cookies", "Enable your browser's cookies", "Please enable session cookies",
+        "Make sure JavaScript is turned on", "JavaScript must be turned on", "Cookies need to be turned on", "This site works best with cookies turned on", "Caps Lock is turned on", "Caps Lockが有効になっています",
+        "Cookie を有効にしてください", "JavaScriptをオンにしてください", "Cookie（クッキー）を有効にしてください", "JavaScriptの設定を有効にしてください", "ブラウザのCookie設定を有効にしてください", "クッキー機能を有効にしてください",
+        "ブラウザのJavaScript機能を有効にしてください", "Cookieの受け入れを有効にしてください", "TLS1.2を有効にしてください", "このリンクは24時間有効になります", "有効期限は 10 分です", "通信が失われました", "入力内容が失われます",
+        "5,500円送料無料", "3,000円を超えると送料無料", "Our terms will be updated on 1 March", "Your session will be closed after 10 minutes", "Your browser window will be closed automatically",
+        "Deposit products are offered by Example Bank, Member FDIC", "Member of the Federal Deposit Insurance Corporation", "If you lose your password, contact us.", "Don't lose access to your account", "It is your turn. Sign in on this device.",
+        "Access will be granted after you sign in.", "Switch accounts on this device", "ログイン状態を保持する", "Welcome back. Sign in to continue.", "パスワードを入力してください", "We sent a 6-digit code to your phone",
+        "JavaScriptを有効化してください", "Cookieを有効化してください", "アカウントを有効化済みの方はログインしてください", "JavaScriptを必ず有効にしてください", "自動ログインを有効にする", "ポップアップを有効にしてください",
+        "セッションが失われました。もう一度ログインしてください", "入力した内容が失われます", "保存していないデータは失われます", "Bluetoothをオンにしてください", "CapsLockをオンにしていないか確認してください", "トークンで生成されたコードを入力してください",
+        "物を売るなら、かんたん出品", "2段階認証が有効です。コードを入力してください", "Cookies are off. Turn them on to sign in.", "Turn cookies on in your browser", "Please turn JavaScript on and reload the page", "Make sure Bluetooth is turned on",
+        "Caps Lock key is turned on", "Turn to page 3 on your letter", "Two-step verification is turned on. Enter the code", "JavaScript is not available. Please enable it in your browser settings.", "JavaScript is turned off in your browser",
+        "Enable first-party cookies", "Please enable pop-ups for this site", "Single sign-on enables staff to use one account", "One login gives access to all your apps", "The student portal gives students access to grades",
+        "Never give anyone access to your account", "Don't give anyone access to your account", "Never lose access to your files again", "To avoid losing access to your account, keep your email current", "Your app generates a token every 30 seconds", "Create API keys and manage your projects",
+        "Your unsaved data will be lost", "Fees may be paid at the desk", "Your session was lost. Sign in again.", "Stay signed in on this device",
+        "Your session has expired. Your data will not be lost.", "Your files won't be lost", "入力したデータは失われません", "保存した写真は失われません。", "データが失われることはありません", "データは失われないのでご安心ください", "データを失うことはありません", "データを失う心配はありません", "Do not share your code or give others access to your account",
+        "Do not share your password or give anyone access to your account.", "Don't ever give anyone access to your account", "You will not be billed until your trial ends", "You won't be billed today",
+    ]
+
+    /// A "not" counts only for what it belongs to: something else after it is still refused.
+    private static let afterANot = [
+        "データは失われません。写真は失われます", "データは失われませんが、ファイルは失われます", "Your data will not be lost. Your files will be lost", "Do not share your password. Give Example access to your account",
+        "Do not share your password Give Example access to your account", "You will not be billed today. You will be billed on 1 March", "If you did not ask for this, you give Example access to your account",
+        "続けるとデータが失われることがあります", "ファイルが失われることはあります", "データを失うことがあります", "データを失う心配があります", "You will not be billed until you press Continue", "You won't be billed until you press Continue", "You will never be billed until you confirm",
+        "Do not share your password Sign in or give Example access to your account", "If you do not want to sign in, go back or give Example access to your account",
+    ]
+
+    /// Both scripts on the same pages: what 0.173.3 refuses is refused, and what it presses is pressed or refused, never another button.
+    func testOnlyAddsToWhatIsRefused() async throws {
+        let judge = Self.released.replacingOccurrences(of: "\nreturn { button: label(), place: place() };", with: "")
+        XCTAssertNotEqual(judge, Self.released)
+        XCTAssertTrue(BrowserPasswords.signInPreviewScript.hasPrefix(judge), "0.173.3's judge is as it was, and comes first")
+        XCTAssertTrue(BrowserPasswords.signInScript.hasPrefix(judge), "also where it is sent")
+        let buttons = ["<button>Continue</button>", "<button>確認</button>", "<button></button>", "<button>Sign in</button>", "<button>Sign in to continue</button>", "<button aria-label='Sign in'>Accept</button>",
+                       "<button aria-label=Go title='Merge accounts'></button>", "<button><svg width=20 height=20><title>Arrow right</title></svg></button>", "<button>Go</button><button type=button>Sign in</button>",
+                       "<button aria-label='Sign in'><img alt=key width=20 height=20></button>", "<button><svg width=20 height=20><title>Chevron</title></svg></button><div role=button>Sign in</div>", "<button>Delete</button>",
+                       "<button>Continue</button><button>Next</button>", "<input type=submit value=Submit>", "<input type=button value=Cancel title=Cancel><button>Continue</button>", ""]
+        let page = await page("")
+        let answer = try await page.view.callAsyncJavaScript("""
+            const old = async () => { \(Self.released)
+            }, now = async () => { \(BrowserPasswords.signInPreviewScript)
+            };
+            const out = { pages: 0, through: [], button: [], usual: [], refused: 0 };
+            const look = async (text, button, usual) => {
+              document.body.innerHTML = `<h1>Welcome</h1><p>${text}</p><form method=post action=/in><input type=password>${button}</form>`;
+              const a = await old(), b = await now(), page = text + " | " + button;
+              out.pages++;
+              if (a.problem) { out.refused++; if (!b.problem) out.through.push(page); }
+              else if (!b.problem && (a.button !== b.button || a.place !== b.place)) out.button.push(page);
+              else if (b.problem && usual) out.usual.push(page);
+            };
+            for (const button of buttons) {
+              for (const text of [...others, ...before]) await look(text, button, false);
+              for (const text of usual) await look(text, button, true);
+            }
+            for (const a of [...others, ...before]) for (const b of usual) {
+              await look(a + " " + b, buttons[0], false);
+              await look(b + a, buttons[0], false);
+              await look(b + "</p><p>" + a, buttons[0], false);
+            }
+            for (const a of usual) for (const b of usual) await look(a + " " + b, buttons[0], true);
+            return out;
+            """, arguments: ["origin": "https://site.test", "buttons": buttons, "others": Self.otherMatters, "before": Self.refusedBefore, "usual": Self.usualSentences],
+            in: nil, contentWorld: Self.world) as? [String: Any]
+        let result = try XCTUnwrap(answer)
+        XCTAssertGreaterThan(result["pages"] as? Int ?? 0, 10_000)
+        XCTAssertGreaterThan(result["refused"] as? Int ?? 0, 5_000)
+        XCTAssertEqual(result["through"] as? [String], [], "refused by 0.173.3, let through now")
+        XCTAssertEqual(result["button"] as? [String], [], "another button than 0.173.3's")
+        XCTAssertEqual(result["usual"] as? [String], [], "usual sign-ins refused now that 0.173.3 did not refuse")
+    }
+
+    /// The quick looks change no answer: the same texts as above in pages of many shapes, looked at by the script without them
+    /// and by this one. And by 0.173.3's: nothing it refuses is let through; what is refused in addition is counted.
+    func testQuickLooksAnswerTheSame() async throws {
+        let page = await page("")
+        let answer = try await page.view.callAsyncJavaScript("""
+            const then = async () => { \(Self.beforeQuickLooks)
+            }, old = async () => { \(Self.released)
+            }, now = async () => { \(BrowserPasswords.signInPreviewScript)
+            };
+            const pw = "<input type=password>", ok = "<button>Continue</button>";
+            const shapes = [
+              (t) => `<h1>${t}</h1><form method=post action=/in>${pw}${ok}</form>`,
+              (t) => `<h1>Welcome</h1><p>${t}</p><form method=post action=/in>${pw}${ok}</form>`,
+              (t) => `<h1>Welcome</h1><p>${t}</p><form method=post action=/in>${pw}<button>Sign in</button></form>`,
+              (t) => `<form method=post action=/in><fieldset><legend>${t}</legend>${pw}</fieldset>${ok}</form>`,
+              (t) => `<form method=post action=/in><label>${t}${pw}</label>${ok}</form>`,
+              (t) => `<form method=post action=/in aria-label="${t}">${pw}${ok}</form>`,
+              (t) => `<p id=d>${t}</p><form method=post action=/in><input type=password aria-describedby=d>${ok}</form>`,
+              (t) => `<p id=d>${t}</p><form method=post action=/in>${pw}<button aria-describedby=d>Continue</button></form>`,
+              (t) => `<form method=post action=/in>${pw}<button aria-description="${t}">Continue</button></form>`,
+              (t) => `<p>${t}</p><div role=dialog><h2>Welcome</h2><form method=post action=/in>${pw}${ok}</form></div>`,
+              (t) => `<div role=dialog><h2>Welcome</h2><p>${t}</p><form method=post action=/in>${pw}${ok}</form></div>`,
+              (t) => `<form method=post action=/in>${pw}${ok}</form><footer>${t}</footer>`,
+              (t) => `<form method=post action=/in>${pw}${ok}</form><p style="display:none">${t}</p>`,
+              (t) => `<form action=/other><h2>${t}</h2><input name=x></form><form method=post action=/in>${pw}${ok}</form>`,
+              (t) => `<p>${t}</p><input type=password><button>Continue</button>`,
+              (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username>${pw}${ok}</form>`,
+              (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username><button>Next</button></form>`,
+            ];
+            const out = { pages: 0, refused: 0, different: [], through: [], added: {}, addedPages: 0 };
+            for (const title of ["", "Delete your account", "Enable two-factor authentication"]) for (const [i, shape] of shapes.entries()) for (const text of texts) {
+              document.title = title;
+              document.body.innerHTML = shape(text);
+              const a = JSON.stringify(await then()), b = JSON.stringify(await now());
+              out.pages++;
+              if (a.includes("problem")) out.refused++;
+              if (a !== b) out.different.push(`${title} | ${i} | ${text}: ${a} ${b}`);
+              const before = JSON.stringify(await old()).includes("problem"), refused = b.includes("problem");
+              if (before && !refused) out.through.push(`${title} | ${i} | ${text}`);
+              if (!before && refused) { out.addedPages++; out.added[title ? "title: " + title : text] = (out.added[title ? "title: " + title : text] || 0) + 1; }
+            }
+            return out;
+            """, arguments: ["origin": "https://site.test", "texts": Self.otherMatters + Self.refusedBefore + Self.usualSentences + Self.afterANot],
+            in: nil, contentWorld: Self.world) as? [String: Any]
+        let result = try XCTUnwrap(answer), pages = result["pages"] as? Int ?? 0, refused = result["refused"] as? Int ?? 0
+        print("quick looks: \(pages) pages, \(refused) refused, \(result["addedPages"] ?? 0) of them not by 0.173.3")
+        for (text, count) in (result["added"] as? [String: Int] ?? [:]).sorted(by: { $0.key < $1.key }) { print("refused in addition: \(count) × \(text)") }
+        XCTAssertGreaterThan(pages, 9_000)
+        XCTAssertGreaterThan(refused, 3_000)
+        XCTAssertGreaterThan(pages - refused, 1_500)
+        XCTAssertEqual(result["different"] as? [String], [])
+        XCTAssertEqual(result["through"] as? [String], [], "refused by 0.173.3, let through now")
+    }
+
+    /// Each pattern of `cmdsNamesMore` that looks back comes after the same pattern without that, so it fits nowhere the first does not.
+    func testQuickLooksAreTheSamePatterns() throws {
+        /// `pattern` without its `(?<!…)` and `(?<=…)`.
+        func withoutLookingBack(_ pattern: String) -> String {
+            var out = "", rest = Substring(pattern), depth = 0, inClass = false
+            while let c = rest.first {
+                if depth == 0, !inClass, rest.hasPrefix("(?<!") || rest.hasPrefix("(?<=") { depth = 1; rest = rest.dropFirst(4); continue }
+                let piece = c == "\\" ? rest.prefix(2) : rest.prefix(1)
+                if depth == 0 { out += piece }
+                switch piece {
+                case "[": inClass = true
+                case "]": inClass = false
+                case "(" where depth > 0 && !inClass: depth += 1
+                case ")" where depth > 0 && !inClass: depth -= 1
+                default: break
+                }
+                rest = rest.dropFirst(piece.count)
+            }
+            return out
+        }
+        XCTAssertEqual(withoutLookingBack(#"(?<!(not|n['’]t) [^)]{1,8} (?=\w))\ba (?!b)[(]|(?<=x\))c"#), #"\ba (?!b)[(]|c"#)
+        let script = BrowserPasswords.signInPreviewScript
+        let start = try XCTUnwrap(script.range(of: "const cmdsNamesMore = (text) => {")), end = try XCTUnwrap(script.range(of: "\n};", range: start.upperBound..<script.endIndex))
+        let lines = script[start.upperBound..<end.lowerBound].split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        /// `return /…/i.test(plain)` or `|| …`, `&& …`: from the first slash to the last.
+        func pattern(_ line: String) throws -> String {
+            String(line[try XCTUnwrap(line.firstIndex(of: "/"))...(try XCTUnwrap(line.range(of: ".test(plain)", options: .backwards)).lowerBound)].dropLast())
+        }
+        let back = lines.indices.filter { lines[$0].contains("(?<") }
+        XCTAssertEqual(back.count, 4)
+        for at in back {
+            XCTAssertTrue(lines[at].hasPrefix("&& /"), "\(lines[at].prefix(60))")
+            XCTAssertFalse(lines[at - 1].hasPrefix("&&"))
+            XCTAssertEqual(try pattern(lines[at - 1]), withoutLookingBack(try pattern(lines[at])))
+        }
+    }
+
+    /// The page is read twice as often as in 0.173.3: a very long one must still not hold anything up.
+    func testALongPageIsReadInTime() async throws {
+        let page = await page("<h1>Welcome</h1><form method=post action=/in><input type=password id=pw><button id=ok>Continue</button></form><div id=long></div>")
+        let times = try await page.view.callAsyncJavaScript("""
+            long.innerHTML = Array.from({ length: 20000 }, (_, i) => `<p>Paragraph ${i} of a long page, do not share it or lend it, <b>as they are</b> on some sites.</p>`).join("");
+            document.body.getBoundingClientRect();
+            const old = async () => { \(Self.released)
+            }, now = async () => { \(BrowserPasswords.signInPreviewScript)
+            };
+            const out = [];
+            for (const look of [old, now]) { const start = performance.now(); const answer = await look(); out.push(answer.button === "Continue" ? performance.now() - start : -1); }
+            return out;
+            """, arguments: ["origin": "https://site.test"], in: nil, contentWorld: Self.world) as? [Double]
+        let (old, now) = (try XCTUnwrap(times?.first), try XCTUnwrap(times?.last))
+        print("long page, 40,000 pieces of text: 0.173.3 \(Int(old)) ms, now \(Int(now)) ms")
+        XCTAssertGreaterThan(old, 0)
+        XCTAssertGreaterThan(now, 0)
+        XCTAssertLessThan(now, max(2_500, old * 4), "the app waits 3 seconds for the answer")
+    }
+
+    func testMorePagesAboutSomethingElse() async throws {
+        let form = "<form method=post action=/x><input type=password id=pw><button>Continue</button></form>"
+        try await assertRefused(Self.otherMatters.flatMap { [("<h1>\($0)</h1>" + form, .otherMatter), ("<h1>Welcome</h1><p>\($0)</p>" + form, .otherMatter)] }, beforeAsking: true)
+        try await assertRefused(Self.afterANot.map { ("<h1>Welcome</h1><p>\($0)</p>" + form, .otherMatter) }, beforeAsking: true)
+        // What the button says of itself beside its text.
+        assertRefused(try await signIn("<form method=post action=/in><input type=password id=pw><input type=submit value=Continue aria-description='Deletes your account'></form>"), .otherMatter, "input")
+        // Its description as the page's text: what is seen, without links and buttons.
+        func described(_ text: String) -> String { "<form method=post action=/in><input type=password id=pw><button aria-describedby='no d'>Continue</button></form><p id=d>\(text)</p>" }
+        assertRefused(try await signIn(described("Deletes <b>your account</b>")), .otherMatter)
+        for text in ["Not you? <a href=/c>Change account</a>", "Signs you in<span hidden>Deletes your account</span>", "Signs you in <button type=button>Delete account</button>"] {
+            let page = try await signIn(described(text))
+            XCTAssertNil(page.problem, text)
+            XCTAssertEqual(page.sent, ["POST https://site.test/in"], text)
+        }
+        // Its text says that it signs in: the page is not read for it.
+        let signsIn = try await signIn("<h1>Enable two-factor authentication</h1><form method=post action=/in><input type=password id=pw><button>Sign in</button></form>")
+        XCTAssertEqual(signsIn.sent, ["POST https://site.test/in"])
     }
 
     /// A page may become another one while the person is asked, without a load (#1348).

@@ -73,7 +73,7 @@ public struct SessionCookieCopy: Equatable, Sendable {
 
     public struct Cookie: Codable, Equatable, Sendable {
         public let identity: Identity
-        /// When a copy first held it. It stays the same from copy to copy, so no sign-in is kept without an end.
+        /// When a copy first held it with this value. It stays the same from copy to copy, so no value is kept without an end.
         public let firstKept: Date
         /// `HTTPCookie.properties` as a property list.
         public let properties: Data
@@ -84,6 +84,28 @@ public struct SessionCookieCopy: Equatable, Sendable {
 
         /// The cookie to put back. Nil: it cannot be made again, or would live on by itself.
         public var httpCookie: HTTPCookie? { SessionCookieCopy.cookie(from: properties).flatMap { $0.isSessionOnly ? $0 : nil } }
+    }
+
+    /// What is remembered of a cookie put back at launch: since when it is kept, and which value it had then, as a digest (#1349).
+    public struct Kept: Sendable {
+        let since: Date
+        let value: SHA256Digest?
+
+        public init(_ cookie: Cookie) {
+            since = cookie.firstKept
+            value = SessionCookieCopy.valueDigest(cookie.properties)
+        }
+
+        /// Since when the cookie counts as kept, now that it is `properties`; nil: from now on, it has another value.
+        /// One whose value cannot be read keeps its time.
+        func since(now properties: Data?) -> Date? {
+            guard let value, let properties, let current = SessionCookieCopy.valueDigest(properties) else { return since }
+            return current == value ? since : nil
+        }
+    }
+
+    private static func valueDigest(_ properties: Data) -> SHA256Digest? {
+        cookie(from: properties).map { SHA256.hash(data: Data($0.value.utf8)) }
     }
 
     public enum Refusal: Error, Equatable {
@@ -144,17 +166,21 @@ public struct SessionCookieCopy: Equatable, Sendable {
         cookie.properties?.first { $0.key.rawValue.localizedCaseInsensitiveContains("partition") }.map { "\($0.key.rawValue)=\($0.value)" }
     }
 
-    /// `found`: every undated cookie; without `properties`, one that would not come back as it was. `earlier`: when the cookies
-    /// put back at this launch were first kept. A site with a cookie that cannot be kept, or kept too long, is left out whole.
-    public init(header: Header, found: [(identity: Identity, properties: Data?)], earlier: [Identity: Date]) {
+    /// `found`: every undated cookie; without `properties`, one that would not come back as it was. `earlier`: the cookies put
+    /// back at this launch. One with another value since is a new one (#1349): signing in again starts its time anew. A site with a
+    /// cookie that cannot be kept, or kept too long, is left out whole.
+    public init(header: Header, found: [(identity: Identity, properties: Data?)], earlier: [Identity: [Kept]]) {
         self.header = header
         cookies = Dictionary(grouping: found, by: \.identity.site).values.flatMap { site -> [Cookie] in
-            // The oldest one counts for all, so that they also end together.
-            let first = site.reduce(header.created) { min($0, earlier[$1.identity] ?? $0) }
-            guard header.created.timeIntervalSince(first) < Self.cookieLimit else { return [] }
             let kept = site.compactMap { cookie in
-                cookie.properties.map { Cookie(identity: cookie.identity, firstKept: first, properties: $0) }
+                cookie.properties.map { properties in
+                    // Several with one identity: the parts of a partitioned cookie. The oldest with this value counts.
+                    let since = (earlier[cookie.identity] ?? []).compactMap { $0.since(now: properties) }.min() ?? header.created
+                    return Cookie(identity: cookie.identity, firstKept: min(since, header.created), properties: properties)
+                }
             }
+            // Each has its own time, so that the oldest one ends the site only as long as it is there.
+            guard kept.allSatisfy({ header.created.timeIntervalSince($0.firstKept) < Self.cookieLimit }) else { return [] }
             return kept.count == site.count ? kept : []
         }
     }

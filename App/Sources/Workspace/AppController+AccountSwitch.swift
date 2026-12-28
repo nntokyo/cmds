@@ -290,7 +290,8 @@ extension AppController {
     /// shared…), the offer is worked out again and shown instead: a press never moves to an account it did not name.
     func continueAccountSwitch(_ pane: Pane, named: String?) {
         // Resuming: Claude Code is the person's until the session is back (#858).
-        guard let change = pane.accountSwitch, !change.isResuming else { return }
+        // Quitting: an offer in place of the switch would leave the session quit (#1389).
+        guard let change = pane.accountSwitch, !change.isResuming, change.phase != .quitting else { return }
         guard let named, named == change.to else {
             // A switch under way goes on: its bar names the account and has Cancel.
             if !change.isInProgress { offerAccountSwitch(pane, from: change.from, notify: false) }

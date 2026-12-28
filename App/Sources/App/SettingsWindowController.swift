@@ -398,7 +398,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, workspaceProfilesNote],
             [NSGridCell.emptyContentView, loginProfilesButton],
             [Self.label(String(localized: "Keep short sign-ins:", comment: "Settings › Browser › Sign-ins (#1314)")), keepSignInsPopup],
-            [NSGridCell.emptyContentView, Self.note(String(localized: "Some sites sign you out whenever the browser quits. cmds can carry these sign-ins over a restart, encrypted and for one use. Doing so whenever cmds quits is less safe: whoever opens cmds within 3 days, an agent too, is still signed in. A sign-in is kept for 7 days at most. One you signed out of does not come back, and after a crash you sign in again.", comment: "Settings › Browser › Sign-ins (#1314)"))],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "Some sites sign you out whenever the browser quits. cmds can carry these sign-ins over a restart, encrypted and for one use. Doing so whenever cmds quits is less safe: whoever opens cmds within 3 days, an agent too, is still signed in. A sign-in is kept for 7 days at most, counted anew when the site renews it. One you signed out of does not come back, and after a crash you sign in again.", comment: "Settings › Browser › Sign-ins (#1314)"))],
             [Self.header(String(localized: "Passwords", comment: "Settings › Browser: section")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, offerPasswordsCheckbox],
             [NSGridCell.emptyContentView, passwordAuthCheckbox],

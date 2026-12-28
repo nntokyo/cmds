@@ -522,15 +522,16 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 
 - The copy is encrypted, readable only by your Mac user, left out of backups, and used once: it is deleted before a sign-in
   is put back, or when it is too old at the next launch. A site you signed out of before cmds quit stays signed out.
-- A sign-in is carried on for 7 days at most, counted from the first restart it was kept over, then you sign in again.
-  Signing in again earlier does not start the 7 days anew. If you sign in again after they are
-  over, that sign-in is kept only after one more restart of cmds.
+- A short cookie is carried on for 7 days at most with the same value, counted from the first restart it was kept over. When the
+  site gives it another value, its 7 days start anew: usually when you sign in again, but some sites also do it while you use them, and
+  such a sign-in can last longer than 7 days. A site ends with its oldest short cookie: one that keeps its value, for example an
+  id that tells visitors apart, can still end the sign-in early.
 - After a crash, Force Quit or a power cut you sign in again.
 - A site's short sign-ins come back together, each as it was, or not at all. When one of them cannot be kept, or its 7 days are
   over, you sign in to that site again. If a site takes you for signed in but does not work, sign out there and sign in again;
   we expect that to fix it.
 - This includes sign-ins that a site also sends without https. On a plain http page, others on the network can read or replace
-  such a sign-in, for up to 7 days instead of until cmds quits. Choose **Never** if you do not want that.
+  such a sign-in for as long as cmds carries it over, instead of until cmds quits. Choose **Never** if you do not want that.
 - The choice is made in this window only: cmds has no command, socket method or MCP tool for it. A program that
   runs as you can still delete or damage the choice; then nothing is kept until you choose again.
   If cmds only beeps when you choose, another program has put its own entry there: delete the entry that begins with
@@ -602,9 +603,10 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   **Deny** (no answer in two minutes: denied), then confirm with Touch ID or your Mac's password every time, whatever
   the fill setting. cmds fills the form and sends it; the agent never gets the password, only whether the form was
   sent and, if not, why.
-  - cmds sends nothing, and says why, when the page has no clear sign-in form or button, has more than one field that may be for
-    the user name and none for a password, asks for a new password, or would send the password to another site or in an address.
-    Sign in there yourself.
+  - cmds sends nothing, and says why, when the page has no clear sign-in form or button, has more than one field that may be for the
+    user name and none for a password, asks for a new password, or has a form that names another site as its destination or would
+    put the password in an address. Sign in there yourself. cmds cannot stop a page's own script from sending the
+    password to another site, nor a site from passing it on.
   - A button may say something other than "Sign in", such as "Confirm" or "Sign in to continue", or the form may have no
     button. cmds then also reads the page's title, its headings and the text around the form, and refuses when it
     recognizes that they are about deleting, paying or changing something. That can also stop a usual sign-in with such

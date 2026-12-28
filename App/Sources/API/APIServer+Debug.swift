@@ -385,12 +385,48 @@ extension APIServer {
             let pane = try controller.resolvePane(try params.required("pane"))
             let named = try params.string("account")
             if try params.bool("declined") ?? false { pane.accountSwitch?.phase = .offered(problem: .resumeDeclined) }
+            // `quitting`: first, the switch is quitting Claude Code (#1389).
+            if try params.bool("quitting") ?? false { pane.accountSwitch?.phase = .quitting }
             if try params.bool("press") ?? true { controller.continueAccountSwitch(pane, named: named) }
             var problem: AccountSwitchProblem?
             if case .offered(let why)? = pane.accountSwitch?.phase { problem = why }
             connection.reply(id: id, result: ["to": pane.accountSwitch?.to.map(JSONValue.string) ?? .null,
                                               "switching": .bool(pane.accountSwitch?.isBusy == true),
                                               "problem": (problem?.english).map(JSONValue.string) ?? .null])
+        case "debug.notification_click":
+            // Tests only: what a click on a notification about `pane` shows, without bringing cmds forward: the pane, or
+            // a sheet that says why not (#1389), closed again here unless `keep`.
+            let delegate = NSApp.delegate as? AppDelegate
+            delegate?.showPane(ofNotification: try params.required("pane"))
+            let sheet = controller.window?.attachedSheet
+            func texts(_ view: NSView) -> [String] {
+                ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(texts)
+            }
+            let told = sheet?.contentView.map(texts) ?? []
+            if let sheet, try params.bool("keep") != true { controller.window?.endSheet(sheet) }
+            connection.reply(id: id, result: ["told": .array(told.map(JSONValue.string)),
+                                              "pane": controller.focusedPane.map { .string($0.id) } ?? .null])
+        case "debug.paste_check":
+            // Tests only: whether Paste is possible where the keyboard is, asked as macOS does for its menus and shortcuts, and
+            // how long the answer took; `paste`: pastes there. With CMDS_TEST_PASTEBOARD, never from the clipboard.
+            guard NSPasteboard.forPaste.name != .general else { throw RPCError.invalidParams("start it with CMDS_TEST_PASTEBOARD") }
+            guard let view = controller.window?.firstResponder as? NSView else { throw RPCError.invalidParams("the keyboard is in no view") }
+            let action = #selector(NSText.paste(_:)), start = ContinuousClock.now
+            var isPossible: Bool?
+            if try params.bool("paste") ?? false {
+                // Any other view pastes from the clipboard itself.
+                guard view is GhosttySurfaceView || view is VTTerminalView || view is ComposerTextView || view is FilesTableView else {
+                    throw RPCError.invalidParams("this view does not paste from the private pasteboard")
+                }
+                NSApp.sendAction(action, to: view, from: nil)
+            } else {
+                let item = NSMenuItem(title: "Paste", action: action, keyEquivalent: "v")
+                isPossible = (view as? NSMenuItemValidation)?.validateMenuItem(item)
+                    ?? (view as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item)
+            }
+            let took = (ContinuousClock.now - start) / .milliseconds(1)
+            connection.reply(id: id, result: ["view": .string(String(describing: type(of: view))), "ms": .number(took),
+                                              "possible": isPossible.map(JSONValue.bool) ?? .null])
         case "debug.block_main":
             // Tests only: holds the main thread for `seconds` (at most 120), as a hang would (HangWatchdog).
             guard case .number(let seconds)? = params.value?["seconds"], seconds > 0, seconds <= 120 else {

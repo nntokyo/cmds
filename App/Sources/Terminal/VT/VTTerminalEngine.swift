@@ -119,8 +119,8 @@ final class VTTerminalSurface: TerminalSurface {
     @discardableResult
     func pasteClipboard() -> Bool {
         guard !closed else { return false }
-        if session.reportsPastes, session.reportPaste(TerminalPasteboard.types(.general), paste) { return true }
-        guard let text = TerminalPasteboard.text(.general), !text.isEmpty else { return false }
+        if session.reportsPastes, session.reportPaste(TerminalPasteboard.types(.forPaste), paste) { return true }
+        guard let text = TerminalPasteboard.text(.forPaste), !text.isEmpty else { return false }
         if session.paste(text, ifSafe: true) {
             terminalView.needsDisplay = true
             return true
@@ -320,7 +320,7 @@ final class VTTerminalSurface: TerminalSurface {
     /// asks; denied, or without the standard clipboard, the program gets no answer.
     private func confirmClipboardRead(_ clipboard: VTHostRequests.Clipboard) {
         let access = terminalView.behaviour.clipboardRead
-        guard clipboard == .standard, !exited, access != .deny, let text = NSPasteboard.general.string(forType: .string) else { return }
+        guard clipboard == .standard, !exited, access != .deny, let text = NSPasteboard.forPaste.string(forType: .string) else { return }
         if access == .allow {
             _ = session.send(VTHostRequests.clipboardReply(clipboard, text: text))
             return
@@ -338,7 +338,7 @@ final class VTTerminalSurface: TerminalSurface {
             _ = session.send(request.refusal(.notAllowed))
             return
         }
-        let pasteboard = NSPasteboard.general, contents = TerminalPasteboard.contents(pasteboard, types: request.types)
+        let pasteboard = NSPasteboard.forPaste, contents = TerminalPasteboard.contents(pasteboard, types: request.types)
         let available = request.lists ? TerminalPasteboard.types(pasteboard) : []
         guard access == .ask, request.needsConsent(contents, now: paste) else {
             _ = session.send(request.reply(contents, available: available))
@@ -355,7 +355,7 @@ final class VTTerminalSurface: TerminalSurface {
 
     /// A paste at this moment.
     private var paste: VTClipboardPaste {
-        VTClipboardPaste(changeCount: NSPasteboard.general.changeCount, program: session.foregroundProcessGroupID)
+        VTClipboardPaste(changeCount: NSPasteboard.forPaste.changeCount, program: session.foregroundProcessGroupID)
     }
 
     /// Asks whether a program may read the clipboard. The answer goes only to the program that asked: not once the foreground

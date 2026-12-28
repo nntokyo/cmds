@@ -422,7 +422,7 @@ final class GhosttyRuntime {
     @MainActor
     private static func pasteboard(_ location: ghostty_clipboard_e) -> NSPasteboard? {
         switch location {
-        case GHOSTTY_CLIPBOARD_STANDARD: return .general
+        case GHOSTTY_CLIPBOARD_STANDARD: return .forPaste
         default: return nil
         }
     }
