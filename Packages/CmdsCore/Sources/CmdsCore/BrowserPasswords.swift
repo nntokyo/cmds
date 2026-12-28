@@ -100,10 +100,10 @@ public enum BrowserPasswords {
 
     // MARK: - Page scripts (run in `worldName`)
 
-    /// Whether the page of `field` is about another matter, by what `cmdsNamesOtherMatter` says of its texts. Its own constant because
-    /// `signInMore` reads the same texts for more words.
+    /// Whether the page of `field` is about another matter, by what `cmdsNamesOtherMatter` says of its texts. `signInMore` judges the same
+    /// texts by more words: `cmdsSaid` reads them once for both, the slow part on a long page.
     private static let otherMatter = #"""
-        const cmdsOtherMatter = (field) => {
+        const cmdsSaid = (field) => {
           const form = field.form, dialogs = "dialog, [role=dialog], [role=alertdialog]";
           // The field may be tied to its form from outside of it (form=…).
           const around = (part) => part.contains(field) || (!!form && part.contains(form));
@@ -156,7 +156,14 @@ public enum BrowserPasswords {
             // Amazon asks "Buying for work?" (お仕事のための物品購入ですか？) under its sign-in: that is not the matter.
             said.push(...[pieces.join(""), pieces.join(" ")].map((text) => cmdsPlain(text).replace(/\bbuying for work\b|物品購入ですか/gi, " ")));
           }
-          return said.some((text) => typeof text === "string" && cmdsNamesOtherMatter(text));
+          return said.filter((text) => typeof text === "string");
+        };
+        // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two.
+        let cmdsJustSaid = null;
+        const cmdsOtherMatter = (field) => {
+          const texts = cmdsSaid(field), other = texts.some(cmdsNamesOtherMatter);
+          cmdsJustSaid = { field, texts };
+          return other;
         };
         """#
 
@@ -464,10 +471,11 @@ public enum BrowserPasswords {
             || /\b(creat|generat)(e|ing) (a|an|your)\b[^.!?]{0,20}?\b(tokens?|(api|secret|access) keys?)\b/i.test(plain)
             || /(?<!(never|not|n['’]t) )\bbe ((turned|switched) off|billed|debited|paid (from|with))\b|(never|not|n['’]t) be (billed|debited)\b[^.!?。]{0,20}? (until|unless) you\b/i.test(plain);
         };
-        const cmdsMoreMatter = ((cmdsNamesOtherMatter) => {
-          \#(otherMatter)
-          return cmdsOtherMatter;
-        })(cmdsNamesMore);
+        const cmdsMoreMatter = (field) => {
+          const texts = cmdsJustSaid?.field === field ? cmdsJustSaid.texts : cmdsSaid(field);
+          cmdsJustSaid = null; // a later look reads the page again
+          return texts.some(cmdsNamesMore);
+        };
         // What is seen of a part of the page, without its links and buttons, both ways as in `cmdsOtherMatter`.
         const seenIn = (part) => {
           const pieces = [], range = document.createRange();
