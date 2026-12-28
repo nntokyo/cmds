@@ -7,15 +7,29 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.176.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.176.0</link>
-      <sparkle:version>220</sparkle:version>
-      <sparkle:shortVersionString>0.176.0</sparkle:shortVersionString>
+      <title>cmds 0.177.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.177.0</link>
+      <sparkle:version>221</sparkle:version>
+      <sparkle:shortVersionString>0.177.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 27 Dec 2026 18:33:45 GMT</pubDate>
+      <pubDate>Mon, 28 Dec 2026 02:14:15 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.175.0 からの変更</h2>
+<h2>0.176.0 からの変更</h2>
+<h3>変更</h3>
+<ul>
+<li>エージェント用の道具（MCP、#1389）：<code>notify_user</code> の <code>show_pane</code>（見てほしいペインを知らせる機能）を使えるのは、cmds のペインのターミナルで直接動いているエージェントだけになりました。tmux、screen、zellij の中で動くエージェントは使えません。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>Claude のアカウント（#1389）：アカウントの切り替えのために Claude Code を終了している間に、前に出た上限の通知のボタンを押すと、切り替えが止まることがある問題を直しました。これからは、押しても切り替えが続きます。</li>
+<li>通知（#1389）：ペインがもう閉じられている通知や、cmds を起動し直す前の通知を押すと、ペインが閉じられたことや、見つからないことを知らせます。これまでは、何も知らせずに、最後に使ったペインを表示するだけでした。</li>
+<li>ターミナル、チャットの入力欄、ファイルの画面：ショートカットを押すと、cmds の画面が少しの間止まることがある問題を直しました。「貼り付け」ができるかを確かめるために、クリップボードの中身を読んでいたためです。これからは、中身の種類だけを見ます。貼り付けるときは、これまでどおり中身を読みます。</li>
+<li>ブラウザ（#1373）：エージェントが保存済みのパスワードでログインする機能（<code>browser_sign_in</code>）で、ログイン以外のこと（削除、支払い、設定の変更など）を尋ねるページを、これまでより多く見分けて断ります。そのようなページでは、「Sign in to continue」のように、ログインのほかの言葉も入ったボタンでは送りません。エージェントに返す理由にも、そのことを書きました。フォームの扱いも、より厳しくしました。</li>
+<li>ブラウザ（#1349）：短いログイン（ブラウザを終了するとログアウトになるもの）が、途中でログインし直しても、最初に引き継いだときから 7 日で消えていた問題を直しました。これからは、サイトが Cookie の値を変えると、その Cookie の 7 日を数え直します。多くの場合はログインし直したときですが、使っている間に値を変えるサイトもあり、そのログインは 7 日より長く続くことがあります。値の変わらない短い Cookie が残っているサイトでは、これまでどおり 7 日で終わることがあります。引き継ぎたくない場合は、設定 › ブラウザの「短いログインを残す」で「しない」を選んでください。</li>
+<li>説明書（#1351）：パスワードの送り先について、cmds が確かめること（フォームに書かれた送り先）と、防げないことを書きました。</li>
+</ul>
+<h2>0.176.0 で入った変更（0.175.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
 <ul>
 <li>エージェント用の道具（MCP、#1385）：エージェントが、見てほしいペインを通知で知らせられます（<code>notify_user</code> の <code>show_pane</code>）。通知には、頼んだエージェントのワークスペース名と、見てほしいペインのワークスペース名と ID が出ます。あなたが通知を押したときだけ、そのペインを表示します。</li>
@@ -129,7 +143,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.175.0</h2>
+<h2>Changes since 0.176.0</h2>
+<h3>Changed</h3>
+<ul>
+<li>MCP: <code>notify_user</code> with <code>show_pane</code> (pointing you to another pane) now works only for an agent that runs directly in its pane's terminal, not inside tmux, screen or zellij (#1389).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Claude accounts: pressing the button of an earlier limit notification could stop a switch that was already quitting Claude Code. Now the switch goes on (#1389).</li>
+<li>Notifications: when you click a notification whose pane has been closed, or one from before cmds restarted, cmds now tells you that the pane was closed or not found. Before, it only showed the pane you used last, without a word (#1389).</li>
+<li>In terminals, the chat's message box and the files pane, pressing a shortcut could stop all of cmds for a moment: cmds read the clipboard's contents to find out whether Paste is possible. Now it looks only at what kind of contents there is. Pasting itself still reads them.</li>
+<li>Browser: an agent's sign-in with a saved password (<code>browser_sign_in</code>) recognizes more pages that are about something other than signing in (deleting, paying, changing a setting), and refuses them. On such a page, a button that says more than that it signs in, such as "Sign in to continue", is not enough; the reason that the agent gets now says so. The form is handled more strictly (#1373).</li>
+<li>Browser: a short sign-in (one that ends when the browser quits) was dropped 7 days after it was first carried over, even if you had signed in again since. Now a cookie's 7 days start anew when the site gives it another value. That is usually when you sign in again, but some sites also do it while you use them, and such a sign-in can last longer than 7 days. A site with a short cookie that keeps its value can still end after 7 days, as before. If you do not want sign-ins carried over, choose Never in Settings › Browser › Keep short sign-ins (#1349).</li>
+<li>Docs: the guide now says what cmds checks about where a password goes, namely the destination that the form names, and what it cannot prevent (#1351).</li>
+</ul>
+<h2>Changes that came with 0.176.0 (if you update from 0.175.0 or earlier, read these too)</h2>
 <h3>Added</h3>
 <ul>
 <li>MCP: an agent can point you to another pane (<code>show_pane</code> of <code>notify_user</code>). The notification names the asking agent's workspace and says which pane to look at (its workspace and id). Only your click on it shows that pane (#1385).</li>
@@ -244,10 +272,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.176.0/cmds-0.176.0.dmg" length="29579408" type="application/octet-stream" sparkle:edSignature="ylWZXpO+MMNXFxKq/dwRTHZBqlrWWKTeW7cvGBSw3C0GRSCiiPDKiCrnc4n37QxaW01sVd8D2Yj590b3+ysJBg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.177.0/cmds-0.177.0.dmg" length="29596879" type="application/octet-stream" sparkle:edSignature="XuXfEObHaIgrJwG7ugXOBOV/BRFNwfDnXS49A01BNZw7a4xWuszDp2+hxcSfDOGMRPeFudscVJxyi1tgAeWcBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: YQxB6GWjayTQ0bVLo8luhvaGnCrjdS+/i3WJB/e/P9qhvT4GvohObmfB/uOzjIgkg5zKQuUwW/9YljZaFo66DA==
-length: 35163
+edSignature: 7ulEMdkfF+ncjd0LbiIRZlhP6kQHhXoN+8CXqNnzSnbIUrlhxF0OO4wuP/KihnzjLPD+ViIFWlzRVhQN0fTXBQ==
+length: 40567
 -->
