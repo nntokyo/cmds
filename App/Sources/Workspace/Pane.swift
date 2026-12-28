@@ -20,6 +20,8 @@ final class Pane {
     /// Set for SSH panes (docs/internals/ssh.md); `workingDirectory` is then a path on the remote host.
     let ssh: SSHSession?
     let container: PaneContainerView
+    /// The project's files when the last prompt was sent here (#1366).
+    let lastPromptFiles = LastPromptFiles()
 
     var title: String
     var workingDirectory: String?
@@ -28,6 +30,9 @@ final class Pane {
     var agentTabOrder: Int?
     private(set) var attention = false
     private(set) var attentionDate: Date?
+    private(set) var attentionKind: AttentionKind?
+    /// A failure that came while a question was marked, which stays in front (#1358).
+    var failureBehindQuestion: (level: NotificationLevel, date: Date)?
     /// Set while the app tears the pane down, so surface close callbacks are ignored.
     var isClosing = false
     /// SSH panes (#919): whether the host answers the keys typed, the task that looks, a Dismiss of its bar, and a
@@ -89,6 +94,16 @@ final class Pane {
     var resumeOffer: AgentSession?
     /// Resume was requested (button, `agent.resume`, mode Always): typed once the shell prompt is ready.
     var resumeRequestedAt: Date?
+    /// cmds asked for it itself as it started (Resume Always): two at a time (`ResumeTurns`, #1357).
+    var resumeAtLaunch = false
+    /// A resume typed here whose agent has not reported yet (#1345).
+    var resumeWatch: ResumeWatch?
+    /// The mark that watch set, by its time: only this one is the watch's to clear.
+    var resumeWatchMark: Date?
+    /// When Claude Code was last seen at a question of its start, before its first report.
+    var startQuestionAt: Date?
+    /// The command the resume bar shows, worked out once per offer: a session of the home folder is looked up in its transcript.
+    var shownResume: (session: String, cwd: String?, command: String)?
     /// Session typed into this pane in this run (never typed twice).
     var resumedSessionID: String? { didSet { resumedAt = resumedSessionID == nil ? nil : Date() } }
     /// When cmds typed that resume: until the agent works, a limit line on screen is its transcript's (#1216).
@@ -435,10 +450,16 @@ final class Pane {
         }
     }
 
-    func setAttention(_ lit: Bool, level: NotificationLevel = .info, at date: Date = Date()) {
+    func setAttention(_ lit: Bool, kind: AttentionKind = .notice, level: NotificationLevel = .info, at date: Date = Date()) {
+        if lit, attention, !AttentionKind.replaces(attentionKind, with: kind) {
+            if kind == .failure { failureBehindQuestion = (level, date) }
+            return
+        }
+        if !lit { failureBehindQuestion = nil }
         attention = lit
+        attentionKind = lit ? kind : nil
         attentionDate = lit ? date : nil
-        container.attentionIsError = lit && level == .error
+        container.mark = attentionKind.flatMap { StateMark.of(calls: [$0], activity: nil) }
         container.attention = lit
     }
 
@@ -452,6 +473,7 @@ final class Pane {
                         progress: progress, lastCommand: lastCommand, tag: scheduleTag,
                         chat: chatSource.map { $0.agent.rawValue })
         info.localModel = localModel?.launch.model
+        info.attentionKind = attentionKind
         return info
     }
 
@@ -650,8 +672,8 @@ extension Pane: TerminalSurfaceDelegate {
             NSSound.beep()
             return true
         }
-        guard let file = Self.existingFile(path) else { return false }
-        controller?.openFileFromTerminal(self, path: file)
+        guard let file = FileReference.existing(path) else { return false }
+        controller?.openFileFromTerminal(self, path: file.path, line: file.line, column: file.column)
         return true
     }
 
@@ -671,21 +693,6 @@ extension Pane: TerminalSurfaceDelegate {
         case nil:
             return nil
         }
-    }
-
-    /// The path if it is an existing file, else the path without a `:line[:column]` suffix (compiler output).
-    static func existingFile(_ path: String) -> String? {
-        var candidates = [path]
-        if let range = path.range(of: #":\d+(:\d+)?:?$"#, options: .regularExpression) {
-            candidates.append(String(path[..<range.lowerBound]))
-        }
-        for candidate in candidates {
-            var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: candidate, isDirectory: &isDirectory), !isDirectory.boolValue {
-                return candidate
-            }
-        }
-        return nil
     }
 
     func terminalSurfaceChildDidExit(_ surface: TerminalSurface) {

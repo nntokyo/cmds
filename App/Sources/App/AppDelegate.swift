@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.createWorkspace()
             // A new user: what to start with (#1096), once the window is up.
             if FirstRunChooser.shouldShow(hadSession: hadSession) {
+                AppSettings.shared.startShortSidebarRows()
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     FirstRunChooser.present(in: self.windowController.window, controller: self.controller)
@@ -141,6 +142,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        SessionCookies.shared.mark(.terminates)
+        defer { SessionCookies.shared.mark(.terminated) }
         // A console Start not typed yet is not kept for the next launch (an older cmds would type it there later).
         controller.paneQueue.cancelWaiting(from: ConsoleWorkspaces.startSource)
         // Nor a launch on a local model (#1121): an agent must not start later by itself.
@@ -157,11 +160,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TransferCenter.shared.shutdown()
         SyncRemoteAccess.shared.shutdown()
         // The simulators and emulators cmds started, only those (#861).
+        SessionCookies.shared.mark(.devicesStop)
         DeviceService.shared.shutdownForQuit()
+        SessionCookies.shared.mark(.devicesStopped)
         SyncServer.shared.stop()
         controller.endAllAgentTurns()
         controller.saveSession()
         AppSettings.shared.removeEmptyIsolatedSuite()
+        CLIInstaller.shared.stop()
         // Last: may show macOS's administrator dialog to restore lid-close sleep.
         KeepAwakeManager.shared.stop()
     }
@@ -182,9 +188,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Asked again while the sign-ins are written: the first answer ends cmds, nothing is asked once more.
         if SessionCookies.shared.isSaving { return .terminateLater }
         let answer = quitAnswer()
-        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 8 s with an update.
+        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown).
         guard answer == .terminateNow,
-              SessionCookies.shared.saveBeforeQuit({ sender.reply(toApplicationShouldTerminate: true) }) else { return answer }
+              SessionCookies.shared.saveBeforeQuit(atLogout: Self.quitIsLogoutOrShutdown, { sender.reply(toApplicationShouldTerminate: true) }) else { return answer }
         return .terminateLater
     }
 

@@ -120,13 +120,8 @@ extension VTSession {
     /// The whole screen as text (history and viewport, soft wraps joined, blank lines at the end dropped), its last
     /// `maxLines` lines.
     public func scrollbackText(maxLines: Int) -> String {
-        guard maxLines > 0 else { return "" }
-        return withTerminal { terminal in
-            var lines = Self.joined(0..<terminal.screen.screenRowCount, of: terminal.screen).components(separatedBy: "\n")
-            while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
-                lines.removeLast()
-            }
-            return lines.suffix(maxLines).joined(separator: "\n")
+        withTerminal { terminal in
+            TerminalTail.text(maxLines: maxLines, total: terminal.screen.screenRowCount) { Self.joined($0.lowerBound..<$0.upperBound + 1, of: terminal.screen) } ?? ""
         }
     }
 

@@ -24,7 +24,7 @@ struct PaneSelectorBar: View {
         HStack(spacing: 8) {
             if let layout = workspace.layout {
                 LayoutMiniMap(node: layout, selectedID: selectedID,
-                              attention: Set(panes.filter { client.needsAttention($0) }.map(\.id)),
+                              marks: Dictionary(panes.compactMap { pane in client.mark(pane).map { (pane.id, $0) } }, uniquingKeysWith: { first, _ in first }),
                               groups: Self.groups(panes), select: select)
                     .frame(width: 54, height: 34)
                     .accessibilityHidden(true)
@@ -36,8 +36,9 @@ struct PaneSelectorBar: View {
                             select(pane.id)
                         } label: {
                             HStack(spacing: 5) {
-                                if client.needsAttention(pane) {
-                                    Circle().fill(.orange).frame(width: 7, height: 7)
+                                if let mark = client.mark(pane) {
+                                    Image(systemName: mark.symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(mark.tint)
+                                        .accessibilityLabel(mark.text)
                                 }
                                 Image(systemName: Self.symbol(for: pane.kind))
                                     .font(.caption2)
@@ -81,7 +82,7 @@ extension PaneSelectorBar {
 struct LayoutMiniMap: View {
     let node: LayoutNode
     let selectedID: String?
-    let attention: Set<String>
+    let marks: [String: StateMark]
     var groups: [String: [String]] = [:]
     let select: (String) -> Void
 
@@ -96,11 +97,11 @@ struct LayoutMiniMap: View {
         case .pane(let id):
             let tabs = groups[id] ?? [id]
             let selected = selectedID.map(tabs.contains) ?? false
-            let alert = tabs.contains(where: attention.contains)
+            let mark = tabs.compactMap { marks[$0] }.min()
             return AnyView(
                 RoundedRectangle(cornerRadius: 2)
                     .fill(selected ? Color.accentColor : Color.secondary.opacity(0.25))
-                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(alert ? Color.orange : .clear, lineWidth: 1.5))
+                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(mark?.tint ?? .clear, lineWidth: 1.5))
                     .overlay(alignment: .topTrailing) {
                         if tabs.count > 1 {
                             Text(verbatim: "\(tabs.count)")

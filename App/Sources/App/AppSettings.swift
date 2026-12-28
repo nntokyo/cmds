@@ -110,6 +110,7 @@ final class AppSettings: NSObject {
     static let sidebarTextSizeKey = "SidebarTextSize"
     static let browserZoomKey = "BrowserPageZoom"
     static let previewZoomKey = "PreviewPageZoom"
+    static let textEditorKey = "TextEditor"
     static let showSubagentsKey = "ShowSubagents"
     static let showInMenuBarKey = "ShowInMenuBar"
     static let browserInspectableKey = "BrowserInspectable"
@@ -133,13 +134,14 @@ final class AppSettings: NSObject {
     static let windowAppearanceKey = "MainWindowAppearance"
     static let deviceEnergySaverKey = "DeviceEnergySaver"
     static let localModelServerKey = "LocalModelServer"
-    private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
+    static let shortSidebarRowsKey = "SidebarShortRows"
+    private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey, textEditorKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey, agentCheckpointsKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
                                passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, windowAppearanceKey, deviceEnergySaverKey,
-                               localModelServerKey] + MenuBarOption.allCases.map(\.rawValue)
+                               localModelServerKey, shortSidebarRowsKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys + [SkillCatalog.choicesKey]
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -247,6 +249,12 @@ final class AppSettings: NSObject {
     var previewZoom: Double {
         get { zoom(forKey: Self.previewZoomKey) }
         set { set(newValue == 1 ? nil : newValue, forKey: Self.previewZoomKey) }
+    }
+
+    /// The editor a preview's Open button uses for texts (`TextEditorApp.id`); nil: the file's default app (#1359).
+    var textEditor: String? {
+        get { defaults.string(forKey: Self.textEditorKey) }
+        set { set(newValue, forKey: Self.textEditorKey) }
     }
 
     /// Where Claude Code subagents are shown as cards (Settings › Agents, View › Show Subagents).
@@ -415,6 +423,17 @@ final class AppSettings: NSObject {
 
     /// One part of the sidebar the user can turn off (Settings › Sidebar, #107).
     func sidebar(_ item: SidebarItem) -> Bool { isOn(item) }
+
+    /// Short rows in the sidebar (#1365): on for new installations (`startShortSidebarRows`), else off until the person chooses.
+    /// Both choices are stored: they end the notice in the sidebar.
+    var shortSidebarRows: Bool {
+        get { defaults.bool(forKey: Self.shortSidebarRowsKey) }
+        set { defaults.set(newValue, forKey: Self.shortSidebarRowsKey) }
+    }
+    var hasChosenShortSidebarRows: Bool { defaults.object(forKey: Self.shortSidebarRowsKey) != nil }
+
+    /// The first launch of a new installation.
+    func startShortSidebarRows() { if !hasChosenShortSidebarRows { shortSidebarRows = true } }
 
     /// One part of the menu bar item the user can turn off (Settings › Menu Bar, #105).
     func menuBar(_ option: MenuBarOption) -> Bool { isOn(option) }

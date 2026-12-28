@@ -50,6 +50,24 @@ public enum ClaudeTurnState {
             .first { fileManager.fileExists(atPath: $0) }
     }
 
+    /// The folder the session worked in last that still exists and is not `except`, by the end of its transcript.
+    static func lastFolder(sessionID: String, configDir: String?, except: String, home: String = NSHomeDirectory(),
+                           fileManager: FileManager = .default) -> String? {
+        guard let path = transcriptPath(sessionID: sessionID, configDir: configDir, home: home, fileManager: fileManager),
+              let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > UInt64(tailBytes) ? size - UInt64(tailBytes) : 0)
+        var seen: Set<String> = [except, (except as NSString).standardizingPath]
+        for line in handle.readDataToEndOfFile().split(separator: UInt8(ascii: "\n")).reversed() {
+            guard let folder = (try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any])?["cwd"] as? String,
+                  seen.insert(folder).inserted else { continue }
+            var isFolder: ObjCBool = false
+            if fileManager.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue { return folder }
+        }
+        return nil
+    }
+
     /// Reads the session's transcript in `configDir` (default `~/.claude`): nil when it cannot be found or told.
     public static func cutOff(sessionID: String, configDir: String?, home: String = NSHomeDirectory(),
                               fileManager: FileManager = .default) -> Bool? {

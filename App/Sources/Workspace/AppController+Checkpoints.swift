@@ -1,21 +1,54 @@
 import AppKit
 import CmdsCore
 
+/// The project's files when the last prompt was sent in a pane, for Show Changes Since the Last Prompt (#1366). Goes with the pane; not kept
+/// over a restart. Read and written on `AppController.checkpointQueue` only.
+final class LastPromptFiles: @unchecked Sendable {
+    /// `files`: the checkpoint, or why there is none.
+    var last: (date: Date, directory: String, files: Result<GitCheckpoint.Checkpoint, Error>)?
+}
+
 /// Checkpoints of a git project at each Claude Code prompt, and restoring one (#1096, `GitCheckpoint`).
 extension AppController {
     /// One queue for every checkpoint: git commands of two turns never overlap in a repository.
-    private static let checkpointQueue = DispatchQueue(label: "cmds.checkpoints", qos: .utility)
+    static let checkpointQueue = DispatchQueue(label: "cmds.checkpoints", qos: .utility)
 
     /// A prompt was sent to Claude Code in `pane`: its project's files are saved, if it is a git project.
     func takeCheckpoint(_ pane: Pane, title: String) {
-        guard AppSettings.shared.agentCheckpoints, pane.ssh == nil, let directory = pane.workingDirectory else { return }
+        let lastPrompt = pane.lastPromptFiles
+        guard AppSettings.shared.agentCheckpoints, pane.ssh == nil, let directory = pane.workingDirectory else {
+            // An older prompt's files are not the last prompt's.
+            return Self.checkpointQueue.async { lastPrompt.last = nil }
+        }
+        let now = Date()
         Self.checkpointQueue.async {
-            do { try GitCheckpoint.take(in: directory, title: title) } catch GitCheckpoint.Failure.unsupported {
-                // A repository left out (LFS, sparse checkout, submodules): nothing to do.
-            } catch {
+            let files = Result { try GitCheckpoint.current(in: directory, title: title).checkpoint }
+            lastPrompt.last = (now, directory, files)
+            // Not a git project, a repository left out (LFS, sparse checkout, submodules), too many new files: nothing to do.
+            if case .failure(let error) = files, !(error is GitCheckpoint.Failure) {
                 NSLog("cmds checkpoint: %@", String(describing: error))
             }
         }
+    }
+
+    /// What changed since the last prompt in the pane `focused`, else since the latest one in `panes` (#1366). The checkpoints' queue is asked
+    /// first, so that a prompt sent just before counts; git then runs outside it: another pane's checkpoint does not wait for the comparison.
+    static func changesSinceLastPrompt(in panes: [(id: String, title: String, files: LastPromptFiles)], focused: String?) async throws -> Worktrees.Changes {
+        let found: (title: String, date: Date, directory: String, files: Result<GitCheckpoint.Checkpoint, Error>)? = await withCheckedContinuation { continuation in
+            checkpointQueue.async {
+                let had = panes.compactMap { pane in pane.files.last.map { (id: pane.id, title: pane.title, last: $0) } }
+                let chosen = had.first { $0.id == focused } ?? had.max { $0.last.date < $1.last.date }
+                continuation.resume(returning: chosen.map { ($0.title, $0.last.date, $0.last.directory, $0.last.files) })
+            }
+        }
+        guard let found else {
+            throw RPCError.notFound(String(localized: "There is nothing to compare with yet: cmds has saved no files at a prompt to Claude Code here since it started. Check that Settings › Agents › Checkpoints is on and that Claude Code has cmds's hooks, then send a prompt. This works from that prompt on.", comment: "Show Changes Since the Last Prompt (#1366)"))
+        }
+        let time = DateFormatter()
+        time.locale = Locale(identifier: "en_US_POSIX")
+        time.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let name = "the last prompt in “\(found.title.components(separatedBy: .newlines).joined(separator: " "))”, \(time.string(from: found.date))"
+        return try await git { try GitCheckpoint.changes(since: found.files.get(), named: name, in: found.directory) }
     }
 
     /// Pane › Restore Checkpoint…: lists the project's checkpoints, shows how many files a restore changes and

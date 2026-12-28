@@ -732,6 +732,7 @@ final class SyncServer {
         } else {
             perform(client) { try AppController.shared.typeText(paneID: input.paneID, text: input.text) }
         }
+        if let pane = AppController.shared.pane(id: input.paneID) { AppController.shared.personTyped(input.text, in: pane) }
     }
 
     /// `key`: one special key, sent as its terminal bytes.
@@ -744,6 +745,7 @@ final class SyncServer {
         let text = String(decoding: bytes, as: UTF8.self)
         AppController.shared.noteHumanInput(paneID: key.paneID) // a key from the phone's key bar (#919)
         perform(client) { try AppController.shared.sendText(paneID: key.paneID, text: text) }
+        if let pane = AppController.shared.pane(id: key.paneID) { AppController.shared.personTyped(text, in: pane) }
     }
 
     /// Charges input to the client's budget; over budget, answers `rateLimited` and returns false.

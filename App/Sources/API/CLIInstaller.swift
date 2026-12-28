@@ -1,4 +1,5 @@
 import AppKit
+import CmdsCore
 
 /// The `cmds` CLI shipped at `cmds.app/Contents/Resources/bin/cmds` (copied there by a build phase, see project.yml).
 enum BundledCLI {
@@ -22,11 +23,20 @@ enum BundledCLI {
 
 /// "Install Command Line Tool…": symlinks /usr/local/bin/cmds to the bundled CLI, asking for admin rights if needed.
 @MainActor
-final class CLIInstaller: NSObject {
+final class CLIInstaller: NSObject, NSMenuItemValidation {
     static let shared = CLIInstaller()
     static let linkPath = "/usr/local/bin/cmds"
 
+    /// Its administrator dialog is open: cmds goes on meanwhile (#1360).
+    private var script: AdministratorScript?
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { script == nil }
+
+    /// At quit: nobody is left to say how it ended.
+    func stop() { script?.cancel() }
+
     @objc func installCommandLineTool(_ sender: Any?) {
+        guard script == nil else { return }
         guard let target = BundledCLI.executablePath else {
             return show(String(localized: "The command line tool is missing from this build of cmds."), style: .warning)
         }
@@ -51,8 +61,12 @@ final class CLIInstaller: NSObject {
         do {
             try installDirectly(target: target)
         } catch {
-            guard installWithAdministratorPrivileges(target: target) else { return }
+            return installWithAdministratorPrivileges(target: target)
         }
+        showInstalled()
+    }
+
+    private func showInstalled() {
         show(String(localized: "Installed. Run `cmds --help` in a new terminal."), style: .informational)
     }
 
@@ -66,21 +80,22 @@ final class CLIInstaller: NSObject {
         try fileManager.createSymbolicLink(atPath: Self.linkPath, withDestinationPath: target)
     }
 
-    /// Returns false if the user cancelled or the script failed (an error alert is shown for failures).
-    private func installWithAdministratorPrivileges(target: String) -> Bool {
-        func literal(_ string: String) -> String {
-            "\"" + string.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
-        }
+    private func installWithAdministratorPrivileges(target: String) {
+        let literal = AdministratorScript.literal
         let directory = (Self.linkPath as NSString).deletingLastPathComponent
-        let source = """
-            do shell script "mkdir -p " & quoted form of \(literal(directory)) & " && ln -sfn " & quoted form of \(literal(target)) & " " & quoted form of \(literal(Self.linkPath)) with administrator privileges
-            """
-        var error: NSDictionary?
-        HangWatchdog.shared.whileWaitingForPerson { _ = NSAppleScript(source: source)?.executeAndReturnError(&error) }
-        guard let error else { return true }
-        if (error[NSAppleScript.errorNumber] as? Int) == -128 { return false } // user cancelled
-        show(String(localized: "Could not install the command line tool: \(error[NSAppleScript.errorMessage] as? String ?? String(localized: "unknown error"))"), style: .warning)
-        return false
+        // Only while this cmds runs: its dialog may outlive it.
+        let script = AdministratorScript(source: """
+            do shell script "/bin/kill -0 \(getpid()) && mkdir -p " & quoted form of \(literal(directory)) & " && ln -sfn " & quoted form of \(literal(target)) & " " & quoted form of \(literal(Self.linkPath)) with prompt \(literal("cmds wants to install its command line tool at \(Self.linkPath).")) with administrator privileges
+            """)
+        self.script = script
+        script.whenEnded { [self] outcome in
+            self.script = nil
+            switch outcome {
+            case .done: showInstalled()
+            case .cancelled, .stopped: break
+            case .failed(let message): show(String(localized: "Could not install the command line tool: \(message)"), style: .warning)
+            }
+        }
     }
 
     private func show(_ message: String, style: NSAlert.Style) {

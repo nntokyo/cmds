@@ -22,6 +22,8 @@ public enum AssistantLine: Equatable, Sendable {
     case done(workspace: String)
     case idle(workspace: String)
     case stopped(workspace: String)
+    case workspaceFailed(workspace: String)
+    case workspaceNotice(workspace: String)
     case noAgentIn(workspace: String)
     /// No agent runs there, and its shell waits for a command.
     case shellIdle
@@ -129,6 +131,8 @@ public enum AssistantLine: Equatable, Sendable {
         case .done(let workspace): return "\(workspace) is done."
         case .idle(let workspace): return "\(workspace) is idle."
         case .stopped(let workspace): return "\(workspace) has stopped."
+        case .workspaceFailed(let workspace): return "Something failed in \(workspace)."
+        case .workspaceNotice(let workspace): return "\(workspace) has a notice."
         case .noAgentIn(let workspace): return "No agent is running in \(workspace)."
         case .shellIdle: return "Its shell is idle."
         case .shellRunning(let command): return "It is running \(command)."
@@ -319,6 +323,8 @@ public enum AssistantReport {
         case .done: return [.done(workspace: title)]
         case .idle: return [.idle(workspace: title)]
         case .stopped: return [.stopped(workspace: title)]
+        case .failed: return [.workspaceFailed(workspace: title)]
+        case .notice: return [.workspaceNotice(workspace: title)]
         case nil: return [.noAgentIn(workspace: title)]
         }
     }

@@ -65,9 +65,8 @@ final class TabBarAccessibilityElement: NSAccessibilityElement {
             guard let bar, let index = tabIndex else { return nil }
             let tab = bar.tabs[index]
             let title = tab.title.isEmpty ? TabBarView.defaultTitle(tab.kind) : tab.title
-            return tab.attention
-                ? String(localized: "\(title), needs attention", comment: "VoiceOver: a pane tab whose agent waits for you (#919)")
-                : title
+            return tab.mark.map { String(localized: "\(title), \($0.text)", comment: "VoiceOver: a pane tab and what it calls for: Needs you, Failed, Done (#919, #1364)") }
+                ?? title
         case .overflow:
             return String(localized: "All Tabs", comment: "VoiceOver: the tab bar's ⌄ button listing every tab (#919)")
         case .newTab:

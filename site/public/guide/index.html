@@ -98,7 +98,7 @@
         <li><strong>タブ</strong>：<kbd>⌘T</kbd>（ペイン › 新規タブ、タブバーの＋）でペインの隣にタブを追加します（ブラウザならブラウザのタブ、それ以外はターミナル）。<kbd>⌥⌘]</kbd> / <kbd>⌥⌘[</kbd> で次・前のタブ、<kbd>⌘W</kbd> やタブの × で閉じます。タブをドラッグして別のタブバーに落とすとそのタブに、ペインの上端の帯に落とすとそのペインとタブにまとまります。見えていないタブのプログラムやページも動き続け、セッションと一緒に復元されます。<code>cmds tab</code> / <code>cmds pane move --beside P --tab</code> でも。</li>
         <li><strong>ペインの移動</strong>：ペインの上端にマウスを乗せると出るつまみをドラッグし、別のペインの端に落とすとその側に分割、中央に落とすと入れ替え、サイドバーのワークスペースに落とすとそこへ移動、ウィンドウの外に落とすと新しいワークスペースになります。ペイン › 左右上下のペインと入れ替え（<kbd>⌥⇧⌘</kbd>＋矢印）、別のワークスペースへ移動…、新しいワークスペースへ移動 や <code>cmds pane move</code> / <code>cmds pane swap</code> でも。ターミナルのプログラムやブラウザのページはそのまま続きます。</li>
         <li>サイドバーの各行には、Git ブランチ、ディレクトリ、待ち受けポート、エージェントの状態とタスク、最新の通知が表示されます。<kbd>⌥⌘F</kbd> で絞り込み、表示 › ワークスペースをプロジェクトでまとめる も使えます。</li>
-        <li>見ていないペインのプログラムが通知（OSC 9/777、ベル、<code>cmds notify</code>）を出すと、そのペインが<strong>オレンジのリング</strong>で光ります。<kbd>⇧⌘U</kbd> で最新の通知へジャンプ。</li>
+        <li>見ていないペインのプログラムが通知（OSC 9/777、ベル、<code>cmds notify</code>）を出すと、そのペインが<strong>リング</strong>で光ります（オレンジ＝あなたの返事待ち、赤＝失敗、緑＝完了、青＝そのほかのお知らせ）。<kbd>⇧⌘U</kbd> で次の通知へジャンプします（質問が先）。</li>
       </ul>
       <figure>
         <picture>
@@ -230,7 +230,7 @@ cmds stats                                # ワークスペースごとと Mac �
         <div>
           <h3>サイドバーの見方</h3>
           <ul>
-            <li><strong>作業中</strong>（青）・<strong>入力待ち</strong>（オレンジ）・<strong>完了</strong>（緑）・<strong>待機</strong>・<strong>停止</strong>（グレー）</li>
+            <li><strong>入力待ち</strong>（オレンジ）・<strong>失敗</strong>（赤）・<strong>完了</strong>（緑）・<strong>お知らせ</strong>・<strong>作業中</strong>（青）・<strong>待機</strong>・<strong>停止</strong>（グレー）</li>
             <li>2 行目はエージェントのタスク（Claude Code のタイトル）。サブエージェントの実行中は「サブ 3」のように数が出ます</li>
             <li>モデル、コンテキストの使用率、そのセッションの料金</li>
             <li>最下部はアカウントの上限（5 時間・7 日間、Claude の利用上限額）と Mac 全体の CPU・メモリ。80% でオレンジ、95% で赤</li>
@@ -406,7 +406,7 @@ cmds schedule history   # 実行履歴</code></pre>
             <tr><td>ペインの境界を移動</td><td><kbd>⌃⌘←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td></tr>
             <tr><td>ペイン（タイル）のズーム</td><td><kbd>⇧⌘↩</kbd></td></tr>
             <tr><td>すべてのワークスペースを並べて表示</td><td><kbd>⌃⌘T</kbd></td></tr>
-            <tr><td>最新の通知へジャンプ</td><td><kbd>⇧⌘U</kbd></td></tr>
+            <tr><td>次の通知へジャンプ</td><td><kbd>⇧⌘U</kbd></td></tr>
             <tr><td>ブラウザで分割 / プレビューで開く</td><td><kbd>⇧⌘B</kbd> / <kbd>⇧⌘O</kbd></td></tr>
             <tr><td>ファイル一覧ペイン / リモートファイル一覧ペイン</td><td><kbd>⇧⌘E</kbd> / <kbd>⌥⇧⌘E</kbd></td></tr>
             <tr><td>もう一方のペインにコピー / 移動</td><td><kbd>F5</kbd> / <kbd>F6</kbd></td></tr>

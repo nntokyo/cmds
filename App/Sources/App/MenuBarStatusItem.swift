@@ -379,7 +379,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     private static func description(_ counts: Counts) -> String {
         var text = "cmds"
         if counts.needingUser > 0 || counts.working > 0 {
-            text += " — " + String(localized: "\(counts.needingUser) need you, \(counts.working) working",
+            text += " — " + String(localized: "\(counts.needingUser) need input, \(counts.working) working",
                                    comment: "menu bar item: workspaces waiting for the user, and with an agent working")
         }
         if let warning = counts.warning { text += "\n⚠︎ " + warning }

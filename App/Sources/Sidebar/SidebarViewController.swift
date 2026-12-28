@@ -8,6 +8,8 @@ private final class SidebarTableView: NSTableView {
     var onCancel: (() -> Void)?
     /// Row under the last mouse-down: the only row a drag carries.
     private(set) var mouseDownRow = -1
+    /// Before the mouse-down is tracked: nothing is selected by it yet.
+    var onMouseDown: (() -> Void)?
     /// The mouse-down's tracking ended: `wasClick` = released without starting a drag.
     var onMouseDownEnded: ((_ wasClick: Bool) -> Void)?
     /// A drag left the table or ended (hides the "cannot reorder" hint).
@@ -20,6 +22,7 @@ private final class SidebarTableView: NSTableView {
     override func mouseDown(with event: NSEvent) {
         mouseDownRow = row(at: convert(event.locationInWindow, from: nil))
         didBeginDrag = false
+        onMouseDown?()
         // NSTableView tracks the mouse until it is released or a drag starts.
         super.mouseDown(with: event)
         #if DEBUG
@@ -163,7 +166,7 @@ private final class NamedGroupHeaderView: NSTableCellView {
         let state = collapsed ? String(localized: "collapsed", comment: "sidebar group header, accessibility")
             : String(localized: "expanded", comment: "sidebar group header, accessibility")
         var parts = [name, String(localized: "\(members.count) workspaces", comment: "sidebar group header, accessibility"), state]
-        if waiting > 0 { parts.append(String(localized: "\(waiting) need you", comment: "sidebar group header, accessibility")) }
+        if waiting > 0 { parts.append(String(localized: "\(waiting) need input", comment: "sidebar group header, accessibility")) }
         if working { parts.append(String(localized: "an agent is working", comment: "sidebar group header, accessibility")) }
         setAccessibilityLabel(parts.joined(separator: ", "))
         disclosure.setAccessibilityLabel(collapsed ? String(localized: "Expand Group") : String(localized: "Collapse Group"))
@@ -203,6 +206,15 @@ final class SidebarViewController: NSViewController {
     /// A plain click on an unselected row selects on release, so the row can be dragged onto the content area
     /// without switching to it first.
     private var deferredClickRow: Int?
+    /// The workspace under a click's first press (nil: a group's header), and when. With short rows (#1365) selecting it moves the rows, and
+    /// the second press can hit another.
+    private var firstPressed: (id: String?, at: TimeInterval)?
+    /// This press is a click's second one, and the rows moved under it: it does nothing by itself.
+    private var pressMissed = false
+    /// Tests only (`debugClickRow`).
+    private var debugPressedLow = NSPoint.zero
+    /// The workspace a plain mouse-down was on, unless it was on the screen already. Its id: the rows can change until the release.
+    private var pressedHiddenWorkspace: String?
     private var rows: [Row] = []
     /// Last height given to the table per workspace; reloads re-measure and tell the table only about rows that changed.
     private var rowHeights: [String: CGFloat] = [:]
@@ -276,8 +288,23 @@ final class SidebarViewController: NSViewController {
         }
     }
 
+    private func notePress(on id: String?) {
+        pressMissed = false
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown else { return }
+        if event.clickCount > 1, let first = firstPressed, event.timestamp - first.at <= NSEvent.doubleClickInterval {
+            pressMissed = id != first.id
+            firstPressed = (first.id, event.timestamp)
+        } else {
+            firstPressed = (id, event.timestamp)
+        }
+    }
+
     /// The deferred plain click (see `deferredClickRow`): select the row now unless the mouse-down became a drag.
     private func mouseDownEnded(wasClick: Bool) {
+        if pressMissed {
+            deferredClickRow = nil
+            return
+        }
         // A click on a named group's header (not its triangle) shows the group's workspaces side by side (#543).
         if deferredClickRow == nil, wasClick, case .named(let name)? = rows[safe: tableView.mouseDownRow],
            NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true {
@@ -285,15 +312,17 @@ final class SidebarViewController: NSViewController {
             return
         }
         guard let row = deferredClickRow else {
-            // The workspace shown already: only its pane that asks something is of interest (#1355).
-            if wasClick, NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true,
-               let id = rows[safe: tableView.mouseDownRow]?.workspaceID, let workspace = controller.workspace(id: id),
-               controller.isTiling ? controller.tiledWorkspaceIDs.contains(id) : id == controller.selectedWorkspaceID,
-               // Or, tiled, the row of a tile without the keyboard when it is the only marked row: the selected
-               // workspace may have none (`TileSource`), and AppKit reports no change of the selection.
-               let pane = controller.paneThatAsks(in: workspace)
-                ?? (id == controller.selectedWorkspaceID ? nil : workspace.focusedPane?.id) {
-                try? controller.focusPane(id: pane)
+            // Selected by the table itself when the button went up. Not a workspace that was shown already: hardly anything on the
+            // screen would change, and the next Return could answer a question (#1355).
+            if wasClick, let id = pressedHiddenWorkspace, let workspace = controller.workspace(id: id), isShown(id),
+               let asking = controller.paneThatAsks(in: workspace) {
+                try? controller.focusPane(id: asking)
+            } else if wasClick, controller.isTiling, NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true,
+                      let id = rows[safe: tableView.mouseDownRow]?.workspaceID, id != controller.selectedWorkspaceID,
+                      controller.tiledWorkspaceIDs.contains(id), let pane = controller.workspace(id: id)?.focusedPane {
+                // The row of a tile without the keyboard when it is the only marked row: the selected workspace may have none
+                // (`TileSource`), and AppKit reports no change of the selection.
+                try? controller.focusPane(id: pane.id)
             }
             return
         }
@@ -307,6 +336,10 @@ final class SidebarViewController: NSViewController {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             if let asking { try? controller.focusPane(id: asking) }
         }
+    }
+
+    private func isShown(_ workspaceID: String) -> Bool {
+        controller.isTiling ? controller.tiledWorkspaceIDs.contains(workspaceID) : workspaceID == controller.selectedWorkspaceID
     }
 
     init(controller: AppController) {
@@ -333,7 +366,7 @@ final class SidebarViewController: NSViewController {
         tableView.headerView = nil
         tableView.style = .sourceList
         tableView.backgroundColor = .clear
-        tableView.intercellSpacing = NSSize(width: 0, height: 4)
+        tableView.intercellSpacing = rowGap
         tableView.floatsGroupRows = false
         tableView.dataSource = self
         tableView.delegate = self
@@ -342,6 +375,12 @@ final class SidebarViewController: NSViewController {
         tableView.registerForDraggedTypes([.cmdsWorkspace, .cmdsPane, .cmdsWorkspaceGroup])
         // ⌥ narrows the mask to copy: keep drags working with it held.
         tableView.setDraggingSourceOperationMask([.move, .copy, .generic], forLocal: true)
+        tableView.onMouseDown = { [weak self] in
+            guard let self else { return }
+            notePress(on: rows[safe: tableView.mouseDownRow]?.workspaceID)
+            let plain = NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true
+            pressedHiddenWorkspace = plain ? rows[safe: tableView.mouseDownRow]?.workspaceID.flatMap { self.isShown($0) ? nil : $0 } : nil
+        }
         tableView.onMouseDownEnded = { [weak self] wasClick in self?.mouseDownEnded(wasClick: wasClick) }
         tableView.onDragExit = { [weak self] in self?.reorderHint.isHidden = true }
         tableView.onFind = { [weak self] in self?.beginFilter() }
@@ -485,7 +524,7 @@ final class SidebarViewController: NSViewController {
             .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
         compactButton.toolTip = isCompact ? String(localized: "Expand Sidebar (⌃⌘S)") : String(localized: "Compact Sidebar (⌃⌘S)")
         compactButton.setAccessibilityLabel(isCompact ? String(localized: "Expand Sidebar") : String(localized: "Compact Sidebar"))
-        tableView.intercellSpacing = NSSize(width: 0, height: isCompact ? 2 : 4)
+        tableView.intercellSpacing = rowGap
         rows = computeRows()
         rowHeights = [:]
         tableView.reloadData()
@@ -502,6 +541,14 @@ final class SidebarViewController: NSViewController {
             appliedSidebarItems = items
             reload()
         }
+        let short = AppSettings.shared.shortSidebarRows
+        if isViewLoaded, short != appliedShortRows {
+            appliedShortRows = short
+            tableView.intercellSpacing = rowGap
+            selectedRowShown = nil // every height changes: the selected row stays in view
+            reload()
+        }
+        if isViewLoaded { usageFooter.update(offersShortRows: offersShortRows) }
         // Show Subagents (Settings › Agents): the "Sub n" badges come and go.
         let subagents = AppSettings.shared.showSubagents
         if isViewLoaded, subagents != appliedSubagentDisplay {
@@ -522,6 +569,16 @@ final class SidebarViewController: NSViewController {
     /// nil until the first settings change (the views were built for the size at launch).
     private var appliedTextScale: CGFloat?
     private var appliedSubagentDisplay = AppSettings.shared.showSubagents
+    private var appliedShortRows = AppSettings.shared.shortSidebarRows
+    private var rowGap: NSSize { NSSize(width: 0, height: isCompact || AppSettings.shared.shortSidebarRows ? 2 : 4) }
+
+    /// The rows do not fit, and nobody has chosen between short and full ones yet (#1365).
+    private var offersShortRows: Bool {
+        // The list's own room, not what shows of it: that shrinks while the sidebar is hidden or a scroll bounces.
+        guard !AppSettings.shared.hasChosenShortSidebarRows, !isCompact, !rows.isEmpty,
+              let room = tableView.enclosingScrollView?.contentSize.height, room > 1 else { return false }
+        return tableView.rect(ofRow: rows.count - 1).maxY > room + 1
+    }
     private var appliedSidebarItems = Set(SidebarItem.allCases.filter { AppSettings.shared.sidebar($0) })
 
     @objc private func keepAwakeChanged() {
@@ -623,7 +680,7 @@ final class SidebarViewController: NSViewController {
     private static func matches(_ workspace: Workspace, _ query: String) -> Bool {
         let fields = [workspace.displayTitle, workspace.agentTopic, workspace.workingDirectory?.abbreviatingHome,
                       workspace.gitBranch, workspace.notificationText, workspace.remoteHost,
-                      AgentActivityStyle.badge(for: workspace)?.text]
+                      AgentActivityStyle.mark(for: workspace)?.text]
         return fields.contains { $0?.localizedStandardContains(query) == true }
     }
 
@@ -807,6 +864,7 @@ final class SidebarViewController: NSViewController {
         usageFooter.update(keepAwake: keepAwake)
         usageFooter.update(nextSchedule: ScheduleText.nextRunHint(controller.scheduleRunner.schedules))
         usageFooter.update(leftovers: controller.leftoverProcesses())
+        usageFooter.update(offersShortRows: offersShortRows)
         if isCompact {
             compactFooter.update(sample: controller.systemSample)
             compactFooter.update(agentLimits: limits)
@@ -919,8 +977,7 @@ final class SidebarViewController: NSViewController {
     }
 
     @objc private func renameClicked() {
-        let row = tableView.clickedRow >= 0 ? tableView.clickedRow : tableView.selectedRow
-        guard let id = rows[safe: row]?.workspaceID else { return }
+        guard let id = firstPressed?.id else { return }
         promptRename(workspaceID: id)
     }
 
@@ -981,13 +1038,18 @@ final class SidebarViewController: NSViewController {
     /// For `debug.sidebar_row` `press: row`: a plain click on the row, by the table's own way (#1355). The events go to the table only: the
     /// window and the app stay where they are.
     /// The table stops following the mouse at once when no real button is down: the release is then taken from the queue here.
-    func debugClickRow(workspaceID: String) -> Bool {
+    /// `again`: a click's second press, where the lower end of the row pressed before was then (#1365).
+    func debugClickRow(workspaceID: String, again: Bool = false) -> Bool {
         updateRowsIfStale()
-        guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }), let window = tableView.window else { return false }
-        let box = tableView.rect(ofRow: row), location = tableView.convert(NSPoint(x: box.minX + 40, y: box.minY + 8), to: nil)
+        guard let first = rows.firstIndex(where: { $0.workspaceID == workspaceID }), let window = tableView.window else { return false }
+        let box = tableView.rect(ofRow: first)
+        if !again { debugPressedLow = NSPoint(x: box.minX + 40, y: box.maxY - 4) }
+        let row = again ? tableView.row(at: debugPressedLow) : first
+        guard row >= 0 else { return false }
+        let location = tableView.convert(again ? debugPressedLow : NSPoint(x: box.minX + 40, y: box.minY + 8), to: nil)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: again ? 2 : 1, pressure: 1) else { return false }
             NSApp.postEvent(event, atStart: false)
         }
         // Taken from the queue, so that it is the app's current event, as with the mouse.
@@ -1005,6 +1067,9 @@ final class SidebarViewController: NSViewController {
         tableView.mouseDown(with: down)
         return true
     }
+
+    /// For `debug.sidebar_row`: whether the last press was a second one on a moved row, and the workspace a double click renames.
+    var debugLastPress: (missed: Bool, workspaceID: String?) { (pressMissed, firstPressed?.id) }
 
     /// For `debug.sidebar_row` `press`: the number of changes or the pull request of the row.
     func debugPress(_ badge: String, workspaceID: String) -> Bool {
@@ -1271,7 +1336,7 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
         cell.onClose = { [weak self] id in self?.confirmClose(workspaceID: id) }
         cell.onShowUncommitted = { [weak self] id in
             guard let self else { return }
-            ShowChangesAction.run(workspaceID: id, uncommitted: true, controller: self.controller, window: self.view.window)
+            ShowChangesAction.run(workspaceID: id, scope: .uncommitted, controller: self.controller, window: self.view.window)
         }
         cell.onOpenPullRequest = { [weak self] id in
             // Only https (`PullRequestSummary.page`), in the default browser, where people are signed in to GitHub.
@@ -1309,6 +1374,8 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// sidebar or ⌃⌘T shows one workspace again).
     func tableView(_ tableView: NSTableView,
                    selectionIndexesForProposedSelection proposed: IndexSet) -> IndexSet {
+        // A tile's row that is marked already is asked about at the release.
+        if !isSyncingSelection, pressMissed, let type = NSApp.currentEvent?.type, [.leftMouseDown, .leftMouseUp].contains(type) { return tableView.selectedRowIndexes }
         // A plain mouse-down on another row: wait for the release (it may start a drag onto the content area).
         if !isSyncingSelection, proposed.count == 1, let row = proposed.first, rows[safe: row]?.workspaceID != nil,
            !tableView.selectedRowIndexes.contains(row), let event = NSApp.currentEvent, event.type == .leftMouseDown,
@@ -1322,7 +1389,7 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
               event.modifierFlags.intersection([.command, .shift]).isEmpty else { return proposed }
         DispatchQueue.main.async { [weak self] in
             guard let self, let workspace = self.controller.workspace(id: id),
-                  let pane = self.controller.paneThatAsks(in: workspace) ?? workspace.focusedPane?.id else { return }
+                  let pane = workspace.focusedPane?.id else { return }
             try? self.controller.focusPane(id: pane)
         }
         return tableView.selectedRowIndexes

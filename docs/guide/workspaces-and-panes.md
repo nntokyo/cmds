@@ -26,13 +26,13 @@ Each row shows:
   sliding segment while how far is unknown, dimmed while paused; a failing pane's report first, else the newest. It goes
   when the program removes it or after 15 s without an update;
 - the git branch and listening ports of the workspace's processes; after a local branch, `±3 ↑1 ↓2`: uncommitted
-  paths (changed, staged, untracked; orange) and commits ahead / behind the upstream, from `git status` read at most
+  paths (changed, staged, untracked) and commits ahead / behind the upstream, from `git status` read at most
   every 15 s per folder in the background (without git's optional locks, so it never holds the index lock against
   your own git commands; a repository that takes over 2 s is left alone for 5 minutes); `⚠︎1` (red) when another
   worktree of the same repository changed some of the same files, which will conflict when the branches meet (the
   tooltip names the other workspaces and the files; workspaces in the same worktree never warn each other); and the
   branch's pull request from your GitHub CLI: `#405 ✓` (checks passed, green), `✗` (one failed, red), `●` (running,
-  orange), `merged`, `closed`, with the counts in the tooltip. Asked with `gh pr view` only in repositories with a
+  grey), `merged`, `closed`, with the counts in the tooltip. Asked with `gh pr view` only in repositories with a
   GitHub remote, not for main, master, develop or trunk, at most every 2 minutes per branch (10 minutes after a failure
   such as not being signed in); nothing without `gh` (Settings › Sidebar › Pull request and checks);
 - the coding agent of its focused pane: model, context and cost of that session
@@ -41,6 +41,12 @@ Each row shows:
   one core, like Activity Monitor), with its three heaviest processes in the tooltip; never shown for SSH workspaces,
   whose processes run on the server;
 - the latest notification text.
+
+**Short rows** (View › Short Rows in the Sidebar, or Settings › Sidebar) fit about 13 workspaces in a window 800 points high at the
+usual text size: each row has the workspace's name, its state's mark (none for a stopped agent) and its branch (without one, the agent's task or the folder). The selected workspace keeps its
+full row; point at another one to see the rest. A question, a failure, a lost connection and files that another worktree changed too are never
+left out, unless you turned that part off in Settings › Sidebar. New installations start with short rows. After an update the rows stay as they were; when they do not fit, a line at the bottom
+of the sidebar offers short ones until you choose.
 
 The footer shows each agent's account limits (Claude's 5-hour / 7-day windows and spend limit, Codex's windows, as
 far as they are known), Mac-wide CPU and memory meters (with memory pressure) and, when there are any, a
@@ -74,8 +80,10 @@ With many workspaces:
   or more ungrouped workspaces into a named group. Rows cannot be reordered while filtered or grouped by project
   (dragging one says so at the bottom of the sidebar); they can still be dragged onto the content area to
   [tile](#tiled-view) them. The compact rail shows every workspace without group headers.
-- **A pane that asks something**: a click on a workspace goes to its pane whose agent asks you something (a permission, a choice). If
-  the pane used last asks, it stays there; of several others, it goes to the one that has waited longest without being seen. ⌘1…9
+- **A pane that asks something**: a click on another workspace goes to its pane whose agent asks you something (a permission, a
+  choice). If the pane used last asks, it stays there; of several others, it goes to the one that has waited longest without being
+  seen. A click on a workspace that is shown already does not go to the question: the keyboard stays where it is or, in the tiled
+  view, goes to the pane used last in that tile. ⇧⌘U goes to the question that has waited longest, in any workspace. ⌘1…9
   shows the pane used last, so that a key typed right after it does not go to a question in another pane; press it again to go to
   the pane that asks (#1355).
 - The Dock icon shows the number of panes with unseen attention.
@@ -84,21 +92,25 @@ The row's context menu also has **Clear Notification** (drops the text and the a
 
 ### Agent state
 
-Rows of workspaces where a coding agent runs show its state:
+Rows show one state, the most pressing one of the workspace's panes, in this order. Marks and words are the same in the tabs, the
+tiles, the menu bar, the widget, the dashboard and on the phone; **Help › What the Marks Mean** shows them in cmds.
 
-| State | Shown | Means |
+| State | Mark | Means |
 | --- | --- | --- |
-| **Working** (作業中) | blue text, spinner (pulsing dot in the rail) | the agent is busy |
-| **Needs Input** (入力待ち) | orange | Claude Code asked for permission or asked a question (`Notification` hook; not its "waiting for your input" notice at an empty prompt, which is Idle) |
-| **Done** (完了) / **Idle** (待機) | green / grey | the turn ended (`Stop`); Done until you have seen the pane |
-| **Stopped** (停止) | grey | the agent that ran here exited |
+| **Needs Input** (入力待ち) | orange question mark | an agent asks for a permission or an answer and waits (Claude Code's `Notification` hook; not its "waiting for your input" notice at an empty prompt, which is Idle). **Among these marks, orange means this only** |
+| **Failed** (失敗) | red cross | a long command or a scheduled run failed, an agent could not be resumed, or a program reported an error (`cmds notify --level error`), until you have seen the pane. The dashboard also shows an agent whose last turn ended in an error as Failed |
+| **Done** (完了) | green tick | the turn ended (`Stop`) or a long command finished, until you have seen the pane |
+| **Notice** (お知らせ) | blue bell | a bell or a program's notification, until you have seen the pane |
+| **Working** (作業中) | spinner (pulsing dot in the rail) | the agent is busy |
+| **Idle** (待機) | grey dot | the agent waits for the next prompt |
+| **Stopped** (停止) | no mark, grey text | the agent that ran here exited |
 
 The state comes from, newest first: the [Claude Code hooks](ai-agents.md#notifications-hooks) (`Notification`, `Stop`,
 `UserPromptSubmit`, optionally `PreToolUse`/`PostToolUse`/`SessionEnd`), the spinner glyph agents put in front of the
 terminal title (Claude Code: `✳ task` when idle, an animated glyph while working), and status-line reports whose
 figures (cost, tokens, context) moved. Working without any new sign for 10 minutes (90 seconds when only status-line
-reports said so) falls back to Idle, since an interrupted turn sends no `Stop`. A workspace shows its most pressing
-pane: Needs Input, then Working, Idle, Stopped. Plain shells get no state.
+reports said so) falls back to Idle, since an interrupted turn sends no `Stop`. Plain shells get no state
+of their own, only the marks of what you have not seen.
 
 ## Splitting and focusing panes
 
@@ -136,7 +148,7 @@ title bar when the pointer is at the top of the screen.
   workspace), **Compare and Sync**, **Go to Folder**, **Connect to Server**, **Reload Folder**, **Move to Trash** and
   **Zoom Pane**. In the tiled view **Zoom Pane** is **Zoom Tile**.
 - Leftmost, only while they apply: **Show Single Workspace** (tiled view), **Resume All Agent Sessions**, **Resume
-  Agent Session**, **Jump to Latest Attention**, **Install Remote Helper** (connected SSH pane), **Show as Chat** /
+  Agent Session**, **Jump to Next Attention**, **Install Remote Helper** (connected SSH pane), **Show as Chat** /
   **Show CLI** (Claude Code) and **Stop Editing** (files pane).
 - What a pane shows in its own bar is not repeated: a browser's back, forward, reload, developer tools, reload on file
   changes and point-at-element buttons, a files pane's back, forward, up, folder tree, hidden files, follow and terminal
@@ -147,7 +159,7 @@ title bar when the pointer is at the top of the screen.
 ### Tabs
 
 Several panes can share one place of the layout as tabs; a tab bar above them shows each tab's icon (terminal,
-browser, preview, files), title and an orange icon when it needs attention.
+browser, preview, files), title and, when it calls, the mark of its [state](#agent-state).
 
 - **Pane › New Tab** (⌘T) adds a tab beside the focused pane: a browser tab (start page, address bar focused) in a
   browser pane, else a terminal in the pane's directory. The **+** at the end of the tab bar does the same, as does a
@@ -162,13 +174,13 @@ browser, preview, files), title and an orange icon when it needs attention.
   window. Dropped on a tab bar it joins that group at the mark (or moves within its own); dropped on the strip along
   the top of a pane without tabs, the two become a tab group.
 - Tabs that are not shown keep running: a terminal's programs, a browser's page. Focusing such a pane (`cmds focus`,
-  the command palette, Latest Attention) shows its tab. After a relaunch, browser tabs that are not shown load their
+  the command palette, Next Attention) shows its tab. After a relaunch, browser tabs that are not shown load their
   page only when first shown (or when a command needs it: `cmds browser eval` and the like wait for it to load), so
   many tabs do not slow the start.
 - Browser tabs show the page's icon (its `<link rel="icon">`, else `/favicon.ico`; cmds downloads it without cookies,
   at most 1 MB, an icon on another site only from the usual web ports; a plain-`http` site's icon on its own site is
   fetched by the page).
-- **VoiceOver** reads the tab bar as tabs: each one's title (with “needs attention”), whether it is shown, and its
+- **VoiceOver** reads the tab bar as tabs: each one's title (with what it calls for: “Needs Input”, “Failed”, “Done” or “Notice”), whether it is shown, and its
   folder or address as help; VO-Space shows a tab (VoiceOver stays on the tab bar), the Actions menu (VO-⌘-Space) has Close Tab, VO-Shift-M
   opens the tab's right-click menu, and **⌄** (All Tabs)
   and **+** (New Tab) are buttons.
@@ -359,8 +371,8 @@ Shows several workspaces side by side, each as a live tile you can type in — e
 - After a drag or a move the grid keeps your rows instead of the automatic layout, also when you ⌘-click
   workspaces in or out (new ones join the last row). It is saved in the session; ⌃⌘T, `cmds tile <ws>…` or leaving
   the tiled view go back to the automatic layout.
-- Each tile keeps its own splits and has a header: state dot, title, agent state (Working, Needs Input, Done…) and
-  the agent's task. A tile that needs you gets the orange ring.
+- Each tile keeps its own splits and has a header: state mark, title, agent state (Working, Needs Input, Done…) and
+  the agent's task. A tile that calls gets the ring in the colour of its state.
 - **Subagents**: under its terminal a tile shows one card per Claude Code subagent (Task / Agent tool) of its panes:
   type and description, current action (`Read Sources/main.swift`, `Bash: swift test`), elapsed time, tokens and a spinner.
   A finished one is dimmed with a check mark and fades out after 20 seconds. The sidebar row shows **Sub 3** while
@@ -376,23 +388,27 @@ Shows several workspaces side by side, each as a live tile you can type in — e
 
 ### The attention ring
 
-A pane lights up with an orange ring when its program sends a desktop notification (OSC 9 / OSC 777), rings the bell,
-or `cmds notify` targets it — unless it is the pane you are looking at. The sidebar row shows a dot and the
+A pane lights up with a ring when its program sends a desktop notification (OSC 9 / OSC 777), rings the bell,
+or `cmds notify` targets it — unless it is the pane you are looking at. The sidebar row shows the mark of its state and the
 notification text; a macOS notification appears when cmds is in the background, and a connected iPhone gets one too.
-Focusing the pane clears the ring; typing in the pane, or its agent working again (see [Agent state](#agent-state)),
-also clears the notification text. **Pane › Jump to Latest Attention** (⇧⌘U) goes to the most recent one. Setting this up
+The ring has the colour of the pane's [state](#agent-state): orange and pulsing for a question, else still: red for a failure,
+green for finished work, blue for a notice. Focusing the pane clears the ring; typing in the pane, or its agent working again (see [Agent state](#agent-state)),
+also clears the notification text. An agent's **question** (a permission, a choice) is different: its ring stays, also on the
+pane you are looking at, until you answer it, the agent goes on or ends, or you choose **Clear Notification** in the sidebar.
+**Pane › Jump to Next Attention** (⇧⌘U) goes to the questions first, the oldest one first, then to failures, finished work and
+other notices; each press goes on to the next, and after the last it begins again. Setting this up
 for coding agents: [ai-agents.md](ai-agents.md#attention-how-a-pane-lights-up). When cmds's notifications are turned
 off in System Settings › Notifications, Settings › General says so under **Notify when a command finishes** and opens
 that setting; the ring and the sidebar work either way.
 
 Notification text has a level that shows at a glance which workspace needs you:
 
-| Level | Sidebar text | Ring | Set by |
-|---|---|---|---|
-| info | grey (brighter while the ring is lit) | orange | default: bells, programs' notifications, agents |
-| success | green, `✓` | orange | a long command that ended with exit 0, a schedule run with "always" |
-| warning | orange, `⚠︎` | orange | a Claude account limit, a skipped or missed schedule run, an unreadable Keychain secret |
-| error | red, `✗` | red | a long command that failed, a failed schedule run |
+| Level | Sidebar text | Set by |
+|---|---|---|
+| info | grey (brighter while the ring is lit) | default: bells, programs' notifications, agents |
+| success | green, `✓` | a long command that ended with exit 0, a schedule run with "always" |
+| warning | `⚠︎` | a Claude account limit, a skipped or missed schedule run, an unreadable Keychain secret |
+| error | red, `✗` | a long command that failed, a failed schedule run |
 
 Scripts and agents choose one with `cmds notify --level error …` or `cmds status --level success …` (MCP `set_status`
 takes `level` too); the API reports it as `notificationLevel` of a workspace.
@@ -502,7 +518,8 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
   (`newProfile`), so agents do not leave one behind for every check; for those they have `temporary`.
 - **Settings › Browser › Login Profiles…** (also **Manage Login Profiles…** in the person menu) lists the profiles with
   the panes that use each, and has **New…**, **Rename…** (the sign-ins stay, and the panes, workspaces and terminals
-  using it follow without reloading), **Remove…** (deletes its cookies and storage; refused while a pane uses it) and
+  using it follow without reloading), **Remove…** (deletes its cookies and storage for good; it first names the websites with data in it and the
+  workspaces that use it, and is refused while a pane uses it) and
   **Website Data…**: the sites with cookies or storage in the profile (names only), with **Remove** and **Remove All**
   to sign out of them there. Below, each workspace's **New Browser Panes Use**: **Automatic** (as above), **Shared
   (Default)** or a profile; panes already open keep theirs. A profile made with an old name after a rename starts
@@ -520,6 +537,8 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 | **Whenever cmds quits or the Mac restarts** | kept over every normal quit, if cmds starts again within 3 days. This is less safe: whoever opens cmds in that time, an agent too, is still signed in. Choosing it needs Touch ID or your password |
 | **Never** | they end with cmds |
 
+- On a very busy Mac, cmds can take up to 20 seconds to keep them when it installs an update. Let it finish: after a Force Quit you sign
+  in again.
 - The copy is encrypted, readable only by your Mac user, left out of backups, and used once: it is deleted before a sign-in
   is put back, or when it is too old at the next launch. A site you signed out of before cmds quit stays signed out.
 - A short cookie is carried on for 7 days at most with the same value, counted from the first restart it was kept over. When the
@@ -900,8 +919,8 @@ saves; a deleted file shows a placeholder until it is back).
 - Text that is not UTF-8 is read as Shift_JIS, EUC-JP, ISO-2022-JP or UTF-16 (with its byte order mark) when it is one
   of them, and the pane says which; a file cmds may not read says why instead of showing a blank page.
 
-Open one with **File › Open in Preview…** (⇧⌘O), by ⌘-clicking a file path printed in a terminal (`path:line[:col]`
-works too; URLs and folders open in their default app instead, a file that would run something, such as an app, a
+Open one with **File › Open in Preview…** (⇧⌘O), by ⌘-clicking a file path printed in a terminal (`path:line[:col]`,
+as compilers print it, opens the file as text at that line, marked; URLs and folders open in their default app instead, a file that would run something, such as an app, a
 script or a Finder alias, is only shown in Finder, and a link a program gave other text, an OSC 8 link, opens only
 with a web, mail, file or similar address, never `ssh:`, `tel:` or an app's own scheme), or with `cmds open`:
 
@@ -911,6 +930,8 @@ git diff | cmds open --no-focus --diff -
 ```
 
 The header shows the file name and folder (click to reveal in Finder), **Open in Default App** and **Reload** (⌘R).
+For texts you can choose an editor instead (Settings › General › **Open texts in**: Visual Studio Code, Cursor, VSCodium, Zed, Sublime
+Text, Xcode, TextMate or BBEdit, those on this Mac); it opens the file at the marked line.
 Preview only reaches files on this Mac, so it is not available from SSH panes. Rendering details:
 [internals/architecture.md](../internals/architecture.md#key-concepts).
 
@@ -971,7 +992,7 @@ with default OpenSSH settings ([server requirements](../internals/ssh.md#server-
 
 ### Disconnects and restore
 
-- The sidebar row shows `ssh HOST` (`+N` for more hosts, orange "disconnected" while the shown pane is down);
+- The sidebar row shows `ssh HOST` (`+N` for more hosts, red "disconnected" while the shown pane is down);
   cwd/branch come from the focused SSH pane's reports. CPU/memory count local processes only: for an SSH pane that is
   the `ssh` client; ports are local listeners (e.g. `ssh -L`).
 - When `ssh` exits the pane stays with its last screen under an overlay "Disconnected — ssh HOST" with
@@ -1071,6 +1092,16 @@ files: the same files the number counts (a new folder counts as one). A workspac
 that is behind another tab comes to the front, and a zoomed pane is unzoomed; when the preview is a tab behind the pane you type
 in, a new one opens beside it instead. It uses the same preview as Show Changes.
 
+**Workspace › Show Changes Since the Last Prompt** (also in the command palette) opens only what changed since you last sent a prompt to
+Claude Code (#1366): the last prompt in the pane you type in, or, when that pane has none, the latest one in the workspace. It compares the
+project's files now with the [checkpoint](ai-agents.md#checkpoints) saved at that prompt. Commits made since are included, and so is what
+you or another agent changed in the same project. A worktree that the agent made for itself is not looked at. A file that git ignores since
+then, or that is now in a repository of its own, is only named.
+
+When it cannot compare, it says why and what to do: no prompt since cmds started, checkpoints turned off, a project that has none
+(submodules, a sparse checkout, Git LFS), too many new files, or a checkpoint that git has deleted. **Show Changes** works without
+checkpoints.
+
 A click on the pull request opens its page in your default browser (#1356).
 
 ### Removing the worktree
@@ -1101,18 +1132,19 @@ instance or Mac, use File › Export Workspaces… / Import Workspaces… ([ai-a
 
 While you work in other apps, the cmds icon in the menu bar shows at a glance what needs you, without text:
 
-- **Orange badge** with a number: workspaces that need you (orange in the sidebar: an agent asks for input or
-  permission, or a notification you have not seen).
-- **Blue badge** (your accent colour) with a number, circled by an arc: workspaces with an agent working. The arc
-  turns while the menu is open and stands still while it is closed; the badge goes away when no agent works any more.
+- **Orange badge** with a number: workspaces where an agent asks for a permission or an answer (Needs Input). What failed,
+  finished or rang has its mark in the menu, without a number on the icon.
+- **Blue badge** (your accent colour) with a number, circled by an arc: workspaces whose state is Working (one that also has something
+  you have not seen shows that instead, and is not counted). The arc
+  turns while the menu is open and stands still while it is closed; the badge goes away when no workspace is shown as Working.
 - **Red dot** on the icon: an account limit is at 95 % or more, or memory pressure is critical (the tooltip says
   which).
-- Only the icon: nothing waits or works.
+- Only the icon: no agent asks, and no workspace is shown as Working. Something may still have failed or finished: see the menu.
 
 Its menu starts with ring charts: CPU and memory (coloured by memory pressure), then per agent the Claude Code /
 Codex account limits (5-hour, 7-day, …) with the time to their reset (`in 2h10m`, or the day and time when it is more
 than a day away) — green, orange from 80 %, red from 95 %. Below them it lists every workspace where an agent ran,
-with a mark for its state (orange "!" needs you, turning arc working, green check done, grey dot idle) and, in small
+with a mark for its state (the marks of [Agent state](#agent-state), a turning arc while working) and, in small
 type, the agent and what it is doing or asking — for those that need you, since when (`3 min ago`). Those that need
 you come first; choosing one (or ⌘1…⌘9 while the menu is open) opens the reply panel on it (below); hold ⌥ to bring
 cmds forward on it instead, at the pane that waits. **Menu Bar Settings…** at the bottom opens Settings.
@@ -1221,8 +1253,8 @@ most the screen, with the settings centred in a wider window. No full screen. A 
   when you change the setting; ⌘0 returns it to the Settings size.
 - **Sidebar text size**: Small, Medium (default) or Large. Rows, footer and the compact rail scale together.
 - **Show in each workspace** (Sidebar): Git branch, directory, listening ports, the agent's model, context and cost,
-  the latest notification — turn off what you don't need for shorter rows. The workspace name, the agent's state and
-  its task always show. **Footer**: AI limits (Claude Code, Codex), CPU and memory. All on by default.
+  the latest notification — turn off what you don't need for shorter rows. The workspace name and the agent's state
+  always show, its task too, except in [short rows](#workspaces-and-the-sidebar). **Footer**: AI limits (Claude Code, Codex), CPU and memory. All on by default.
 - **Browser page zoom** (Browser) and **Preview zoom** (General): the starting zoom of browser panes and of
   rendered previews (Markdown, diffs, text).
 - **Open new pages in tabs** (Browser): links that open a new window, `cmds browser open` and agents' pages become

@@ -38,26 +38,39 @@ extension AppController {
         }
     }
 
+    /// What Show Changes compares the working tree with; the raw value is in the file's name.
+    enum ShowChangesScope: String {
+        case branch = "changes"
+        /// Only what is not committed, which is what the number in the sidebar counts (#1356).
+        case uncommitted
+        /// What changed since the last prompt to Claude Code (#1366).
+        case lastPrompt = "since the last prompt"
+    }
+
     /// Show Changes: the workspace's branch compared with its base (the worktree's for one cmds created, else the
     /// repository's default branch) as a diff preview, in the preview pane already showing it, else in a new one split
-    /// to the right of the focused pane. The keyboard stays where it is. `uncommitted`: only what is not committed, which is what
-    /// the number in the sidebar counts (#1356). `reveal`: a person asked for it, so a preview behind another tab or a zoomed pane is
+    /// to the right of the focused pane. The keyboard stays where it is. `scope`: what to compare with. `reveal`: a person asked for it, so a preview behind another tab or a zoomed pane is
     /// brought to the front.
     @discardableResult
-    func showChanges(workspaceID: String?, uncommitted: Bool = false, reveal: Bool = false) async throws -> (pane: PaneInfo, path: String) {
+    func showChanges(workspaceID: String?, _ scope: ShowChangesScope = .branch, reveal: Bool = false) async throws -> (pane: PaneInfo, path: String) {
         let workspace = try resolveWorkspace(workspaceID)
-        guard !workspace.isRemote, let directory = Worktrees.folderToCompare(uncommitted: uncommitted, worktree: workspace.worktreePath,
+        guard !workspace.isRemote, let directory = Worktrees.folderToCompare(uncommitted: scope == .uncommitted, worktree: workspace.worktreePath,
                                                                                     workingDirectory: workspace.workingDirectory) else {
             throw RPCError.invalidParams("Show Changes needs a local folder (workspace \(workspace.id))")
         }
         let base = workspace.createdWorktree?.base
-        let changes = try await Self.git { try uncommitted ? Worktrees.uncommittedChanges(in: directory) : Worktrees.changes(in: directory, base: base) }
+        let changes = switch scope {
+        case .branch: try await Self.git { try Worktrees.changes(in: directory, base: base) }
+        case .uncommitted: try await Self.git { try Worktrees.uncommittedChanges(in: directory) }
+        case .lastPrompt:
+            try await Self.changesSinceLastPrompt(in: workspace.orderedPanes.map { ($0.id, $0.title, $0.lastPromptFiles) }, focused: workspace.focusedPaneID)
+        }
         // The workspace may have closed while git ran: then nothing is written (its folder is already gone).
         let current = try resolveWorkspace(workspace.id)
 
         let folder = Self.changesFolder(workspaceID: workspace.id)
         let name = (changes.branch ?? (changes.root as NSString).lastPathComponent).replacingOccurrences(of: "/", with: "-")
-        let file = folder.appendingPathComponent("\(name) \(uncommitted ? "uncommitted" : "changes").diff")
+        let file = folder.appendingPathComponent("\(name) \(scope.rawValue).diff")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data(changes.text.utf8).write(to: file, options: .atomic)

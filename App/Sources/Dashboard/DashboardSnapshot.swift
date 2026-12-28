@@ -26,7 +26,7 @@ struct DashboardSnapshot: Equatable {
         /// The question's heading, the error's label, or the last line shown.
         var detail: String?
 
-        /// Waits for the person: a question or permission prompt, or an error.
+        /// Something for the person to look at: a question or a failure.
         var needsYou: Bool { state == .asks || state == .error }
     }
 

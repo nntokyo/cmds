@@ -45,6 +45,17 @@ extension APIServer {
             }
             if try params.bool("play") == true { preview.debugPlayVideo() }
             connection.reply(id: id, result: ["rate": .number(Double(preview.debugVideoRate))])
+        case "debug.changes_since_prompt":
+            // Tests only: Workspace › Show Changes Since the Last Prompt (#1366), with the reason it gives when it cannot.
+            let workspace = try params.required("workspace")
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    do {
+                        let shown = try await self.controller.showChanges(workspaceID: workspace, .lastPrompt)
+                        return ["pane": .string(shown.pane.id), "path": .string(shown.path)]
+                    } catch { return ["reason": .string(worktreeErrorText(error))] }
+                }
+            }
         case "debug.preview_snapshot":
             // Tests only: picture of a preview pane even when the window is not on screen.
             guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
@@ -1015,8 +1026,8 @@ extension APIServer {
             // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))
             let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
-            if let press = try params.string("press") { // `changes`, `pull_request` or `row`, as a click
-                guard (press == "row" ? sidebar?.debugClickRow(workspaceID: workspace.id) : sidebar?.debugPress(press, workspaceID: workspace.id)) == true else { throw RPCError.notFound("\(press) cannot be pressed") }
+            if let press = try params.string("press") { // `changes`, `pull_request`, `row` or `row_again`, as a click
+                guard (press.hasPrefix("row") ? sidebar?.debugClickRow(workspaceID: workspace.id, again: press == "row_again") : sidebar?.debugPress(press, workspaceID: workspace.id)) == true else { throw RPCError.notFound("\(press) cannot be pressed") }
             }
             guard let shown = sidebar?.debugRow(workspaceID: workspace.id) else {
                 throw RPCError.notFound("no sidebar row for \(workspace.id)")
@@ -1026,6 +1037,8 @@ extension APIServer {
                 "branchToolTip": shown.branchToolTip.map(JSONValue.string) ?? .null,
                 "agentToolTip": shown.agentToolTip.map(JSONValue.string) ?? .null,
                 "notification": shown.notification.map(JSONValue.string) ?? .null,
+                "missed": .bool(sidebar?.debugLastPress.missed ?? false),
+                "pressed": sidebar?.debugLastPress.workspaceID.map(JSONValue.string) ?? .null,
                 "png_base64": shown.png.map { .string($0.base64EncodedString()) } ?? .null,
             ]))
         case "debug.sidebar_account":
@@ -1088,6 +1101,12 @@ extension APIServer {
                 (manager as? BrowserProfilesWindowController)?.reload()
                 let dark = try params.bool("dark") ?? false
                 png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "permission_questions":
+                // Window › Permission Questions (#1363): ask twice, the rows are read on the way; `row`: one to select.
+                let dark = try params.bool("dark") ?? false
+                png = PermissionQuestionsWindowController.shared.debugView(select: try params.int("row")).flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "marks":
+                png = OffscreenSnapshot.png(of: MarksWindowController.debugView(), dark: try params.bool("dark") ?? false)
             case "feedback":
                 // Help › Send Feedback (#1352) with `text`; `way`: browser or an account's name for the GitHub CLI; `mine`: the second tab;
                 // `unsure`: may have arrived. The preview comes a moment after a new `text`: ask twice.

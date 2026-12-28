@@ -1,12 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%lld need you, %lld working" : {
+    "%lld need input, %lld working" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "対応待ち %1$lld・作業中 %2$lld"
+            "value" : "入力待ち %1$lld・作業中 %2$lld"
           }
         }
       }
@@ -46,7 +46,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "対応待ちのワークスペース、作業中のエージェント、利用上限。"
+            "value" : "入力待ちのワークスペース、作業中のエージェント、利用上限。"
           }
         }
       }

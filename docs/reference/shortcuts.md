@@ -77,7 +77,7 @@ cmds shortcuts reset                        # every item back to its default
 | Move the focused pane to another workspace (picker) / to a new workspace | – | Pane › Move to Workspace… / Move to New Workspace |
 | Move a pane by drag | drag the grip at the pane's top edge | – |
 | Zoom pane (toggle; zooms the tile in the tiled view) | ⇧⌘↩ | View |
-| Jump to latest attention pane | ⇧⌘U | Pane |
+| Next pane that calls: questions, failures, finished work | ⇧⌘U | Pane |
 | Find in the terminal (find bar; Esc closes) | ⌘F | Edit › Find |
 | Export the focused terminal's scrollback to a file | – | Pane › Export Scrollback… |
 | Next / previous hit (also Return / ⇧Return in the find bar) | ⌘G / ⇧⌘G | Edit › Find |
@@ -151,6 +151,7 @@ as menu shortcuts, so programs in terminals keep them.
 | Command palette (workspaces, panes, commands, agent sessions, ports) | ⇧⌘P | View |
 | Toggle sidebar | ⌘B | View |
 | Toggle the console (the overview at the right of the window) | ⌥⌘0 | View |
+| Short rows in the sidebar (name, state, branch) | – | View |
 | Compact sidebar (52 pt rail; also the button at the top of the sidebar) | ⌃⌘S | View |
 | Filter workspaces (⌘F while the sidebar has the keyboard; Esc closes) | ⌥⌘F | View |
 | Group workspaces by project | – | View |

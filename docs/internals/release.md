@@ -63,7 +63,7 @@ previews, SSH panes, the CLI socket, agent hooks and the tiled view all work.
 
 | Entitlement | Why |
 |---|---|
-| `com.apple.security.automation.apple-events` | `NSAppleScript` "with administrator privileges" (Install Command Line Tool…, Keep Awake With Lid Closed), and `osascript` / Apple Events sent by programs in a terminal (macOS attributes them to cmds) |
+| `com.apple.security.automation.apple-events` | `osascript` "with administrator privileges", started by cmds (Install Command Line Tool…, Keep Awake With Lid Closed), and `osascript` / Apple Events sent by programs in a terminal (macOS attributes them to cmds) |
 | `com.apple.security.device.audio-input`, `…device.camera` | Programs in a terminal that record audio or use the camera; without them the hardened runtime refuses them before macOS can ask |
 | `com.apple.security.personal-information.addressbook`, `…calendars`, `…location`, `…photos-library` | Same for terminal programs that read Contacts, Calendars, Location or Photos (each still asks the user) |
 

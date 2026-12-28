@@ -34,6 +34,7 @@ extension AppController {
                 return .changed
             }
             terminal.typeText("\(number)")
+            personTyped("\(number)", in: pane)
             return .pressing
         }
         guard Self.shows(selector.options, selector.question, number, label, question),
@@ -70,13 +71,14 @@ extension AppController {
                              checksLeft: Int) {
         guard checksLeft > 0 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pickCheckInterval) { [weak self] in
-            guard let self, let terminal = self.pane(id: paneID)?.terminal,
+            guard let self, let pane = self.pane(id: paneID), let terminal = pane.terminal,
                   let screen = terminal.liveScreenText(),
                   let now = Self.selector(screen, antigravity: antigravity, columns: terminal.gridSize?.cols),
                   now.heading == selector.heading, now.question == selector.question,
                   now.options.map(\.label) == selector.options.map(\.label) else { return }
             if now.options.first(where: \.selected)?.number == number {
                 terminal.typeText("\r")
+                self.personTyped("\r", in: pane)
             } else {
                 self.confirmPick(paneID: paneID, selector: selector, antigravity: antigravity, number: number,
                                  checksLeft: checksLeft - 1)

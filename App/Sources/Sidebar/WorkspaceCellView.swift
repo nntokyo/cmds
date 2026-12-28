@@ -18,6 +18,7 @@ final class WorkspaceCellView: NSTableCellView {
     /// Members of a named group (#525) are indented under its header by this much.
     static let groupIndent: CGFloat = 12
     private lazy var stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalInset)
+    private lazy var stackTop = stack.topAnchor.constraint(equalTo: topAnchor, constant: SidebarRowLines.Metrics.inset(short: false))
     private lazy var stripLeading = progressStrip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalInset)
     /// Extra space at the left (a group member: `groupIndent`).
     var indent: CGFloat = 0 {
@@ -27,10 +28,8 @@ final class WorkspaceCellView: NSTableCellView {
             stripLeading.constant = Self.horizontalInset + indent
         }
     }
-    private static let verticalInset: CGFloat = 6
-    private static let spacing: CGFloat = 2
-    private static var titleHeight: CGFloat { (17 * SidebarTextSize.scale).rounded() }
-    private static var detailHeight: CGFloat { (14 * SidebarTextSize.scale).rounded() }
+    private static let spacing: CGFloat = SidebarRowLines.Metrics.spacing
+    private static var detailHeight: CGFloat { SidebarRowLines.Metrics(scale: SidebarTextSize.scale).detail }
     /// Sidebar text size scale the label fonts were set for.
     private var appliedScale: CGFloat = 0
 
@@ -48,7 +47,7 @@ final class WorkspaceCellView: NSTableCellView {
 
     /// Holds the state dot or, while the agent works, a small spinner (the slot keeps its width so the title never moves).
     private let indicator = NSView()
-    private let dot = NSView()
+    private let dot = StateMarkView(size: 12)
     private let spinner = NSProgressIndicator()
     private let titleLabel = NSTextField(labelWithString: "")
     /// `Working` / `Needs Input` / `Done` / `Idle` / `Stopped`.
@@ -93,9 +92,6 @@ final class WorkspaceCellView: NSTableCellView {
         super.init(frame: .zero)
         identifier = Self.identifier
 
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = 4
-        dot.layer?.backgroundColor = NSColor.systemOrange.cgColor
         spinner.style = .spinning
         spinner.controlSize = .mini
         spinner.isIndeterminate = true
@@ -212,8 +208,8 @@ final class WorkspaceCellView: NSTableCellView {
         NSLayoutConstraint.activate([
             indicator.widthAnchor.constraint(equalToConstant: 10),
             indicator.heightAnchor.constraint(equalToConstant: 10),
-            dot.widthAnchor.constraint(equalToConstant: 8),
-            dot.heightAnchor.constraint(equalToConstant: 8),
+            dot.widthAnchor.constraint(equalToConstant: 14),
+            dot.heightAnchor.constraint(equalToConstant: 14),
             dot.centerXAnchor.constraint(equalTo: indicator.centerXAnchor),
             dot.centerYAnchor.constraint(equalTo: indicator.centerYAnchor),
             spinner.centerXAnchor.constraint(equalTo: indicator.centerXAnchor),
@@ -243,7 +239,7 @@ final class WorkspaceCellView: NSTableCellView {
         NSLayoutConstraint.activate([
             stackLeading,
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalInset),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset),
+            stackTop,
             titleRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             statusRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             branchRow.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
@@ -287,13 +283,12 @@ final class WorkspaceCellView: NSTableCellView {
             spinner.startAnimation(nil)
         } else {
             spinner.stopAnimation(nil)
-            let color = spinnerWanted ? NSColor.controlAccentColor : dotColor
-            dot.isHidden = color == nil
-            if let color { LayerColors.set(dot, background: color) }
+            dot.mark = spinnerWanted ? .working : stillMark
+            dot.isHidden = dot.mark == nil
         }
     }
-    /// The state dot's colour when the agent does not work (`applyState`).
-    private var dotColor: NSColor?
+    /// The mark when the agent does not work (`applyState`).
+    private var stillMark: StateMark?
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -384,6 +379,7 @@ final class WorkspaceCellView: NSTableCellView {
         var agentUsage: Bool
         var workspaceUsage: Bool
         var subagents: Bool
+        var shortRows: Bool
         var scale: CGFloat
 
         @MainActor
@@ -393,7 +389,7 @@ final class WorkspaceCellView: NSTableCellView {
                             ports: settings.sidebar(.ports), pullRequest: settings.sidebar(.pullRequest),
                             notification: settings.sidebar(.notification), agentUsage: settings.sidebar(.agentUsage),
                             workspaceUsage: SidebarPreferences.showsWorkspaceUsage,
-                            subagents: settings.showSubagents != .off, scale: SidebarTextSize.scale)
+                            subagents: settings.showSubagents != .off, shortRows: settings.shortSidebarRows, scale: SidebarTextSize.scale)
         }
     }
 
@@ -421,7 +417,7 @@ final class WorkspaceCellView: NSTableCellView {
         var scale: CGFloat
         var title: String
         var shortcut: String
-        var badge: AgentActivityStyle.Badge?
+        var badge: StateMark?
         var working: Bool
         var attention: Bool
         var activity: AgentActivity
@@ -430,6 +426,7 @@ final class WorkspaceCellView: NSTableCellView {
         var directory: String?
         var showsDirectory: Bool
         var host: Host?
+        var showsHost: Bool
         var branch: Branch
         var showsBranch: Bool
         var progress: TerminalProgress?
@@ -438,20 +435,23 @@ final class WorkspaceCellView: NSTableCellView {
         var showsUsage: Bool
         var showsAgent: Bool
         var showsStatusRow: Bool
+        /// A short row (#1365): what it leaves out is in its tooltip.
+        var short: Bool
         var notification: String?
         var notificationLevel: NotificationLevel
     }
 
     @MainActor
     static func model(for workspace: Workspace, index: Int, settings: Settings) -> Model {
-        let badge = AgentActivityStyle.badge(for: workspace)
+        let badge = AgentActivityStyle.mark(for: workspace)
         let topic = workspace.agentTopic
         let subagents = subagentCount(workspace, settings)
         // A remote path is shown as is (`~` abbreviation is for this Mac's home).
         let directory = workspace.isRemote ? workspace.workingDirectory : workspace.workingDirectory?.abbreviatingHome
-        let ssh = workspace.sshPanes
+        let ssh = workspace.sshPanes, lines = lines(workspace, settings), short = isShort(workspace, settings)
         var host: Model.Host?
-        if let shown = ssh.first(where: { $0.id == workspace.focusedPaneID }) ?? ssh.first, let session = shown.ssh {
+        // A short row has this line only for a lost connection: that host's.
+        if let shown = (short ? ssh.first(where: { $0.ssh?.connected == false }) : nil) ?? ssh.first(where: { $0.id == workspace.focusedPaneID }) ?? ssh.first, let session = shown.ssh {
             let others = Set(ssh.compactMap { $0.ssh?.launch.host }).subtracting([session.launch.host]).count
             host = Model.Host(label: session.launch.label, otherHosts: others, connected: session.connected)
         }
@@ -463,13 +463,12 @@ final class WorkspaceCellView: NSTableCellView {
         return Model(scale: settings.scale, title: workspace.displayTitle, shortcut: index < 9 ? "⌘\(index + 1)" : "",
                      badge: badge, working: AgentActivityStyle.isWorking(workspace), attention: workspace.attention,
                      activity: workspace.agentActivity, subagents: subagents, topic: topic, directory: directory,
-                     showsDirectory: settings.directory, host: host, branch: branch,
-                     showsBranch: showsBranch(workspace, settings), progress: workspace.progress,
+                     showsDirectory: settings.directory, host: host, showsHost: lines.host, branch: branch,
+                     showsBranch: lines.branch, progress: workspace.progress,
                      ports: workspace.ports,
-                     showsPorts: showsPorts(workspace, settings), showsUsage: showsUsage(workspace, settings),
-                     showsAgent: showsAgent(workspace, settings),
-                     showsStatusRow: showsStatusRow(workspace, settings),
-                     notification: notificationText(workspace, settings),
+                     showsPorts: lines.ports, showsUsage: lines.usage,
+                     showsAgent: lines.agent, showsStatusRow: lines.status, short: short,
+                     notification: lines.notification ? notificationText(workspace, settings) : nil,
                      notificationLevel: workspace.notificationLevel)
     }
 
@@ -540,6 +539,11 @@ final class WorkspaceCellView: NSTableCellView {
     /// Sets what differs between `model` and `old` (all of it without `old`).
     @MainActor
     private func apply(_ model: Model, old: Model?, workspace: Workspace) {
+        let old = old?.short == model.short ? old : nil
+        defer {
+            // A short row has one tooltip, with everything: a label's own would hide it.
+            if model.short { for label in [topicLabel, branchLabel, directoryLabel] { label.toolTip = nil } }
+        }
         func changed<T: Equatable>(_ path: KeyPath<Model, T>) -> Bool {
             old.map { $0[keyPath: path] != model[keyPath: path] } ?? true
         }
@@ -554,8 +558,8 @@ final class WorkspaceCellView: NSTableCellView {
             topicLabel.stringValue = model.topic ?? ""
             topicLabel.toolTip = [model.topic, model.directory].compactMap { $0 }.joined(separator: "\n")
         }
+        if changed(\.showsHost) { hostLabel.isHidden = !model.showsHost }
         if changed(\.host) || changed(\.scale) {
-            hostLabel.isHidden = model.host == nil
             hostLabel.attributedStringValue = Self.hostText(model.host)
         }
         if changed(\.showsBranch) { branchRow.isHidden = !model.showsBranch }
@@ -571,6 +575,10 @@ final class WorkspaceCellView: NSTableCellView {
             directoryLabel.path = model.directory ?? ""
             directoryLabel.toolTip = model.directory
             directoryLabel.isHidden = model.directory == nil || model.topic != nil || !model.showsDirectory
+        }
+        if changed(\.short) {
+            stackTop.constant = SidebarRowLines.Metrics.inset(short: model.short)
+            updateShortToolTip()
         }
         if changed(\.showsStatusRow) { statusRow.isHidden = !model.showsStatusRow }
         if changed(\.showsPorts) { portsLabel.isHidden = !model.showsPorts }
@@ -591,11 +599,34 @@ final class WorkspaceCellView: NSTableCellView {
         }
     }
 
+    /// A short row's tooltip (#1365): what the full row shows, made when it is about to show (as `ToolTipLabel`).
+    private var shortToolTipTag: NSView.ToolTipTag?
+
+    @MainActor
+    private func updateShortToolTip() {
+        if let tag = shortToolTipTag { removeToolTip(tag) }
+        shortToolTipTag = applied?.short == true && !bounds.isEmpty ? addToolTip(bounds, owner: self, userData: nil) : nil
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { updateShortToolTip() }
+    }
+
+    /// The same for VoiceOver.
+    override func accessibilityHelp() -> String? { applied?.short == true ? shortToolTip() : super.accessibilityHelp() }
+
+    private func shortToolTip() -> String? {
+        guard let workspaceID, let workspace = AppController.shared.workspace(id: workspaceID) else { return nil }
+        return CompactWorkspaceCellView.tooltip(workspace, index: appliedIndex)
+    }
+
     /// Dot / spinner and the state text. The spinner runs only while the agent works.
     @MainActor
     private func applyState(_ workspace: Workspace, _ model: Model) {
         spinnerWanted = model.working
-        dotColor = AgentActivityStyle.dotColor(for: workspace)
+        stillMark = AgentActivityStyle.shown(for: workspace)
         applySpinner()
         let badge = model.badge
         self.badge = badge
@@ -618,7 +649,7 @@ final class WorkspaceCellView: NSTableCellView {
         settings.subagents ? workspace.runningSubagentCount : 0
     }
 
-    private var badge: AgentActivityStyle.Badge?
+    private var badge: StateMark?
 
     /// On an emphasized (accent) selection the state colours would vanish: use the label colour there.
     override var backgroundStyle: NSView.BackgroundStyle {
@@ -649,28 +680,39 @@ final class WorkspaceCellView: NSTableCellView {
 
     @MainActor
     static func height(for workspace: Workspace, width: CGFloat, settings: Settings? = nil) -> CGFloat {
-        let settings = settings ?? .current
-        var lines: [CGFloat] = [titleHeight]
-        if showsStatusRow(workspace, settings) { lines.append(detailHeight) }
-        if !workspace.sshPanes.isEmpty { lines.append(detailHeight) }
-        if showsBranch(workspace, settings) { lines.append(detailHeight) }
-        if showsPorts(workspace, settings) { lines.append(detailHeight) }
-        if showsUsage(workspace, settings) { lines.append(detailHeight) }
-        if showsAgent(workspace, settings) { lines += [detailHeight, detailHeight] }
-        if let text = notificationText(workspace, settings) {
+        let settings = settings ?? .current, lines = lines(workspace, settings)
+        var notificationLines = 1
+        if lines.notification, let text = notificationText(workspace, settings) {
             let available = max(width - 2 * horizontalInset - 24, 40) // source-list rows are inset
             let bounds = (text as NSString).boundingRect(
                 with: NSSize(width: available, height: .greatestFiniteMagnitude),
                 options: [.usesLineFragmentOrigin], attributes: [.font: detailFont])
-            lines.append(bounds.height > detailHeight * 1.5 ? detailHeight * 2 : detailHeight)
+            if bounds.height > detailHeight * 1.5 { notificationLines = 2 }
         }
-        return lines.reduce(0, +) + CGFloat(lines.count - 1) * spacing + 2 * verticalInset
+        return lines.height(SidebarRowLines.Metrics(scale: SidebarTextSize.scale), notificationLines: notificationLines)
+    }
+
+    /// The row's lines under its title: with short rows (#1365) few, except in the selected workspace's row.
+    @MainActor
+    private static func lines(_ workspace: Workspace, _ settings: Settings) -> SidebarRowLines {
+        let full = SidebarRowLines(status: showsStatusRow(workspace, settings), host: !workspace.sshPanes.isEmpty, branch: showsBranch(workspace, settings),
+                                   ports: showsPorts(workspace, settings), usage: showsUsage(workspace, settings), agent: showsAgent(workspace, settings),
+                                   notification: notificationText(workspace, settings) != nil)
+        guard isShort(workspace, settings) else { return full }
+        let mark = AgentActivityStyle.mark(for: workspace)
+        return full.short(disconnected: workspace.sshPanes.contains { $0.ssh?.connected == false },
+                          calls: mark == .question || mark == .failure)
+    }
+
+    @MainActor
+    private static func isShort(_ workspace: Workspace, _ settings: Settings) -> Bool {
+        settings.shortRows && workspace.id != AppController.shared.selectedWorkspaceID
     }
 
     /// Second line: agent state + task, else the cwd.
     @MainActor
     private static func showsStatusRow(_ workspace: Workspace, _ settings: Settings) -> Bool {
-        AgentActivityStyle.badge(for: workspace) != nil || workspace.agentTopic != nil
+        AgentActivityStyle.mark(for: workspace) != nil || workspace.agentTopic != nil
             || (workspace.workingDirectory != nil && settings.directory) || subagentCount(workspace, settings) > 0
     }
 
@@ -689,7 +731,7 @@ final class WorkspaceCellView: NSTableCellView {
     static func notificationColor(level: NotificationLevel, attention: Bool) -> NSColor {
         switch level {
         case .success: return ChromeColors.good
-        case .warning: return ChromeColors.attention
+        case .warning: return .labelColor // its ⚠︎ says it: orange is for a question (#1364)
         case .error: return .systemRed
         case .info: return attention ? .labelColor : .secondaryLabelColor
         }
@@ -918,7 +960,7 @@ final class WorkspaceCellView: NSTableCellView {
         var value = label
         value[.foregroundColor] = NSColor.secondaryLabelColor
         var cpuValue = value
-        if busy { cpuValue[.foregroundColor] = ChromeColors.attention }
+        if busy { cpuValue[.foregroundColor] = NSColor.labelColor }
         let result = NSMutableAttributedString(string: "CPU ", attributes: label)
         result.append(NSAttributedString(string: cpu, attributes: cpuValue))
         result.append(NSAttributedString(string: "\t", attributes: label))
@@ -934,7 +976,7 @@ final class WorkspaceCellView: NSTableCellView {
         let text = NSMutableAttributedString(attributedString: symbolText("network", label))
         if !host.connected {
             text.append(NSAttributedString(string: disconnectedText, attributes: [
-                .font: detailFont, .foregroundColor: ChromeColors.attention]))
+                .font: detailFont, .foregroundColor: NSColor.systemRed]))
         }
         return text
     }
@@ -942,7 +984,7 @@ final class WorkspaceCellView: NSTableCellView {
     private static let disconnectedText = String(localized: " · disconnected")
 
     /// `⑂ main  ±3 ↑1 ↓2  #12 ✓`: the branch, cut in its middle when it is long, then uncommitted changes with commits ahead / behind
-    /// (orange: changes; pressed: their diff) and the pull request (pressed: its page).
+    /// (pressed: their diff) and the pull request (pressed: its page).
     @MainActor
     private func applyBranch(_ branch: Model.Branch) {
         let toolTip = Self.branchToolTip(branch)
@@ -952,7 +994,7 @@ final class WorkspaceCellView: NSTableCellView {
         let summary = branch.isRemote ? nil : branch.summary.flatMap { $0.badge.isEmpty ? nil : $0 }
         changesButton.isHidden = summary == nil
         if let summary {
-            changesButton.setBadge(summary.badge, color: summary.changes > 0 ? ChromeColors.attention : .secondaryLabelColor, font: Self.monoFont)
+            changesButton.setBadge(summary.badge, color: .secondaryLabelColor, font: Self.monoFont)
             // Commits ahead and behind alone have no uncommitted diff to show.
             changesButton.canPress = summary.changes > 0
             changesButton.toolTip = [summary.changes > 0 ? String(localized: "Click to show the uncommitted changes", comment: "sidebar: tooltip of the number of changes") : nil,
@@ -986,7 +1028,7 @@ final class WorkspaceCellView: NSTableCellView {
         case (.merged, _): .systemPurple
         case (.closed, _): .tertiaryLabelColor
         case (_, .failing?): .systemRed
-        case (_, .pending?): ChromeColors.attention
+        case (_, .pending?): .secondaryLabelColor
         case (_, .passing?): ChromeColors.good
         default: .secondaryLabelColor
         }
@@ -1161,9 +1203,19 @@ final class SidebarBadgeButton: NSButton {
     /// Not pressable: the click belongs to the row.
     override func hitTest(_ point: NSPoint) -> NSView? { canPress ? super.hitTest(point) : nil }
 
-    override func sendAction(_ action: Selector?, to target: Any?) -> Bool { canPress && super.sendAction(action, to: target) }
+    /// Once for a double click.
+    override func sendAction(_ action: Selector?, to target: Any?) -> Bool {
+        if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 { return false }
+        return canPress && super.sendAction(action, to: target)
+    }
 
     override func resetCursorRects() {
         if canPress { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+}
+
+extension WorkspaceCellView: NSViewToolTipOwner {
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        shortToolTip() ?? ""
     }
 }

@@ -53,10 +53,11 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   agent of each workspace, with the Claude account its pane runs under (`@work`) and, while that account is at a limit,
   when it resets (Mac 0.11.0 or later). The bottom bar shows the Mac's CPU, memory and memory pressure and each agent's account
   limits. Long-press a workspace for **Show on Mac**. After the branch the row shows what the Mac's sidebar does: changed
-  files and commits ahead / behind (`±3 ↑1 ↓2`, orange while there are changes), the pull request and its checks
+  files and commits ahead / behind (`±3 ↑1 ↓2`), the pull request and its checks
   (`#405 ✓` green, `✗` red, `●` running) and `⚠︎2` in red for files another worktree changed too. Notification text
-  has the Mac's colour and symbol: `✓` success in green, `⚠︎` warning in orange, `✗` error in red (with a cmds release
-  after 0.32.0 on the Mac). The Mac's [workspace groups](workspaces-and-panes.md) show as sections (#529, with a cmds
+  has the Mac's colour and symbol: `✓` success in green, `⚠︎` warning, `✗` error in red (with a cmds release
+  after 0.32.0 on the Mac). The marks and colours of the Mac's states need the phone app's next version; until then changes,
+  running checks and warnings are orange. The Mac's [workspace groups](workspaces-and-panes.md) show as sections (#529, with a cmds
   release after 0.50.0 on the Mac): a header with the group's name, how many workspaces it has and, in orange, how
   many need you; collapsed as on the Mac. Tap a header to open or close it on the phone (the Mac's sidebar stays as
   it is).

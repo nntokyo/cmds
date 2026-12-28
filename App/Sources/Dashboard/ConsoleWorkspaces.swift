@@ -28,6 +28,8 @@ struct ConsoleWorkspaces: Equatable {
         var place: String?
         var branch: String?
         var attention: Bool
+        /// What calls the person, as in the sidebar (#1364).
+        var mark: StateMark?
         /// Panes by kind, in the order its card shows them.
         var terminals = 0, browsers = 0, previews = 0, files = 0
         var agents: [Agent]
@@ -143,6 +145,7 @@ extension ConsoleWorkspaces {
                                       selected: source.id == controller.selectedWorkspaceID,
                                       place: source.remoteHost ?? source.workingDirectory.map { ConsoleWorkspaceOrder.folderName($0) },
                                       branch: source.gitBranch, attention: source.attention || source.notificationText != nil,
+                                      mark: AgentActivityStyle.mark(for: source),
                                       agents: ConsoleWorkspaceOrder.agents(agents, state: \.state, since: \.since),
                                       programs: Array(Set(shells.compactMap(\.program))).sorted(),
                                       lastCommandAt: last?.finishedAt, lastExit: last?.exitCode)

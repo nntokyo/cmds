@@ -313,13 +313,38 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "Remove the profile “\(name)”?", comment: "Login Profiles")
-        alert.informativeText = String(localized: "Its cookies, storage and sign-ins are deleted. Saved passwords stay.", comment: "Login Profiles")
-        alert.addButton(withTitle: String(localized: "Remove"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.informativeText = removalText(name, sites: String(localized: "Looking for the websites with data in it…", comment: "Login Profiles: before removing one"))
+        let remove = alert.addButton(withTitle: String(localized: "Remove"))
+        remove.hasDestructiveAction = true
+        remove.keyEquivalent = ""
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
+        var found = false, ended = false
+        // The question is there at once; WebKit names the websites a moment later.
+        let look = { @MainActor [weak self] in
+            guard let store = BrowserProfiles.existingStore(name, storeID: BrowserProfiles.storeID(of: name)) else { return }
+            let sites = await BrowserProfiles.sites(in: store).map(\.name)
+            guard let self, !Task.isCancelled else { return }
+            alert.informativeText = self.removalText(name, sites: Self.sitesText(sites))
+            alert.layout()
+            found = true
+        }
+        let looking = Task {
+            await look()
+            ended = true
+        }
+        // WebKit has not answered: say so rather than looking on.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, !found else { return }
+            alert.informativeText = self.removalText(name, sites: String(localized: "The websites with data in it could not be read.", comment: "Login Profiles: before removing one"))
+            alert.layout()
+        }
         alert.beginSheetModal(for: window) { [weak self] response in
+            looking.cancel()
             guard response == .alertFirstButtonReturn else { return }
             _ = MainActor.assumeIsolated {
                 Task { @MainActor in
+                    // The search holds the profile's data, and WebKit deletes none in use: it ends first, or gets 5 seconds.
+                    for _ in 0..<50 where !ended { try? await Task.sleep(for: .milliseconds(100)) }
                     guard let self else { return }
                     do {
                         _ = try await self.controller.removeBrowserProfile(name)
@@ -330,6 +355,29 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
                 }
             }
         }
+    }
+
+    /// What is lost, that it cannot be undone, and what tells whether the profile is still needed (#1344).
+    private func removalText(_ name: String, sites: String) -> String {
+        var parts = [String(localized: "Its cookies, storage and sign-ins are deleted. This cannot be undone. Saved passwords stay.", comment: "Login Profiles"), sites]
+        let choosing = controller.workspaces.filter { workspace in
+            if let used = controller.usedBrowserProfile(of: workspace) { return used == name }
+            return AppSettings.shared.workspaceProfiles && workspace.separateSignIns && workspace.browserProfile == name
+        }.map { DefaultTitle.localized($0.title) }
+        if !choosing.isEmpty {
+            parts.append(String(localized: "These workspaces open their new browser panes in it: \(Self.list(choosing)). Afterwards they use Automatic, without these sign-ins.", comment: "Login Profiles: before removing one"))
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    private static func sitesText(_ sites: [String]) -> String {
+        sites.isEmpty ? String(localized: "No website has data in it.", comment: "Login Profiles: before removing one")
+            : String(localized: "Websites with data in it: \(list(sites))", comment: "Login Profiles: before removing one")
+    }
+
+    private static func list(_ names: [String], most: Int = 12) -> String {
+        let shown = names.prefix(most).joined(separator: ", ")
+        return names.count > most ? shown + String(localized: " and \(names.count - most) more") : shown
     }
 
     @objc private func dataClicked() {

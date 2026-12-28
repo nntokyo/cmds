@@ -20,12 +20,14 @@ final class SessionCookies {
     private static let timeLimit: TimeInterval = 3
     /// Isolated instances and Debug builds share WebKit's data with the cmds in use, so they carry nothing over; a test
     /// turns it on for the login profiles it made (never for the shared data).
-    private static let testVariable = "CMDS_TEST_SESSION_COOKIES"
+    private static let testVariable = SessionCookieSteps.testVariable
 
     private let testChoice: Choice?
     /// Whether this is the installed cmds, or a test that asked for it.
     let isAvailable: Bool
     private let vault: SessionCookieVault
+    /// Nil but in a test (`SessionCookieSteps`).
+    private let steps: SessionCookieSteps?
     /// This process holds the folder of the copy; with two cmds on one folder the other one carries nothing over.
     private var isHolder = false
     /// Nil until it is read, or when the Keychain cannot be read: nothing is carried over then.
@@ -40,13 +42,19 @@ final class SessionCookies {
     private var quitFinished: (() -> Void)?
     /// WebKit has answered; the copy is being written.
     private var isWriting = false
+    /// Keeps WebKit awake while cmds waits for its answer (`wakeWebKit`).
+    private var wakePage: WKWebView?
+    /// The pages of the panes that are open.
+    private let pages = NSHashTable<WKWebView>.weakObjects()
+    private var wakeConfiguration: WKWebViewConfiguration?
 
     private init() {
         let isolated = CmdsEnv.supportDirectoryOverride() != nil
         testChoice = isolated ? ProcessInfo.processInfo.environment[Self.testVariable].flatMap(Choice.init) : nil
         isAvailable = isolated ? testChoice != nil : !CmdsEnv.isDevelopmentBuild
+        steps = SessionCookieSteps()
         vault = SessionCookieVault(directory: CmdsEnv.supportDirectoryURL().appendingPathComponent("session-cookies", isDirectory: true),
-                                   namespace: BrowserPasswordStore.namespace, keychain: QuietVaultKeychain())
+                                   namespace: BrowserPasswordStore.namespace, keychain: QuietVaultKeychain(), steps: steps)
         choice = testChoice
     }
 
@@ -70,15 +78,24 @@ final class SessionCookies {
             NSLog("cmds: another cmds uses this support folder; browser sign-ins are not kept over a restart")
             return open()
         }
-        let vault = vault, test = testChoice
+        let vault = vault, test = testChoice, steps = steps
+        steps?.mark(.launched)
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         // Without a copy nothing has to wait.
         if !vault.hasCopy { open() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeLimit) { [weak self] in self?.open() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeLimit) { [weak self] in
+            guard let self, !self.isReady else { return }
+            self.steps?.mark(.launchLimit)
+            self.open()
+        }
         Task.detached(priority: .userInitiated) {
             var choice: Choice?
             let cookies = vault.take(build: build) {
-                choice = test ?? vault.choice()
+                steps?.mark(.copyTaken)
+                // A test's own choice comes from its variable; how long the Keychain takes to answer is measured all the same.
+                let read = vault.choice()
+                steps?.mark(.choiceRead)
+                choice = test ?? read
                 return choice
             }
             await self.putBack(cookies, choice: choice)
@@ -88,26 +105,30 @@ final class SessionCookies {
     private func putBack(_ cookies: [SessionCookieCopy.Cookie], choice read: Choice?) async {
         // Not over a choice made in the settings window meanwhile.
         choice = choice ?? read
+        steps?.mark(isReady && !cookies.isEmpty ? .putBackTooLate : .putBack)
         let sites = SessionCookieCopy.bySite(cookies)
         var written = 0
-        for site in sites {
-            // Too late: a page may have signed in anew meanwhile.
-            guard !isReady else { break }
-            let values = site.compactMap(\.httpCookie)
-            // A profile removed since has no store to fill.
-            guard values.count == site.count, let store = BrowserProfiles.openStore(withID: site[0].identity.store) else { continue }
-            // All of a site at once, with no wait between them: so the time limit cannot let a page load, or website data be
-            // deleted, with half of them put back (#1338). WebKit does what is asked of it later, a load or a deletion, after them.
-            for cookie in site { kept[cookie.identity, default: []].append(.init(cookie)) }
-            await withCheckedContinuation { (all: CheckedContinuation<Void, Never>) in
-                let group = DispatchGroup()
+        // Too late once pages load: one may have signed in anew meanwhile.
+        if !isReady {
+            // All at once, with no wait between them: the launch can keep the main thread longer than the time limit, which then
+            // comes at the first wait (#1392). So the limit cannot let a page load, or website data be deleted, with half of them
+            // put back (#1338): WebKit does what is asked of it later, a load or a deletion, after them.
+            let group = DispatchGroup()
+            for site in sites {
+                let values = site.compactMap(\.httpCookie)
+                // A profile removed since has no store to fill.
+                guard values.count == site.count, let store = BrowserProfiles.openStore(withID: site[0].identity.store) else { continue }
+                for cookie in site { kept[cookie.identity, default: []].append(.init(cookie)) }
                 for value in values {
                     group.enter()
                     store.httpCookieStore.setCookie(value) { group.leave() }
                 }
+                written += 1
+            }
+            await withCheckedContinuation { (all: CheckedContinuation<Void, Never>) in
                 group.notify(queue: .main) { all.resume() }
             }
-            written += 1
+            if written > 0 { steps?.mark(.allPutBack) }
         }
         // Numbers only, never which sites.
         if !sites.isEmpty { NSLog("cmds: short sign-ins of \(written) of \(sites.count) sites put back\(isReady ? ", time limit reached" : "")") }
@@ -139,37 +160,95 @@ final class SessionCookies {
     ///
     /// Nothing here goes through the main queue or a main-actor task: AppKit waits for the answer in a run loop of its own,
     /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
-    func saveBeforeQuit(_ finished: @escaping () -> Void) -> Bool {
+    func saveBeforeQuit(atLogout: Bool, _ finished: @escaping () -> Void) -> Bool {
         if isSaving { return true }
         if isAvailable, !isHolder, vault.lock() != nil {
             // The other cmds has ended: its copy is older than what the person did in this one.
             vault.discardFile()
             return false
         }
-        guard isAvailable, isHolder, isReady else { return false }
+        guard isAvailable, isHolder, isReady else {
+            steps?.mark(!isAvailable ? .notAvailable : !isHolder ? .notHolder : .notReady)
+            return false
+        }
         let reason: SessionCookieCopy.Reason
         switch choice {
-        case .never, nil: return false
+        case .never, nil:
+            steps?.mark(choice == nil ? .noChoice : .never)
+            return false
         case .always: reason = .quit
         case .afterUpdates:
-            guard Updater.shared.installsAtQuit else { return false }
+            guard Updater.shared.installsAtQuit else {
+                steps?.mark(.noUpdate)
+                return false
+            }
             reason = .update
         }
         // The shared data is the cmds in use's as well: a test leaves it alone.
         let stores = BrowserProfiles.openStores(withShared: testChoice == nil)
-        guard !stores.isEmpty else { return false }
+        guard !stores.isEmpty else {
+            steps?.mark(.noStores)
+            return false
+        }
+        steps?.mark(.asked)
         isSaving = true
         quitFinished = finished
-        let limit = Timer(timeInterval: SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit), repeats: false) { [weak self] _ in
+        let seconds = SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit, atLogout: atLogout)
+        let limit = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.quitFinished != nil else { return }
+                self.steps?.mark(self.isWriting ? .limitInWriting : .limitInWebKit)
                 NSLog("cmds: browser sign-ins are not kept: \(self.isWriting ? "the copy was not written" : "WebKit did not answer") in time")
                 self.finishQuit()
             }
         }
         RunLoop.main.add(limit, forMode: .common)
         collect(stores[...], found: [], reason: reason)
+        wakeWebKit(for: seconds)
         return true
+    }
+
+    /// Two seconds after the pages last did something macOS gives WebKit's network process the lowest priority (seen on macOS
+    /// 27.4); on a busy Mac its answer then took up to a minute (#1392). A page with a script at work gives it back its usual
+    /// one, for all stores, as they share the process: any page there is, apart from its own scripts. Without one an
+    /// empty page is made, with a store of its own in memory; that can hold the main thread, so WebKit has been asked before.
+    private func wakeWebKit(for seconds: TimeInterval, withOpenPage: Bool = true) {
+        let page: WKWebView
+        let open = withOpenPage ? pages.allObjects.first(where: { $0.url != nil && !$0.isLoading }) ?? pages.anyObject : nil
+        if let open {
+            page = open
+            steps?.mark(.wakesWithPage)
+        } else if let wakeConfiguration {
+            page = PaneWebView(frame: .zero, configuration: wakeConfiguration)
+            steps?.mark(.wakesWithNewPage)
+        } else {
+            // No pane was made in this run: WebKit answers at its own pace.
+            steps?.mark(.wakesNothing)
+            return
+        }
+        // Before the call: a page without its process may answer at once, and the empty one takes its place then.
+        wakePage = page
+        page.callAsyncJavaScript("await new Promise(done => setTimeout(done, time))", arguments: ["time": seconds * 1000],
+                                 in: nil, in: .defaultClient) { [weak self] result in
+            MainActor.assumeIsolated {
+                // The page crashed or went elsewhere: the empty one instead, once.
+                guard case .failure = result, let self, self.quitFinished != nil, !self.isWriting else { return }
+                self.steps?.mark(.wakeFailed)
+                if open != nil { self.wakeWebKit(for: seconds, withOpenPage: false) }
+            }
+        }
+    }
+
+    /// A pane made its page. Of the first one the configuration is kept for the empty page, without its data and scripts: a new
+    /// configuration starts more of WebKit, which once held the main thread for 36 s on a busy Mac, and no time limit ends that.
+    func pageMade(_ page: WKWebView) {
+        guard isAvailable else { return }
+        pages.add(page)
+        guard wakeConfiguration == nil else { return }
+        let configuration = page.configuration
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController = WKUserContentController()
+        wakeConfiguration = configuration
     }
 
     /// The undated cookies of one store after the other, then the file.
@@ -182,6 +261,7 @@ final class SessionCookies {
             let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: kept)
             let vault = vault
             isWriting = true
+            steps?.mark(.cookiesRead)
             let left = SessionCookieCopy.siteCount(found.map(\.identity)) - SessionCookieCopy.siteCount(copy.cookies.map(\.identity))
             DispatchQueue.global(qos: .userInitiated).async {
                 // Numbers only, never which sites.
@@ -194,17 +274,26 @@ final class SessionCookies {
         }
         store.httpCookieStore.getAllCookies { cookies in
             MainActor.assumeIsolated {
+                self.steps?.mark(.storeRead)
                 let found = found + SessionCookieCopy.found(in: cookies, store: id)
                 self.collect(stores.dropFirst(), found: found, reason: reason)
             }
         }
     }
 
+    /// Tests only (`SessionCookieSteps`).
+    func mark(_ step: SessionCookieSteps.Step) { steps?.mark(step) }
+
     /// Once: the copy is written, or the time is over.
     private func finishQuit() {
-        let finished = quitFinished
+        // The limit was first when this comes from the writer.
+        guard let finished = quitFinished else { return }
         quitFinished = nil
-        finished?()
+        steps?.mark(.told)
+        // Letting an empty page go took less than 0.01 s in four quits, at a load of 28 to 323 (#1392).
+        wakePage = nil
+        steps?.mark(.wakePageGone)
+        finished()
     }
 }
 

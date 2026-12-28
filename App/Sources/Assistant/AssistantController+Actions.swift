@@ -55,6 +55,7 @@ extension AssistantController {
                 try controller.pastePrompt(paneID: paneID, text: action.text)
                 DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller] in
                     try? controller.typeText(paneID: paneID, text: "\r")
+                    if let pane = controller.pane(id: paneID) { controller.personTyped("\r", in: pane) }
                 }
                 // An instruction to an agent: say when it is done with it.
                 if let agent = pane.agentUsage?.agent.displayName {

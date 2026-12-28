@@ -42,7 +42,7 @@ struct PaneView: View {
                     ChatPaneView(pane: pane)
                 } else {
                     TerminalScreenView(paneID: pane.id, snapshot: client.screens[pane.id],
-                                       attention: client.needsAttention(pane))
+                                       mark: client.mark(pane))
                     TerminalInputBar(paneID: pane.id)
                 }
             }
@@ -61,7 +61,7 @@ struct TerminalScreenView: View {
     @Environment(CompanionClient.self) private var client
     let paneID: String
     let snapshot: ScreenSnapshot?
-    let attention: Bool
+    let mark: StateMark?
 
     /// Multiplier over the base size (fit-to-width or the fixed size from Settings).
     @State private var zoom: CGFloat = 1
@@ -154,8 +154,8 @@ struct TerminalScreenView: View {
         }
         .background(TerminalGrid.background)
         .overlay {
-            if attention {
-                Rectangle().strokeBorder(Color.orange, lineWidth: 2).allowsHitTesting(false)
+            if let mark {
+                Rectangle().strokeBorder(mark.tint, lineWidth: 2).allowsHitTesting(false)
             }
         }
         .environment(\.colorScheme, .dark)

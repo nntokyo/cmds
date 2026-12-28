@@ -55,6 +55,9 @@ extension AppController {
     func sshDidDisconnect(_ pane: Pane) {
         guard let ssh = pane.ssh, ssh.connected else { return }
         ssh.didDisconnect()
+        // What an agent on the server asked cannot be answered here any more.
+        if pane.attentionKind == .question { clearAttention(pane) }
+        pane.agentSignals.endedAt = Date()
         if pane.agentUsage != nil {
             // The agent on the server went with the connection: offer to resume it after reconnecting.
             offerResumeAfterDisconnect(pane)
@@ -62,6 +65,8 @@ extension AppController {
             pane.agentSource = nil
             scheduleAgentRefresh()
         }
+        pane.agentSignals.hasUsage = false
+        updateAgentActivity(pane)
         pane.sshAnswerTask?.cancel()
         pane.sshAnswerTask = nil
         pane.sshAnswer.reset()
@@ -110,9 +115,10 @@ extension AppController {
     /// `category`: the macOS notification's category (its actions, e.g. `accountNotificationCategory`).
     /// `account`: the account that notification's action continues with.
     /// `posts` false: the caller posts a macOS notification of its own.
+    /// `kind`: none: a failure or a notice, by `level`. A question marks its pane also when the person is looking at it (#1358).
     /// `date`: when it happened (a parked Codex hook event's arrival, #1162), else now.
     func raiseAttention(pane: Pane, title: String?, body: String, category: String? = nil, account: String? = nil,
-                        level: NotificationLevel = .info, date: Date = Date(), posts: Bool = true) {
+                        level: NotificationLevel = .info, kind: AttentionKind? = nil, date: Date = Date(), posts: Bool = true) {
         guard let workspace = workspace(id: pane.workspaceID) else { return }
         let text = [title, body].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ": ")
         workspace.notificationText = text.isEmpty ? nil : text
@@ -120,10 +126,11 @@ extension AppController {
         workspace.notificationDate = date
         workspace.notificationLevel = level
         emit(.notification(workspaceID: workspace.id, paneID: pane.id, title: title, body: body))
-        if !isVisiblyFocused(pane) {
-            pane.setAttention(true, level: level, at: date)
+        let kind = kind ?? (level == .error ? .failure : .notice), seen = isVisiblyFocused(pane)
+        if !seen || !kind.endsWhenSeen {
+            pane.setAttention(true, kind: kind, level: level, at: date)
             updateDockBadge()
-            if posts, !NSApp.isActive {
+            if posts, !seen, !NSApp.isActive {
                 postUserNotification(pane: pane, workspace: workspace, title: title, body: body, category: category, account: account)
             }
             emit(.pane(workspaceID: workspace.id, paneID: pane.id))

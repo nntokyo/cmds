@@ -120,7 +120,7 @@ private struct BadgeRow: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "\(snapshot.needingUser) need you, \(snapshot.working) working"))
+        .accessibilityLabel(String(localized: "\(snapshot.needingUser) need input, \(snapshot.working) working"))
     }
 }
 
@@ -196,7 +196,9 @@ private struct StateMark: View {
 
     var body: some View {
         switch state {
-        case .needsUser: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.white, .orange)
+        case .needsUser: Image(systemName: "questionmark.circle.fill").foregroundStyle(.white, .orange)
+        case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.white, .red)
+        case .notice: Image(systemName: "bell.circle.fill").foregroundStyle(.white, .blue)
         case .working: Image(systemName: "circle.dotted").foregroundStyle(Color.accentColor)
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .green)
         case .idle: Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(.secondary)

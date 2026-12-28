@@ -65,7 +65,19 @@ extension WorktreeRefusal {
     }
 }
 
+extension GitCheckpoint.Failure {
+    /// For Show Changes Since the Last Prompt (#1366).
+    var changesText: String {
+        switch self {
+        case .notAWorkTree: String(localized: "The folder of the last prompt is not in a git project. Start Claude Code in the project's folder; this works from the next prompt there.", comment: "Show Changes Since the Last Prompt (#1366)")
+        case .unsupported: String(localized: "cmds saves no checkpoints in this project: it uses submodules, a sparse checkout or a filter such as Git LFS. Use Workspace › Show Changes instead.", comment: "Show Changes Since the Last Prompt (#1366)")
+        case .tooManyNewFiles: String(localized: "There are too many new files (more than 5,000, or more than 50 MB). Commit them or add them to .gitignore, then try again. If they were already there at the last prompt, this works from the next prompt on.", comment: "Show Changes Since the Last Prompt (#1366)")
+        case .gone: String(localized: "git no longer has the files as they were at the last prompt. This works again from the next prompt on. Until then, use Workspace › Show Changes.", comment: "Show Changes Since the Last Prompt (#1366)")
+        }
+    }
+}
+
 /// UI text for any error of the worktree actions.
 func worktreeErrorText(_ error: Error) -> String {
-    (error as? WorktreeError)?.localizedText ?? (error as? RPCError)?.message ?? error.localizedDescription
+    (error as? WorktreeError)?.localizedText ?? (error as? GitCheckpoint.Failure)?.changesText ?? (error as? RPCError)?.message ?? error.localizedDescription
 }

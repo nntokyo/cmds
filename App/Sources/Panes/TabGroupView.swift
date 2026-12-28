@@ -22,14 +22,15 @@ struct TabItem: Equatable {
     var paneID: String
     var title: String
     var kind: PaneKind
-    var attention: Bool
+    /// What it calls for (#1364).
+    var mark: StateMark?
     /// A browser page's icon (nil: the kind's symbol).
     var icon: NSImage? = nil
     /// The second line of the tooltip: a browser's address, a file's or folder's path, a terminal's directory.
     var detail: String? = nil
 
     static func == (lhs: TabItem, rhs: TabItem) -> Bool {
-        lhs.paneID == rhs.paneID && lhs.title == rhs.title && lhs.kind == rhs.kind && lhs.attention == rhs.attention
+        lhs.paneID == rhs.paneID && lhs.title == rhs.title && lhs.kind == rhs.kind && lhs.mark == rhs.mark
             && lhs.icon === rhs.icon && lhs.detail == rhs.detail
     }
 }
@@ -267,13 +268,16 @@ final class TabBarView: NSView, NSDraggingSource {
         if let icon = tab.icon {
             icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: selected ? 1 : 0.85,
                       respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
-            if tab.attention {
-                NSColor.systemOrange.setFill()
-                NSBezierPath(ovalIn: NSRect(x: iconRect.maxX - 4, y: iconRect.minY - 2, width: 6, height: 6)).fill()
-            }
         } else {
             drawSymbol(Self.symbol(for: tab.kind), in: iconRect,
-                       color: tab.attention ? ChromeColors.attention : (selected ? .labelColor : .secondaryLabelColor))
+                       color: tab.mark?.color ?? (selected ? .labelColor : .secondaryLabelColor))
+        }
+        if let mark = tab.mark {
+            // Its shape on a corner of the icon, on the bar's colour so that it stands out from the icon.
+            let badge = NSRect(x: iconRect.maxX - 6, y: iconRect.minY - 4, width: 10, height: 10)
+            NSColor.windowBackgroundColor.setFill()
+            NSBezierPath(ovalIn: badge.insetBy(dx: -1, dy: -1)).fill()
+            drawSymbol(mark.symbol, in: badge, color: mark.color)
         }
         x = iconRect.maxX + 6
         let textRight = (closeShown ? closeRect(index).minX : rect.maxX - 6) - 4

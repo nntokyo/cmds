@@ -667,6 +667,7 @@ final class BrowserPane: NSView {
     /// The pane's web view (also when a stuck one is replaced).
     private static func makeWebView(configuration: WKWebViewConfiguration) -> WKWebView {
         let webView = PaneWebView(frame: .zero, configuration: configuration)
+        SessionCookies.shared.pageMade(webView)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         return webView

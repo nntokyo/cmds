@@ -40,7 +40,8 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
     private var powerSource: CFRunLoopSource?
     private var refreshTimer: Timer?
     private var batteryAlertShown = false
-    private var busy = false
+    /// The change whose administrator dialog is open: cmds goes on meanwhile (#1360).
+    private var change: (sleepDisabled: Bool, script: AdministratorScript)?
 
     override init() {
         let marker = CmdsEnv.supportDirectoryURL().appendingPathComponent("lid-sleep-disabled.json")
@@ -101,7 +102,12 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
         release(&idleAssertionID)
         release(&displayAssertionID)
         release(&scheduleAssertionID)
-        if lid.ownedByCmds, !lid.restoreOnQuit() {
+        let restored = HangWatchdog.shared.whileWaitingForPerson {
+            lid.quit(open: change?.sleepDisabled, cancel: { change?.script.cancel() }, wait: { change?.script.wait() ?? .cancelled },
+                     ask: { AdministratorScript(source: SleepDisabledCommand.appleScript(sleepDisabled: false)).wait() })
+        }
+        change = nil
+        if !restored {
             NSLog("cmds: sleep is still disabled (pmset disablesleep 1); cmds offers to restore it at the next launch, "
                   + "or run: \(SleepDisabledCommand.manualRestore)")
         }
@@ -117,7 +123,7 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let manager = KeepAwakeManager.shared
-                    guard !manager.busy, value != manager.lid.systemSleepDisabled else { return }
+                    guard manager.change == nil, value != manager.lid.systemSleepDisabled else { return }
                     manager.lid.update(sleepDisabled: value)
                     manager.changed()
                 }
@@ -196,6 +202,10 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
         onBattery = now
         changed()
         if now != true { batteryAlertShown = false; return }
+        offerTurnOffOnBattery()
+    }
+
+    private func offerTurnOffOnBattery() {
         guard lid.shouldOfferTurnOff(onBattery: true), !batteryAlertShown else { return }
         batteryAlertShown = true
         postNotification(title: String(localized: "Mac is on battery"),
@@ -227,7 +237,7 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
     }
 
     @objc func toggleLidClose(_ sender: Any?) {
-        guard lid.isAvailable, !busy else { return }
+        guard lid.isAvailable, change == nil else { return }
         switch lid.refresh() {
         case .onByCmds:
             disableLid()
@@ -255,27 +265,45 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
         alert.addButton(withTitle: String(localized: "Cancel"))
         present(alert) { response in
             guard response == .alertFirstButtonReturn else { return }
-            KeepAwakeManager.shared.run { try $0.enable() }
+            KeepAwakeManager.shared.setSleepDisabled(true)
         }
     }
 
     func disableLid() {
-        run { try $0.disable() }
+        setSleepDisabled(false)
     }
 
-    /// Runs one lid change (shows the admin dialog) and reports failures other than cancelling.
-    private func run(_ change: (LidSleepController) throws -> Void) {
-        guard !busy else { return }
-        busy = true
-        defer {
-            busy = false
-            changed()
-        }
+    /// One lid change with its admin dialog, one at a time.
+    private func setSleepDisabled(_ disabled: Bool) {
+        guard change == nil else { return }
         do {
-            try change(lid)
-        } catch LidSleepError.cancelled {
-            return
+            guard try lid.begin(sleepDisabled: disabled) else { return changed() }
         } catch {
+            return failed(error)
+        }
+        let script = AdministratorScript(source: SleepDisabledCommand.appleScript(sleepDisabled: disabled))
+        change = (disabled, script)
+        let onBatteryBefore = onBattery
+        script.whenEnded { outcome in
+            let manager = KeepAwakeManager.shared
+            guard manager.change?.script === script else { return } // cmds is quitting and has dealt with it
+            manager.change = nil
+            do {
+                try manager.lid.ended(sleepDisabled: disabled, outcome)
+                manager.changed()
+                // Unplugged while the dialog was open: there was nothing to turn off yet.
+                if disabled, onBatteryBefore != true, manager.onBattery == true { manager.offerTurnOffOnBattery() }
+            } catch {
+                manager.failed(error)
+            }
+        }
+        changed()
+    }
+
+    /// Reports failures other than cancelling.
+    private func failed(_ error: Error) {
+        changed()
+        if error as? LidSleepError != .cancelled {
             let alert = NSAlert()
             alert.messageText = String(localized: "Could not change the sleep setting")
             alert.informativeText = ((error as? LidSleepError)?.localizedText ?? "\(error)") + "\n\n" + String(localized: "To restore normal sleep by hand, run: \(SleepDisabledCommand.manualRestore)")
@@ -337,15 +365,14 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
                 menuItem.title = String(localized: "Keep Awake With Lid Closed…")
             }
             if !lid.isAvailable { menuItem.title = String(localized: "Keep Awake With Lid Closed (not in test instances)") }
-            return lid.isAvailable && !busy
+            return lid.isAvailable && change == nil
         default:
             return true
         }
     }
 }
 
-/// `SleepDisabled` via `/usr/bin/pmset`: `-g` to read (unprivileged), `-a disablesleep 1/0` through
-/// `NSAppleScript … with administrator privileges` (macOS's own password dialog). Main thread only for writes.
+/// `SleepDisabled` read with `/usr/bin/pmset -g` (unprivileged). It is changed through `AdministratorScript`.
 final class PmsetSleepSystem: SleepDisabledSystem {
     static func read() -> Bool? {
         let process = Process()
@@ -362,17 +389,4 @@ final class PmsetSleepSystem: SleepDisabledSystem {
     }
 
     func readSleepDisabled() -> Bool? { Self.read() }
-
-    func setSleepDisabled(_ disabled: Bool) throws {
-        precondition(Thread.isMainThread)
-        guard CmdsEnv.supportDirectoryOverride() == nil else { throw LidSleepError.unavailable }
-        guard let script = NSAppleScript(source: SleepDisabledCommand.appleScript(sleepDisabled: disabled)) else {
-            throw LidSleepError.failed("could not build the AppleScript")
-        }
-        var error: NSDictionary?
-        HangWatchdog.shared.whileWaitingForPerson { _ = script.executeAndReturnError(&error) }
-        guard let error else { return }
-        if (error[NSAppleScript.errorNumber] as? Int) == -128 { throw LidSleepError.cancelled }
-        throw LidSleepError.failed(error[NSAppleScript.errorMessage] as? String ?? "pmset failed")
-    }
 }

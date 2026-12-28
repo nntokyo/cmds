@@ -44,18 +44,22 @@ extension AppController {
     /// A profile chosen for the workspace in Settings › Browser › Login Profiles… comes first. Temporary data is never
     /// passed on this way: a page the user opens beside an agent's check keeps its sign-ins.
     func defaultBrowserProfile(for workspaceID: String) -> String? {
-        if let chosen = workspace(id: workspaceID)?.chosenBrowserProfile { return chosen }
-        if let workspace = workspace(id: workspaceID) {
-            let panes = workspace.orderedPanes.sorted { $0.focusedAt > $1.focusedAt }
-            if let browser = panes.lazy.compactMap(\.browser).first(where: { !BrowserProfile.isTemporary($0.profile) }) {
-                return browser.profile
-            }
-            if let profile = panes.lazy.filter({ $0.kind == .terminal }).compactMap(\.browserProfile)
-                .first(where: { !BrowserProfile.isTemporary($0) }) {
-                return profile
-            }
-        }
+        if let used = workspace(id: workspaceID).flatMap(usedBrowserProfile(of:)) { return used }
         return workspaceBrowserProfile(for: workspaceID)
+    }
+
+    /// The part of it that names nothing new. Nil: neither chosen nor used by a pane.
+    func usedBrowserProfile(of workspace: Workspace) -> String?? {
+        if let chosen = workspace.chosenBrowserProfile { return .some(chosen) }
+        let panes = workspace.orderedPanes.sorted { $0.focusedAt > $1.focusedAt }
+        if let browser = panes.lazy.compactMap(\.browser).first(where: { !BrowserProfile.isTemporary($0.profile) }) {
+            return .some(browser.profile)
+        }
+        if let profile = panes.lazy.filter({ $0.kind == .terminal }).compactMap(\.browserProfile)
+            .first(where: { !BrowserProfile.isTemporary($0) }) {
+            return .some(profile)
+        }
+        return nil
     }
 
     /// The workspace's own login profile for a browser pane nobody chose one for (`WorkspaceProfile`); nil with

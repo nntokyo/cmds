@@ -5,11 +5,10 @@ import CmdsCore
 /// agent does or asks, how long it has waited, and why the red warning dot shows. One place, so the two never differ.
 @MainActor
 enum AgentOverview {
-    /// Every workspace with its state (needs you first, then working, done, idle, stopped).
+    /// Every workspace with its state (needs you first, then failed, working, done, a notice, idle, stopped).
     static func summary(_ controller: AppController) -> MenuBarSummary {
         MenuBarSummary(controller.workspaces.map { workspace in
-            MenuBarSummary.Entry(id: workspace.id, needsUser: AgentActivityStyle.needsUser(workspace),
-                                 activity: state(AgentActivityStyle.badge(for: workspace)))
+            MenuBarSummary.Entry(id: workspace.id, mark: AgentActivityStyle.mark(for: workspace))
         })
     }
 
@@ -31,39 +30,32 @@ enum AgentOverview {
         summary(controller).sections(groups: controller.workspaceGroups)
     }
 
-    static func state(_ badge: AgentActivityStyle.Badge?) -> MenuBarSummary.State? {
-        switch badge {
-        case .working: return .working
-        case .needsInput: return .needsUser
-        case .done: return .done
-        case .idle: return .idle
-        case .stopped: return .stopped
-        case nil: return nil
-        }
-    }
+    /// The state in words, as the sidebar says it (the menu bar's reply panel, #213).
+    static func stateTitle(_ state: MenuBarSummary.State) -> String { mark(state).text }
 
-    /// The state in words, as the sidebar badge says it (the menu bar's reply panel, #213).
-    static func stateTitle(_ state: MenuBarSummary.State) -> String {
-        let badge: AgentActivityStyle.Badge
+    static func mark(_ state: MenuBarSummary.State) -> StateMark {
         switch state {
-        case .needsUser: badge = .needsInput
-        case .working: badge = .working
-        case .done: badge = .done
-        case .idle: badge = .idle
-        case .stopped: badge = .stopped
+        case .needsUser: .question
+        case .failed: .failure
+        case .working: .working
+        case .done: .finished
+        case .notice: .notice
+        case .idle: .idle
+        case .stopped: .stopped
         }
-        return badge.text
     }
 
-    /// When a workspace that needs the user started to wait: its oldest unanswered call.
+    /// When a workspace that needs the user started to wait: its oldest question, else its oldest unseen call.
     static func waitingSince(_ workspace: Workspace) -> Date? {
-        workspace.panes.values.filter(\.attention).compactMap(\.attentionDate).min()
+        let calls = workspace.panes.values.filter(\.attention)
+        let questions = calls.filter { $0.attentionKind == .question }
+        return (questions.isEmpty ? calls : questions).compactMap(\.attentionDate).min()
     }
 
     /// The first of `panes` that waits for the user: an unanswered call or an agent asking (#213). The menu bar's
     /// reply panel passes a workspace's terminal panes, "Open in cmds" all of its panes.
     static func waitingPane(in panes: [Pane]) -> Pane? {
-        panes.first { $0.attention || $0.agentActivity == .needsInput }
+        panes.first { $0.attentionKind == .question || $0.agentActivity == .needsInput } ?? panes.first(where: \.attention)
     }
 
     /// The agent, what it does (or, when it needs the user, what it asks) and its running subagents:
@@ -74,7 +66,11 @@ enum AgentOverview {
             parts.append(AgentFormat.age(since, strings: .localized))
         }
         if let agent = workspace.primaryAgent?.usage.agent { parts.append(agent.displayName) }
-        let doing = state == .needsUser ? workspace.notificationText ?? workspace.agentTopic : workspace.agentTopic
+        let doing = switch state {
+        case .needsUser, .failed, .notice: workspace.notificationText ?? workspace.agentTopic
+        case .done: workspace.agentTopic ?? workspace.notificationText // a long command without an agent
+        default: workspace.agentTopic
+        }
         if let doing, !doing.isEmpty { parts.append(doing) }
         let subagents = workspace.runningSubagentCount
         if subagents > 0 { parts.append("⧉ \(subagents)") }

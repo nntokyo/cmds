@@ -7,6 +7,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.179.0] - 2026-12-29
+Mac only; no iPhone/iPad release.
+
+### Added
+
+- ⌘-click on `path:line` or `path:line:column` in a terminal opens the file at that line, marked (#1359); the line was ignored. In
+  Settings › General, **Open texts in** chooses the editor for a preview's Open button, which then opens the file at that line.
+- Window › Permission Questions (#1363): what Claude Code asked permission for most in the last 7 days. For certain exact
+  commands that read, test or build, you can copy a rule or add it to Claude Code's allow list after seeing the line, the
+  file, and that a test, a build or git can start other programs. cmds never answers a question itself, and no rule can be added
+  through its command line tool, its socket or MCP. The list stays on your Mac: the tool, the program, the account's folder, and the command where a rule is possible.
+- Workspace › Show Changes Since the Last Prompt (#1366): only what changed in the project since you last sent a prompt to Claude
+  Code, committed or not, whoever changed it.
+- Help › What the Marks Mean (#1364): every state's mark and word on one page.
+- Short rows in the sidebar (#1365): name, state and branch, so that about 13 workspaces fit in a window 800 points high at the
+  usual text size. The selected workspace keeps its full row; point at another one to see the rest. A question, a failure, a lost connection
+  and files changed in two worktrees are never left out, unless you turned that part off. New installations start with short rows. After an
+  update your rows stay as they were: turn short rows on with View › Short Rows in the Sidebar, or in Settings › Sidebar.
+
+### Changed
+
+- Among the marks of a state, orange now means one thing only: an agent waits for your answer (#1364). A failure is red, finished work green and a notice
+  blue, each with its own shape, in the sidebar, the tabs, the rings, the menu bar, the widget, the dashboard and on the phone (which
+  needs its next version). Only a question's ring pulses. Uncommitted changes and running checks are grey. The number on the menu bar
+  icon and in the widget counts questions only. The words for the states are the same in all these places. `agent.overview` and `list_agents` have the new
+  states `failed` and `notice`.
+- Login Profiles (#1344): the question before removing a profile says that it cannot be undone, which websites have data in it and
+  which workspaces open their new browser panes in it. Return no longer removes the profile.
+- An agent's question stays marked until you answer it, the agent goes on or ends, or you clear the notification (#1358); looking at
+  the pane was enough to lose it. ⇧⌘U (now **Jump to Next Attention**) goes to questions first, the oldest first, then to failures,
+  finished work and other notices, one per press. In the API, `PaneInfo` has the kind as `attentionKind`.
+- After a start, *Resume Agent Sessions on Launch: Always* starts two agents at a time instead of all at once, the panes you see
+  first (#1357): with many panes the Mac was slow for a while. A session you resume yourself does not wait.
+- A click on a workspace that is shown already no longer moves the keyboard to its pane that asks you something (#1355): hardly
+  anything on the screen changed, so the next Return could have answered the question. ⇧⌘U goes to the oldest question.
+
+### Fixed
+
+- Browser: on a very busy Mac, short sign-ins (those that end when the browser quits) could still be gone after an update of cmds.
+  While cmds quits to install an update, it now keeps WebKit from slowing down and waits up to 20 seconds for the sign-ins, instead of 8
+  (still 8 when you log out or shut down). After the update it puts them back all at once. Usually keeping them takes less than a second.
+  What happens at the quit counts from the update after this one: in this one, the cmds that quits is still the old version (#1392).
+- Find in All Terminals and `cmds read --scrollback` read only the lines they need from the end of a terminal's history (#1361). They
+  read all of it before, which held up cmds for terminals with a long history.
+- macOS's administrator password dialog no longer stops all of cmds until you answer it (#1360): Keep Awake With Lid Closed and
+  Install Command Line Tool…. Only the dialog that puts sleep back when cmds quits is still waited for.
+- A Claude Code session started in your home folder comes back after a restart (#1345). Claude Code asks at every start whether to trust
+  the home folder, and ended when nobody answered. The session is now resumed in the folder it worked in last. A trust question for
+  another folder is shown as a question, and when Claude Code ends before the session is back, the pane offers it again.
+
 ## [0.178.0] - 2026-12-28
 Mac only; no iPhone/iPad release.
 

@@ -109,6 +109,7 @@ enum MainMenu {
         menu.addItem(item("Toggle Sidebar", #selector(CommandRouter.toggleSidebar(_:)), "b", target: router))
         menu.addItem(item("Toggle Console", #selector(CommandRouter.toggleConsole(_:)), "0", [.command, .option], target: router))
         menu.addItem(item("Compact Sidebar", #selector(CommandRouter.toggleCompactSidebar(_:)), "s", [.command, .control], target: router))
+        menu.addItem(item("Short Rows in the Sidebar", #selector(CommandRouter.toggleShortRows(_:)), "", target: router))
         menu.addItem(item("Filter Workspaces", #selector(CommandRouter.filterWorkspaces(_:)), "f", [.command, .option], target: router))
         menu.addItem(item("Group Workspaces by Project", #selector(CommandRouter.toggleGroupByProject(_:)), "", target: router))
         menu.addItem(item("Make Groups from Projects", #selector(CommandRouter.makeGroupsFromProjects(_:)), "", target: router))
@@ -220,7 +221,7 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item("Export Scrollback…", #selector(CommandRouter.exportScrollback(_:)), "", target: router))
         menu.addItem(.separator())
-        menu.addItem(item("Jump to Latest Attention", #selector(CommandRouter.jumpToAttention(_:)), "u", [.command, .shift], target: router))
+        menu.addItem(item("Jump to Next Attention", #selector(CommandRouter.jumpToAttention(_:)), "u", [.command, .shift], target: router))
         menu.addItem(.separator())
         menu.addItem(item("Resume Agent Session", #selector(CommandRouter.resumeAgentSession(_:)), "", target: router))
         menu.addItem(item("Resume All Agent Sessions", #selector(CommandRouter.resumeAllAgentSessions(_:)), "", target: router))
@@ -265,6 +266,7 @@ enum MainMenu {
         menu.addItem(item("Run Project Commands", #selector(CommandRouter.runProjectCommands(_:)), "", target: router))
         menu.addItem(item("Environment Variables…", #selector(CommandRouter.editWorkspaceEnvironment(_:)), "", target: router))
         menu.addItem(item("Show Changes", #selector(CommandRouter.showChanges(_:)), "", target: router))
+        menu.addItem(item("Show Changes Since the Last Prompt", #selector(CommandRouter.showChangesSinceLastPrompt(_:)), "", target: router))
         menu.addItem(.separator())
         // Order and groups (#525). ⌃⌥⌘↑/↓: ⌥⌘ arrows focus panes, ⌥⇧⌘ swap them, ⌃⇧⌘ move tiles; window managers
         // take ⌃⌥⌘←/→ only.
@@ -305,6 +307,7 @@ enum MainMenu {
         menu.addItem(item("Schedules…", #selector(SchedulesWindowController.showSchedules(_:)), "", target: SchedulesWindowController.shared))
         menu.addItem(item("Agent Turns", #selector(AgentTurnsWindowController.showAgentTurns(_:)), "",
                           target: AgentTurnsWindowController.shared))
+        menu.addItem(item("Permission Questions", #selector(CommandRouter.showPermissionQuestions(_:)), "", target: router))
         let harness = NSMenu(title: String(localized: "Claude Harness"))
         harness.addItem(item("Overview", #selector(CommandRouter.harnessOverview(_:)), "", target: router))
         harness.addItem(item("Suggest CLAUDE.md Changes", #selector(CommandRouter.harnessSuggest(_:)), "", target: router))
@@ -321,6 +324,7 @@ enum MainMenu {
         let menu = NSMenu(title: String(localized: "Help"))
         menu.addItem(item("Getting Started", #selector(CommandRouter.showGettingStarted(_:)), "", target: router))
         menu.addItem(item("Keyboard Shortcuts", #selector(CommandRouter.showShortcuts(_:)), "?", target: router))
+        menu.addItem(item("What the Marks Mean", #selector(CommandRouter.showMarks(_:)), "", target: router))
         menu.addItem(.separator())
         // The router: the window's controller, and with it its file, is made only when it is opened.
         menu.addItem(item("Send Feedback…", #selector(CommandRouter.showFeedback(_:)), "/", [.command, .option], target: router))

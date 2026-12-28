@@ -161,6 +161,8 @@ public enum AssistantClaude {
             case .done: "done"
             case .idle: "idle"
             case .stopped: "stopped"
+            case .failed: "failed"
+            case .notice: "has a notice not seen yet (an agent may be working)"
             case nil: "no agent running"
             }
             let group = workspace.group.map { " (group \($0.replacingOccurrences(of: "\n", with: " ")))" } ?? ""

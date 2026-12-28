@@ -50,7 +50,7 @@ extension ScheduleRunner {
             guard let folder = action.cwd ?? known?.cwd else { return finish(run, .failed, .sessionNotFound) }
             guard let cwd = existingFolder(folder) else { return finish(run, .failed, .folderMissing) }
             let session = resumeSession(action, cwd: cwd, account: account, remembered: known, now: now)
-            guard let command = AgentResume.command(for: session) else { return finish(run, .failed, .resumeNotPossible) }
+            guard let command = AgentResume.command(for: AgentResume.placed(session)) else { return finish(run, .failed, .resumeNotPossible) }
             openWorkspace(for: run, title: run.schedule.name, cwd: cwd, account: account)
             return plan(run, [.shell(command: command, resume: session), .agent(prompt: action.prompt)],
                         expect: ScheduleRunTiming.Expectation(agent: action.agent, sessionID: id, startsAgent: true, ownsPane: true),
@@ -87,7 +87,7 @@ extension ScheduleRunner {
         let remembered = sessionRecord(id, agent: action.agent, in: pane)
         let cwd = remembered?.cwd ?? action.cwd
         let session = resumeSession(action, cwd: cwd, account: account, remembered: remembered, now: now)
-        guard let command = AgentResume.command(for: session) else { return finish(run, .failed, .resumeNotPossible) }
+        guard let command = AgentResume.command(for: AgentResume.placed(session)) else { return finish(run, .failed, .resumeNotPossible) }
         plan(run, [.shell(command: command, resume: session), .agent(prompt: action.prompt)],
              expect: ScheduleRunTiming.Expectation(agent: action.agent, sessionID: id, startsAgent: true, ownsPane: false),
              now: now)

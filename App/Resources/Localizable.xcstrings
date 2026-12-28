@@ -1,6 +1,511 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Short Rows in the Sidebar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイドバーの行を短く表示"
+          }
+        }
+      }
+    },
+    "Fit more workspaces: short rows" : {
+      "comment" : "sidebar footer (#1365): the rows do not fit; click for the choice",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行を短くして多く表示"
+          }
+        }
+      }
+    },
+    "Each workspace gets its name, state and branch. The selected one keeps its full row; point at another one to see the rest." : {
+      "comment" : "tooltip of the sidebar's row about short rows (#1365)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各ワークスペースの名前・状態・ブランチだけを表示します。選択中のワークスペースは省かずに表示し、ほかはポインタを重ねると残りを見られます。"
+          }
+        }
+      }
+    },
+    "Use Short Rows" : {
+      "comment" : "menu of the sidebar's row about short rows (#1365)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短い行にする"
+          }
+        }
+      }
+    },
+    "Keep the Rows as They Are" : {
+      "comment" : "menu of the sidebar's row about short rows (#1365)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今の行のままにする"
+          }
+        }
+      }
+    },
+    "Short rows" : {
+      "comment" : "Settings › Sidebar (#1365)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短い行で表示"
+          }
+        }
+      }
+    },
+    "Workspaces:" : {
+      "comment" : "Settings › Sidebar (#1365)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペース："
+          }
+        }
+      }
+    },
+    "Name, state and branch only. The selected workspace keeps its full row; point at another one to see the rest. Short rows never leave out a question, a failure, a lost connection or files changed in two worktrees, unless you turned that part off below." : {
+      "comment" : "Settings › Sidebar (#1365)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前・状態・ブランチだけを表示します。選択中のワークスペースは、省かずに表示します。ほかは、ポインタを重ねると残りを見られます。質問、失敗、接続の切断、2 つの worktree で変更したファイルは、短い行でも省きません（下でオフにした項目を除きます）。"
+          }
+        }
+      }
+    },
+    "%@ has a notice." : {
+      "comment" : "assistant: spoken status of a workspace",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@にお知らせがあります。"
+          }
+        }
+      }
+    },
+    "%@, %lld failed" : {
+      "comment" : "dashboard workspaces (#1364): VoiceOver for a workspace's card with agents that failed",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、失敗 %2$lld 件"
+          }
+        }
+      }
+    },
+    "git may start programs that the git settings of the folder name, also in a folder you got from somebody else." : {
+      "comment" : "Permission Questions (#1363): a rule for a git command",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "git は、そのフォルダの git の設定が指すプログラムを起動することがあります。ほかの人からもらったフォルダでも同じです。"
+          }
+        }
+      }
+    },
+    "This command runs what the project's files say. An agent that may edit those files can then make it do anything, without a question." : {
+      "comment" : "Permission Questions (#1363): a rule for a test or a build",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このコマンドは、プロジェクトのファイルに書かれた内容を実行します。そのファイルを変更できるエージェントは、このコマンドを使って、確認なしで何でも実行できるようになります。"
+          }
+        }
+      }
+    },
+    "Allow in Claude Code…" : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code で許可…"
+          }
+        }
+      }
+    },
+    "Copy Rule" : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールをコピー"
+          }
+        }
+      }
+    },
+    "Clear List" : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一覧を消去"
+          }
+        }
+      }
+    },
+    "No permission question was recorded in the last 7 days." : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この 7 日間に記録した許可の質問はありません。"
+          }
+        }
+      }
+    },
+    "Permission Questions" : {
+      "comment" : "Window menu and window title (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可の質問"
+          }
+        }
+      }
+    },
+    "Times" : {
+      "comment" : "Permission Questions (#1363): column",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回数"
+          }
+        }
+      }
+    },
+    "Question" : {
+      "comment" : "Permission Questions (#1363): column",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "質問"
+          }
+        }
+      }
+    },
+    "Possible Rule" : {
+      "comment" : "Permission Questions (#1363): column",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加できるルール"
+          }
+        }
+      }
+    },
+    "What Claude Code asked permission for most in the last 7 days. cmds never answers for you. It keeps only the tool, the program's name and the account's folder, and the command where a rule is possible, on this Mac. Rules are offered only for certain exact commands that read, test or build. Even these can start other programs: the project's files or git's settings name them." : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この 7 日間に Claude Code が許可を求めた回数の多い順です。cmds が代わりに答えることはありません。残すのはツールとプログラムの名前、アカウントのフォルダだけで、ルールにできるものはコマンドも残します。どれもこの Mac の中だけです。ルールにできるのは、読む・テストする・ビルドするコマンドのうち、決まった形のものだけです。まったく同じコマンドにだけ効きます。そのコマンドも、プロジェクトのファイルや git の設定が指す別のプログラムを起動することがあります。"
+          }
+        }
+      }
+    },
+    "None: answer it yourself" : {
+      "comment" : "Permission Questions (#1363): no rule is offered",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし（その都度答えてください）"
+          }
+        }
+      }
+    },
+    "Let Claude Code run this without asking?" : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これからは、Claude Code に確認なしで実行させますか？"
+          }
+        }
+      }
+    },
+    "This line is added to “permissions.allow” in settings.json of the account below:\n\n%@\n\nIt holds for this exact command, in every folder. A copy of the file is kept beside it. To take it back, remove the line or use /permissions in Claude Code." : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下のアカウントの settings.json の「permissions.allow」に、この行を足します：\n\n%@\n\nまったく同じコマンドだけに、どのフォルダでも効きます。元のファイルの写しを隣に残します。取り消すには、この行を消すか、Claude Code の /permissions を使ってください。"
+          }
+        }
+      }
+    },
+    "Add Rule" : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールを追加"
+          }
+        }
+      }
+    },
+    "The rule was added." : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールを追加しました。"
+          }
+        }
+      }
+    },
+    "The rule was there already." : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このルールはもう入っています。"
+          }
+        }
+      }
+    },
+    "The rule was not added." : {
+      "comment" : "Permission Questions (#1363)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールを追加できませんでした。"
+          }
+        }
+      }
+    },
+    "Notice" : {
+      "comment" : "state: a bell or a program's notice, not seen yet",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お知らせ"
+          }
+        }
+      }
+    },
+    "What the Marks Mean" : {
+      "comment" : "Help menu and window title (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マークの意味"
+          }
+        }
+      }
+    },
+    "To look at" : {
+      "comment" : "dashboard (#1364): agents that ask or failed",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認するもの"
+          }
+        }
+      }
+    },
+    "Something failed in %@." : {
+      "comment" : "assistant: spoken status of a workspace",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@で失敗したものがあります。"
+          }
+        }
+      }
+    },
+    "Among these marks, orange means one thing only: an agent waits for your answer. ⇧⌘U goes to the next pane with a mark that calls you, questions first." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この中でオレンジの意味は 1 つだけです。エージェントがあなたの答えを待っています。⇧⌘U で、確認が必要な次のペインへ移ります（質問が先）。"
+          }
+        }
+      }
+    },
+    "An agent asks for a permission or an answer, and does not go on without it. The mark stays until you answer, the agent goes on or ends, or you clear the notification." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが許可か答えを求めていて、答えがあるまで先へ進みません。マークは、あなたが答えるまで残ります。エージェントが先へ進んだ時、終わった時、通知を消した時にも消えます。"
+          }
+        }
+      }
+    },
+    "A long command or a scheduled run failed, or an agent could not be resumed. The mark goes when you look at the pane." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長いコマンドかスケジュールの実行が失敗したか、エージェントを再開できませんでした。ペインを見るとマークは消えます。"
+          }
+        }
+      }
+    },
+    "An agent or a long command is finished, and you have not looked at it yet." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントの作業か長いコマンドが終わり、まだ見ていません。"
+          }
+        }
+      }
+    },
+    "A program rang the bell or sent a notification you have not seen yet." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プログラムがベルを鳴らしたか通知を出し、まだ見ていません。"
+          }
+        }
+      }
+    },
+    "An agent is at work. Nothing to do for you. The sidebar shows a turning spinner." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが作業中です。することはありません。サイドバーでは、回る印が出ます。"
+          }
+        }
+      }
+    },
+    "An agent waits for its next instruction." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが次の指示を待っています。"
+          }
+        }
+      }
+    },
+    "The agent that ran here has ended. The sidebar shows only the word; a short row with a branch does not show it." : {
+      "comment" : "What the Marks Mean (#1364)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここで動いていたエージェントは終了しました。サイドバーでは文字だけで、ブランチのある短い行では何も出ません。"
+          }
+        }
+      }
+    },
+    "The websites with data in it could not be read." : {
+      "comment" : "Login Profiles: before removing one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データがあるサイトを読み取れませんでした。"
+          }
+        }
+      }
+    },
+    "Looking for the websites with data in it…" : {
+      "comment" : "Login Profiles: before removing one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データがあるサイトを調べています…"
+          }
+        }
+      }
+    },
+    "Its cookies, storage and sign-ins are deleted. This cannot be undone. Saved passwords stay." : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cookie、保存データ、サインインを削除します。元に戻せません。保存済みのパスワードは残ります。"
+          }
+        }
+      }
+    },
+    "These workspaces open their new browser panes in it: %@. Afterwards they use Automatic, without these sign-ins." : {
+      "comment" : "Login Profiles: before removing one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のワークスペースは、新しいブラウザのペインをこのプロファイルで開きます：%@。削除した後は「自動」になり、いまのサインインは使えません。"
+          }
+        }
+      }
+    },
+    "No website has data in it." : {
+      "comment" : "Login Profiles: before removing one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データがあるサイトはありません。"
+          }
+        }
+      }
+    },
+    "Websites with data in it: %@" : {
+      "comment" : "Login Profiles: before removing one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データがあるサイト：%@"
+          }
+        }
+      }
+    },
     "cmds could not read the name of your GitHub account. Send reads it again, and sends nothing before you have seen it." : {
       "comment" : "Send Feedback (#1352): Send is the button",
       "localizations" : {
@@ -30,28 +535,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同じ表示が続くときは、GitHub で探してください。無ければ「新しい文章として書く」を使えます。"
-          }
-        }
-      }
-    },
-    "Click to open the pull request in the browser" : {
-      "comment" : "sidebar: tooltip of the pull request",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "クリックすると、プルリクエストをブラウザで開きます"
-          }
-        }
-      }
-    },
-    "Click to show the uncommitted changes" : {
-      "comment" : "sidebar: tooltip of the number of changes",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "クリックすると、コミットしていない変更を表示します"
           }
         }
       }
@@ -627,6 +1110,83 @@
         }
       }
     },
+    "Open texts in:" : {
+      "comment" : "Settings › General: the editor a preview's Open button uses",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文書を開くアプリ："
+          }
+        }
+      }
+    },
+    "Default App" : {
+      "comment" : "Settings › General › Open texts in",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準のアプリ"
+          }
+        }
+      }
+    },
+    "Open in %@" : {
+      "comment" : "Preview: open the file in the editor chosen in Settings; %@ is its name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ で開く"
+          }
+        }
+      }
+    },
+    "asks whether to trust the folder. Its session is resumed when you answer." : {
+      "comment" : "notification (#1345), after the title Claude Code",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダを信頼するかをたずねています。答えると、セッションが再開します。"
+          }
+        }
+      }
+    },
+    "Claude Code ended before its session was back. The pane has a button to try again." : {
+      "comment" : "notification (#1345)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションが戻る前に Claude Code が終了しました。ペインのボタンでやり直せます。"
+          }
+        }
+      }
+    },
+    "Click to open the pull request in the browser" : {
+      "comment" : "sidebar: tooltip of the pull request",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリックすると、プルリクエストをブラウザで開きます"
+          }
+        }
+      }
+    },
+    "Click to show the uncommitted changes" : {
+      "comment" : "sidebar: tooltip of the number of changes",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリックすると、コミットしていない変更を表示します"
+          }
+        }
+      }
+    },
     "< 1m": {
       "comment": "dashboard and console (#1156): a time under a minute (since an agent's state began, a command finished, a run failed or an order was sent; until a schedule or a limit's reset)",
       "localizations": {
@@ -853,8 +1413,8 @@
         }
       }
     },
-    "%@, %lld need you": {
-      "comment": "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask or failed",
+    "%@, %lld need input": {
+      "comment": "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask",
       "localizations": {
         "en": {
           "variations": {
@@ -862,13 +1422,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%@, %lld needs you"
+                  "value": "%@, %lld needs input"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%@, %lld need you"
+                  "value": "%@, %lld need input"
                 }
               }
             }
@@ -877,7 +1437,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@、%2$lld 件の対応待ち"
+            "value": "%1$@、入力待ち %2$lld 件"
           }
         }
       }
@@ -2687,7 +3247,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応待ち"
+            "value": "入力待ち"
           }
         }
       }
@@ -5002,13 +5562,13 @@
         }
       }
     },
-    "%lld need you, %lld working": {
+    "%lld need input, %lld working": {
       "comment": "menu bar item: workspaces waiting for the user, and with an agent working",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応待ち %1$lld・作業中 %2$lld"
+            "value": "入力待ち %1$lld・作業中 %2$lld"
           }
         }
       }
@@ -6302,12 +6862,12 @@
         }
       }
     },
-    "An orange badge counts the workspaces that need you (orange in the sidebar). Choose what else the icon and its menu show.": {
+    "An orange badge counts the workspaces where an agent waits for your answer (Needs Input in the sidebar). Choose what else the icon and its menu show.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オレンジのバッジは、あなたの対応を待っているワークスペース（サイドバーのオレンジ）の数です。ほかにアイコンとメニューに出すものを選べます。"
+            "value": "オレンジのバッジは、エージェントがあなたの答えを待っているワークスペース（サイドバーの「入力待ち」）の数です。アイコンとメニューに表示するほかの項目を選べます。"
           }
         }
       }
@@ -11417,12 +11977,12 @@
         }
       }
     },
-    "Jump to Latest Attention": {
+    "Jump to Next Attention": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最新の通知へ移動"
+            "value": "次の通知へ移動"
           }
         }
       }
@@ -12951,12 +13511,12 @@
         }
       }
     },
-    "New workspace ⌘N · Close pane ⌘W · Close workspace ⇧⌘W\nWorkspace 1–9 ⌘1…⌘9 · Next/previous ⌃Tab / ⌃⇧Tab, ⇧⌘] / ⇧⌘[\nSplit right ⌘D · Split down ⇧⌘D · Zoom pane ⇧⌘↩\nNew tab ⌘T · Next/previous tab ⌥⌘] / ⌥⌘[ · Close tab ⌘W\nFocus pane ⌥⌘←/→/↑/↓ · Swap pane ⌥⇧⌘←/→/↑/↓ · Latest attention ⇧⌘U\nBrowser split ⇧⌘B · Address ⌘L · Reload ⌘R · Back ⌘[ · Forward ⌘]\nOpen in Preview ⇧⌘O · ⌘-click a file path in a terminal to preview it\nNew Files Pane ⇧⌘E · Open Folder Tree ⌃⌘E · in the list: Return open · Space preview · F5/F6 copy/move to the other pane · F2 rename · F7 new folder · ⌘⌫ Trash · ⌘↑ up · ⇧⌘. hidden files\nToggle sidebar ⌘B · Rename workspace ⇧⌘R\nTile workspaces: ⌘-click / ⇧-click in the sidebar · Tile all ⌃⌘T · Zoom tile ⇧⌘↩": {
+    "New workspace ⌘N · Close pane ⌘W · Close workspace ⇧⌘W\nWorkspace 1–9 ⌘1…⌘9 · Next/previous ⌃Tab / ⌃⇧Tab, ⇧⌘] / ⇧⌘[\nSplit right ⌘D · Split down ⇧⌘D · Zoom pane ⇧⌘↩\nNew tab ⌘T · Next/previous tab ⌥⌘] / ⌥⌘[ · Close tab ⌘W\nFocus pane ⌥⌘←/→/↑/↓ · Swap pane ⌥⇧⌘←/→/↑/↓ · Next attention ⇧⌘U\nBrowser split ⇧⌘B · Address ⌘L · Reload ⌘R · Back ⌘[ · Forward ⌘]\nOpen in Preview ⇧⌘O · ⌘-click a file path in a terminal to preview it\nNew Files Pane ⇧⌘E · Open Folder Tree ⌃⌘E · in the list: Return open · Space preview · F5/F6 copy/move to the other pane · F2 rename · F7 new folder · ⌘⌫ Trash · ⌘↑ up · ⇧⌘. hidden files\nToggle sidebar ⌘B · Rename workspace ⇧⌘R\nTile workspaces: ⌘-click / ⇧-click in the sidebar · Tile all ⌃⌘T · Zoom tile ⇧⌘↩": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新規ワークスペース ⌘N · ペインを閉じる ⌘W · ワークスペースを閉じる ⇧⌘W\nワークスペース1〜9 ⌘1…⌘9 · 次／前 ⌃Tab / ⌃⇧Tab、⇧⌘] / ⇧⌘[\n右に分割 ⌘D · 下に分割 ⇧⌘D · ペインを拡大 ⇧⌘↩\n新規タブ ⌘T · 次／前のタブ ⌥⌘] / ⌥⌘[ · タブを閉じる ⌘W\nペインにフォーカス ⌥⌘←/→/↑/↓ · ペインを入れ替え ⌥⇧⌘←/→/↑/↓ · 最新の通知 ⇧⌘U\nブラウザを分割 ⇧⌘B · アドレス ⌘L · 再読み込み ⌘R · 戻る ⌘[ · 進む ⌘]\nプレビューで開く ⇧⌘O · ターミナルのファイルパスを ⌘-クリックでプレビュー\n新規ファイル一覧ペイン ⇧⌘E・フォルダツリーを開く ⌃⌘E・一覧で：Return 開く・Space プレビュー・F5/F6 もう一方のペインにコピー/移動・F2 名前変更・F7 新規フォルダ・⌘⌫ ゴミ箱・⌘↑ 上の階層・⇧⌘. 非表示ファイル\nサイドバーを表示／隠す ⌘B · ワークスペース名を変更 ⇧⌘R\n並べて表示：サイドバーで ⌘-クリック／⇧-クリック · すべてを並べて表示 ⌃⌘T · タイルを拡大 ⇧⌘↩"
+            "value": "新規ワークスペース ⌘N · ペインを閉じる ⌘W · ワークスペースを閉じる ⇧⌘W\nワークスペース1〜9 ⌘1…⌘9 · 次／前 ⌃Tab / ⌃⇧Tab、⇧⌘] / ⇧⌘[\n右に分割 ⌘D · 下に分割 ⇧⌘D · ペインを拡大 ⇧⌘↩\n新規タブ ⌘T · 次／前のタブ ⌥⌘] / ⌥⌘[ · タブを閉じる ⌘W\nペインにフォーカス ⌥⌘←/→/↑/↓ · ペインを入れ替え ⌥⇧⌘←/→/↑/↓ · 次の通知 ⇧⌘U\nブラウザを分割 ⇧⌘B · アドレス ⌘L · 再読み込み ⌘R · 戻る ⌘[ · 進む ⌘]\nプレビューで開く ⇧⌘O · ターミナルのファイルパスを ⌘-クリックでプレビュー\n新規ファイル一覧ペイン ⇧⌘E・フォルダツリーを開く ⌃⌘E・一覧で：Return 開く・Space プレビュー・F5/F6 もう一方のペインにコピー/移動・F2 名前変更・F7 新規フォルダ・⌘⌫ ゴミ箱・⌘↑ 上の階層・⇧⌘. 非表示ファイル\nサイドバーを表示／隠す ⌘B · ワークスペース名を変更 ⇧⌘R\n並べて表示：サイドバーで ⌘-クリック／⇧-クリック · すべてを並べて表示 ⌃⌘T · タイルを拡大 ⇧⌘↩"
           }
         }
       }
@@ -16995,6 +17555,71 @@
         }
       }
     },
+    "Show Changes Since the Last Prompt" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後のプロンプト以降の変更を表示"
+          }
+        }
+      }
+    },
+    "The folder of the last prompt is not in a git project. Start Claude Code in the project's folder; this works from the next prompt there." : {
+      "comment" : "Show Changes Since the Last Prompt (#1366)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後のプロンプトを送ったフォルダは、git のプロジェクトの中にありません。プロジェクトのフォルダで Claude Code を起動してください。そこで次に送るプロンプトの後から使えます。"
+          }
+        }
+      }
+    },
+    "cmds saves no checkpoints in this project: it uses submodules, a sparse checkout or a filter such as Git LFS. Use Workspace › Show Changes instead." : {
+      "comment" : "Show Changes Since the Last Prompt (#1366)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロジェクトでは、cmds はチェックポイントを保存しません。サブモジュール、スパースチェックアウト、または Git LFS などのフィルタを使っているためです。代わりに「ワークスペース」›「変更を表示」を使ってください。"
+          }
+        }
+      }
+    },
+    "There are too many new files (more than 5,000, or more than 50 MB). Commit them or add them to .gitignore, then try again. If they were already there at the last prompt, this works from the next prompt on." : {
+      "comment" : "Show Changes Since the Last Prompt (#1366)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいファイルが多すぎます（5,000 個か 50 MB を超えています）。コミットするか、.gitignore に加えてから、もう一度試してください。最後のプロンプトを送った時にもうあった場合は、次のプロンプトの後から使えます。"
+          }
+        }
+      }
+    },
+    "git no longer has the files as they were at the last prompt. This works again from the next prompt on. Until then, use Workspace › Show Changes." : {
+      "comment" : "Show Changes Since the Last Prompt (#1366)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後のプロンプトの時のファイルが、git に残っていません。次のプロンプトの後から、また使えます。それまでは「ワークスペース」›「変更を表示」を使ってください。"
+          }
+        }
+      }
+    },
+    "There is nothing to compare with yet: cmds has saved no files at a prompt to Claude Code here since it started. Check that Settings › Agents › Checkpoints is on and that Claude Code has cmds's hooks, then send a prompt. This works from that prompt on." : {
+      "comment" : "Show Changes Since the Last Prompt (#1366)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比べる相手がまだありません。cmds の起動後、ここで Claude Code にプロンプトを送った時のファイルが保存されていません。「設定」›「エージェント」›「チェックポイント」がオンで、Claude Code に cmds のフックが入っていることを確かめてから、プロンプトを送ってください。そのプロンプトの後から使えます。"
+          }
+        }
+      }
+    },
     "Show Changes": {
       "localizations": {
         "ja": {
@@ -19721,12 +20346,12 @@
         }
       }
     },
-    "The workspace name, the agent's state and its task always show.": {
+    "The workspace name always shows, and so do the agent's state and task in full rows. A short row with a branch shows the state as a mark only, and none for a stopped agent.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ワークスペース名、エージェントの状態と作業内容は常に表示されます。"
+            "value": "ワークスペース名は常に表示されます。短くしていない行では、エージェントの状態と作業内容も常に表示されます。ブランチのある短い行では状態をマークだけで表し、停止したエージェントにはマークが出ません。"
           }
         }
       }
@@ -24988,7 +25613,7 @@
         }
       }
     },
-    "%lld need you" : {
+    "%lld need input" : {
       "comment" : "sidebar group header, accessibility",
       "localizations" : {
         "en" : {
@@ -24997,13 +25622,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld needs you"
+                  "value" : "%lld needs input"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld need you"
+                  "value" : "%lld need input"
                 }
               }
             }
@@ -25012,7 +25637,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 件の対応待ち"
+            "value" : "入力待ち %lld 件"
           }
         }
       }
@@ -26143,7 +26768,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@、対応待ち"
+            "value" : "%@、入力待ち"
           }
         }
       }

@@ -84,26 +84,29 @@ public enum PageSource {
 /// The source view of a preview pane (`PreviewFormat.source`): line numbers and light HTML colouring (tags,
 /// attributes, strings, comments, doctype). Not a parser: it colours what looks like markup, line by line.
 public enum SourceHTML {
-    public static func page(_ source: String, title: String) -> String {
-        PreviewHTML.page(title: title, bodyClass: "source", body: render(source), extraCSS: css)
+    /// `line`: marked, with the id `cmds-line`. `markup`: tags are coloured.
+    public static func page(_ source: String, title: String, line: Int? = nil, markup: Bool = true) -> String {
+        PreviewHTML.page(title: title, bodyClass: "source", body: render(source, line: line, markup: markup), extraCSS: css)
     }
 
     /// Above this size the lines are not coloured (it takes seconds and much memory on the main thread).
     public static let colourLimit = 1_000_000
 
-    public static func render(_ source: String) -> String {
+    public static func render(_ source: String, line marked: Int? = nil, markup: Bool = true) -> String {
         var rows: [String] = []
         var inComment = false
         var number = 0
-        let colours = source.utf8.count <= colourLimit
+        let colours = markup && source.utf8.count <= colourLimit
         // By UTF-16 units: "\r\n" is one Character to Swift and would not split at "\n".
         for raw in source.components(separatedBy: "\n") {
             number += 1
             let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
             let (html, stillInComment) = colours ? colour(line, inComment: inComment) : (PreviewHTML.escape(line), false)
             inComment = stillInComment
-            rows.append("<tr><td class=\"ln\">\(number)</td><td class=\"code\">\(html)</td></tr>")
+            rows.append((number == marked ? "<tr id=\"cmds-line\" class=\"mark\">" : "<tr>") + "<td class=\"ln\">\(number)</td><td class=\"code\">\(html)</td></tr>")
         }
+        // Past the end (the file changed since): its end.
+        if let marked, marked > rows.count, let last = rows.popLast() { rows.append("<tr id=\"cmds-line\">" + last.dropFirst("<tr>".count)) }
         return "<table class=\"source\">" + rows.joined() + "</table>"
     }
 
@@ -182,6 +185,8 @@ public enum SourceHTML {
         table.source tr:nth-child(2n) td { background: none; }
         table.source td.ln { width: 1%; min-width: 4ch; text-align: right; color: var(--muted); user-select: none;
           white-space: nowrap; border-right: 1px solid var(--border); }
+        table.source tr.mark td { background: rgba(255, 170, 0, 0.22); }
+        table.source tr.mark td.ln { color: inherit; font-weight: 600; }
         table.source td.code { white-space: pre-wrap; word-break: break-all; }
         .source .t { color: #116329; } .source .a { color: #0550ae; } .source .s { color: #0a3069; }
         .source .c { color: var(--muted); font-style: italic; } .source .d { color: #8250df; } .source .p { color: var(--muted); }

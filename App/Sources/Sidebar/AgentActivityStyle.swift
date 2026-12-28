@@ -1,71 +1,91 @@
 import AppKit
 import CmdsCore
 
+/// The one word and colour of each state (#1364), the same in the sidebar, the tabs, the menu bar and the dashboard.
+extension StateMark {
+    /// Looked up once (#1170: the sidebar asks on every refresh).
+    var text: String {
+        switch self {
+        case .question: return Self.questionText
+        case .failure: return Self.failureText
+        case .finished: return Self.finishedText
+        case .notice: return Self.noticeText
+        case .working: return Self.workingText
+        case .idle: return Self.idleText
+        case .stopped: return Self.stoppedText
+        }
+    }
+
+    private static let questionText = String(localized: "Needs Input", comment: "sidebar agent state: waiting for the user's answer or permission")
+    private static let failureText = String(localized: "Failed")
+    private static let finishedText = String(localized: "Done", comment: "an agent or subagent finished")
+    private static let noticeText = String(localized: "Notice", comment: "state: a bell or a program's notice, not seen yet")
+    private static let workingText = String(localized: "Working", comment: "sidebar agent state: the agent is busy")
+    private static let idleText = String(localized: "Idle", comment: "sidebar agent state: waiting for the next prompt")
+    private static let stoppedText = String(localized: "Stopped", comment: "sidebar agent state: the agent exited")
+
+    var color: NSColor {
+        switch ink {
+        case .orange: return ChromeColors.attention
+        case .red: return .systemRed
+        case .green: return ChromeColors.good
+        case .blue: return .systemBlue
+        case .accent: return .controlAccentColor
+        case .grey: return self == .stopped ? .tertiaryLabelColor : .secondaryLabelColor
+        }
+    }
+}
+
 /// How a workspace's agent state looks in the sidebar (full rows and the compact rail).
 @MainActor
 enum AgentActivityStyle {
-    enum Badge: Equatable {
-        case working, needsInput, done, idle, stopped
-
-        /// Looked up once (#1170: the sidebar asks on every refresh).
-        var text: String {
-            switch self {
-            case .working: return Self.workingText
-            case .needsInput: return Self.needsInputText
-            case .done: return Self.doneText
-            case .idle: return Self.idleText
-            case .stopped: return Self.stoppedText
-            }
+    /// Nil when nothing calls and no agent ran in the workspace in this run (plain shells get no mark).
+    static func mark(for workspace: Workspace) -> StateMark? {
+        let activity: StateMark.Activity? = switch workspace.agentActivity {
+        case .busy: .working
+        case .needsInput: .asks
+        case .idle: .idle
+        case .none: workspace.hadAgent ? .stopped : nil
         }
-
-        private static let workingText = String(localized: "Working", comment: "sidebar agent state: the agent is busy")
-        private static let needsInputText = String(localized: "Needs Input",
-                                                   comment: "sidebar agent state: waiting for the user's answer or permission")
-        private static let doneText = String(localized: "Done", comment: "an agent or subagent finished")
-        private static let idleText = String(localized: "Idle",
-                                             comment: "sidebar agent state: waiting for the next prompt")
-        private static let stoppedText = String(localized: "Stopped", comment: "sidebar agent state: the agent exited")
-
-        var color: NSColor {
-            switch self {
-            case .working: return .controlAccentColor
-            case .needsInput: return ChromeColors.attention
-            case .done: return ChromeColors.good
-            case .idle: return .secondaryLabelColor
-            case .stopped: return .tertiaryLabelColor
-            }
-        }
+        return .of(calls: workspace.panes.values.compactMap(\.attentionKind), activity: activity)
     }
 
-    /// nil when no agent ran in the workspace in this run (plain shells get no badge).
-    static func badge(for workspace: Workspace) -> Badge? {
-        switch workspace.agentActivity {
-        case .busy: return .working
-        case .needsInput: return .needsInput
-        case .idle: return workspace.attention ? .done : .idle
-        case .none: return workspace.hadAgent ? .stopped : nil
-        }
+    /// The agent works and nothing waits to be seen: a spinner (full row) or a pulsing dot (rail) instead of a still mark.
+    static func isWorking(_ workspace: Workspace) -> Bool { mark(for: workspace) == .working }
+
+    /// An agent asks and waits.
+    static func needsUser(_ workspace: Workspace) -> Bool { mark(for: workspace) == .question }
+
+    /// The mark in front of the title and next to the rail's number: nothing for a stopped agent.
+    static func shown(for workspace: Workspace) -> StateMark? { mark(for: workspace).flatMap { $0 == .stopped ? nil : $0 } }
+}
+
+/// A state's mark: its shape in its colour (#1364). Working and idle are plain dots.
+@MainActor
+final class StateMarkView: NSImageView {
+    var mark: StateMark? {
+        didSet { if mark != oldValue { apply() } }
     }
 
-    /// The agent works and nothing waits for the user: a spinner (full row) or a pulsing dot (rail) instead of a still dot.
-    static func isWorking(_ workspace: Workspace) -> Bool {
-        workspace.agentActivity == .busy && !workspace.attention
+    init(size: CGFloat) {
+        pointSize = size
+        super.init(frame: .zero)
+        imageScaling = .scaleNone
+        isHidden = true
     }
 
-    /// Unseen attention or an agent waiting for input.
-    static func needsUser(_ workspace: Workspace) -> Bool {
-        workspace.attention || workspace.agentActivity == .needsInput
-    }
+    private let pointSize: CGFloat
 
-    /// Colour of the dot in front of the title / next to the rail number: orange for unseen attention, else the state.
-    static func dotColor(for workspace: Workspace) -> NSColor? {
-        if workspace.attention { return ChromeColors.attention }
-        switch workspace.agentActivity {
-        case .busy: return .controlAccentColor
-        case .needsInput: return ChromeColors.attention
-        case .idle: return NSColor.systemGreen.dynamicAlpha(0.7)
-        case .none: return nil
-        }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func apply() {
+        isHidden = mark == nil
+        guard let mark else { return }
+        let small = !mark.calls
+        image = NSImage(systemSymbolName: small ? "circle.fill" : mark.symbol, accessibilityDescription: mark.text)?
+            .withSymbolConfiguration(.init(pointSize: small ? pointSize * 0.62 : pointSize, weight: .semibold))
+        contentTintColor = mark.color
     }
 }
 

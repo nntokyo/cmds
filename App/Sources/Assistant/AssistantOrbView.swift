@@ -26,8 +26,10 @@ enum AssistantPalette {
     static func color(_ state: MenuBarSummary.State?) -> NSColor {
         switch state {
         case .needsUser: return .systemOrange
+        case .failed: return .systemRed
         case .working: return cyan
         case .done: return .systemGreen
+        case .notice: return .systemBlue
         case .idle, .stopped, nil: return dim
         }
     }
@@ -200,7 +202,7 @@ final class AssistantRingsView: NSView {
             track.stroke()
             let share: CGFloat
             switch ring.state {
-            case .needsUser, .done: share = 1
+            case .needsUser, .failed, .done: share = 1
             case .working: share = 0.66
             default: share = 0.25
             }

@@ -125,6 +125,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
 extension MenuBarSummary.State: Codable {
     private static let names: [MenuBarSummary.State: String] = [
         .needsUser: "needsUser", .working: "working", .done: "done", .idle: "idle", .stopped: "stopped",
+        .failed: "failed", .notice: "notice",
     ]
 
     public init(from decoder: Decoder) throws {
