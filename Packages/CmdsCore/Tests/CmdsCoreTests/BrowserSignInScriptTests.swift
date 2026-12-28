@@ -302,6 +302,8 @@ final class BrowserSignInScriptTests: XCTestCase {
             ("<h1>Delete your account</h1><form method=post action=/x><input type=password id=pw><button>OK</button></form>", .otherMatter),
             // Said only once something was typed.
             ("<h1 id=h>Hello</h1><form method=post action=/x>\(fields)</form><script>pw.addEventListener('input', () => { h.textContent = 'Delete your account' })</script>", .otherMatter),
+            // Only the second judge names this one: it must not get the texts from before the typing.
+            ("<h1 id=h>Hello</h1><form method=post action=/x>\(fields)</form><script>pw.addEventListener('input', () => { h.textContent = 'Enable two-factor authentication' })</script>", .otherMatter),
         ])
     }
 
@@ -381,6 +383,37 @@ final class BrowserSignInScriptTests: XCTestCase {
     private static let released = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("SignInFixtures/preview-0.173.3.js"), encoding: .utf8)
 
+    /// The same of d4d5f507 (0.177.0 as it was first tested), the last one that read the page's texts once for each judge.
+    private static let beforeReadingOnce = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("SignInFixtures/preview-0.177.0.js"), encoding: .utf8)
+
+    /// `script` with its reading of the texts written as in 0.173.3. Only that was changed: any other change to the first judge is still seen.
+    private static func readingTwice(_ script: String) throws -> String {
+        var script = script
+        for (now, then) in [
+            ("const cmdsSaid = (field) => {", "const cmdsOtherMatter = (field) => {"),
+            ("""
+              return said.filter((text) => typeof text === "string");
+            };
+            // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two calls.
+            // (While the texts are read it may: a label's copy runs the constructor of the page's own elements.)
+            let cmdsJustSaid = null;
+            const cmdsOtherMatter = (field) => {
+              const texts = cmdsSaid(field), other = texts.some(cmdsNamesOtherMatter);
+              cmdsJustSaid = { field, texts };
+              return other;
+            };
+            """, """
+              return said.some((text) => typeof text === "string" && cmdsNamesOtherMatter(text));
+            };
+            """),
+        ] {
+            XCTAssertEqual(script.components(separatedBy: now).count, 2, "once: \(now.prefix(60))")
+            script = script.replacingOccurrences(of: now, with: then)
+        }
+        return script
+    }
+
     /// About something else: refused before the person is asked.
     private static let otherMatters = [
         "You will be billed $49", "$49 will be paid from your card", "Your card will be debited", "1,000円を太郎さんに送る", "株を売る", "All your data will be lost",
@@ -435,8 +468,8 @@ final class BrowserSignInScriptTests: XCTestCase {
     func testOnlyAddsToWhatIsRefused() async throws {
         let judge = Self.released.replacingOccurrences(of: "\nreturn { button: label(), place: place() };", with: "")
         XCTAssertNotEqual(judge, Self.released)
-        XCTAssertTrue(BrowserPasswords.signInPreviewScript.hasPrefix(judge), "0.173.3's judge is as it was, and comes first")
-        XCTAssertTrue(BrowserPasswords.signInScript.hasPrefix(judge), "also where it is sent")
+        XCTAssertTrue(try Self.readingTwice(BrowserPasswords.signInPreviewScript).hasPrefix(judge), "0.173.3's judge is as it was, and comes first")
+        XCTAssertTrue(try Self.readingTwice(BrowserPasswords.signInScript).hasPrefix(judge), "also where it is sent")
         let buttons = ["<button>Continue</button>", "<button>確認</button>", "<button></button>", "<button>Sign in</button>", "<button>Sign in to continue</button>", "<button aria-label='Sign in'>Accept</button>",
                        "<button aria-label=Go title='Merge accounts'></button>", "<button><svg width=20 height=20><title>Arrow right</title></svg></button>", "<button>Go</button><button type=button>Sign in</button>",
                        "<button aria-label='Sign in'><img alt=key width=20 height=20></button>", "<button><svg width=20 height=20><title>Chevron</title></svg></button><div role=button>Sign in</div>", "<button>Delete</button>",
@@ -474,6 +507,60 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(result["through"] as? [String], [], "refused by 0.173.3, let through now")
         XCTAssertEqual(result["button"] as? [String], [], "another button than 0.173.3's")
         XCTAssertEqual(result["usual"] as? [String], [], "usual sign-ins refused now that 0.173.3 did not refuse")
+    }
+
+    /// Reading the texts once changes no answer: the same texts as above in pages of many shapes, looked at by the script that read them twice
+    /// and by this one. And by 0.173.3's: nothing it refuses is let through; what is refused in addition is counted.
+    func testReadingOnceAnswersTheSame() async throws {
+        let page = await page("")
+        let answer = try await page.view.callAsyncJavaScript("""
+            const then = async () => { \(Self.beforeReadingOnce)
+            }, old = async () => { \(Self.released)
+            }, now = async () => { \(BrowserPasswords.signInPreviewScript)
+            };
+            const pw = "<input type=password>", ok = "<button>Continue</button>";
+            const shapes = [
+              (t) => `<h1>${t}</h1><form method=post action=/in>${pw}${ok}</form>`,
+              (t) => `<h1>Welcome</h1><p>${t}</p><form method=post action=/in>${pw}${ok}</form>`,
+              (t) => `<h1>Welcome</h1><p>${t}</p><form method=post action=/in>${pw}<button>Sign in</button></form>`,
+              (t) => `<form method=post action=/in><fieldset><legend>${t}</legend>${pw}</fieldset>${ok}</form>`,
+              (t) => `<form method=post action=/in><label>${t}${pw}</label>${ok}</form>`,
+              (t) => `<form method=post action=/in aria-label="${t}">${pw}${ok}</form>`,
+              (t) => `<p id=d>${t}</p><form method=post action=/in><input type=password aria-describedby=d>${ok}</form>`,
+              (t) => `<p id=d>${t}</p><form method=post action=/in>${pw}<button aria-describedby=d>Continue</button></form>`,
+              (t) => `<form method=post action=/in>${pw}<button aria-description="${t}">Continue</button></form>`,
+              (t) => `<p>${t}</p><div role=dialog><h2>Welcome</h2><form method=post action=/in>${pw}${ok}</form></div>`,
+              (t) => `<div role=dialog><h2>Welcome</h2><p>${t}</p><form method=post action=/in>${pw}${ok}</form></div>`,
+              (t) => `<form method=post action=/in>${pw}${ok}</form><footer>${t}</footer>`,
+              (t) => `<form method=post action=/in>${pw}${ok}</form><p style="display:none">${t}</p>`,
+              (t) => `<form action=/other><h2>${t}</h2><input name=x></form><form method=post action=/in>${pw}${ok}</form>`,
+              (t) => `<p>${t}</p><input type=password><button>Continue</button>`,
+              (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username>${pw}${ok}</form>`,
+              (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username><button>Next</button></form>`,
+            ];
+            const out = { pages: 0, refused: 0, different: [], through: [], added: {}, addedPages: 0 };
+            for (const title of ["", "Delete your account", "Enable two-factor authentication"]) for (const [i, shape] of shapes.entries()) for (const text of texts) {
+              document.title = title;
+              document.body.innerHTML = shape(text);
+              const a = JSON.stringify(await then()), b = JSON.stringify(await now());
+              out.pages++;
+              if (a.includes("problem")) out.refused++;
+              if (a !== b) out.different.push(`${title} | ${i} | ${text}: ${a} ${b}`);
+              const before = JSON.stringify(await old()).includes("problem"), refused = b.includes("problem");
+              if (before && !refused) out.through.push(`${title} | ${i} | ${text}`);
+              if (!before && refused) { out.addedPages++; out.added[title ? "title: " + title : text] = (out.added[title ? "title: " + title : text] || 0) + 1; }
+            }
+            return out;
+            """, arguments: ["origin": "https://site.test", "texts": Self.otherMatters + Self.refusedBefore + Self.usualSentences + Self.afterANot],
+            in: nil, contentWorld: Self.world) as? [String: Any]
+        let result = try XCTUnwrap(answer), pages = result["pages"] as? Int ?? 0, refused = result["refused"] as? Int ?? 0
+        print("read once: \(pages) pages, \(refused) refused, \(result["addedPages"] ?? 0) of them not by 0.173.3")
+        for (text, count) in (result["added"] as? [String: Int] ?? [:]).sorted(by: { $0.key < $1.key }) { print("refused in addition: \(count) × \(text)") }
+        XCTAssertGreaterThan(pages, 9_000)
+        XCTAssertGreaterThan(refused, 3_000)
+        XCTAssertGreaterThan(pages - refused, 1_500)
+        XCTAssertEqual(result["different"] as? [String], [])
+        XCTAssertEqual(result["through"] as? [String], [], "refused by 0.173.3, let through now")
     }
 
     /// The page is read twice as often as in 0.173.3: a very long one must still not hold anything up. Both are measured three times, in
