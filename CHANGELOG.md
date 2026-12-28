@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.178.0] - 2026-12-29
+## [0.178.0] - 2026-12-28
 Mac only; no iPhone/iPad release.
 
 ### Changed
