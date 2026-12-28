@@ -14,6 +14,8 @@ Mac only; no iPhone/iPad release.
 
 - MCP: `notify_user` with `show_pane` (pointing you to another pane) now works only for an agent that runs directly in its
   pane's terminal, not inside tmux, screen or zellij (#1389).
+- Browser: before an agent signs in with a saved password, cmds reads the texts of the page once instead of twice, which takes less
+  time on a very long page.
 
 ### Fixed
 

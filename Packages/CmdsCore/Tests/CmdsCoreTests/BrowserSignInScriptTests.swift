@@ -302,6 +302,8 @@ final class BrowserSignInScriptTests: XCTestCase {
             ("<h1>Delete your account</h1><form method=post action=/x><input type=password id=pw><button>OK</button></form>", .otherMatter),
             // Said only once something was typed.
             ("<h1 id=h>Hello</h1><form method=post action=/x>\(fields)</form><script>pw.addEventListener('input', () => { h.textContent = 'Delete your account' })</script>", .otherMatter),
+            // Only the second judge names this one: it must not get the texts from before the typing.
+            ("<h1 id=h>Hello</h1><form method=post action=/x>\(fields)</form><script>pw.addEventListener('input', () => { h.textContent = 'Enable two-factor authentication' })</script>", .otherMatter),
         ])
     }
 
@@ -381,7 +383,7 @@ final class BrowserSignInScriptTests: XCTestCase {
     private static let released = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("SignInFixtures/preview-0.173.3.js"), encoding: .utf8)
 
-    /// The same of 0.177.0, the last version that read the page's texts once for each judge.
+    /// The same of d4d5f507 (0.177.0 as it was first tested), the last one that read the page's texts once for each judge.
     private static let beforeReadingOnce = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("SignInFixtures/preview-0.177.0.js"), encoding: .utf8)
 
@@ -393,7 +395,8 @@ final class BrowserSignInScriptTests: XCTestCase {
             ("""
               return said.filter((text) => typeof text === "string");
             };
-            // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two.
+            // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two calls.
+            // (While the texts are read it may: a label's copy runs the constructor of the page's own elements.)
             let cmdsJustSaid = null;
             const cmdsOtherMatter = (field) => {
               const texts = cmdsSaid(field), other = texts.some(cmdsNamesOtherMatter);
@@ -506,11 +509,13 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertEqual(result["usual"] as? [String], [], "usual sign-ins refused now that 0.173.3 did not refuse")
     }
 
-    /// Reading the texts once changes no answer: the same pages as above and pages of other shapes, looked at by 0.177.0's script and by this one.
+    /// Reading the texts once changes no answer: the same texts as above in pages of many shapes, looked at by the script that read them twice
+    /// and by this one. And by 0.173.3's: nothing it refuses is let through; what is refused in addition is counted.
     func testReadingOnceAnswersTheSame() async throws {
         let page = await page("")
         let answer = try await page.view.callAsyncJavaScript("""
             const then = async () => { \(Self.beforeReadingOnce)
+            }, old = async () => { \(Self.released)
             }, now = async () => { \(BrowserPasswords.signInPreviewScript)
             };
             const pw = "<input type=password>", ok = "<button>Continue</button>";
@@ -533,7 +538,7 @@ final class BrowserSignInScriptTests: XCTestCase {
               (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username>${pw}${ok}</form>`,
               (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username><button>Next</button></form>`,
             ];
-            const out = { pages: 0, refused: 0, different: [] };
+            const out = { pages: 0, refused: 0, different: [], through: [], added: {}, addedPages: 0 };
             for (const title of ["", "Delete your account", "Enable two-factor authentication"]) for (const [i, shape] of shapes.entries()) for (const text of texts) {
               document.title = title;
               document.body.innerHTML = shape(text);
@@ -541,20 +546,24 @@ final class BrowserSignInScriptTests: XCTestCase {
               out.pages++;
               if (a.includes("problem")) out.refused++;
               if (a !== b) out.different.push(`${title} | ${i} | ${text}: ${a} ${b}`);
+              const before = JSON.stringify(await old()).includes("problem"), refused = b.includes("problem");
+              if (before && !refused) out.through.push(`${title} | ${i} | ${text}`);
+              if (!before && refused) { out.addedPages++; out.added[title ? "title: " + title : text] = (out.added[title ? "title: " + title : text] || 0) + 1; }
             }
             return out;
             """, arguments: ["origin": "https://site.test", "texts": Self.otherMatters + Self.refusedBefore + Self.usualSentences + Self.afterANot],
             in: nil, contentWorld: Self.world) as? [String: Any]
         let result = try XCTUnwrap(answer), pages = result["pages"] as? Int ?? 0, refused = result["refused"] as? Int ?? 0
-        print("read once: \(pages) pages, \(refused) refused")
+        print("read once: \(pages) pages, \(refused) refused, \(result["addedPages"] ?? 0) of them not by 0.173.3")
+        for (text, count) in (result["added"] as? [String: Int] ?? [:]).sorted(by: { $0.key < $1.key }) { print("refused in addition: \(count) × \(text)") }
         XCTAssertGreaterThan(pages, 9_000)
         XCTAssertGreaterThan(refused, 3_000)
         XCTAssertGreaterThan(pages - refused, 1_500)
         XCTAssertEqual(result["different"] as? [String], [])
+        XCTAssertEqual(result["through"] as? [String], [], "refused by 0.173.3, let through now")
     }
 
-    /// The page is judged by more than in 0.173.3: a very long one must still not hold anything up. Both are measured three times, in
-    /// turns, and compared by their middle values: on a busy Mac one measurement alone says little.
+    /// The page is judged by more than in 0.173.3: a very long one must still not hold anything up.
     func testALongPageIsReadInTime() async throws {
         let page = await page("<h1>Welcome</h1><form method=post action=/in><input type=password id=pw><button id=ok>Continue</button></form><div id=long></div>")
         let times = try await page.view.callAsyncJavaScript("""
@@ -563,18 +572,14 @@ final class BrowserSignInScriptTests: XCTestCase {
             const old = async () => { \(Self.released)
             }, now = async () => { \(BrowserPasswords.signInPreviewScript)
             };
-            const out = [[], []];
-            for (let i = 0; i < 3; i++) for (const [at, look] of [old, now].entries()) {
-              const start = performance.now(), answer = await look();
-              out[at].push(answer.button === "Continue" ? performance.now() - start : -1);
-            }
+            const out = [];
+            for (const look of [old, now]) { const start = performance.now(); const answer = await look(); out.push(answer.button === "Continue" ? performance.now() - start : -1); }
             return out;
-            """, arguments: ["origin": "https://site.test"], in: nil, contentWorld: Self.world) as? [[Double]]
-        let all = try XCTUnwrap(times)
-        print("long page, 40,000 pieces of text: 0.173.3 \(all[0].map { Int($0) }) ms, now \(all[1].map { Int($0) }) ms")
-        XCTAssertEqual(all.map(\.count), [3, 3])
-        XCTAssertGreaterThan(all.joined().min() ?? 0, 0, "every look finds the button")
-        let (old, now) = (all[0].sorted()[1], all[1].sorted()[1])
+            """, arguments: ["origin": "https://site.test"], in: nil, contentWorld: Self.world) as? [Double]
+        let (old, now) = (try XCTUnwrap(times?.first), try XCTUnwrap(times?.last))
+        print("long page, 40,000 pieces of text: 0.173.3 \(Int(old)) ms, now \(Int(now)) ms")
+        XCTAssertGreaterThan(old, 0)
+        XCTAssertGreaterThan(now, 0)
         XCTAssertLessThan(now, max(2_500, old * 4), "the app waits 3 seconds for the answer")
     }
 

@@ -158,7 +158,8 @@ public enum BrowserPasswords {
           }
           return said.filter((text) => typeof text === "string");
         };
-        // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two.
+        // The texts of the last look, for `cmdsMoreMatter` right after it: nothing of the page runs between the two calls.
+        // (While the texts are read it may: a label's copy runs the constructor of the page's own elements.)
         let cmdsJustSaid = null;
         const cmdsOtherMatter = (field) => {
           const texts = cmdsSaid(field), other = texts.some(cmdsNamesOtherMatter);
