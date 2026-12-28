@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.179.1] - 2026-12-29
+Mac only; no iPhone/iPad release.
+
+### Fixed
+
+- Schedules and the queue (#1395): a long text for Claude Code with exactly one line break is now sent. Claude Code shows it
+  shortened, as "+1 line", which cmds took for something you typed, so the text stayed in the input box. When cmds does not
+  press Return because the input box changed or someone typed there, the schedule's reason now also says that what cmds pasted
+  may still be in the box.
+- A question that cmds shows while its window is closed or hidden no longer makes agents and the `cmds` command wait until you
+  answer it (#1398). One example is the question whether to turn off Keep Awake With Lid Closed when the Mac goes on battery.
+
 ## [0.179.0] - 2026-12-29
 Mac only; no iPhone/iPad release.
 

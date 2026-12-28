@@ -65,7 +65,7 @@ enum WorktreeSheet {
 
     /// As a sheet on `window`, or app-modal without one.
     static func present(_ alert: NSAlert, in window: NSWindow?, then handle: @escaping (NSApplication.ModalResponse) -> Void) {
-        if let window, window.attachedSheet == nil { alert.beginSheetModal(for: window, completionHandler: handle) } else { handle(alert.runModal()) }
+        if let window, window.attachedSheet == nil { alert.beginSheetModal(for: window, completionHandler: handle) } else { alert.ask(then: handle) }
     }
 
     static func inform(_ message: String, _ text: String, in window: NSWindow?) {
