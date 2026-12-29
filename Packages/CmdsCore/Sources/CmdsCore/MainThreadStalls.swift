@@ -175,8 +175,8 @@ public enum MainThreadStalls {
         }
     }
 
-    /// Requests about panes were most of the named stalls recorded on a busy Mac (#1155), so each has its own name. One that is not in
-    /// this list is only `api.pane`.
+    /// Requests about panes were most of the named stalls recorded on a busy Mac (#1155), so each has its own name: the `pane.`
+    /// methods of `APIServer`. One that is not in this list is only `api.pane`.
     private static func paneWork(_ method: String) -> StaticString {
         switch method {
         case "pane.close": "api.pane.close"
