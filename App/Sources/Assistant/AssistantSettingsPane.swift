@@ -452,6 +452,9 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         guard !new.isEmpty else { return }
         if NvidiaSpeech.voiceName(fromSetting: voicePopup.lastItem?.representedObject as? String) == nil { voicePopup.menu?.addItem(.separator()) }
         for name in new { addNvidiaVoice(name) }
+        // The chosen voice may be one of them: the closed button must not say System Voice while NVIDIA speaks.
+        let chosen = settings.assistantVoice.map { voicePopup.indexOfItem(withRepresentedObject: $0) } ?? -1
+        if chosen >= 0 { voicePopup.selectItem(at: chosen) }
     }
 
     /// NVIDIA's voices for `language`: as the service listed them, else the known ones.
@@ -508,7 +511,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             guard case .success(let voices) = result, !voices.isEmpty else { return }
             Self.nvidiaVoices = voices
             // An open list is not rebuilt under the pointer: the new voices come at its end, the order at the next refresh.
-            if self.voiceMenuOpen { self.appendNvidiaVoices() } else { self.refresh() }
+            if self.voiceMenuOpen { self.appendNvidiaVoices() }
+            self.refresh()
         }
     }
 

@@ -355,7 +355,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   has `request`, `voiceActive`, `followUpSeconds`, `claudeWorking`; `card: true` reads out the card that waits, so a
   plain "はい" / "no" answers it while it speaks and a card that says "yes" ignores a "yes"), `problem {text?}` shows a problem as if the
   microphone had failed (none clears it; Settings › Assistant's orange row comes and goes while Settings is open, the
-  window growing and shrinking with it; `debug.show_settings` returns the window's `frame`), `key {key: confirm|cancel}`
+  window growing and shrinking with it; `debug.show_settings` returns the window's `frame`; its `nvidia: type:KEY|open|close|ask|confirm`
+  types a key, opens or closes the Voice list, clicks Remove Key… or answers it, and `nvidia` in the reply has `note`, `removable` and
+  `voices`; use a made-up key, `log stream --level info` shows "request to HOST" for each request, #1413), `key {key: confirm|cancel}`
   / `click {button: …}` answer the card, `state` returns the phase, transcript, answer, pending action and the HUD's
   texts, `snapshot: true` the HUD drawn off screen (or `screencapture -l <window>`). The waiting orb: `state.orb`
   (`visible`, `look` standingBy / hearing / attention / paused, `frame`, `window`, `size`, `saved`, `hearing`;

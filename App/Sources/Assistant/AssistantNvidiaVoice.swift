@@ -95,7 +95,8 @@ final class AssistantNvidiaVoice {
                     part.audio = self.buffer(samples)
                     if part.audio == nil { part.failed = true }
                 case .failure(let error):
-                    Self.lastError = error.description
+                    // Without a key it is no problem to show: the person removed it (#1413).
+                    if NvidiaKey.isPresent { Self.lastError = error.description }
                     nvidiaLog.error("NVIDIA voice failed: \(error.description, privacy: .public)")
                     part.failed = true
                 }
