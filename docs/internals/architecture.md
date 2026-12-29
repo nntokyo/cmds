@@ -336,8 +336,9 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   of all panes (`CmdsCore/AgentSessionHistory.swift`, `AppController+AgentHistory.swift`). The main thread only takes a copy;
   `CmdsCore/SaveQueue` encodes and writes these two and the turn log, one at a time (#1362): only the newest content, a failed
   write again with the next save, and at quit cmds waits for it. Content that did not change is not written; `session.json` then
-  only gets a new date, which says until when cmds ran. Pane and workspace ids are not persisted; they are reassigned on launch.
-  Terminal contents and running processes are not restored. **Export/import** (`AppController+Transfer.swift`,
+  only gets a new date, which says until when cmds ran. The turn log is written whole, so at most every five minutes
+  (`AgentTurnLogSpacing`, #1279), when cmds quits and when the list is cleared. Pane and workspace ids are not persisted;
+  they are reassigned on launch. Terminal contents and running processes are not restored. **Export/import** (`AppController+Transfer.swift`,
   `CmdsCore/WorkspaceTransfer.swift`) writes the same information as a portable bundle
   ([reference/cli.md](../reference/cli.md#moving-workspaces-to-another-cmds)).
 

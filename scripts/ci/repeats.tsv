@@ -94,7 +94,7 @@ App/Sources/Video/VideoJobs.swift	1	bounded: looks every 0.25 s until the job en
 App/Sources/Video/VideoRenderer.swift	2	5 ms wait for the GIF writer until it fails; 0.3 s progress until the export ends
 App/Sources/Workspace/AppController+AccountSwitch.swift	1	table: account switch; the timer ends with the last switch
 App/Sources/Workspace/AppController+AgentSessions.swift	2	table: requested resume, resume that was typed; one look of each pending at a time
-App/Sources/Workspace/AppController+AgentTurns.swift	1	20 s timer while an agent turn is open; ends itself
+App/Sources/Workspace/AppController+AgentTurns.swift	1	20 s timer while an agent turn is open or the log waits for its write (about 5 min); ends itself
 App/Sources/Workspace/AppController+Agents.swift	1	one shot, one pending: usage labels drawn 0.25 s after a report
 App/Sources/Workspace/AppController+PointAtElement.swift	2	one shots: Return 0.4 s after the text; the "done" notice after 0.3 s
 App/Sources/Workspace/AppController+PromptOptions.swift	1	bounded: up to 7 looks, 0.15 s apart, for the cursor on the option; then Return
