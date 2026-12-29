@@ -10,8 +10,9 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 
 | Path | Contents |
 |---|---|
-| `Packages/CmdsCore` | SwiftPM package shared by the macOS app, the CLI and iOS: RPC wire types, snapshot models, sync protocol, the split tree and its pane frames (`SplitTree`, `SplitLayout`), agent usage parsing, preview renderers, keep-awake logic, workspace export bundles. Also the `cmds` CLI executable (`Sources/cmds-cli`) and the unit tests (`CmdsCoreTests`, `CmdsCLITests`, `CmdsPasteboardTests`). |
+| `Packages/CmdsCore` | SwiftPM package shared by the macOS app, the CLI and iOS: RPC wire types, snapshot models, sync protocol, the split tree and its pane frames (`SplitTree`, `SplitLayout`), agent usage parsing, preview renderers, keep-awake logic, workspace export bundles. Also the `cmds` CLI executable (`Sources/cmds-cli`) and the unit tests (`CmdsCoreTests`, `CmdsCLITests`, `CmdsPasteboardTests`, `CmdsAppKitTests`). |
 | `Packages/CmdsCore/Sources/CmdsPasteboard` | What a pasteboard offers, by its types only, for Paste in the menus. Apart from CmdsCore because it needs AppKit: only the Mac app links it, not the CLI. |
+| `Packages/CmdsCore/Sources/CmdsAppKit` | Rules about views that a test can check in a window that is never shown: `EditedField`, the field that is typed in while the layout is built again. Apart from CmdsCore for the same reason. |
 | `Packages/CmdsSSH` | SSH client for the companion's remote access (swift-nio-ssh); only the iOS app links it, so the Mac app and CLI do not pull in SwiftNIO. `Scripts/test-relay-sshd.sh` runs a throwaway sshd for its tests. |
 | `App/Sources/App` | App delegate, main window, language menu (`AppLanguage`), keep-awake (`KeepAwake.swift`), settings (`AppSettings`: UserDefaults, own suite for isolated instances; `SettingsWindowController`; the terminal font is a Ghostty config override loaded from a temporary file and pushed with `ghostty_app_update_config`), localized texts for core errors. |
 | `App/Sources/Terminal` | `TerminalSurface.swift` (contract) + `Ghostty/` (libghostty implementation, plus a standalone debug harness). |
@@ -210,6 +211,16 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   for the screenshot (#169) and responsive-view (#170) work too. Settings are `BrowserEmulation`, saved in
   session.json (`browser.emulation`) and export bundles (`emulation`), both optional keys. The iPhone is not told
   (no sync protocol change): it keeps loading the pane's URL at its own size.
+- **Find in Project** (#1368): `CmdsCore/Files/ProjectSearch.swift` reads the names of a repository's files once for each opening of the
+  panel (`git ls-files`), keeps by bytes those that have the letters, and only the likeliest 1,000 go through `FuzzyMatch`; lines come from
+  `git grep`, read up to 2 MB; a file whose long lines fill that is listed, and the search goes on without it. Settings in a folder's `.git`
+  start no program (`core.fsmonitor`, a partial clone's fetch) and do not move the search to a folder without a repository (`core.worktree`).
+  `Shortcuts/ProjectFinder.swift` runs both off the main thread; the next text stops git. The panel is `CommandPalette`'s: Return before the
+  results of the text are there waits for them.
+- **Run Check** (#1369): `CmdsCore/CheckRun.swift` has the rules and the states, `Workspace/AppController+Check.swift` the pane, the editor and the
+  result. The command is typed by the pane queue (`PaneQueue`, source `check-command`, 20 s at most), so an agent, a half-typed line or a
+  running program holds it. It is saved in session.json (`checkCommand`, `checkPaneTag`), is not in export bundles, and has no API method
+  but the Debug build's `debug.check`: `CheckRunTests.testOnlyTheAppSetsTheCommand` fails when another file uses it.
 - **Browser address input, load failures and find** (#338): `CmdsCore/BrowserAddress.swift` turns address-bar text
   into a URL (`BrowserAddress.url(fromUserInput:)`: file paths, kept schemes, http for local hosts, https for names
   with a plausible top-level domain, else a search; nil = an RPC error) and gives the English reasons of
@@ -219,8 +230,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   page starts loading). After a crash the page is loaded once more, not twice within 60 s nor more than 3 times in a row (`CrashReloads`, one record per
   web view: the pane's, the other frames of a responsive view, pop-ups); server-trust challenges get WebKit's default handling unless the host:port is in
   `BrowserPageDelegate.trustedHosts` (Continue Anyway, memory only); Basic / Digest challenges get a sign-in sheet
-  (`URLCredential` `.forSession`). `Browser/BrowserPane+Find.swift`: ⌘F reuses `TerminalFindBar` (no regex toggle)
-  over the viewport and `WKWebView.find(_:configuration:)`; `browser.find` is the same search without the bar.
+  (`URLCredential` `.forSession`). `Browser/PageFind.swift`: ⌘F reuses `TerminalFindBar` (no regex toggle)
+  over the page and `WKWebView.find(_:configuration:)`, in preview panes too (#1367); `browser.find` is the same search without the bar.
 - **Files pane** (`PaneKind.files`, `PaneInfo.workingDirectory` = the folder; [guide](../guide/files.md)): the
   folder is read on a background queue (`FileEntry` per item, sorted by `FileSorting`) and watched with the same
   vnode `FileWatcher` as preview panes (re-listed at most every 0.5 s). Git states come from
@@ -276,7 +287,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   surface still out of a window at the next
   main-thread turn, and a new one never put in a window, is reported occluded, so libghostty frees its swap chain; on
   becoming visible its `layout()` draws its last cells at once (unless the font, config, scale or appearance changed
-  meanwhile; at most 4 surfaces or about 12 ms per turn) (#1171). Terminal panes in no window are sized for where they
+  meanwhile; at most 4 surfaces or about 12 ms per turn; none at a load average of 25 or more per core, nor for 60 s after a
+  draw of 0.1 s or more: those are empty until libghostty's own frame, `CmdsCore/SyncDrawBudget.swift`, #1155) (#1171). Terminal panes in no window are sized for where they
   will show (`sizeOffscreenPanes`, `CmdsCore/SplitLayout.swift`, #1175): a workspace without a tile gets its
   single-view layout, a tile's background tabs the size of their shown tab; tiled workspaces without a tile on screen
   (one tile zoomed, beyond the grid's limit) are left as they are. Every render asks for a pass; one that finds the same
@@ -317,12 +329,15 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   is answered: by a key, by `personTyped` (the phone, the menu bar, a chat view), or when the agent goes on or ends. The workspace row in the sidebar shows a dot + the latest notification text.
 - Every terminal gets env `CMDS_SOCKET_PATH`, `CMDS_WORKSPACE_ID`, `CMDS_PANE_ID` so the CLI targets its own pane by
   default ([reference/environment.md](../reference/environment.md)).
-- **Session restore** (`Workspace/SessionStore.swift`): `session.json` in the support directory keeps the workspaces
-  with their split layout, per-pane cwd / URL / preview file / SSH host and remote cwd, the focused pane and the
-  remembered agent sessions; tab groups are saved as even columns in `layout` (so older versions read the panes side by
-  side) plus `tabGroups` (pane indices and the shown one), which `SplitNode.stacking` turns back into groups; `agent-history.json` next to it the recent agent sessions of all panes
-  (`CmdsCore/AgentSessionHistory.swift`, `AppController+AgentHistory.swift`). Pane and workspace ids are not persisted; they are reassigned on launch. Terminal
-  contents and running processes are not restored. **Export/import** (`AppController+Transfer.swift`,
+- **Session restore** (`Workspace/SessionStore.swift`): `session.json` in the support directory keeps the workspaces with their
+  split layout, per-pane cwd / URL / preview file / SSH host and remote cwd, the focused pane and the remembered agent sessions;
+  tab groups are saved as even columns in `layout` (so older versions read the panes side by side) plus `tabGroups` (pane indices
+  and the shown one), which `SplitNode.stacking` turns back into groups; `agent-history.json` next to it the recent agent sessions
+  of all panes (`CmdsCore/AgentSessionHistory.swift`, `AppController+AgentHistory.swift`). The main thread only takes a copy;
+  `CmdsCore/SaveQueue` encodes and writes these two and the turn log, one at a time (#1362): only the newest content, a failed
+  write again with the next save, and at quit cmds waits for it. Content that did not change is not written; `session.json` then
+  only gets a new date, which says until when cmds ran. Pane and workspace ids are not persisted; they are reassigned on launch.
+  Terminal contents and running processes are not restored. **Export/import** (`AppController+Transfer.swift`,
   `CmdsCore/WorkspaceTransfer.swift`) writes the same information as a portable bundle
   ([reference/cli.md](../reference/cli.md#moving-workspaces-to-another-cmds)).
 
@@ -889,6 +904,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Reload after a web process ended (`CrashReloads`) | the crash callback, for each web view on its own | once in 60 s, 3 in a row, then a notice (a responsive frame: its label; a pop-up stays blank) | Reload on the notice, an address opened, or an hour since the last reload |
 | Looking for the form an agent wants to sign in with (`BrowserPane.signInButton`, #1348) | an agent's `browser_sign_in`, before the person is asked; it only reads the page | a look every 0.3 s until the form and its button are there, 1.5 s for a form without a button, 5 s in all; then the agent is told why not | the agent's next call |
 | Waiting for the load a sent form asks for (`BrowserPane.agentSignIn`) | a sign-in a person allowed, once its form was sent | once, 0.05 s | as below: one sign-in per pane |
+| cmds' own page that answers "Confirm your password" (`StandingSignInPage`, #1342) | an agent's or a script's request that an entry of `StandingSignIns` covers, or the person's Confirm Password Without Asking… (which only looks) | a look every 0.2 s: 12 s for the form, 45 s with what follows the sending (the allowed address is opened anew, 3 times at most, to see that it stopped asking); one per account, a second request is refused | noted as tried before the password is filled in. One try that does not get through, or three in a row of which it is not known, stops the entry until a person resumes it; at most one in 10 minutes per account, in an hour when it is not known whether the last one got through (`StandingSignIn.entry`), and a page that was only looked at is not opened again for 15 s |
 | Looking whether a password an agent's sign-in filled in is gone (`BrowserPasswords.clearPassword`, #1343) | a sign-in a person allowed; one per pane, a second is refused | the page moved on, or the field was gone for 3 s; after 10 s the field is emptied. The script's own watch for a form drawn again ends after 60 s, 20 times, the person's next key or with the page | the next sign-in a person allows |
 | Windows, panes and tabs a page opens, and links it follows to other apps (`PageWindowGuard`) | the page asks for one; the one opened may ask again when it loads | 10 in a row, counted for a page and everything opened from it, then a notice and a console line | a click or key in one of these pages, an address typed, or an agent's `browser.click`, `browser.upload` or `browser.navigate` |
 | Assistant's microphone (`AssistantListening.Restarts`) | the audio engine stopped as its device changed, or another microphone chosen; the start may change it again | 5 in 10 s, 10 in a row less than a minute apart; the assistant then pauses, Settings › Assistant says why | a new start (Resume), or a minute without a stop |

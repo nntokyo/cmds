@@ -76,10 +76,14 @@ public struct VTCell: Equatable, Sendable {
 
 /// A row: its cells and whether it continues on the next row (a soft wrap).
 public struct VTRow: Equatable, Sendable {
-    public var cells: [VTCell] { didSet { used = cells.count } }
+    public var cells: [VTCell] { didSet { (used, isPlain) = (cells.count, false) } }
     /// The cells from here on are `VTCell.blank`: most rows are short, and scrolling need not look at the rest. Whoever
     /// writes cells and knows better sets it afterwards (`write`, `clear`).
     private(set) var used: Int
+    /// The cells before `used` are known to share their attributes and to hold one byte in one column each: the row was made
+    /// or cleared and then only written to in ASCII and in one style, as most output is. The history then need not look at
+    /// them (`VTPackedRow`). Not kept for other text: comparing each cell as it is written cost as much as it saved.
+    private(set) var isPlain = false
     public var wrapped = false
     /// The last cell is empty because the wide character that begins the next row had no room in it (a spacer head).
     var hasEdge = false
@@ -92,12 +96,13 @@ public struct VTRow: Equatable, Sendable {
         blank.style.background = style.background
         cells = Array(repeating: blank, count: columns)
         used = style.background == .default ? 0 : columns
+        isPlain = true // Also with a background: all cells are the same.
     }
     init(cells: [VTCell], used: Int, wrapped: Bool, hasEdge: Bool, continues: Bool, prompt: VTRowPrompt) {
         (self.cells, self.used, self.wrapped, self.hasEdge) = (cells, used, wrapped, hasEdge)
         (self.continues, self.prompt) = (continues, prompt)
     }
-    /// All but `used`, which only says where to look, and `continues`, which only a resize reads.
+    /// All but `used` and `isPlain`, which only say where to look, and `continues`, which only a resize reads.
     public static func == (a: VTRow, b: VTRow) -> Bool {
         a.wrapped == b.wrapped && a.hasEdge == b.hasEdge && a.prompt == b.prompt && a.cells == b.cells
     }
@@ -109,6 +114,7 @@ public struct VTRow: Equatable, Sendable {
             blanks.withUnsafeBufferPointer { _ = cells.update(fromContentsOf: UnsafeBufferPointer(rebasing: $0[..<count])) }
         }
         (used, wrapped, hasEdge) = (areDefault ? 0 : cells.count, false, false)
+        isPlain = true // Also with a background: all cells are the same.
         (continues, prompt) = (false, .none)
     }
     /// One cell, without giving up what is known of the cells after it.
@@ -120,6 +126,9 @@ public struct VTRow: Equatable, Sendable {
     /// `text` from `start` on, each character in a copy of `cell`.
     mutating func write(_ text: UnsafeBufferPointer<UInt8>, at start: Int, as cell: VTCell) {
         let end = max(used, start + text.count)
+        // A row without any text yet takes the attributes of this one, but for the blanks left before it.
+        let staysPlain = isPlain && cell.width == 1 && (start <= used || cell.sharesAttributes(with: .blank))
+            && (used == 0 || cell.sharesAttributes(with: cells[0]))
         cells.withUnsafeMutableBufferPointer { cells in
             var cell = cell
             for i in 0..<text.count {
@@ -127,7 +136,7 @@ public struct VTRow: Equatable, Sendable {
                 cells[start + i] = cell
             }
         }
-        used = end
+        (used, isPlain) = (end, staysPlain)
     }
     /// The same for characters of two columns and three bytes: each in a copy of `head` with an empty tail after it.
     mutating func writeWide(_ text: UnsafeBufferPointer<UInt8>, at start: Int, as head: VTCell) {

@@ -13,8 +13,8 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     DEVELOPMENT_LANGUAGE: en
-    MARKETING_VERSION: "0.179.1"
-    CURRENT_PROJECT_VERSION: "224"
+    MARKETING_VERSION: "0.180.0"
+    CURRENT_PROJECT_VERSION: "225"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 packages:
@@ -66,6 +66,8 @@ targets:
       - package: CmdsCore
       - package: CmdsCore
         product: CmdsPasteboard
+      - package: CmdsCore
+        product: CmdsAppKit
       - package: Sparkle
       # The `cmds` CLI ships at cmds.app/Contents/Resources/bin/cmds (PATH of spawned terminals, "Install Command Line Tool…").
       - target: cmds-cli

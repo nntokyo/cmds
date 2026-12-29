@@ -870,6 +870,7 @@ extension CLI {
         browserResponsiveCommand,
         browserWatchCommand,
         browserProfileCommand,
+        browserSignInCommand,
         browserFindCommand,
         consoleCommand, treeCommand, clickCommand, fillCommand, uploadCommand, waitForCommand, pointCommand, networkCommand, sourceCommand, seoCommand,
     ] + harnessCommands + groupCommands + [

@@ -7,6 +7,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.180.0] - 2026-12-29
+Mac only; no iPhone/iPad release.
+
+### Added
+
+- Browser: for a page that asks for your password again ("Confirm your password"), you can allow cmds once to answer it without asking you
+  each time (#1342): one address, account and login profile, for the workspaces named in the question. It is off until you allow a page with Touch ID or your Mac's password (key
+  button › Confirm Password Without Asking…). Agents of these workspaces, and programs that can control cmds, then get past that page without you, and on to the payments or settings behind it; cmds never gives them the password. It stops after one try that does not get through. When it
+  cannot tell, it sends the password again the next time it is asked, an hour later at the earliest, and stops after three such tries in a row, counting the
+  first. It needs a login profile of its own and does not work for Amazon and Google. Settings › Browser › Password Confirmations Without Asking…
+  lists the pages, to take each back; what a site has already let through stays open until it asks again. New command: `cmds browser sign-in`.
+- Edit › Find › Find in Project (⌥⇧⌘F): the files of the pane's git repository by name, and the lines that contain a text. Return
+  shows the file at that line in a preview (#1368).
+- Workspace › Run Check (⌃⌘R) runs one command you set for the workspace, such as its tests, in a tab of its own. The tab and the sidebar
+  show whether it passed or failed (#1369).
+- Previews: a diff of more than one file starts with a list of the files and their added and removed lines, which leads to each file.
+  ⌘F searches Markdown, diffs, text and issues in a preview pane (#1367).
+
+### Changed
+
+- While cmds signs in for an agent, some dialogs of the page are shown without their text, and some windows that the page opens are closed (#1342).
+
+### Fixed
+
+- Leftover Processes in the sidebar's footer: after it was opened once, cmds went on building its list anew at every scan until it was quit. Now only while it is
+  open, and Stop buttons stay as they are when the memory of a process changes and the order of the list does not (#1155).
+- On a very busy Mac, showing a terminal again no longer waits for its picture (#1155); that once held up all of cmds for 17 seconds.
+  The terminal may be empty for a moment instead, until its picture is ready.
+- When it quits, cmds no longer asks Xcode for the running simulators if it started none, which took 0.5 to 3.6 seconds at the quits we measured, and no
+  longer changes the closed Dashboard (#1155). On a very busy Mac quitting can still take long.
+- Browser: while you type in a field of a browser pane, such as the address field or Find in Page, or in the find field of a preview, the keyboard stays there when
+  the layout changes, for example when an agent opens a pane beside it, or when you go to another tab and back (#1374). The rest
+  of the letters went to the page.
+- Send Feedback: when GitHub refuses what the GitHub CLI sends, for example because its token may not create issues, the window
+  offers **Continue in Browser** (#1375).
+- cmds writes its session, the recent agent sessions and the turn log in the background, so a slow or full disk does not hold up
+  typing (#1362). A write that failed is tried again, and a file that did not change is not written again.
+
 ## [0.179.1] - 2026-12-29
 Mac only; no iPhone/iPad release.
 

@@ -170,6 +170,35 @@ extension CLI {
         print(BrowserWatch.summary(result))
     }
 
+    /// `cmds browser sign-in` (#1342): `browser.sign_in` for scripts, also outside cmds' terminals.
+    static let browserSignInCommand = Command(
+        name: "browser sign-in",
+        usage: "browser sign-in [--pane P]",
+        summary: "Sign in, or confirm the password, in a browser pane with the user's saved password.",
+        details: """
+            For a page that asks for the password again, where the user allowed it once (Confirm Password Without Asking… in the pane's
+            key button): cmds confirms it on a page of its own; load the pane again afterwards. Otherwise the user is asked,
+            which works only in a browser pane that was opened from this terminal. The password is never printed. Exit 1
+            says why not, or that a person is needed; do not try again then.
+            \(browserPaneNote)
+            """,
+        options: ["pane"]
+    ) { ctx in
+        try ctx.args.expectPositionals(0...0, usage: "cmds browser sign-in [--pane P]")
+        let opener = ProcessInfo.processInfo.environment["CMDS_PANE_ID"].flatMap { $0.isEmpty ? nil : JSONValue.string($0) }
+        let result = try callNewMethod(ctx, "browser.sign_in", browserTarget(ctx).merging(["openedBy": opener]) { $1 },
+                                       unsupported: "this cmds app cannot sign in with saved passwords; update cmds", timeout: MCPServer.signInTimeout)
+        if ctx.json { return ctx.printJSON(result) }
+        let site = result["site"]?.stringValue ?? "the site"
+        switch result["standing"]?.stringValue {
+        case "done": return print("\(site): password sent, and the page the user allowed does not ask any more; load the page again")
+        case "sent": return print("\(site): password sent, but not known whether it got through; load the page again")
+        case "notNeeded": return print("\(site): not needed, the site did not ask; load the page again")
+        default: break
+        }
+        print(result["emptied"]?.boolValue == true ? "\(site): sent, but the page did not move on; look at it" : "\(site): signed in")
+    }
+
     /// Says on stderr that a name made a new profile, so one made by a typing mistake or for a single check is noticed.
     static func noteCreatedProfile(_ result: JSONValue) {
         guard let name = result["createdProfile"]?.stringValue else { return }

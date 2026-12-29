@@ -28,6 +28,7 @@ extension CommandPalette {
         }
         switch action {
         case "open":
+            if params?["project"]?.boolValue == true { presentProjectSearch(controller: controller, over: controller.window) } // Find in Project (#1368): its results come later
             if current == nil { present(controller: controller, over: controller.window) }
         case "close":
             current?.close()

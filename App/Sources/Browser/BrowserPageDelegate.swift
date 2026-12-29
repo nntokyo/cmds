@@ -144,6 +144,17 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// The pop-up whose web view `webView` is, if it is one of this pane's (saved passwords, #508).
     func popup(for webView: WKWebView) -> BrowserPopupWindow? { popups.first { $0.webView === webView } }
 
+    /// Of the page's pop-ups, before an agent's sign-in.
+    var popupAddresses: Set<URL> { popups.reduce(into: []) { $0.formUnion(SignInGuard.addresses(of: $1.webView)) } }
+
+    /// At the end of an agent's sign-in: a pop-up that has the password in its address now, or in its Back and Forward, is closed. A page
+    /// of the same site can write it there without a load cmds could refuse. Whether there was one.
+    func closePopups(holdingPasswordFor signInGuard: SignInGuard, before: Set<URL>) -> Bool {
+        let holding = popups.filter { signInGuard.isPasswordInAddresses(of: $0.webView, before: before) }
+        for popup in holding { popup.close() }
+        return !holding.isEmpty
+    }
+
     /// The pane closes: dialogs answered, pop-ups closed.
     func tearDown() {
         disarmFiles()
@@ -219,7 +230,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
-        let alert = dialog(message: message, frame: frame)
+        let message = withoutPassword(message), alert = dialog(message: message, frame: frame)
         alert.addButton(withTitle: String(localized: "OK"))
         present(alert, for: webView, describing: Self.describe("alert", message)) { [weak self] response in
             self?.noteDialog("alert", message, frame: frame, answer: response.map { $0 == .cancel ? nil : "OK" } ?? nil, closed: response == .cancel, in: webView)
@@ -229,7 +240,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
-        let alert = dialog(message: message, frame: frame)
+        let message = withoutPassword(message), alert = dialog(message: message, frame: frame)
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         present(alert, for: webView, describing: Self.describe("confirm", message)) { [weak self] response in
@@ -240,10 +251,10 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (String?) -> Void) {
-        let alert = dialog(message: prompt, frame: frame)
+        let prompt = withoutPassword(prompt), alert = dialog(message: prompt, frame: frame)
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        let field = NSTextField(string: defaultText ?? "")
+        let field = NSTextField(string: withoutPassword(defaultText ?? ""))
         field.frame = NSRect(origin: .zero, size: Self.promptFieldSize)
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
@@ -252,6 +263,12 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
             self?.noteDialog("prompt", prompt, frame: frame, answer: Self.answer(response), closed: response == .cancel, in: webView)
             completionHandler(response == .alertFirstButtonReturn ? field.stringValue : nil)
         }
+    }
+
+    /// A dialog's words while cmds signs in for an agent.
+    private func withoutPassword(_ text: String) -> String {
+        guard pane?.passwords.signInGuard?.hidden(text) == true else { return text }
+        return String(localized: "(cmds does not show this text: it has the password in it.)", comment: "in place of a page's dialog during an agent's sign-in (#1342)")
     }
 
     /// The dialog in the pane's console (#919): an agent that clicked in a pane that is not on screen learns that the

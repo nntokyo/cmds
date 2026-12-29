@@ -2,92 +2,14 @@ import AppKit
 import WebKit
 import CmdsCore
 
-// Find in page (#338; docs/guide/workspaces-and-panes.md "Browser panes"): ⌘F opens the terminal's find bar
-// (`TerminalFindBar`, without the regular-expression toggle) over the page's top-right corner; WebKit's find selects
-// and scrolls to the match. Return / ⌘G: next (down the page), ⇧Return / ⇧⌘G: previous, Esc closes. Searches wrap.
-// `browser.find` (`cmds browser find`) runs the same search without the bar.
+// Find in page (#338; docs/guide/workspaces-and-panes.md "Browser panes"): ⌘F opens the bar of `PageFind` over the page, the responsive view and a
+// load error's notice. `browser.find` (`cmds browser find`) runs the same search without the bar.
 
 extension BrowserPane {
-    var isFindOpen: Bool { findBar != nil }
+    func openFind() { pageFind.open(in: self, over: viewportHost) }
 
-    /// Shows the find bar (or focuses it again) with its text selected.
-    func openFind() {
-        if findBar == nil {
-            let bar = TerminalFindBar()
-            bar.regexButton.isHidden = true
-            bar.setAccessibilityIdentifier("browser-find-bar")
-            bar.field.setAccessibilityIdentifier("browser-find-field")
-            bar.onChange = { [weak self] in self?.findBarChanged() }
-            bar.onNavigate = { [weak self] next in self?.findBarNavigate(forward: next) }
-            bar.onClose = { [weak self] in self?.closeFind() }
-            bar.onFocus = { [weak self] in self?.onFocus?() }
-            bar.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(bar)  // above the page, the responsive view and a load error's notice
-            NSLayoutConstraint.activate([
-                bar.leadingAnchor.constraint(greaterThanOrEqualTo: viewportHost.leadingAnchor, constant: 8),
-                bar.trailingAnchor.constraint(equalTo: viewportHost.trailingAnchor, constant: -8),
-                bar.topAnchor.constraint(equalTo: viewportHost.topAnchor, constant: 8),
-            ])
-            findBar = bar
-        }
-        guard let bar = findBar else { return }
-        window?.makeFirstResponder(bar.field)
-        bar.field.currentEditor()?.selectAll(nil)
-    }
-
-    /// Esc or the close button: the page takes the keyboard again; the match stays selected.
-    func closeFind() {
-        guard let bar = findBar else { return }
-        let hadKeyboard = bar.fieldHasKeyboard
-        bar.removeFromSuperview()
-        findBar = nil
-        if hadKeyboard { window?.makeFirstResponder(webView) }
-    }
-
-    /// ⌘G / ⇧⌘G and the bar's Return: the next / previous match of the bar's text.
-    func findBarNavigate(forward: Bool) {
-        guard let bar = findBar, !bar.field.stringValue.isEmpty else { return }
-        let text = bar.field.stringValue
-        Task { [weak self] in
-            guard let self else { return }
-            let found = await self.find(text, backwards: !forward, caseSensitive: bar.matchCase)
-            self.showFindResult(found, for: text)
-        }
-    }
-
-    /// The text or Match Case changed: the first match from where the current one starts.
-    private func findBarChanged() {
-        guard let bar = findBar else { return }
-        let text = bar.field.stringValue
-        guard !text.isEmpty else { return showFindResult(true, for: text) }
-        Task { [weak self] in
-            guard let self else { return }
-            // Typing more of a word keeps the match it is on rather than moving past it.
-            _ = try? await self.webView.callAsyncJavaScript(
-                "const s = getSelection(); if (s && s.rangeCount) s.collapseToStart();",
-                arguments: [:], in: nil, contentWorld: .defaultClient)
-            let found = await self.find(text, backwards: false, caseSensitive: bar.matchCase)
-            guard self.findBar?.field.stringValue == text else { return }  // typed on meanwhile
-            self.showFindResult(found, for: text)
-        }
-    }
-
-    private func showFindResult(_ found: Bool, for text: String) {
-        guard let bar = findBar else { return }
-        let notFound = !found && !text.isEmpty
-        bar.countLabel.stringValue = notFound ? String(localized: "Not found") : ""
-        bar.setInvalid(notFound)
-    }
-
-    /// WebKit's find from the current selection: selects and scrolls to the next (or previous) match, wrapping.
     func find(_ text: String, backwards: Bool = false, caseSensitive: Bool = false) async -> Bool {
-        let configuration = WKFindConfiguration()
-        configuration.backwards = backwards
-        configuration.caseSensitive = caseSensitive
-        configuration.wraps = true
-        return await withCheckedContinuation { continuation in
-            webView.find(text, configuration: configuration) { result in continuation.resume(returning: result.matchFound) }
-        }
+        await pageFind.find(text, backwards: backwards, caseSensitive: caseSensitive)
     }
 }
 
@@ -99,20 +21,46 @@ extension BrowserPane {
         switch action {
         case "open":
             openFind()
-            if let text, let bar = findBar {
+            if let text, let bar = pageFind.bar {
                 bar.field.stringValue = text
-                findBarChanged()
+                pageFind.changed()
             }
-        case "next": findBarNavigate(forward: true)
-        case "previous": findBarNavigate(forward: false)
-        case "close": closeFind()
+        case "next": pageFind.navigate(forward: true)
+        case "previous": pageFind.navigate(forward: false)
+        case "close": pageFind.close()
         default: break
         }
     }
 
+    /// `debug.browser`: `editField` `address`, `find` (opens it) or `page` gets the keyboard, a field with `editText` and the
+    /// selection `editLocation`, `editLength` (#1374).
+    func debugEdit(_ name: String?, text: String, selection: NSRange) {
+        switch name {
+        case "address": focusAddressBar()
+        case "find": openFind()
+        case "page": window?.makeFirstResponder(webView)
+        default: return
+        }
+        guard name != "page", let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
+        editor.string = text
+        editor.didChangeText()
+        let length = (text as NSString).length, start = min(max(0, selection.location), length)
+        editor.setSelectedRange(NSRange(location: start, length: min(max(0, selection.length), length - start)))
+    }
+
+    /// `debug.browser`: the field of this pane that has the keyboard (nil: none).
+    var debugEditedField: JSONValue {
+        guard let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView,
+              field.isDescendant(of: self) else { return .null }
+        let selection = editor.selectedRange()
+        let name = field === pageFind.bar?.field ? "find" : field === addressField ? "address" : "other"
+        return .object(["name": .string(name), "text": .string(editor.string),
+                        "location": .number(Double(selection.location)), "length": .number(Double(selection.length))])
+    }
+
     /// `debug.browser`: the find bar's text and what it shows (nil: closed).
     var debugFind: JSONValue {
-        guard let bar = findBar else { return .null }
+        guard let bar = pageFind.bar else { return .null }
         return .object(["text": .string(bar.field.stringValue), "status": .string(bar.countLabel.stringValue),
                         "keyboard": .bool(bar.fieldHasKeyboard)])
     }

@@ -259,6 +259,20 @@ then open in a browser beside them. At most 8 commands and 4 pages.
 - From scripts and agents, `cmds project show` prints the file and whether it is confirmed, and `cmds project run` runs
   it only once you have confirmed it in the app, so nothing runs that nobody saw.
 
+## Run the tests again
+
+**Workspace › Run Check** (⌃⌘R) runs one command of the workspace, such as `npm test`, without looking for its terminal (#1369):
+
+- The first time it asks for the command; **Workspace › Check Command…** changes it. Only you can set it, in the app: cmds never reads it
+  from the repository, and no `cmds` command, API method or MCP tool sets or starts it.
+- It runs in a tab of its own, opened beside the pane you are in and used again the next time; the keyboard stays where it is. A `cd` you
+  type there holds for the next run.
+- cmds types it only at an empty prompt. While the last run goes on, the menu item is off. When something else runs in the tab, or
+  you have typed half a line there, cmds waits 20 seconds and then says **Check not run**.
+- The tab shows a mark for running, passed and failed. The sidebar keeps the result under the workspace until the next run, or until
+  something newer happens there; a question of an agent always goes first. Closing the tab clears the result.
+- Not in a workspace whose terminal is on an SSH host. It needs the shell integration (zsh, bash, fish), as `cmds queue add --shell` does.
+
 ## Workspace environment variables
 
 **Workspace › Environment Variables…** sets variables for the terminals opened in the workspace from then on (already
@@ -302,6 +316,15 @@ scrollback and the screen; the count shows the selected hit and the total (`3/12
   with their workspace and pane, in the command palette's panel.
 - Return (or a double click) shows that pane and opens its find bar with the text.
 - Only from the menu: no API, CLI or MCP tool reads other panes this way.
+
+**Edit › Find › Find in Project…** (⌥⇧⌘F) finds a file whose path is not on the screen (#1368), in the git repository of the folder the
+pane is in:
+- Files by name come first. As in the [command palette](#command-palette), the letters need not be adjacent (`cmdpal` finds
+  `CommandPalette.swift`). A path in the project (`App/main.swift`) works too.
+- Then the lines that contain the text, from two letters on. It is text, not a pattern; capital letters count only when you type one.
+- New files are included, files that git ignores are not. At most 50 files, 200 lines and 10 lines of each file are listed.
+- Return (or a double click) shows the file in the workspace's preview pane, at the line.
+- Not in a folder without a git repository, nor for a pane on an SSH host.
 
 ## Exporting the scrollback
 
@@ -640,6 +663,32 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
     still read the field during that time, so allow a sign-in only for an agent you trust with that account.
   - Every request is noted in `<support dir>/signins.log` (time, site, outcome, panes; 0600) and in the workspace's
     sidebar text.
+- <a id="use-without-asking"></a>**Confirm the password without asking** (#1342): some sites ask for the password again after you have signed in ("Confirm your
+  password"), and an agent then waits for you each time. For such a page you can allow cmds once to answer it by itself with a password saved in cmds. It is off until you do
+  this, and only you can: while the site asks, open the page in a browser pane with a [login profile](#login-profiles), choose **Confirm Password
+  Without Asking…** from the key button's menu, read the page, its button, the address, the workspaces and the profile, and confirm with Touch ID or your
+  Mac's password. cmds first opens the page once by itself; when the site does not ask there, it says so and allows nothing.
+  - When the site asks at one address and goes on to another page afterwards, open the page that it protects, not the address of the question, before you allow it:
+    cmds then sees that the site has stopped asking.
+  - **What it means**: every agent of these workspaces gets past the page without you, and so does any program that runs as your Mac user and controls cmds, to whatever the site keeps behind it, such as
+    payments or account settings. Allow it only where you accept that. cmds never gives an agent the password. The site's own scripts can read it, as when you
+    type it. That includes anything on the site that somebody else, or an agent, was able to put there. Check yourself whether the site's terms allow this.
+  - It works only for a page that asks for the password alone and sends it to its own site, over https. When the login itself has ended, a person
+    signs in as before. Amazon and Google are left out.
+  - A permission is for one address, one account, one login profile and the workspaces named in the question. **Also for programs outside cmds' terminals**
+    is off; with it, any program that runs on this Mac can get this site's confirmation through, but does not get the password. It is no wall: with the
+    box off, a program that can control cmds can still ask from a terminal it opens in one of these workspaces.
+  - An agent calls `browser_sign_in`, a script `cmds browser sign-in`; any program in a terminal of an allowed workspace can do so, from any page of the site. cmds opens the allowed address on a page of its own, which no command or tool can
+    read or act on. That page gets the site's cookies only, nothing else that is stored for the site. Then cmds opens the address again, to see that the site has stopped asking. Cookies that
+    changed go back to the login profile, and the agent loads its page again.
+  - When the site does not ask, nothing is filled in. Another title, button or heading than the ones you allowed, a page at another address of the site or with a form that goes to another one, a page that seems to be
+    about deleting, paying or changing something, a code, a picture test, a locked Keychain: nothing is filled in, and a person is needed. cmds tells by the words what a page is about only in Japanese and English; when its headings change, it does not answer in any language. Of the address the page is at, cmds compares the path, and of the one the password is sent to, the path and the names of the items after `?`, not their values. So it does not work for a site whose address for the question has a
+    number in it that changes each time.
+  - When the allowed address leads to another page after the password was sent, also one that differs only after the `?`, cmds cannot see whether it got through. It says so, to the agent and in the list.
+  - One try that does not get through stops it until you resume it. Until then, cmds uses no other permission for the same account on that site either. cmds confirms at most once in 10 minutes per account, and at most once an hour while it is not known whether the last try got through. In that case it sends the password again the next time it is asked; after three such tries in a row it stops until you resume it. It helps with sites that do not ask again for a while after a confirmation; for a page that asks at every visit it stops.
+  - cmds notifies you the first time, when a try did not get through, and when it stopped after three tries of which it could not tell. When cmds itself ended during a try, only the list says that the permission has stopped. Every use is in `signins.log`; **Settings › Browser › Password Confirmations Without Asking…** lists the
+    permissions with the last use. **Remove** ends the permission at once, but what the site has already let through stays open until the site asks again; **Resume…** asks for Touch ID, and a permission ends when the password saved in cmds changes. Removing a
+    login profile removes its permissions. If you go back to an earlier version of cmds and update again, allow the page once more.
 - Passwords belong to your Mac user: every [login profile](#login-profiles) uses the same ones, as in Safari. An
   isolated test instance (`CMDS_SUPPORT_DIR`) keeps its own.
 
@@ -650,6 +699,9 @@ over the page. Typing selects the first match and scrolls to it; Return or ⌘G 
 ⇧Return or ⇧⌘G to the previous one, wrapping at the ends. **Aa** matches case; "Not found" shows when there is no
 match. Esc closes the bar. `cmds browser find [--backwards] [--case-sensitive] TEXT` does the same from a terminal
 (exit 1 when nothing matches).
+
+⌘F works the same in a [preview pane](#preview-panes) that shows Markdown, a diff, text or a repository's issues (#1367), not
+in what Quick Look shows, such as pictures, PDFs and some source files.
 
 ### Pop-ups, dialogs and downloads
 
@@ -1091,6 +1143,10 @@ In the sidebar, a click on the number of changes (`±3`) opens only what is not 
 files: the same files the number counts (a new folder counts as one). A workspace that is not on screen is shown first. A preview
 that is behind another tab comes to the front, and a zoomed pane is unzoomed; when the preview is a tab behind the pane you type
 in, a new one opens beside it instead. It uses the same preview as Show Changes.
+
+When more than one file changed, the preview starts with a list of them and their added and removed lines (#1367). A click, or Tab and
+Return, goes to the file; the arrow beside the number of files closes the list. When a diff is so long that it is cut, only the files up to there are listed.
+⌘F searches the diff.
 
 **Workspace › Show Changes Since the Last Prompt** (also in the command palette) opens only what changed since you last sent a prompt to
 Claude Code (#1366): the last prompt in the pane you type in, or, when that pane has none, the latest one in the workspace. It compares the

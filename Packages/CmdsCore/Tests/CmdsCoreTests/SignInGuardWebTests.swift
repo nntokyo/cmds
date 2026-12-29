@@ -108,7 +108,7 @@ final class SignInGuardWebTests: XCTestCase {
     }
 
     /// Sends a filled form to `path` (`OTHER`: the other server) in `target`. `first`: a script that runs before.
-    private func send(_ path: String, target: String = "", first: String = "", script: String = "f.submit()",
+    private func send(_ path: String, target: String = "", first: String = "", script: String = "f.submit()", onlySite: Bool = false,
                       until: (_ own: [String], _ other: [String]) -> Bool) async throws -> (own: [String], other: [String], refusal: BrowserPasswords.SignInProblem?) {
         let own = try Server(), other = try Server()
         await own.start()
@@ -123,7 +123,7 @@ final class SignInGuardWebTests: XCTestCase {
             <iframe name=fr></iframe><form id=g method=post action=/ping target=fr></form>
             <form id=f method=post action="\(action)" target="\(target)"><input name=p type=password id=pw></form>
             """, at: page)
-        browser.guardian = SignInGuard(site: PasswordSite(url: page)!, page: page, username: "me", password: Self.password)
+        browser.guardian = SignInGuard(site: PasswordSite(url: page)!, page: page, username: "me", password: Self.password, onlySite: onlySite)
         let first = first.replacingOccurrences(of: "OTHER", with: "http://127.0.0.1:\(other.port)")
         _ = try await browser.view.callAsyncJavaScript("pw.value = password; \(first)", arguments: ["password": Self.password], in: nil, contentWorld: .page)
         if !first.isEmpty { try await Task.sleep(for: .milliseconds(300)) }
@@ -144,6 +144,16 @@ final class SignInGuardWebTests: XCTestCase {
                 XCTAssertTrue(result.other.contains(arrives), "\(path) \(target) \(result)")
                 XCTAssertNil(result.refusal, "\(path) \(target)")
             }
+        }
+    }
+
+    /// cmds' own page (#1342): what the server passes on with the password does not arrive at the other one.
+    func testWithOnlyTheSiteTheServerCannotPassThePasswordOn() async throws {
+        for target in ["", "fr"] {
+            let result = try await send("/307", target: target, onlySite: true) { !$1.isEmpty }
+            XCTAssertTrue(result.own.contains("POST /307 with the password"), "\(target) \(result)")
+            XCTAssertEqual(result.refusal, .otherSite, target)
+            XCTAssertEqual(result.other, [], target)
         }
     }
 

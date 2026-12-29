@@ -220,6 +220,18 @@ extension MCPServer {
                 try browserCall("browser.sign_in", arguments, ["openedBy": .string(envPane)], timeout: Self.signInTimeout)
             }
             let site = result["site"]?.stringValue ?? "the site"
+            switch result["standing"]?.stringValue {
+            case "done":
+                return [Self.text("cmds sent the saved password at \(site) on a page of its own, as the user allowed, and the page the user allowed does not ask any more. Load the pane again (browser_navigate): "
+                    + "agents that use this login profile are past the site's password question now, so do only what the user's task needs.")]
+            case "sent":
+                return [Self.text("cmds sent the saved password at \(site) on a page of its own, as the user allowed. The site does not ask any more, but went on to another page, so "
+                    + "it is not known whether it got through. Load the pane again (browser_navigate) and look. If it still asks for the password there, ask the user.")]
+            case "notNeeded":
+                return [Self.text("\(site) did not ask for the password on cmds' own page, so nothing was filled in. Load the pane again (browser_navigate). "
+                    + "If it still asks for the password there, ask the user.")]
+            default: break
+            }
             // Absent from older apps.
             if result["emptied"]?.boolValue == true {
                 return [Self.text("cmds filled in the saved password at \(site) and sent the form, but the page did not move on, so cmds took "

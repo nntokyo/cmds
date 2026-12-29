@@ -98,6 +98,7 @@ enum MainMenu {
         find.addItem(item("Find Previous", #selector(CommandRouter.findPrevious(_:)), "g", [.command, .shift], target: router))
         find.addItem(.separator())
         find.addItem(item("Find in All Terminals…", #selector(CommandRouter.findInAllTerminals(_:)), "f", [.command, .shift], target: router))
+        find.addItem(item("Find in Project…", #selector(CommandRouter.findInProject(_:)), "f", [.command, .option, .shift], target: router))
         menu.addItem(submenu(find))
         return menu
     }
@@ -264,6 +265,8 @@ enum MainMenu {
         let menu = NSMenu(title: String(localized: "Workspace"))
         menu.addItem(item("Rename Workspace…", #selector(CommandRouter.renameWorkspace(_:)), "r", [.command, .shift], target: router))
         menu.addItem(item("Run Project Commands", #selector(CommandRouter.runProjectCommands(_:)), "", target: router))
+        menu.addItem(item("Run Check", #selector(CommandRouter.runCheck(_:)), "r", [.command, .control], target: router))
+        menu.addItem(item("Check Command…", #selector(CommandRouter.editCheckCommand(_:)), "", target: router))
         menu.addItem(item("Environment Variables…", #selector(CommandRouter.editWorkspaceEnvironment(_:)), "", target: router))
         menu.addItem(item("Show Changes", #selector(CommandRouter.showChanges(_:)), "", target: router))
         menu.addItem(item("Show Changes Since the Last Prompt", #selector(CommandRouter.showChangesSinceLastPrompt(_:)), "", target: router))

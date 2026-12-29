@@ -469,7 +469,7 @@ final class WorkspaceCellView: NSTableCellView {
                      showsPorts: lines.ports, showsUsage: lines.usage,
                      showsAgent: lines.agent, showsStatusRow: lines.status, short: short,
                      notification: lines.notification ? notificationText(workspace, settings) : nil,
-                     notificationLevel: workspace.notificationLevel)
+                     notificationLevel: workspace.statusLine?.level ?? .info)
     }
 
     /// Bumped when the system accent colour changes (`SidebarViewController`): each row then re-applies in full.
@@ -701,7 +701,7 @@ final class WorkspaceCellView: NSTableCellView {
         guard isShort(workspace, settings) else { return full }
         let mark = AgentActivityStyle.mark(for: workspace)
         return full.short(disconnected: workspace.sshPanes.contains { $0.ssh?.connected == false },
-                          calls: mark == .question || mark == .failure)
+                          calls: mark == .question || mark == .failure || workspace.showsFailedCheck)
     }
 
     @MainActor
@@ -739,7 +739,7 @@ final class WorkspaceCellView: NSTableCellView {
 
     @MainActor
     private static func notificationText(_ workspace: Workspace, _ settings: Settings) -> String? {
-        settings.notification ? workspace.notificationText.map(workspace.notificationLevel.decorate) : nil
+        settings.notification ? workspace.statusLine.map { $0.level.decorate($0.text) } : nil
     }
 
     /// The usage line depends only on structure (a terminal exists), never on sampled values, so new

@@ -73,8 +73,8 @@ public enum CommandOutput {
         case notStarted
         /// Still running at the time limit: terminated.
         case timedOut
-        /// It wrote more than its limit to stdout: terminated.
-        case tooLarge
+        /// It wrote more than its limit to stdout: terminated. What came up to the limit.
+        case tooLarge(Data)
         /// `Cancellation.cancel()` was called while it ran: terminated.
         case cancelled
     }
@@ -159,7 +159,7 @@ public enum CommandOutput {
             }
             if stdout.overflowed {
                 stop()
-                return .tooLarge
+                return .tooLarge(stdout.data)
             }
             if cancellation?.isCancelled == true {
                 stop()
@@ -170,7 +170,7 @@ public enum CommandOutput {
         _ = stdout.endOfFile.wait(timeout: drained)
         _ = stderr.endOfFile.wait(timeout: drained)
         // The last chunks may pass the limit after the exit.
-        if stdout.overflowed { return .tooLarge }
+        if stdout.overflowed { return .tooLarge(stdout.data) }
         return .finished(Completion(status: process.terminationStatus, stdout: stdout.data, stderr: stderr.data))
     }
 

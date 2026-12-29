@@ -304,11 +304,10 @@ final class APIServer {
                 // #510: an agent signs in with a saved password after the user allows it (AppController.browserSignIn);
                 // only in a browser pane the caller's terminal opened. Waits for the user (up to two minutes).
                 let pane = try browserPaneID(params)
-                guard let opener = try params.string("openedBy") else {
-                    throw RPCError(code: 403, message: "browser.sign_in needs openedBy: the terminal pane that opened the browser pane")
-                }
+                // Without `openedBy` (outside cmds' terminals) only where the user allowed that once (#1342).
+                let opener = try params.string("openedBy"), caller = callerPane(opener, connection)
                 Task { @MainActor in
-                    await respond(id, to: connection) { try await self.controller.browserSignIn(paneID: pane, openedBy: opener) }
+                    await respond(id, to: connection) { try await self.controller.browserSignIn(paneID: pane, openedBy: opener, caller: caller) }
                 }
             case "browser.navigate":
                 // Answers once the page has loaded (at most 20 s), so a script run next sees it (#743).

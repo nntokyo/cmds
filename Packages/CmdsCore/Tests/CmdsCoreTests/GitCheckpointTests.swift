@@ -57,12 +57,14 @@ final class GitCheckpointTests: XCTestCase {
         try write("new.txt", "by hand\n")
         // Another agent's prompt in the same folder makes a newer checkpoint: the first one still counts for this pane.
         try GitCheckpoint.take(in: repo, title: "another agent")
+        // The person's own git settings do not change how the diff is written.
+        try git(["config", "diff.noprefix", "true"])
         try write("a.txt", "after the prompt\n")
         try git(["add", "a.txt"])
         let status = try git(["status", "--porcelain"])
         let changes = try GitCheckpoint.changes(since: first.checkpoint, named: "the last prompt", in: repo)
         XCTAssertTrue(changes.text.hasPrefix("# Changes in \(repo!) (master) since the last prompt\n"), changes.text)
-        for line in ["+in a commit", "+by hand", "-before the prompt", "+after the prompt"] { XCTAssertTrue(changes.text.contains("\n" + line + "\n"), line) }
+        for line in ["+in a commit", "+by hand", "-before the prompt", "+after the prompt", "+++ b/a.txt"] { XCTAssertTrue(changes.text.contains("\n" + line + "\n"), line) }
         XCTAssertFalse(changes.text.contains("old.txt"), "it was there before the prompt")
         XCTAssertFalse(changes.text.contains("-one"), "compared with the prompt, not with the last commit")
         XCTAssertEqual(try git(["status", "--porcelain"]), status)

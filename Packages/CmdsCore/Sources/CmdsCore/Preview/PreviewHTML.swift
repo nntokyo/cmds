@@ -114,7 +114,12 @@ public enum PreviewHTML {
         img { max-width: 100%; }
         body.diff { padding: 0; }
         .file { margin: 12px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-        .file-name { padding: 8px 12px; background: var(--meta-bg); border-bottom: 1px solid var(--border);
+        .files { margin: 12px; font-size: 12px; } .files summary { font-weight: 600; cursor: pointer; }
+        .files ul { max-height: 40vh; overflow-y: auto; margin: 6px 0 0; padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; list-style: none; }
+        .files li { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, "SF Mono", Menlo, monospace; } .files .stat { font-weight: 400; white-space: nowrap; }
+        .files a:focus-visible, .files summary:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+        [tabindex="-1"]:focus { outline: none; }
+        .file-name { margin: 0; padding: 8px 12px; background: var(--meta-bg); border-bottom: 1px solid var(--border);
           font: 600 12px ui-monospace, "SF Mono", Menlo, monospace; }
         .file-name .stat { float: right; font-weight: 400; } .stat .a { color: var(--add-fg); } .stat .d { color: var(--del-fg); }
         table.diff { display: table; width: 100%; margin: 0; border: 0; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }

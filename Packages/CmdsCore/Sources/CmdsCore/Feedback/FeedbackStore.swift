@@ -176,3 +176,14 @@ public final class FeedbackLog: @unchecked Sendable {
         return !blocked && (try? FeedbackStore.save(kept, to: url)) != nil
     }
 }
+
+/// The texts that go on in the browser because GitHub refused them from the GitHub CLI (#1375). Others still go through the CLI.
+public struct FeedbackBrowserChoice: Equatable, Sendable {
+    private var ids: Set<String> = []
+
+    public init() {}
+    public func holds(_ item: FeedbackItem) -> Bool { ids.contains(item.id) }
+    public mutating func choose(_ item: FeedbackItem) { ids.insert(item.id) }
+    /// Write as New: the same text under a new id.
+    public mutating func carry(from old: FeedbackItem, to new: FeedbackItem) { if holds(old) { ids.insert(new.id) } }
+}

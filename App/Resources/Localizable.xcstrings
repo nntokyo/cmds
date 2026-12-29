@@ -1,6 +1,423 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "(cmds does not show this text: it has the password in it.)" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "（パスワードが含まれているため、この文は表示しません。）"
+          }
+        }
+      }
+    },
+    "cmds could not confirm your password at %@ and has stopped. Check first that you can confirm it there yourself, then resume it in Settings › Browser." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の「パスワードの確認」を通れなかったため、止めました。まず自分で確認を通れるかを確かめてから、「設定」›「ブラウザ」で再開してください。"
+          }
+        }
+      }
+    },
+    "cmds confirmed your password at %@ without asking, as you allowed. You are not told each time from now on: Settings › Browser shows the last use." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可に従い、%@ の「パスワードの確認」を、聞かずに通しました。次からは通知しません。最後に使った日時は「設定」›「ブラウザ」で見られます。"
+          }
+        }
+      }
+    },
+    "Password Confirmations Without Asking…" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聞かずに通すパスワードの確認…"
+          }
+        }
+      }
+    },
+    "Confirm Password Without Asking…" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードの確認を聞かずに通す…"
+          }
+        }
+      }
+    },
+    "(removed profile)" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "（削除したプロファイル）"
+          }
+        }
+      }
+    },
+    "Any program" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのプログラムからも"
+          }
+        }
+      }
+    },
+    "(closed workspace)" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "（閉じたワークスペース）"
+          }
+        }
+      }
+    },
+    "Stopped: cmds ended during a try" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止中：途中で cmds が終了しました"
+          }
+        }
+      }
+    },
+    "Stopped: three times not known whether it got through" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止中：通ったか分からない時が 3 回続きました"
+          }
+        }
+      }
+    },
+    "cmds sent your password at %@ three times in a row without seeing whether it got through, and has stopped. Check there yourself, then resume it in Settings › Browser." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ にパスワードを続けて 3 回送りましたが、通ったかを確かめられなかったので、止めました。サイトで確かめてから、「設定」›「ブラウザ」で再開してください。"
+          }
+        }
+      }
+    },
+    "Stopped: a try did not get through" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止中：確認を通れませんでした"
+          }
+        }
+      }
+    },
+    "Sent %@, not checked" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送った日時：%@（通ったかは未確認）"
+          }
+        }
+      }
+    },
+    "cmds sent your password at %@ without asking, as you allowed. The site does not ask any more, but cmds could not check that it got through. You are not told each time from now on: Settings › Browser shows the last use." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可に従い、%@ の「パスワードの確認」に、聞かずにパスワードを送りました。サイトはもう聞いていませんが、通ったかは確かめられませんでした。次からは通知しません。最後に使った日時は「設定」›「ブラウザ」で見られます。"
+          }
+        }
+      }
+    },
+    "cmds sent your password at %@ without asking, as you allowed, but the site may still ask here. You are not told each time from now on: Settings › Browser shows the last use." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可に従い、%@ の「パスワードの確認」に、聞かずにパスワードを送りました。ただし、サイトがここでまた聞くことがあります。次からは通知しません。最後に使った日時は「設定」›「ブラウザ」で見られます。"
+          }
+        }
+      }
+    },
+    "Last used %@" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後に使った日時：%@"
+          }
+        }
+      }
+    },
+    "Not used yet" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ使っていません"
+          }
+        }
+      }
+    },
+    "Ended: the saved password changed" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了：保存済みのパスワードが変わりました"
+          }
+        }
+      }
+    },
+    "When one of these pages asks for your password again, agents of the workspace, and any program that runs as your Mac user and controls cmds, can have it confirmed without asking you. cmds never gives them the password. To add one, open the page in a browser pane while it asks, and choose Confirm Password Without Asking… from the key button. The permission ends when the password saved in cmds changes." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらのページがもう一度パスワードを聞いた時、ワークスペースのエージェントと、あなたの Mac ユーザーで動いて cmds を操作するプログラムの頼みで、あなたに聞かずに cmds が確認を通します。cmds がエージェントにパスワードを渡すことはありません。追加するには、聞かれている間にそのページをブラウザのペインで開き、鍵のボタンから「パスワードの確認を聞かずに通す…」を選びます。cmds に保存したパスワードが変わると、許可は終わります。"
+          }
+        }
+      }
+    },
+    "Workspace and Login Profile" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペースとログインプロファイル"
+          }
+        }
+      }
+    },
+    "Password Confirmations Without Asking" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聞かずに通すパスワードの確認"
+          }
+        }
+      }
+    },
+    "The Keychain cannot be read now." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いまはキーチェーンを読めません。"
+          }
+        }
+      }
+    },
+    "No page is allowed: cmds asks you every time." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可したページはありません。毎回あなたに聞きます。"
+          }
+        }
+      }
+    },
+    "Resume…" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再開…"
+          }
+        }
+      }
+    },
+    "let agents confirm your password at %@ without asking you" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが %@ の「パスワードの確認」を毎回聞かずに通すことを許可"
+          }
+        }
+      }
+    },
+    "The Keychain did not save it." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーチェーンに保存できませんでした。"
+          }
+        }
+      }
+    },
+    "The page changed meanwhile. Try again." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その間にページが変わりました。もう一度やり直してください。"
+          }
+        }
+      }
+    },
+    "With this, any program can ask directly. Without it, one can still have cmds open a terminal and ask from there. None of them gets the password from cmds." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンにすると、どのプログラムも直接頼めます。オフでも、cmds にターミナルを開かせて、そこから頼むことはできます。cmds がパスワードを渡すことはありません。"
+          }
+        }
+      }
+    },
+    "Also for programs outside cmds' terminals" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds のターミナルの外のプログラムにも許可する"
+          }
+        }
+      }
+    },
+    "Allow…" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可…"
+          }
+        }
+      }
+    },
+    "Agents of these workspaces, and any program that runs as your Mac user and controls cmds, then get past this page without you, and can use what the site protects with it, such as payments or account settings. cmds never gives them the password. cmds stops after one try that does not get through. When it cannot tell whether a try got through, it sends the password again the next time it is asked, an hour later at the earliest, and stops after three such tries in a row. Of the address the password is sent to, it compares the path and the names of the items after “?”, not their values. You can take this back at any time in Settings › Browser." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可すると、これらのワークスペースのエージェントと、あなたの Mac ユーザーで動いて cmds を操作するプログラムは、あなたがいなくてもこの画面を通り、支払いやアカウントの設定など、サイトがこの確認で守っている操作までできるようになります。cmds がエージェントにパスワードを渡すことはありません。1 回でも通らなければ、cmds は使うのを止めます。通ったか分からない時は、次に頼まれた時にパスワードをもう一度送ります（1 時間以上あけて。最初の 1 回も入れて、続けて 3 回で止めます）。パスワードの送り先は、アドレスの道と「?」より後の項目の名前だけを見て、値は見ません。許可は「設定」›「ブラウザ」でいつでも取り消せます。"
+          }
+        }
+      }
+    },
+    "Workspaces: %@" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペース：%@"
+          }
+        }
+      }
+    },
+    "git could not search": {
+      "comment": "Find in Project (#1368); git's own words follow in the line below",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git で検索できませんでした"
+          }
+        }
+      }
+    },
+    "This folder is not in a git repository": {
+      "comment": "Find in Project (#1368)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このフォルダは git のリポジトリにありません"
+          }
+        }
+      }
+    },
+    "There is more: type more of the text": {
+      "comment": "Find in Project (#1368): last row, not everything is listed",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかにもあります。続きを入力すると絞り込めます"
+          }
+        }
+      }
+    },
+    "Find files and text in the project of “%@”": {
+      "comment": "Find in Project placeholder (#1368); the name of the pane's folder",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」のプロジェクトのファイルとテキストを検索"
+          }
+        }
+      }
+    },
+    "Find in Project…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを検索…"
+          }
+        }
+      }
+    },
+    "%lld files changed" : {
+      "comment" : "Preview of a diff (#1367): above the list of its files, always more than one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更されたファイル %lld 個"
+          }
+        }
+      }
+    },
     "Short Rows in the Sidebar" : {
       "localizations" : {
         "ja" : {
@@ -10442,6 +10859,127 @@
         }
       }
     },
+    "Run Check": {
+      "comment": "Workspace menu (#1369): runs the workspace's check command",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックを実行"
+          }
+        }
+      }
+    },
+    "Check Command…": {
+      "comment": "Workspace menu (#1369)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックのコマンド…"
+          }
+        }
+      }
+    },
+    "Check Command": {
+      "comment": "title of the editor of the workspace's check command (#1369)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックのコマンド"
+          }
+        }
+      }
+    },
+    "One command for this workspace, such as npm test. Workspace › Run Check (⌃⌘R) runs it in a tab of its own. Leave it empty for none.": {
+      "comment": "check command editor (#1369)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このワークスペースのコマンドを 1 つ書きます（例：npm test）。「ワークスペース」›「チェックを実行」（⌃⌘R）で、専用のタブで実行します。空にすると、なしになります。"
+          }
+        }
+      }
+    },
+    "One line of at most 2000 characters, without tabs.": {
+      "comment": "check command editor (#1369): the text cannot be a command",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 行、2000 文字以内で、タブを入れずに書いてください。"
+          }
+        }
+      }
+    },
+    "Save and Run": {
+      "comment": "check command editor (#1369)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存して実行"
+          }
+        }
+      }
+    },
+    "Check running": {
+      "comment": "sidebar (#1369)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックを実行中"
+          }
+        }
+      }
+    },
+    "Check passed (%@)": {
+      "comment": "sidebar (#1369); argument: duration",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェック成功（%@）"
+          }
+        }
+      }
+    },
+    "Check failed (exit %lld, %@)": {
+      "comment": "sidebar (#1369); arguments: exit code, duration",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェック失敗（終了コード %1$lld、%2$@）"
+          }
+        }
+      }
+    },
+    "Check ended without a result": {
+      "comment": "sidebar (#1369)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックは結果なしで終わりました"
+          }
+        }
+      }
+    },
+    "Check not run: look at its tab": {
+      "comment": "sidebar (#1369)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックは実行していません：タブを見てください"
+          }
+        }
+      }
+    },
     "Environment Variables…": {
       "localizations": {
         "ja": {
@@ -12640,6 +13178,105 @@
           "stringUnit": {
             "state": "translated",
             "value": "ログインプロファイル: %@"
+          }
+        }
+      }
+    },
+    "Address: %@" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレス：%@"
+          }
+        }
+      }
+    },
+    "Let agents confirm your password at %@ without asking you?" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の「パスワードの確認」を、毎回聞かずに通すことをエージェントに許可しますか？"
+          }
+        }
+      }
+    },
+    "cmds opened the address itself and did not find a page that asks for the password alone. This works only for a page that asks for the password again (“Confirm your password”), not for a sign-in with a user name. If the site asked for it a short time ago, try again when it asks the next time." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds がこのアドレスを自分で開きましたが、パスワードだけを聞く画面を見つけられませんでした。使えるのは、パスワードをもう一度聞く画面（「パスワードの確認」）だけです。ユーザー名も入れるサインインの画面では使えません。少し前にパスワードを入れたばかりなら、次に聞かれたときにもう一度試してください。"
+          }
+        }
+      }
+    },
+    "cmds opens this page once by itself to see whether it asks for the password there…" : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds がこのページを自分で一度開き、パスワードを聞かれるかを確かめています…"
+          }
+        }
+      }
+    },
+    "cmds does not do this for this address or service." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアドレスやサービスでは使えません。"
+          }
+        }
+      }
+    },
+    "No password is saved for this site. Sign in once and save it." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサイトのパスワードは保存されていません。一度サインインして保存してください。"
+          }
+        }
+      }
+    },
+    "An agent is working in this pane: do this when it is done." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントがこのペインで作業しています。終わってから操作してください。"
+          }
+        }
+      }
+    },
+    "cmds cannot confirm the password without asking here." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このページの確認は、聞かずに通すことができません。"
+          }
+        }
+      }
+    },
+    "This works only in a login profile of its own, not with the shared or temporary data. Choose one with the person button first." : {
+      "comment" : "Confirm Password Without Asking (#1342)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これは、専用のログインプロファイルでだけ使えます。共有のデータと一時的なデータでは使えません。先に、人の形のボタンでプロファイルを選んでください。"
           }
         }
       }

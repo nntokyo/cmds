@@ -26,11 +26,7 @@ extension AppController {
     func saveAgentHistoryIfNeeded() {
         guard agentHistoryDirty, !Self.agentHistorySaveBlocked else { return }
         agentHistoryDirty = false
-        do {
-            try AgentSessionHistoryStore.save(agentHistory, to: AgentSessionHistoryStore.url())
-        } catch {
-            NSLog("cmds: failed to save the agent session history: \(error)")
-        }
+        SessionStore.queue.save("agent session history", AgentSessionHistoryStore.content(agentHistory, to: AgentSessionHistoryStore.url()))
     }
 
     func clearAgentHistory() {

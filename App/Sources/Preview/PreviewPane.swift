@@ -1,5 +1,6 @@
 import AppKit
 import AVKit
+import CmdsAppKit
 import CmdsCore
 import Quartz
 import UniformTypeIdentifiers
@@ -13,6 +14,8 @@ import WebKit
 final class PreviewPane: NSView {
     /// The shown file changed (another path, or it appeared/disappeared).
     var onStateChange: (() -> Void)?
+    /// The find bar's field was clicked.
+    var onFocus: (() -> Void)?
 
     private(set) var path: String
     /// Rendering forced by the caller (`cmds open --diff`); nil = from the file name.
@@ -120,7 +123,31 @@ final class PreviewPane: NSView {
 
     func reload() { load(keepScroll: true) }
 
+    /// ⌘F (#1367): in what is drawn as a page (Markdown, a diff, text, a repository's issues), not in Quick Look, a picture or a film.
+    private(set) lazy var pageFind = {
+        let find = PageFind("preview") { [weak self] in self?.webView }
+        find.onFocus = { [weak self] in self?.onFocus?() }
+        return find
+    }()
+    /// The find field keeps the keyboard when the layout is built again (#1374).
+    private lazy var editedField = EditedField(in: self)
+    var canFind: Bool { webView != nil && content === webView }
+    func openFind() {
+        if canFind { pageFind.open(in: self, over: contentHost) }
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        editedField.ownerWillMove(to: newWindow)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        editedField.ownerMoved()
+    }
+
     func focus() {
+        if editedField.takeKeyboard() { return }
         if let content, content === quickLook || content === webView {
             window?.makeFirstResponder(content)
         } else {
@@ -159,6 +186,16 @@ final class PreviewPane: NSView {
     #endif
 
     #if DEBUG
+    /// `debug.preview_find`: opens Find with `text` and the selection, then what the field with the keyboard holds (nil: another view has it).
+    func debugFind(_ text: String?, selection: NSRange) -> JSONValue {
+        if let text {
+            openFind()
+            pageFind.bar?.field.currentEditor()?.string = text
+            pageFind.bar?.field.currentEditor()?.selectedRange = selection
+        }
+        guard let editor = pageFind.bar?.field.currentEditor() else { return .null }
+        return .object(["text": .string(editor.string), "location": .number(Double(editor.selectedRange.location)), "length": .number(Double(editor.selectedRange.length))])
+    }
     /// Tests only (#568): play the pane's video; its playback rate (0 = paused).
     func debugPlayVideo() { playerView?.player?.play() }
 
@@ -498,7 +535,8 @@ final class PreviewPane: NSView {
         var orders: [String] = []
         switch mode {
         case .markdown: (html, actions, nonce, orders) = MarkdownHTML.pageWithActions(source.text, title: title, context: context)
-        case .diff: html = DiffHTML.page(source.text, title: title)
+        case .diff:
+            html = DiffHTML.page(source.text, title: title) { String(localized: "\($0) files changed", comment: "Preview of a diff (#1367): above the list of its files, always more than one") }
         case .source: html = SourceHTML.page(source.text, title: title, line: line, markup: line == nil || PreviewText.isMarkup(path))
         default:
             html = PreviewHTML.page(title: title, bodyClass: "markdown",
@@ -656,8 +694,10 @@ final class PreviewPane: NSView {
     }
 
     private func setContent(_ view: NSView) {
+        let findHadKeyboard = pageFind.bar?.fieldHasKeyboard == true
         content?.removeFromSuperview()
         content = view
+        if !canFind { pageFind.close() }
         view.translatesAutoresizingMaskIntoConstraints = false
         contentHost.addSubview(view)
         NSLayoutConstraint.activate([
@@ -666,6 +706,7 @@ final class PreviewPane: NSView {
             view.topAnchor.constraint(equalTo: contentHost.topAnchor),
             view.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
         ])
+        if findHadKeyboard, !canFind { focus() }
     }
 
     // MARK: - Watching
@@ -930,12 +971,22 @@ extension PreviewPane: WKNavigationDelegate {
         pendingMaps.removeAll()
         restoreERState()
         restoreScroll()
+        pageFind.pageChanged()
     }
 
-    /// The element of the page whose id is `fragment` scrolled into view (a `#anchor` link). A script the app runs
+    /// The element of the page whose id is `fragment` scrolled into view (a `#anchor` link), with the keyboard and VoiceOver: Tab goes on from there. A script the app runs
     /// in the page's world runs while the page's own JavaScript is off.
     private func scrollToAnchor(_ fragment: String, in webView: WKWebView) {
-        webView.evaluateJavaScript("document.getElementById(\(Self.jsString(fragment)))?.scrollIntoView()")
+        webView.evaluateJavaScript("""
+            (() => {
+              const place = document.getElementById(\(Self.jsString(fragment)));
+              if (!place) return;
+              place.scrollIntoView();
+              const target = place.matches(".file") ? place.firstElementChild : place;
+              if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+              target.focus({ preventScroll: true });
+            })()
+            """)
     }
 
     static func jsString(_ value: String) -> String {

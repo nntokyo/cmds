@@ -19,7 +19,11 @@ final class FeedbackModel: ObservableObject {
     /// The text as it goes out, with what looks private in it; a moment behind the typing.
     @Published private(set) var preview = Preview()
     @Published private(set) var items: [FeedbackItem] = []
-    @Published private(set) var way = Way.looking
+    /// How this text goes out.
+    var way: Way { browserChoice.holds(item) ? .browser : foundWay }
+    /// As found on this Mac.
+    @Published private var foundWay = Way.looking
+    @Published private var browserChoice = FeedbackBrowserChoice()
     @Published private(set) var openIssues: [GitHubIssue] = []
     /// Open or closed, of the issues of `items`.
     @Published private(set) var states: [Int: GitHubIssue.State] = [:]
@@ -45,6 +49,8 @@ final class FeedbackModel: ObservableObject {
         var isProblem = false
         /// Offers its text as a new one: cmds cannot find out whether this one arrived.
         var offersAgain = false
+        /// Offers the browser: GitHub refused the GitHub CLI.
+        var offersBrowser = false
     }
 
     private(set) var facts: Feedback.Facts
@@ -166,6 +172,8 @@ final class FeedbackModel: ObservableObject {
     func keepDraft() {
         guard !isLocked, item != untouched else { return }
         let kept = log.keepDraft(item)
+        // Kept is what counts while cmds ends; the window needs nothing new.
+        guard !AppDelegate.isTerminating else { return }
         if kept != item { item = kept }
         items = log.items
     }
@@ -190,14 +198,25 @@ final class FeedbackModel: ObservableObject {
     /// The text of one that may have arrived, as a new one. The old one stays in the list.
     func writeAgain() {
         guard !isSending, item.state == .unsure else { return }
-        item = item.again()
+        let again = item.again()
+        browserChoice.carry(from: item, to: again)
+        item = again
         message = nil
+    }
+
+    /// From now on this text goes out through the browser. Sending is a step of its own, which looks at the text first.
+    func chooseBrowser() {
+        guard !isSending, hasText else { return }
+        browserChoice.choose(item)
     }
 
     func delete(_ other: FeedbackItem) {
         guard !isSending else { return }
         log.remove(id: other.id)
-        if item.id == other.id { item = FeedbackItem() }
+        if item.id == other.id {
+            item = FeedbackItem()
+            message = nil // it was about that text
+        }
         items = log.items
     }
 
@@ -208,7 +227,8 @@ final class FeedbackModel: ObservableObject {
     /// Who sends, the open issues and the states of those sent. Read when the window opens; nothing typed goes out with it.
     func look() {
         facts = Self.factsNow()
-        way = .looking
+        foundWay = .looking
+        if !isSending { browserChoice = FeedbackBrowserChoice() } // the token may be another one by now
         // The end of the last try, perhaps with another account. The note about a text that was opened in the browser stays with it.
         if !isSending, message?.isProblem == true || message?.url != nil { message = nil }
         looks += 1
@@ -218,13 +238,13 @@ final class FeedbackModel: ObservableObject {
             defer { textChanged() } // the similar ones
             let found = await Task.detached { Self.findWay() }.value
             guard mine == looks else { return } // opened again meanwhile: that look says it
-            way = found
-            if case .cli = way {
+            foundWay = found
+            if case .cli = found {
                 let found = await Task.detached { Self.issues() }.value
                 states = found.states
                 openIssues = found.open
             }
-            if way == .browser, let url = GitHubIssues.publicListURL(repository: Feedback.repository) {
+            if found == .browser, let url = GitHubIssues.publicListURL(repository: Feedback.repository) {
                 var request = URLRequest(url: url, timeoutInterval: 15)
                 request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
                 if let (data, _) = try? await URLSession.shared.data(for: request), let open = try? GitHubIssues.parsePublicList(data) {
@@ -302,8 +322,8 @@ final class FeedbackModel: ObservableObject {
                 keepDraft()
                 // Signed out since the window opened, or the CLI is gone: the browser it is.
                 switch failure {
-                case .notSent(.notSignedIn), .notSent(.notStarted), .unsure(.notSignedIn), .unsure(.notStarted): way = .browser
-                case .otherAccount(let account): way = .cli(account: account)
+                case .notSent(.notSignedIn), .notSent(.notStarted), .unsure(.notSignedIn), .unsure(.notStarted): foundWay = .browser
+                case .otherAccount(let account): foundWay = .cli(account: account)
                 default: break
                 }
                 message = Self.problem(failure)
@@ -344,7 +364,7 @@ final class FeedbackModel: ObservableObject {
     }
 
     private static func problem(_ failure: FeedbackSender.Failure) -> Message {
-        Message(text: text(failure), isProblem: true, offersAgain: failure.offersAgain)
+        Message(text: text(failure), isProblem: true, offersAgain: failure.offersAgain, offersBrowser: failure.offersBrowser)
     }
 
     private static func text(_ failure: FeedbackSender.Failure) -> String {
@@ -417,7 +437,7 @@ final class FeedbackModel: ObservableObject {
     func debugSet(text: String?, way: Way?, unsure: Bool) {
         if !unsure, item.state == .unsure { item = FeedbackItem() }
         if let text { item.text = text }
-        if let way { self.way = way } else if self.way == .looking { look() }
+        if let way { foundWay = way } else if foundWay == .looking { look() }
         if unsure { item.state = .unsure }
     }
     #endif

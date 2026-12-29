@@ -582,7 +582,7 @@ final class WorkspaceContentViewController: NSViewController {
             guard let pane = workspace.panes[id] else { return nil }
             let title = pane.agentTopic ?? DefaultTitle.localized(pane.title)
             let detail = pane.url ?? pane.preview?.path ?? pane.files?.folder ?? pane.workingDirectory
-            return TabItem(paneID: id, title: title, kind: pane.kind, mark: pane.attentionKind.flatMap { StateMark.of(calls: [$0], activity: nil) }, icon: pane.browser?.favicon,
+            return TabItem(paneID: id, title: title, kind: pane.kind, mark: pane.attentionKind.flatMap { StateMark.of(calls: [$0], activity: nil) } ?? pane.check?.mark, icon: pane.browser?.favicon,
                            detail: detail.map { $0.hasPrefix("/") ? ($0 as NSString).abbreviatingWithTildeInPath : $0 })
         }
         let active = workspace.id == controller.selectedWorkspaceID && node.tabs.contains(workspace.focusedPaneID ?? "")

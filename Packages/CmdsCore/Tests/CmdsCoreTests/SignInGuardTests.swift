@@ -167,6 +167,20 @@ final class SignInGuardTests: XCTestCase {
         }
     }
 
+    /// cmds' own page (#1342): the server's 307 passes the password on, also to another host of the same domain.
+    func testOnlyTheSiteUntilThePageComes() {
+        let here = URL(string: "https://a.site.test/in")!, sibling = URL(string: "https://b.site.test/in")!
+        var guardian = SignInGuard(site: PasswordSite(url: here)!, password: "made-up&pass word", onlySite: true)
+        XCTAssertTrue(guardian.allows(here, method: "POST", isForm: true))
+        XCTAssertTrue(guardian.allows(URL(string: "https://a.site.test/in2")!, method: "POST", isForm: true), "within the site")
+        XCTAssertTrue(guardian.allows(sibling, method: "GET", isForm: true), "without the password")
+        XCTAssertNil(guardian.refusal)
+        XCTAssertFalse(guardian.allows(sibling, method: "POST", isForm: true))
+        XCTAssertEqual(guardian.refusal, .otherSite)
+        guardian.pageCame()
+        XCTAssertTrue(guardian.allows(sibling, method: "POST", isForm: true), "the next page's own")
+    }
+
     func testWhoseFrameItIs() {
         let own = SignInGuard(site: PasswordSite(scheme: "http", host: "::1", port: 8080)!, password: "x")
         func isOther(_ scheme: String, _ host: String, _ port: Int, _ address: String? = nil) -> Bool {

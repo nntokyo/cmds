@@ -44,6 +44,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let offerPasswordsCheckbox = NSButton(checkboxWithTitle: String(localized: "Offer to save passwords", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
     private let passwordAuthCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask for Touch ID or your password before filling", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
     private let savedPasswordsButton = NSButton(title: String(localized: "Saved Passwords…"), target: nil, action: nil)
+    private let standingSignInsButton = NSButton(title: String(localized: "Password Confirmations Without Asking…", comment: "Settings › Browser › Passwords (#1342)"), target: nil, action: nil)
     private let loginProfilesButton = NSButton(title: String(localized: "Login Profiles…", comment: "Settings › Browser › Sign-ins: opens the profile manager"), target: nil, action: nil)
     private let confirmCloseCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask before closing panes that are still running something", comment: "Settings › General › Terminal (#919)"), target: nil, action: nil)
     private let deviceEnergySaverCheckbox = NSButton(checkboxWithTitle: String(localized: "Energy saver for simulators and emulators", comment: "Settings › General › Devices (#1097)"), target: nil, action: nil)
@@ -282,6 +283,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         offerPasswordsCheckbox.action = #selector(offerPasswordsToggled)
         passwordAuthCheckbox.target = self
         passwordAuthCheckbox.action = #selector(passwordAuthToggled)
+        standingSignInsButton.bezelStyle = .rounded
+        standingSignInsButton.target = self
+        standingSignInsButton.action = #selector(showStandingSignIns)
         savedPasswordsButton.bezelStyle = .rounded
         savedPasswordsButton.target = self
         savedPasswordsButton.action = #selector(showSavedPasswords)
@@ -410,6 +414,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, offerPasswordsCheckbox],
             [NSGridCell.emptyContentView, passwordAuthCheckbox],
             [NSGridCell.emptyContentView, savedPasswordsButton],
+            [NSGridCell.emptyContentView, standingSignInsButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Passwords you submit in browser panes are kept in your login Keychain, for https sites (and this Mac's localhost), and filled with the key button in the address bar. Never offered or filled while an agent works in the pane; agents cannot read them. Shared by every login profile.", comment: "Settings › Browser › Passwords"))],
             [Self.header(String(localized: "Bookmarks", comment: "Settings › Browser: section")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, chromeBookmarksCheckbox],
@@ -1084,6 +1089,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         settings.passwordFillNeedsAuthentication = passwordAuthCheckbox.state == .on
     }
     @objc private func showSavedPasswords() { BrowserPasswordsWindowController.shared.show() }
+    @objc private func showStandingSignIns() { StandingSignInsWindowController.shared.show() }
     @objc private func showLoginProfiles() { BrowserProfilesWindowController.shared.show() }
 
     /// What an empty field means: `OLLAMA_HOST` as cmds was started with, else this Mac's server.

@@ -141,13 +141,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CmdsEnv.supportDirectoryOverride() == nil { NSApp.activate() }
     }
 
+    /// cmds is ending. AppKit then closes every window, also those never shown: their `windowWillClose` must not change what
+    /// SwiftUI draws any more. That once held the end of cmds for 90 s on a busy Mac (#1155).
+    private(set) static var isTerminating = false
+
     func applicationWillTerminate(_ notification: Notification) {
+        Self.isTerminating = true
         SessionCookies.shared.mark(.terminates)
         defer { SessionCookies.shared.mark(.terminated) }
         // A console Start not typed yet is not kept for the next launch (an older cmds would type it there later).
         controller.paneQueue.cancelWaiting(from: ConsoleWorkspaces.startSource)
         // Nor a launch on a local model (#1121): an agent must not start later by itself.
         controller.paneQueue.cancelWaiting(from: AppController.localModelLaunchSource)
+        controller.paneQueue.cancelWaiting(from: CheckRun.queueSource)
         HangWatchdog.shared.stop()
         metadataMonitor?.stop()
         apiServer?.stop()
@@ -165,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SessionCookies.shared.mark(.devicesStopped)
         SyncServer.shared.stop()
         controller.endAllAgentTurns()
-        controller.saveSession()
+        controller.saveSessionBeforeQuit()
         AppSettings.shared.removeEmptyIsolatedSuite()
         CLIInstaller.shared.stop()
         // Last: may show macOS's administrator dialog to restore lid-close sleep.

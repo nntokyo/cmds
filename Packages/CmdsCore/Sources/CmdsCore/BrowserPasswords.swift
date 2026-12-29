@@ -490,19 +490,25 @@ public enum BrowserPasswords {
         // Also what the button says of itself beside its text.
         const buttonSays = () => button ? [cmdsWords(button), attribute(button, "aria-description"),
           ...(attribute(button, "aria-describedby") || "").split(/\s+/).map((id) => id && document.getElementById(id)).filter(Boolean).flatMap(seenIn)].filter(Boolean) : [];
-        const moreMatter = () => !signsIn() && (cmdsMoreMatter(field) || buttonSays().some((text) => cmdsNamesOtherMatter(text) || cmdsNamesMore(text)));
+        // `unseen` (an argument; true: no person looks at this page, #1342): that the button only says that it signs in is not enough then.
+        const nobodyLooks = typeof unseen !== "undefined" && unseen === true;
+        const saysEnough = () => !nobodyLooks && signsIn();
+        const moreMatter = () => !saysEnough() && ((nobodyLooks && cmdsOtherMatter(field)) || cmdsMoreMatter(field) || buttonSays().some((text) => cmdsNamesOtherMatter(text) || cmdsNamesMore(text)));
         if (moreMatter()) return { problem: "otherMatter" };
+        // What the page is headed, in any language: compared, not read.
+        const headings = () => [...document.querySelectorAll("h1, h2, h3"), ...scope.querySelectorAll("legend")].filter(cmdsShown)
+          .map((el) => el.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
         """#
 
     /// Body for `callAsyncJavaScript` in `worldName` with `origin`: what `signInScript` would press, for the permission sheet
-    /// (#1348). Returns `{button, place}` (its words, null: the form has none; where it is and goes, for
-    /// `signInScript`) or `{problem}`.
+    /// (#1348). Returns `{button, headings, place, hasUser, hasPassword}` (its words, null: the form has none; the headings the page shows, empty without `unseen`; where it is and goes, for
+    /// `signInScript`; whether the form has a field for the user name, for the password) or `{problem}`.
     public static let signInPreviewScript = #"""
         if (location.origin !== origin) return { problem: "wrongSite" };
         \#(helpers)
         \#(signInForm)
         \#(signInMore)
-        return { button: label(), place: place() };
+        return { button: label(), headings: nobodyLooks ? headings() : [], place: place(), hasUser: !!user, hasPassword: !!pw };
         """#
 
     /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username`, `password`, `named` and `seen` (`button` and `place`
@@ -530,8 +536,10 @@ public enum BrowserPasswords {
         if (form && !staysHere()) return { problem: "otherSite" };
         // The person allowed the button they were shown, on that page. One whose text says only that it signs in
         // may be another by now (a page draws its form again).
-        const allowed = () => signsIn() || (label() === named && place() === seen);
-        if (place() !== seen && !signsIn()) return { problem: "notAccepted" };
+        // Where nobody looks, the page also has to be headed as it was (`headed`: `headings` of the preview, given with `unseen`).
+        const sameHeadings = () => !nobodyLooks || JSON.stringify(headings()) === JSON.stringify(headed);
+        const allowed = () => saysEnough() || (label() === named && place() === seen && sameHeadings());
+        if ((place() !== seen && !saysEnough()) || !sameHeadings()) return { problem: "notAccepted" };
         const before = user ? user.value : "";
         // Changed below: [element, attribute, value before]. Written in a way no page writes it: a page may make its form a POST by itself
         // meanwhile, which is then the page's own.
@@ -625,9 +633,17 @@ public enum BrowserPasswords {
         // Whoever wrote it: what would be sent as a GET now is stopped.
         const sendsGet = (by) => attribute(by, "formmethod") !== null ? !isPost(by, "formmethod") : !isPost(form, "method");
         const left = (by) => !!pw && (sendsGet(by) || methods.some((m) => [form, button, by].includes(m[0]) && stillOurs(m)));
-        let untaken = false;
+        let untaken = false, moved = false;
+        // Where nobody looks, it goes exactly where it was going, not only to the same site: also with another button than the one pressed.
+        const goesElsewhere = (by) => {
+          const own = button;
+          button = by;
+          try { return nobodyLooks && place() !== seen; } finally { button = own; }
+        };
         const last = (e) => {
-          if (e.target !== form || e.defaultPrevented || runsScript()) return;
+          if (e.target !== form || e.defaultPrevented) return;
+          if (goesElsewhere(e.submitter)) { moved = true; e.preventDefault(); return; }
+          if (runsScript()) return;
           if (!staysHere() || !staysHere(e.submitter)) elsewhere = true; else if (left(e.submitter)) untaken = true; else return;
           e.preventDefault();
         };
@@ -654,6 +670,7 @@ public enum BrowserPasswords {
         }
         if (elsewhere) return refuse("otherSite");
         if (untaken) return refuse("notReady");
+        if (moved) return refuse("notAccepted");
         return { user: !!(user && username), password: !!pw, submitted: true };
         """#
 

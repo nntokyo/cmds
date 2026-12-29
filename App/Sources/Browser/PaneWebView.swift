@@ -52,4 +52,13 @@ final class PaneWebView: WKWebView {
         dropWaitingLoad()
         super.stopLoading()
     }
+
+    /// The person went on in the page: a field of the pane they had typed in before does not get the keyboard back (#1374).
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        var view = superview
+        while let current = view, !(current is BrowserPane) { view = current.superview }
+        (view as? BrowserPane)?.editedField.forget()
+        return true
+    }
 }

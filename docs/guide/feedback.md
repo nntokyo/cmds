@@ -56,6 +56,10 @@ After some days or weeks the lists cmds looks through may no longer go back so f
 GitHub, and if it is not there, press **Write as New**. The same button appears when GitHub
 answers with an error. Look there first then too: the text may have arrived.
 
+If GitHub refuses what the GitHub CLI sends, for example because its token may not create issues, the window also offers **Continue in
+Browser**. If the text may have arrived, cmds checks that first. Then it opens GitHub's page with the text, or puts the text on the
+clipboard as described above. Your next feedback goes through the GitHub CLI again.
+
 **My Feedback** lists your drafts and what was sent from this Mac. What went through the GitHub CLI has its number and, while the
 CLI is signed in, whether the issue is open or closed. What you continued in the browser is shown as *Opened in the browser*: cmds
 cannot see whether you sent it there. **Edit** goes on with a draft; for one opened in the browser, it starts a new text with the

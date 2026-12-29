@@ -142,7 +142,7 @@ struct FilePreviewContent: View {
         let page: String
         switch PreviewFormat.forFile(name) {
         case .markdown: page = MarkdownHTML.page(text, title: name)
-        case .diff: page = DiffHTML.page(text, title: name)
+        case .diff: page = DiffHTML.page(text, title: name) { String(localized: "\($0) files changed", comment: "Preview of a diff (#1367): above the list of its files, always more than one") }
         case .source: page = SourceHTML.page(text, title: name)  // never from a file name; kept exhaustive
         case .quickLook, .issues: return nil
         }

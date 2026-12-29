@@ -421,4 +421,38 @@ final class VTPackedRowTests: XCTestCase {
                            part.debugDescription)
         }
     }
+
+    /// What is known of a row written in one style is true whatever was written over it, and the history keeps the same as
+    /// when its cells are compared.
+    func testRowsKnownToBePlain() {
+        let parts = ["plain text", "\u{1B}[32mgreen", "\u{1B}[m", "\u{1B}[41m", "日本語", "é ÿ", "Жук", "e\u{301}", "\u{1B}[1;9H", "\u{1B}[5G", "\u{1B}[30G", "\r", "\r\n", "\u{1B}[K", "\u{1B}[1K",
+                     "\u{1B}[2P", "\u{1B}[3@", "\u{1B}[2X", "\u{1B}[1\"q", "\u{1B}[0\"q", "\u{1B}]8;;http://a/\u{7}", "\u{1B}]8;;\u{7}", "\u{1B}]133;A\u{7}", "\u{1B}]133;C\u{7}", "   ",
+                     "\u{1B}[2L", "\u{1B}[M", "\u{1B}[4h", "\u{1B}[4l", "0123456789012345678901234567890123456789", "\t", "\u{8}", "\u{1B}[S", "\u{1B}[T", "\u{1B}[m\u{1B}[H\u{1B}[2J",
+                     "\u{1B}#8", "\u{1B}[?69h\u{1B}[5;20s", "\u{1B}[?69l", "\u{1B}[?1049h", "\u{1B}[?1049l", "\u{1B}]133;B\u{7}"]
+        var terminal = VTTerminal(rows: 5, columns: 32, scrollbackLimit: 50), seed: UInt64 = 1047, plain = 0, coloured = 0, others = 0
+        for step in 0..<6000 {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            terminal.feed(Array(parts[Int(seed >> 33) % parts.count].utf8))
+            if step % 500 == 499 { terminal.resize(rows: 5, columns: step % 1000 == 999 ? 32 : 27) }
+            for row in terminal.screen.grid {
+                let written = row.cells[..<row.used]
+                if !row.isPlain {
+                    others += 1
+                } else if let first = written.first {
+                    XCTAssertTrue(written.allSatisfy { $0.sharesAttributes(with: first) && $0.width == 1 && $0.glyph.value <= 0xFF }, "step \(step)")
+                    plain += 1
+                    if !first.sharesAttributes(with: .blank) { coloured += 1 }
+                }
+                var unknown = row
+                unknown.cells = row.cells
+                XCTAssertFalse(unknown.isPlain)
+                let packed = VTPackedRow(row), compared = VTPackedRow(unknown)
+                XCTAssertEqual(packed.row, row, "step \(step)")
+                XCTAssertEqual(packed.size, compared.size, "step \(step)")
+            }
+        }
+        XCTAssertGreaterThan(plain, 200)
+        XCTAssertGreaterThan(coloured, 50)
+        XCTAssertGreaterThan(others, 1000)
+    }
 }

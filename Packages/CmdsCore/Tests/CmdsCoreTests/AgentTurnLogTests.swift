@@ -149,7 +149,8 @@ final class AgentTurnLogTests: XCTestCase {
         var log = AgentTurnLog()
         log.append(AgentTurn(agent: .claude, startedAt: t0 + 0.25, endedAt: t0 + 3.5, workspace: "w", pane: "p", paneID: "id",
                              costUSD: 0.12))
-        try AgentTurnLogStore.save(log, to: url)
+        let content = AgentTurnLogStore.content(log, to: url)
+        try content.write(content.encode())
         let loaded = AgentTurnLogStore.load(from: url)
         XCTAssertNil(loaded.error)
         XCTAssertEqual(loaded.log, log)

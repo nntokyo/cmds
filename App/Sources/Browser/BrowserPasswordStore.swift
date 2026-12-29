@@ -132,15 +132,23 @@ enum BrowserPasswordStore {
 
     /// The password saved for `username` on `site`; nil when there is none or it cannot be read without asking.
     static func password(for site: PasswordSite, username: String) -> String? {
+        guard case .found(let data) = read(site, username: username) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// The same, with "none" and "cannot be read now" (a locked Keychain) apart.
+    static func read(_ site: PasswordSite, username: String) -> SessionCookieKeychainAnswer {
         var query = query(site)
         query[kSecAttrAccount as String] = username
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         var result: CFTypeRef?
-        guard QuietKeychain.run({ SecItemCopyMatching(query as CFDictionary, &result) }) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        switch QuietKeychain.run({ SecItemCopyMatching(query as CFDictionary, &result) }) {
+        case errSecSuccess: return (result as? Data).map { .found($0) } ?? .unreadable
+        case errSecItemNotFound: return .missing
+        default: return .unreadable
+        }
     }
 
     /// Saves (or replaces) the password; false when the Keychain refused.

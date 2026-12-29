@@ -64,15 +64,17 @@ final class BrowserSignInScriptTests: XCTestCase {
     }
 
     /// `meanwhile`: what the page does while the person is asked.
-    private func signIn(_ html: String, takes: Bool = false, meanwhile: String? = nil) async throws -> Outcome {
+    private func signIn(_ html: String, takes: Bool = false, meanwhile: String? = nil, unseen: Bool = false) async throws -> Outcome {
+        var more: [String: Any] = unseen ? ["unseen": true] : [:]
         let page = await page(html, takes: takes)
         // As the app does: the button the person is shown first.
-        let seen = try await page.view.callAsyncJavaScript(BrowserPasswords.signInPreviewScript, arguments: ["origin": "https://site.test"],
+        let seen = try await page.view.callAsyncJavaScript(BrowserPasswords.signInPreviewScript, arguments: ["origin": "https://site.test"].merging(more) { $1 },
                                                            in: nil, contentWorld: Self.world) as? [String: Any]
+        if unseen { more["headed"] = seen?["headings"] ?? [String]() }
         if let meanwhile { _ = try await page.view.callAsyncJavaScript(meanwhile, arguments: [:], in: nil, contentWorld: .page) }
         let answer = try await page.view.callAsyncJavaScript(BrowserPasswords.signInScript,
             arguments: ["origin": "https://site.test", "username": "me", "password": password, "named": seen?["button"] ?? NSNull(),
-                        "seen": seen?["place"] ?? ""], in: nil,
+                        "seen": seen?["place"] ?? ""].merging(more) { $1 }, in: nil,
             contentWorld: Self.world) as? [String: Any]
         try await Task.sleep(for: .milliseconds(250)) // a form that is sent asks its navigation delegate a moment later
         let state = try await page.view.callAsyncJavaScript("""
@@ -104,6 +106,73 @@ final class BrowserSignInScriptTests: XCTestCase {
         XCTAssertFalse(outcome.submitted, page, file: file, line: line)
         XCTAssertEqual(outcome.sent, [], "nothing leaves the page \(page)", file: file, line: line)
         XCTAssertFalse(outcome.fields.contains(password), "the password is in no field \(page)", file: file, line: line)
+    }
+
+    /// Where nobody looks (#1342), a button that says only that it signs in is judged by what the page is about, as any other one is.
+    func testWithoutAPersonTheButtonsWordsAreNotEnough() async throws {
+        func html(_ about: String, _ button: String, _ more: String = "") -> String {
+            "<title>Confirm</title><h1>\(about)</h1><form method=post action=/in\(more)><label for=pw>Password</label><input type=password id=pw><button id=ok>\(button)</button></form>"
+        }
+        for button in ["Log in", "Sign in", "ログイン"] {
+            for about in ["Delete your account", "アカウントを削除するため、パスワードを入力してください", "Confirm your payment of ¥5,000", "お支払いを確定するため、パスワードを入力してください", "Change your password", "パスワードを変更するため、今のパスワードを入力してください"] {
+                let page = html(about, button), outcome = try await signIn(page, unseen: true)
+                XCTAssertEqual(outcome.previewProblem, "otherMatter", "when it is allowed: \(page)")
+                assertRefused(outcome, .otherMatter, page)
+            }
+            let page = html("Enter your password to continue", button), outcome = try await signIn(page, unseen: true)
+            XCTAssertTrue(outcome.submitted, "\(outcome.problem ?? "") \(page)")
+            // It became another page after the look, with the same title and button.
+            let turned = try await signIn(page, meanwhile: "document.querySelector('h1').textContent = 'Delete your account'", unseen: true)
+            assertRefused(turned, .otherMatter, page)
+            let elsewhere = try await signIn(page, meanwhile: "document.forms[0].action = '/delete'", unseen: true)
+            assertRefused(elsewhere, .notAccepted, page)
+        }
+        // `browser_sign_in` stays as it was, also on a page that calls something of its own so.
+        let seen = try await signIn(html("Delete your account", "Log in", " id=unseen"))
+        XCTAssertTrue(seen.submitted, seen.problem ?? "")
+    }
+
+    /// Where nobody looks, what a page is about is told by its words only in Japanese and English: other headings are refused in any language.
+    func testWithoutAPersonOtherHeadingsAreRefused() async throws {
+        func html(_ before: String, _ inside: String = "") -> String {
+            "<title>Confirm</title>\(before)<form method=post action=/in>\(inside)<label for=pw>Password</label><input type=password id=pw><button id=ok>OK</button></form>"
+        }
+        let headed = html("<h1>Passwort bestätigen</h1><h2 hidden>x</h2>"), bare = html(""), legend = html("", "<fieldset><legend>Passwort</legend></fieldset>")
+        for page in [headed, bare, legend] {
+            let outcome = try await signIn(page, unseen: true)
+            XCTAssertTrue(outcome.submitted, "\(outcome.problem ?? "") \(page)")
+        }
+        let appears = "const h = document.createElement('h2'); h.textContent = 'Konto löschen'; document.body.prepend(h)"
+        for (page, change) in [(headed, "document.querySelector('h1').textContent = 'Konto löschen'"), (headed, "document.querySelector('h2').hidden = false"), (headed, "document.querySelector('h1').remove()"),
+                               (headed, appears), (bare, appears), (legend, "document.querySelector('legend').textContent = 'Konto löschen'")] {
+            let outcome = try await signIn(page, meanwhile: "pw.addEventListener('input', () => log.push('typed')); \(change)", unseen: true)
+            assertRefused(outcome, .notAccepted, "\(page) \(change)")
+            XCTAssertEqual(outcome.log, [], "nothing was typed: \(page) \(change)")
+        }
+        // Also when it changes while the password is typed.
+        let typed = try await signIn(headed, meanwhile: "pw.addEventListener('input', () => { if (pw.value) document.querySelector('h1').textContent = 'Konto löschen' })", unseen: true)
+        assertRefused(typed, .notAccepted)
+        // `browser_sign_in` asks a person, and does not compare them.
+        let asked = try await signIn(headed, meanwhile: "document.querySelector('h1').textContent = 'Willkommen'")
+        XCTAssertTrue(asked.submitted, asked.problem ?? "")
+    }
+
+    /// Where nobody looks, a form that goes elsewhere on the same site at the moment of the click is stopped too.
+    func testWithoutAPersonItGoesWhereItWasGoing() async throws {
+        func html(_ script: String) -> String {
+            "<title>Confirm</title><h1>Passwort</h1><form method=post action=/in><input type=password id=pw><button id=ok>OK</button></form><script>\(script)</script>"
+        }
+        let changes = ["ok.onclick = () => { ok.form.action = '/delete' }", "ok.onclick = () => { ok.setAttribute('formaction', '/delete') }",
+                       "document.forms[0].onsubmit = () => { ok.form.action = '/delete' }", "ok.onclick = () => { ok.form.action = '/in?delete=1' }",
+                       "ok.onclick = (e) => { e.preventDefault(); const b = document.createElement('button'); b.setAttribute('formaction', '/delete'); ok.form.append(b); ok.form.requestSubmit(b) }"]
+        for script in changes {
+            assertRefused(try await signIn(html(script), unseen: true), .notAccepted, script)
+            // As it was where a person allowed it.
+            let asked = try await signIn(html(script))
+            XCTAssertTrue(asked.submitted, "\(asked.problem ?? "") \(script)")
+        }
+        let same = try await signIn(html("ok.onclick = () => { ok.form.action = '/in' }"), unseen: true)
+        XCTAssertTrue(same.submitted, same.problem ?? "")
     }
 
     /// A step for the user name alone (#1350).
@@ -511,11 +580,13 @@ final class BrowserSignInScriptTests: XCTestCase {
               (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username>${pw}${ok}</form>`,
               (t) => `<p>${t}</p><form method=post action=/in><input name=email autocomplete=username><button>Next</button></form>`,
             ];
+            // What the older script answers too: #1342 added fields.
+            const told = ({ problem, button, place }) => JSON.stringify({ problem, button, place });
             const out = { pages: 0, refused: 0, different: [], through: [], added: {}, addedPages: 0 };
             for (const title of ["", "Delete your account", "Enable two-factor authentication"]) for (const [i, shape] of shapes.entries()) for (const text of texts) {
               document.title = title;
               document.body.innerHTML = shape(text);
-              const a = JSON.stringify(await then()), b = JSON.stringify(await now());
+              const a = told(await then()), b = told(await now());
               out.pages++;
               if (a.includes("problem")) out.refused++;
               if (a !== b) out.different.push(`${title} | ${i} | ${text}: ${a} ${b}`);

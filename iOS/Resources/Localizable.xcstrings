@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld files changed" : {
+      "comment" : "Preview of a diff (#1367): above the list of its files, always more than one",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更されたファイル %lld 個"
+          }
+        }
+      }
+    },
     "Needs Input" : {
       "comment" : "state: an agent waits for the user's answer or permission",
       "localizations" : {

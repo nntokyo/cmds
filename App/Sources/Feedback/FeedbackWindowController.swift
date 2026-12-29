@@ -278,6 +278,12 @@ private struct FeedbackView: View {
                         if message.offersAgain {
                             Button(String(localized: "Write as New", comment: "Send Feedback (#1352): the same text as a new one")) { model.writeAgain() }
                         }
+                        if message.offersBrowser, model.way != .browser {
+                            Button(String(localized: "Continue in Browser", comment: "Send Feedback (#1352): opens the issue page with the text")) {
+                                model.chooseBrowser()
+                                onSend()
+                            }
+                        }
                         if let url = message.url { Link(String(localized: "Open on GitHub", comment: "Send Feedback (#1352)"), destination: url) }
                     }
                 } else if model.item.state == .unsure {

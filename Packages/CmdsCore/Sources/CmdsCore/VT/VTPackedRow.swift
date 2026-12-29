@@ -70,7 +70,10 @@ struct VTPackedRow: @unchecked Sendable {
             return withUnsafeTemporaryAllocation(of: UInt32.self, capacity: max(count, 1)) { ends in
                 // Where each run ends, and whether a byte is enough for every cell.
                 var runs = 0, wide: UInt32 = 0
-                if count > 0 {
+                if count > 0, row.isPlain {
+                    // Written in one style: nothing to compare.
+                    if !cells[0].sharesAttributes(with: .blank) { (ends[0], runs) = (UInt32(count), 1) }
+                } else if count > 0 {
                     var attributes = Attributes(cells.baseAddress!)
                     for i in 0..<count {
                         let next = Attributes(cells.baseAddress! + i)

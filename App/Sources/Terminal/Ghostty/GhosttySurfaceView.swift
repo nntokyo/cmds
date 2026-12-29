@@ -336,35 +336,31 @@ final class GhosttySurfaceView: NSView {
         drawsOnNextLayout = false
         // Anything the cells depend on changed while hidden: wait for libghostty's own frame instead.
         guard hiddenWith == cellsBasis else { return }
-        guard Self.syncDrawBudget.take() else { return }
         let start = CACurrentMediaTime()
+        guard Self.takeSyncDraw(now: start) else { return }
         ghostty_surface_draw(surface)
-        Self.syncDrawBudget.spent(CACurrentMediaTime() - start)
+        let end = CACurrentMediaTime()
+        Self.syncDrawBudget.spent(end - start, now: end)
     }
 
-    /// A synchronous draw waits for the GPU (about 3 ms): many terminals shown in one turn (the tiled view, the window
-    /// coming back) draw at most 4 surfaces or about 12 ms at once (checked before each draw) and leave the rest to
-    /// libghostty's own frames.
+    /// A synchronous draw waits for the renderer and the GPU: at most a few in one turn, and none on a very busy Mac. The rest is
+    /// left to libghostty's own frames.
     private static var syncDrawBudget = SyncDrawBudget()
+    private static var newBudgetQueued = false
 
-    private struct SyncDrawBudget {
-        static let maxDraws = 4
-        static let maxSeconds = 0.012
-        private var draws = 0
-        private var seconds = 0.0
-        private var resetQueued = false
-
-        mutating func take() -> Bool {
-            if !resetQueued {
-                resetQueued = true
-                DispatchQueue.main.async { MainActor.assumeIsolated { GhosttySurfaceView.syncDrawBudget = SyncDrawBudget() } }
+    private static func takeSyncDraw(now: TimeInterval) -> Bool {
+        if !newBudgetQueued {
+            newBudgetQueued = true
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    newBudgetQueued = false
+                    syncDrawBudget.nextTurn()
+                }
             }
-            guard draws < Self.maxDraws, seconds < Self.maxSeconds else { return false }
-            draws += 1
-            return true
         }
-
-        mutating func spent(_ elapsed: Double) { seconds += elapsed }
+        var load = 0.0
+        getloadavg(&load, 1)
+        return syncDrawBudget.take(now: now, load: load, cores: ProcessInfo.processInfo.activeProcessorCount)
     }
 
     private func updateDisplayID() {

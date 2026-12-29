@@ -199,7 +199,7 @@ public enum GitCheckpoint {
         let before = left.isEmpty ? checkpoint.commit : try tree(of: checkpoint.commit, without: left, in: top)
         let branch = try Git.currentBranch(in: top)
         let compare = ["--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", before, now, "--"]
-        let diff = try gitData(["diff"] + compare, in: top)
+        let diff = try gitData(["-c", "core.quotePath=false", "diff", "--src-prefix=a/", "--dst-prefix=b/"] + compare, in: top)
         func named(_ lines: [String]) -> String { lines.prefix(maxNames).map { "#   \($0)\n" }.joined() + (lines.count > maxNames ? "#   …\n" : "") }
         var text = "# Changes in \(top)" + (branch.map { " (\($0))" } ?? "") + " since \(since)\n"
             + "# Whoever made them: this agent, another one or a person. Commits made since, and a switch of branches, are included.\n"
