@@ -7,15 +7,39 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.178.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.178.0</link>
-      <sparkle:version>222</sparkle:version>
-      <sparkle:shortVersionString>0.178.0</sparkle:shortVersionString>
+      <title>cmds 0.179.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.179.0</link>
+      <sparkle:version>223</sparkle:version>
+      <sparkle:shortVersionString>0.179.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 28 Dec 2026 04:13:51 GMT</pubDate>
+      <pubDate>Tue, 29 Dec 2026 08:29:38 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.177.0 からの変更</h2>
+<h2>0.178.0 からの変更</h2>
+<h3>追加</h3>
+<ul>
+<li>サイドバーの短い行（#1365）：名前、状態、ブランチだけの行にでき、標準の文字サイズなら、高さ 800 ポイントのウインドウに 13 ほどのワークスペースが入ります。選んだワークスペースは省かずに表示し、ほかはポインタを重ねると残りを見られます。質問、失敗、接続の切断などは、短い行でも省きません（設定でオフにした項目を除きます）。<b>更新しても、いまの行は変わりません。</b>使うには「表示」›「サイドバーの行を短く表示」を選ぶか、設定 › サイドバーの「短い行で表示」をオンにしてください。</li>
+<li>「最後のプロンプト以降の変更を表示」（「ワークスペース」メニュー、#1366）：Claude Code に最後にプロンプトを送ってから、プロジェクトで変わった所だけを見られます。コミットの有無や、だれが変えたかは問いません。</li>
+<li>「許可の質問」（「ウインドウ」メニュー、#1363）：Claude Code が直近 7 日間によく尋ねた許可を見られます。読む・テストする・ビルドするコマンドのうち、決まった形のものは、ルールをコピーするか、内容を確かめてから Claude Code の許可リストに足せます。テスト、ビルド、git は、ほかのプログラムを起動することがあるので、足す前によく確かめてください。cmds が質問に自分で答えることはありません。一覧は、この Mac の中だけに残ります。</li>
+<li>「マークの意味」（「ヘルプ」メニュー、#1364）：状態のマークと言葉を 1 ページで見られます。</li>
+<li>ターミナルに出た <code>パス:行</code> を ⌘ クリックすると、ファイルのその行にマークを付けて開きます（#1359）。これまでは、行の番号を無視していました。プレビューの開くボタンで使うエディタは、設定 › 一般の「文書を開くアプリ」で選べます。そのエディタでも、同じ行が開きます。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>状態のマーク（#1364）：オレンジは「エージェントがあなたの答えを待っている」だけになりました。失敗は赤、終わった作業は緑、お知らせは青で、形も違います。メニューバーとウィジェットのオレンジの数字は、質問だけを数えます。iPhone のマークは、iPhone アプリの次の版から変わります。</li>
+<li>エージェントの質問のマークは、答えるか、エージェントが先へ進むか終わるか、通知を消すまで残ります（#1358）。これまでは、ペインを見ただけで消えていました。⇧⌘U を押すたびに、質問（古い順）、失敗、終わった作業、そのほかのお知らせの順に移ります。</li>
+<li>「起動時にエージェントセッションを再開」で「常に再開」を選んでいる場合、起動した後の再開は 2 つずつになりました。見えているペインが先です（#1357）。これまでは一度に全部を始めていたため、ペインが多いとしばらく遅くなっていました。</li>
+<li>表示中のワークスペースをもう一度クリックしても、質問のあるペインへキーボードが移らなくなりました。気づかずに Return で答えてしまうのを防ぐためです。質問へ移るには ⇧⌘U を押してください（#1355）。</li>
+<li>ログインプロファイルを削除する前の確認に、元に戻せないこと、どのサイトのデータがあるか、どのワークスペースが新しいブラウザのペインをそのプロファイルで開くかが出ます。Return を押しても削除されなくなりました（#1344）。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>ブラウザ（#1392）：Mac がとても混んでいると、短いログイン（ブラウザを終了するとログアウトになるもの）が、cmds の更新の後に消えることが、まだありました。更新のために終了するとき、WebKit が遅くならないようにし、ログインを残す処理を最大 20 秒待つようにしました（これまでは最大 8 秒。ログアウトやシステム終了のときは 8 秒のままです）。更新の後は、まとめて一度に戻します。ふだんは 1 秒もかかりません。終了するときの動きが変わるのは、この次の更新からです。今回の更新では、終了する cmds がまだ古い版だからです。</li>
+<li>macOS の管理者パスワードの画面を開いている間、cmds 全体が止まっていた問題を直しました（#1360）。「蓋を閉じてもスリープしない」と「コマンドラインツールをインストール…」の画面です。cmds を終了するときに、スリープの設定を戻す画面だけは、これまでどおり待ちます。</li>
+<li>ホームフォルダで始めた Claude Code のセッションが、cmds を起動し直した後に戻らない問題を直しました。ほかのフォルダを信頼するかを Claude Code が尋ねたときは、質問として表示します。セッションが戻る前に Claude Code が終わったときは、ペインからもう一度再開できます（#1345）。</li>
+<li>「すべてのターミナルを検索」と <code>cmds read --scrollback</code> で、履歴が長いと cmds が少し止まる問題を直しました（#1361）。</li>
+</ul>
+<h2>0.178.0 で入った変更（0.177.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>変更</h3>
 <ul>
 <li>ブラウザ：エージェントが保存済みのパスワードでログインする間（<code>browser_sign_in</code>）、フォームの送り先の確認を、ページの中だけでなく、cmds 本体でも行うようになりました。cmds が防げないことは、これまでと同じです（説明書に書いてあります）。</li>
@@ -37,6 +61,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>ブラウザ（#1373）：エージェントが保存済みのパスワードでログインする機能（<code>browser_sign_in</code>）で、ログイン以外のこと（削除、支払い、設定の変更など）を尋ねるページを、これまでより多く見分けて断ります。そのようなページでは、「Sign in to continue」のように、ログインのほかの言葉も入ったボタンでは送りません。エージェントに返す理由にも、そのことを書きました。フォームの扱いも、より厳しくしました。</li>
 <li>ブラウザ（#1349）：短いログイン（ブラウザを終了するとログアウトになるもの）が、途中でログインし直しても、最初に引き継いだときから 7 日で消えていた問題を直しました。これからは、サイトが Cookie の値を変えると、その Cookie の 7 日を数え直します。多くの場合はログインし直したときですが、使っている間に値を変えるサイトもあり、そのログインは 7 日より長く続くことがあります。値の変わらない短い Cookie が残っているサイトでは、これまでどおり 7 日で終わることがあります。引き継ぎたくない場合は、設定 › ブラウザの「短いログインを残す」で「しない」を選んでください。</li>
 <li>説明書（#1351）：パスワードの送り先について、cmds が確かめること（フォームに書かれた送り先）と、防げないことを書きました。</li>
+<li>ブラウザ：エージェントが保存済みのパスワードでログインする機能（<code>browser_sign_in</code>）についての訂正です。まれな作りのページで、0.176.0 までの版は、パスワードをページのアドレス（URL）に載せたり、別のサイトへ送ったりするおそれがありました。0.174.1 のお知らせで、アドレスに載る件を直したと書きましたが、直っていたのは一部の場合だけでした。0.177.0 で防げる場合は増えましたが、すべてではありません。<ul><li>関係があるのは、0.176.0 までの版で、この方法のログインをエージェントに許可したことがある方だけです。まだその版をお使いの方は、最新の版に更新してください。</li><li>その後に、ページのアドレスにパスワードが載っているのを見た方、見覚えのないサイトへ移った方は、ログインしたサイトと、同じパスワードを使っているほかのすべてのサイトで、パスワードを変えてください。気づかないこともあるので、はっきりしない場合も変えてください。<code>~/Library/Application Support/cmds/signins.log</code> に、この方法のログインの依頼ごとの時刻とサイトが残っています。「refused」と書かれた行も確かめてください。</li><li>cmds が止められないもの：ページ自身のスクリプトは、ページに入力された文字を読むことも、フォームを自分で送ることもでき、送り先も選べます。信頼できるサイトでだけ、ログインを許可してください。</li><li>GitHub では、この件の報告は受けていません。</li></ul></li>
 </ul>
 <h2>0.176.0 で入った変更（0.175.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
@@ -71,7 +96,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <h2>0.174.1 で入った変更（0.174.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>修正</h3>
 <ul>
-<li>ブラウザ：エージェントが保存済みのパスワードでログインするとき（<code>browser_sign_in</code>）の、サインインのフォームの扱いを直しました。0.173.2 での修正の後も、0.174.0 までの版では、エージェントが保存済みのパスワードでログインする機能（<code>browser_sign_in</code>）をまれなつくりのページで使うと、パスワードがページのアドレス（URL）に入って送られるおそれがありました。0.174.1 で直しました。ページのアドレスに自分のパスワードが入っているのを見た場合は、そのサイトと、同じパスワードを使っているほかのサイトのパスワードを変えてください。</li>
+<li>ブラウザ：エージェントが保存済みのパスワードでログインするとき（<code>browser_sign_in</code>）の、サインインのフォームの扱いを直しました。0.173.2 での修正の後も、0.174.0 までの版では、エージェントが保存済みのパスワードでログインする機能（<code>browser_sign_in</code>）をまれなつくりのページで使うと、パスワードがページのアドレス（URL）に入って送られるおそれがありました。0.174.1 で直しました。訂正：0.174.1 で直っていたのは一部の場合だけでした。0.177.0 の項目をご覧ください。ページのアドレスに自分のパスワードが入っているのを見た場合は、そのサイトと、同じパスワードを使っているほかのサイトのパスワードを変えてください。</li>
 </ul>
 <h2>0.174.0 で入った変更（0.173.3 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
@@ -152,7 +177,40 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.176.0</h2>
+<h2>Changes since 0.178.0</h2>
+<h3>Added</h3>
+<ul>
+<li>⌘-click on <code>path:line</code> or <code>path:line:column</code> in a terminal opens the file at that line, marked (#1359); the line was ignored. In Settings › General, <b>Open texts in</b> chooses the editor for a preview's Open button, which then opens the file at that line.</li>
+<li>Window › Permission Questions (#1363): what Claude Code asked permission for most in the last 7 days. For certain exact commands that read, test or build, you can copy a rule or add it to Claude Code's allow list after seeing the line, the file, and that a test, a build or git can start other programs. cmds never answers a question itself, and no rule can be added through its command line tool, its socket or MCP. The list stays on your Mac: the tool, the program, the account's folder, and the command where a rule is possible.</li>
+<li>Workspace › Show Changes Since the Last Prompt (#1366): only what changed in the project since you last sent a prompt to Claude Code, committed or not, whoever changed it.</li>
+<li>Help › What the Marks Mean (#1364): every state's mark and word on one page.</li>
+<li>Short rows in the sidebar (#1365): name, state and branch, so that about 13 workspaces fit in a window 800 points high at the usual text size. The selected workspace keeps its full row; point at another one to see the rest. A question, a failure, a lost connection and files changed in two worktrees are never left out, unless you turned that part off. New installations start with short rows. After an update your rows stay as they were: turn short rows on with View › Short Rows in the Sidebar, or in Settings › Sidebar.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Among the marks of a state, orange now means one thing only: an agent waits for your answer (#1364). A failure is red, finished work green and a notice blue, each with its own shape, in the sidebar, the tabs, the rings, the menu bar, the widget, the dashboard and on the phone (which needs its next version). Only a question's ring pulses. Uncommitted changes and running checks are grey. The number on the menu bar icon and in the widget counts questions only. The words for the states are the same in all these places. <code>agent.overview</code> and <code>list_agents</code> have the new states <code>failed</code> and <code>notice</code>.</li>
+<li>Login Profiles (#1344): the question before removing a profile says that it cannot be undone, which websites have data in it and which workspaces open their new browser panes in it. Return no longer removes the profile.</li>
+<li>An agent's question stays marked until you answer it, the agent goes on or ends, or you clear the notification (#1358); looking at the pane was enough to lose it. ⇧⌘U (now <b>Jump to Next Attention</b>) goes to questions first, the oldest first, then to failures, finished work and other notices, one per press. In the API, <code>PaneInfo</code> has the kind as <code>attentionKind</code>.</li>
+<li>After a start, <i>Resume Agent Sessions on Launch: Always</i> starts two agents at a time instead of all at once, the panes you see first (#1357): with many panes the Mac was slow for a while. A session you resume yourself does not wait.</li>
+<li>A click on a workspace that is shown already no longer moves the keyboard to its pane that asks you something (#1355): hardly anything on the screen changed, so the next Return could have answered the question. ⇧⌘U goes to the oldest question.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Browser: on a very busy Mac, short sign-ins (those that end when the browser quits) could still be gone after an update of cmds. While cmds quits to install an update, it now keeps WebKit from slowing down and waits up to 20 seconds for the sign-ins, instead of 8 (still 8 when you log out or shut down). After the update it puts them back all at once. Usually keeping them takes less than a second. What happens at the quit counts from the update after this one: in this one, the cmds that quits is still the old version (#1392).</li>
+<li>Find in All Terminals and <code>cmds read --scrollback</code> read only the lines they need from the end of a terminal's history (#1361). They read all of it before, which held up cmds for terminals with a long history.</li>
+<li>macOS's administrator password dialog no longer stops all of cmds until you answer it (#1360): Keep Awake With Lid Closed and Install Command Line Tool…. Only the dialog that puts sleep back when cmds quits is still waited for.</li>
+<li>A Claude Code session started in your home folder comes back after a restart (#1345). Claude Code asks at every start whether to trust the home folder, and ended when nobody answered. The session is now resumed in the folder it worked in last. A trust question for another folder is shown as a question, and when Claude Code ends before the session is back, the pane offers it again.</li>
+</ul>
+<h2>Changes that came with 0.178.0 (if you update from 0.177.0 or earlier, read these too)</h2>
+<h3>Changed</h3>
+<ul>
+<li>Browser: while an agent signs in with a saved password (<code>browser_sign_in</code>), the checks of where the form goes now also run in cmds itself, not only in the page. What cmds cannot prevent stays the same; the guide lists it.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Browser: on a very busy Mac, short sign-ins (those that end when the browser quits) could be gone after an update of cmds. When cmds quits to install an update, it now takes up to 8 seconds to keep them, instead of 3. Usually it takes less than a second (#1392).</li>
+</ul>
+<h2>Changes that came with 0.177.0 (if you update from 0.176.0 or earlier, read these too)</h2>
 <h3>Changed</h3>
 <ul>
 <li>MCP: <code>notify_user</code> with <code>show_pane</code> (pointing you to another pane) now works only for an agent that runs directly in its pane's terminal, not inside tmux, screen or zellij (#1389).</li>
@@ -165,6 +223,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Browser: an agent's sign-in with a saved password (<code>browser_sign_in</code>) recognizes more pages that are about something other than signing in (deleting, paying, changing a setting), and refuses them. On such a page, a button that says more than that it signs in, such as "Sign in to continue", is not enough; the reason that the agent gets now says so. The form is handled more strictly (#1373).</li>
 <li>Browser: a short sign-in (one that ends when the browser quits) was dropped 7 days after it was first carried over, even if you had signed in again since. Now a cookie's 7 days start anew when the site gives it another value. That is usually when you sign in again, but some sites also do it while you use them, and such a sign-in can last longer than 7 days. A site with a short cookie that keeps its value can still end after 7 days, as before. If you do not want sign-ins carried over, choose Never in Settings › Browser › Keep short sign-ins (#1349).</li>
 <li>Docs: the guide now says what cmds checks about where a password goes, namely the destination that the form names, and what it cannot prevent (#1351).</li>
+<li>Browser: a correction about agents signing in with a saved password (<code>browser_sign_in</code>). On some rare kinds of pages, versions up to 0.176.0 could put the password in the page's address (URL) or send it to another site. The notes of 0.174.1 said that the address problem was fixed, but that fix covered only some of the cases. 0.177.0 covers more of these cases, but not all of them.<ul><li>This concerns you only if you allowed an agent to sign in this way with 0.176.0 or earlier. If you still use such a version, update to the latest version.</li><li>If you then saw your password in a page's address, or came to a site you do not know, change that password on the site you signed in to and on every other site where you use it. You may not have noticed anything, so if you are not sure, change it too. The file <code>~/Library/Application Support/cmds/signins.log</code> lists the time and site of each such request; look at the lines with "refused" too.</li><li>What cmds cannot stop: a page's own script can read what is typed into the page, or send the form by itself, to any address. Allow a sign-in only on a site you trust.</li><li>We have received no reports of this on GitHub.</li></ul></li>
 </ul>
 <h2>Changes that came with 0.176.0 (if you update from 0.175.0 or earlier, read these too)</h2>
 <h3>Added</h3>
@@ -199,7 +258,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <h2>Changes that came with 0.174.1 (if you update from 0.174.0 or earlier, read these too)</h2>
 <h3>Fixed</h3>
 <ul>
-<li>Browser: the way an agent's sign-in with a saved password (<code>browser_sign_in</code>) handles a page's form. Even after the fix in 0.173.2, versions up to 0.174.0 could send the password in the page's address (URL) when an agent signed in with a saved password (<code>browser_sign_in</code>) on certain rare kinds of pages; this is fixed in 0.174.1. If you have seen your password in a page's address, change it on that site and on every other site where you use it.</li>
+<li>Browser: the way an agent's sign-in with a saved password (<code>browser_sign_in</code>) handles a page's form. Even after the fix in 0.173.2, versions up to 0.174.0 could send the password in the page's address (URL) when an agent signed in with a saved password (<code>browser_sign_in</code>) on certain rare kinds of pages; this is fixed in 0.174.1. Correction: 0.174.1 fixed only some of the cases; see 0.177.0. If you have seen your password in a page's address, change it on that site and on every other site where you use it.</li>
 </ul>
 <h2>Changes that came with 0.174.0 (if you update from 0.173.3 or earlier, read these too)</h2>
 <h3>Added</h3>
@@ -281,10 +340,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.178.0/cmds-0.178.0.dmg" length="29669378" type="application/octet-stream" sparkle:edSignature="lAFK8vqCrDXd+QF9GCNKjzhTX9lq5FrwNLVHAqbWsmTNY2mJHGaZB8zHHZ7wifpo5VA+DDOlxeJF5uR5s4dyCw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.179.0/cmds-0.179.0.dmg" length="30018547" type="application/octet-stream" sparkle:edSignature="FmdpwtUqSOcEEY7TkiqaTUnTeGfFi+LB9CDYmagu5+qUJ56CE07q3BrgKFrDQhkpgy4e/okx4bxUTh7QkVoiCw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: rjaPqOl6ht1CmidoyvV8nrtwgjfklBDFwiJm5qsUdjruO+xOr2IgrofCB7hOapNrEi1jAl0EKXucDftT0DDTBw==
-length: 41532
+edSignature: 10UkpN3yP2sa1OI6p3N1sMWLpYtRnUB7KfO9iLRZsxJpHOtvCfCx28hplciKXrX/1YfVc9ENfdCPtdYEKY8WDQ==
+length: 56243
 -->

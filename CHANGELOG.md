@@ -95,6 +95,17 @@ Mac only; no iPhone/iPad release.
   keeps renewing can last longer than 7 days. A site is still kept as a whole or not at all, and ends with its oldest short cookie.
 - Docs (#1351): the guide now says what cmds checks about where a password goes, namely the destination that the form names, and what it cannot
   prevent.
+- Browser: a correction about agents signing in with a saved password (`browser_sign_in`). On some rare kinds of pages, versions up to
+  0.176.0 could put the password in the page's address (URL) or send it to another site. The notes of 0.174.1 said that the address
+  problem was fixed, but that fix covered only some of the cases. 0.177.0 covers more of these cases, but not all of them.
+  - This concerns you only if you allowed an agent to sign in this way with 0.176.0 or earlier. If you still use such a version, update to
+    the latest version.
+  - If you then saw your password in a page's address, or came to a site you do not know, change that password on the site you signed in to
+    and on every other site where you use it. You may not have noticed anything, so if you are not sure, change it too. The file
+    `~/Library/Application Support/cmds/signins.log` lists the time and site of each such request; look at the lines with "refused" too.
+  - What cmds cannot stop: a page's own script can read what is typed into the page, or send the form by itself, to any address. Allow a
+    sign-in only on a site you trust.
+  - We have received no reports of this on GitHub.
 
 ## [0.176.0] - 2026-12-28
 Mac only; no iPhone/iPad release.
@@ -151,7 +162,7 @@ Mac only; no iPhone/iPad release.
 
 - Browser: the way an agent's sign-in with a saved password (`browser_sign_in`) handles a page's form. Even after the fix in
   0.173.2, versions up to 0.174.0 could send the password in the page's address (URL) when an agent signed in with a saved
-  password (`browser_sign_in`) on certain rare kinds of pages; this is fixed in 0.174.1. If you have seen your password in a
+  password (`browser_sign_in`) on certain rare kinds of pages; this is fixed in 0.174.1. Correction: 0.174.1 fixed only some of the cases; see 0.177.0. If you have seen your password in a
   page's address, change it on that site and on every other site where you use it.
 
 ## [0.174.0] - 2026-12-27
