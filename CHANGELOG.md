@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   to 2,000 turns and is written whole, which was most of what cmds wrote to the disk with many agents at work.
 - The record of stalls (`hangs/hangs.log`) names the request about a pane that held cmds up, such as `api.pane.read_text`, not only
   `api.pane` (#1155).
+
 ### Fixed
 
 - Leftover Processes: when a workspace came back while the list was open, its running process was marked Ended. It is marked **In Use**
