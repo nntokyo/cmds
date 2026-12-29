@@ -8,7 +8,7 @@ final class ProjectSearchTests: XCTestCase {
     override func setUpWithError() throws {
         folder = NSTemporaryDirectory() + "project-search-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        folder = realpath(folder, nil).map { defer { free($0) }; return String(cString: $0) } ?? folder // `/private/var…`, as git writes it
+        folder = realpath(folder, nil).map { path in defer { free(path) }; return String(cString: path) } ?? folder // `/private/var…`, as git writes it
     }
 
     override func tearDown() { try? FileManager.default.removeItem(atPath: folder) }
