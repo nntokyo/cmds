@@ -7,15 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.179.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.179.1</link>
-      <sparkle:version>224</sparkle:version>
-      <sparkle:shortVersionString>0.179.1</sparkle:shortVersionString>
+      <title>cmds 0.180.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.180.0</link>
+      <sparkle:version>225</sparkle:version>
+      <sparkle:shortVersionString>0.180.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 29 Dec 2026 11:39:54 GMT</pubDate>
+      <pubDate>Tue, 29 Dec 2026 12:47:35 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.179.0 からの変更</h2>
+<h2>0.179.1 からの変更</h2>
+<h3>追加</h3>
+<ul>
+<li>ブラウザ：サイトがもう一度パスワードを求める画面（「パスワードの確認」）を、毎回あなたに聞かずに、cmds が保存済みのパスワードで通せるようになりました（#1342）。その画面で、鍵のボタン ›「パスワードの確認を聞かずに通す…」を選び、Touch ID か Mac のパスワードで許可したページだけで動きます。はじめはオフです。許可は、1 つのアドレス、アカウント、ログインプロファイルと、質問に名前が出たワークスペースに限ります。<b>許可すると、そのワークスペースのエージェントと、cmds を操作できるプログラムは、あなたがいなくてもこの確認を通り、その先にある支払いや設定に進めるようになります。</b>cmds が、エージェントやプログラムにパスワードを渡すことはありません。通れなかったときは 1 回で止めます。通れたか cmds に分からないときは、1 時間以上たってから、次に頼まれたときにパスワードをもう一度送ります。分からないままが続けば、最初の 1 回も入れて 3 回で止めます。許可したページは、設定 › ブラウザの「聞かずに通すパスワードの確認…」で見られ、いつでも取り消せます。取り消しても、すでに通した分は、サイトが次に聞くまで有効です。専用のログインプロファイルでだけ使え、Amazon と Google では使えません。</li>
+<li>「プロジェクトを検索…」（「編集」›「検索」、⌥⇧⌘F）：ペインの git リポジトリのファイルを、名前と中の文字で探せます。Return を押すと、その行をプレビューで開きます（#1368）。</li>
+<li>「チェックを実行」（「ワークスペース」メニュー、⌃⌘R）：テストなど、ワークスペースごとに決めた 1 つのコマンドを、専用のタブで実行します。成功か失敗かが、タブとサイドバーに出ます（#1369）。</li>
+<li>プレビュー：2 つ以上のファイルの差分は、先頭に、ファイルと増えた行・減った行の一覧が出て、選んだファイルへ移れます。⌘F で、Markdown、差分、テキスト、イシューの中を検索できます（#1367）。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>cmds がエージェントの代わりにログインしている間、ページが出すダイアログの文を表示しないことや、ページが開いたウインドウを閉じることがあります（#1342）。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>Mac がとても混んでいるとき、ターミナルをもう一度表示すると、描き終わるまで cmds 全体が止まることがありました（17 秒の記録があります）。混んでいるときは待たないようにしました。その間、ターミナルが一瞬、空に見えることがあります（#1155）。</li>
+<li>終了するとき、cmds からシミュレータを起動していなければ、Xcode に一覧を問い合わせないようにしました（#1155）。測った終了では、この問い合わせに 0.5〜3.6 秒かかっていました。Mac がとても混んでいるときは、いまも終了に長くかかることがあります。</li>
+<li>サイドバーの下の「残存プロセス」を一度開くと、閉じた後も一覧を作り続けていた問題を直しました（#1155）。</li>
+<li>ブラウザのアドレス欄や検索欄、プレビューの検索欄に入力している途中で、エージェントが隣にペインを開いたり、タブを行き来したりすると、続きの文字がページに入ることがある問題を直しました（#1374）。</li>
+<li>フィードバックを送信：GitHub が受け付けなかったとき（トークンにイシューを作る権限がない場合など）、「ブラウザで続ける」を選べるようになりました（#1375）。</li>
+<li>セッションや記録の保存を裏で行うようにしました。ディスクが遅いときや、いっぱいのときに、入力が止まりません。変わっていないファイルは書き直しません（#1362）。</li>
+</ul>
+<h2>0.179.1 で入った変更（0.179.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>修正</h3>
 <ul>
 <li>予約とキュー（#1395）：Claude Code に送る長い文に改行がちょうど 1 つあると、送られずに入力欄に残る問題を直しました。Claude Code はその文を縮めて「+1 line」と表示します。cmds は、それをあなたの入力と取り違えていました。また、入力欄が変わったか、だれかがキーを打ったために cmds が Return を押さなかったときは、貼り付けた文が入力欄に残っているかもしれないことも、予約の理由に書くようにしました。</li>
@@ -183,7 +204,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.179.0</h2>
+<h2>Changes since 0.179.1</h2>
+<h3>Added</h3>
+<ul>
+<li>Browser: you can choose pages on which cmds answers "Confirm your password" without asking you each time (#1342). It works only on a page you allowed with Touch ID or your Mac's password (key button › Confirm Password Without Asking…) and is off until then. What you allow is one address, account and login profile, for the workspaces named in the question. <b>Agents of these workspaces, and programs that can control cmds, then get past that page without you, and on to the payments or settings behind it.</b> cmds never gives them the password. It stops after one try that does not get through. When cmds cannot tell whether it got through, it sends the password again the next time it is asked, an hour later at the earliest. After three such tries in a row, counting the first, it stops. Settings › Browser › Password Confirmations Without Asking… lists the pages; you can take each one back at any time. What the site has already let through stays open until it asks again. It needs a login profile of its own, and does not work for Amazon and Google.</li>
+<li>Edit › Find › Find in Project… (⌥⇧⌘F): the files of the pane's git repository by name, and the lines that contain a text. Return shows the file at that line in a preview (#1368).</li>
+<li>Workspace › Run Check (⌃⌘R) runs one command you set for the workspace, such as its tests, in a tab of its own. The tab and the sidebar show whether it passed or failed (#1369).</li>
+<li>Previews: a diff of more than one file starts with a list of the files and their added and removed lines, which leads to each file. ⌘F searches Markdown, diffs, text and issues in a preview pane (#1367).</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>While cmds signs in for an agent, some dialogs of the page are shown without their text, and some windows that the page opens are closed (#1342).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>On a very busy Mac, showing a terminal again could hold up all of cmds until it was drawn (17 seconds in one record). cmds no longer waits for it there; the terminal may be empty for a moment instead (#1155).</li>
+<li>When it quits, cmds no longer asks Xcode for the running simulators if it started none (#1155). That took 0.5 to 3.6 seconds at the quits we measured. On a very busy Mac quitting can still take long.</li>
+<li>Leftover Processes in the sidebar's footer: after it was opened once, cmds went on building its list after it was closed. Now only while it is open (#1155).</li>
+<li>Browser: while you type in the address field or the find field of a browser pane, or in the find field of a preview, the keyboard now stays there when an agent opens a pane beside it, or when you go to another tab and back. Before, the rest of the letters went to the page (#1374).</li>
+<li>Send Feedback: when GitHub refuses what is sent, for example because the token may not create issues, the window offers <b>Continue in Browser</b> (#1375).</li>
+<li>cmds writes its session and its records in the background, so a slow or full disk does not hold up typing. A file that did not change is not written again (#1362).</li>
+</ul>
+<h2>Changes that came with 0.179.1 (if you update from 0.179.0 or earlier, read these too)</h2>
 <h3>Fixed</h3>
 <ul>
 <li>Schedules and the queue (#1395): a long text for Claude Code with exactly one line break is now sent. Claude Code shows it shortened, as "+1 line", which cmds took for something you typed, so the text stayed in the input box. When cmds does not press Return because the input box changed or someone typed there, the schedule's reason now also says that what cmds pasted may still be in the box.</li>
@@ -352,10 +394,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.179.1/cmds-0.179.1.dmg" length="29969363" type="application/octet-stream" sparkle:edSignature="40ihF9EEtgOtT2Qi3b3KUUSbSpd2NtkY+JOLB/HaQ6zaPgYflyoUKud4RoipHUc8Vhdz0uyRFHcuRdbZBtWxDg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.180.0/cmds-0.180.0.dmg" length="30343142" type="application/octet-stream" sparkle:edSignature="qesvwI2A1vqW4luL2ACz2oaaqNe4+o71358q/z5o6uN4/X2KJ6Se4DW3DmWUg91kg/AEJS/56TMld1+fe8fSDg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: u93ykBugVvhCe0QNgYYZC1tIicwWwTE/Jo9lVMQYUQb7DMrS5nvIlHGHpSitJhwSV4tvE5veSz4M4DWc57EnAw==
-length: 58125
+edSignature: /Oo2F5LlOoj5q4GiT1UshMPVK0nkpAlKePKvnaLpTcGjaoVn+GPt3xi5N44E/QUMYna14JXfU+stUgXmOfWPBg==
+length: 65865
 -->
