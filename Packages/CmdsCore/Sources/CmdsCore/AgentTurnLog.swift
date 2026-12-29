@@ -107,7 +107,7 @@ public struct AgentTurnLog: Codable, Equatable, Sendable {
 /// When the turn log may be written again (#1279). The file holds up to 2,000 turns and is written whole, so with many
 /// agents at work a write after every turn is most of what cmds writes to the disk.
 public struct AgentTurnLogSpacing: Equatable, Sendable {
-    /// At most one write in this time: what a crash can lose of the log.
+    /// At most one write in this time; about what a crash can lose of the log.
     public static let interval: TimeInterval = 5 * 60
     private var last: Date?
 

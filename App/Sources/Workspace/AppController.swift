@@ -170,7 +170,8 @@ final class AppController {
     /// directory; written with the session when `agentHistoryDirty`.
     var agentHistory = AppController.loadAgentHistory()
     var agentHistoryDirty = false
-    /// Agent turns with their cost (AppController+AgentTurns, #1096), from `agent-turns.json`; written with the session.
+    /// Agent turns with their cost (AppController+AgentTurns, #1096), from `agent-turns.json`; written at most
+    /// every five minutes, and at quit (`AgentTurnLogSpacing`, #1279).
     var agentTurns = AppController.loadAgentTurns()
     var agentTurnsDirty = false
     var agentTurnLogSpacing = AgentTurnLogSpacing()
