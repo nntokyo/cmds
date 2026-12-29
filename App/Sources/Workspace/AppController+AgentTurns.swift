@@ -3,7 +3,8 @@ import CmdsCore
 
 /// Agent turns (docs/guide/ai-agents.md "Turn log", #1096): `agentTurnTracker` follows each Claude Code pane's
 /// current turn from its hooks and status-line reports; finished turns go to `agentTurns` (`agent-turns.json`,
-/// written with the session, at most every five minutes) and Window › Agent Turns lists them across panes with their cost. Prompts are never kept.
+/// written with the session, at most every five minutes) and Window › Agent Turns lists them across panes with their
+/// cost. Prompts are never kept.
 extension AppController {
     private static var agentTurnsSaveBlocked = false
     /// How often finished turns are logged without a next prompt, and turns of closed panes are ended.
