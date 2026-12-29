@@ -1,18 +1,19 @@
 # cmds terminal engine (#1047)
 
 Goal: a terminal engine of cmds' own, so cmds no longer depends on GhosttyKit (libghostty). The work is staged. Each
-stage ships behind a setting and is compared with libghostty on the same input. Only when the new engine matches does
+stage stays behind a switch and is compared with libghostty on the same input. Only when the new engine matches does
 it become the default. GhosttyKit is removed last.
 
-Status: stage 1 (this document and the inventory). Stage 2 lands as small stacked PRs, each behind tests, with
-nothing in the app using it until stage 5.
+Status: **paused on 2026-12-29** at stage 4, step 8. The own engine runs only in DEBUG builds with a switch for tests;
+every released cmds uses libghostty, and there is no setting. Why, and what would start it again: the last measurement
+of [stage 4, step 8](#stage-4-plan-pull-requests).
 
 ## The boundary that already exists
 
 The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface.swift`:
 
-- `TerminalEngine.makeSurface(config:)` makes a surface. `TerminalEngineProvider.shared` picks the engine (today
-  always `GhosttyTerminalEngine`).
+- `TerminalEngine.makeSurface(config:)` makes a surface. `TerminalEngineProvider.shared` picks the engine
+  (`GhosttyTerminalEngine`, or the own one in a DEBUG build started with `CMDS_TERMINAL_ENGINE=cmds`).
 - `TerminalSurface` holds the view, input (`sendText`, `typeText`, `pasteText`, `focus`, `keyboardRedirect`) and
   screen reads: `visibleText`, `visibleTextInOneRead` (#1179), `visibleStyledRows`, `cursorPosition`, `gridSize`, `scrollbackText`, `scrollbar`,
   `historyRows`, `historyStyledRows`, `screenRows`, `screenText(ansi:)`, `scroll(toRow:)` and `cellRect`. It also
@@ -624,12 +625,13 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    were counted only at the end, and so as if they belonged to the 8 panes. Before all of it: 4.7 MB (4.6–5.3) against 6.1
    (5.8–6.1). The own engine drops the images of a hidden pane, so its empty panes come out below 0.
 
-   **Five pairs under a load limit (2026-12-24): the condition for stage 5 is not met.** This table replaces the first one
-   for that decision; the first stays as the record of the earlier state. Same Apple M1 and script, the order alternated.
-   Whether a pair counted depended only on the load, never on its result: under 20 for a minute before it and, read every
-   5 seconds, never above 30 during it (it was 8 to 15 at the start with peaks of 15 to 20, more than for the first table;
-   one pair reached 36 and was measured again). The own engine counts as not worse where the ranges overlap; the
-   rows marked unresolved overlap too, but the notes say why that proves little. Median and range:
+   **Five pairs under a load limit (2026-12-24): the condition for stage 5 is not met.** This table replaced the first
+   one for that decision, and the one of 2026-12-29 below replaces this one; both stay as the record of the earlier
+   states. Same Apple M1 and script, the order alternated. Whether a pair counted depended only on the load, never on
+   its result: under 20 for a minute before it and, read every 5 seconds, never above 30 during it (it was 8 to 15 at
+   the start with peaks of 15 to 20, more than for the first table; one pair reached 36 and was measured again). The own
+   engine counts as not worse where the ranges overlap; the rows marked unresolved overlap too, but the notes say why
+   that proves little. Median and range:
 
    | | libghostty | own engine | |
    |---|---|---|---|
@@ -658,6 +660,40 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    steady row all five (with focus 6.1, and 2.6 for the own engine in that pair), so neither settles the idle condition.
 
    ⁵ Taken right after the run in which the images are counted, without a pause: work left over from that may be in it.
+
+   **Five pairs again (2026-12-29): work on this engine is paused.** Measured after rows of one style go to the history
+   without comparing their cells. Same Apple M1, script and load limit; one pair met a load above 30 and was measured
+   again. Median and range, and in how many of the five pairs the own engine had the higher figure:
+
+   | | libghostty | own engine | own higher in |
+   |---|---|---|---|
+   | `seq 1 2000000`, wall s | 2.53 (2.51–2.54) | 2.48 (2.43–2.59) | 1 |
+   | the same, CPU s | 4.35 (3.36–4.99) | 4.73 (4.20–4.84) | 4 |
+   | coloured `git log -p`, 5.5 MB, wall s | 0.044 (0.031–0.054) | 0.056 (0.044–0.064) | **5** |
+   | the same, CPU s | 0.20 (0.13–0.23) | 0.13 (0.09–0.16) | 0 |
+   | lines of Japanese text, 5.5 MB, wall s | 0.084 (0.059–0.086) | 0.104 (0.077–0.107) | 4 |
+   | the same, CPU s | 0.19 (0.16–0.20) | 0.18 (0.12–0.23) | 2 |
+   | idle, steady cursor, CPU ms a second | 3.3 (3.2–3.5) | 3.1 (2.7–3.2) | 0 |
+   | idle, blinking cursor, CPU ms a second | none (no focus) | 5.1 (4.8–5.4) | – |
+   | key to image, median ms | 20.2 (17.8–22.4) | 2.9 (2.8–3.1) | 0 |
+   | a pane's memory, empty, MB | 4.7 (4.5–5.7) | under 1 | 0 |
+   | the same after 20,000 lines of 100 characters, MB | 5.7 (5.3–6.6) | 4.6 (4.4–4.8) | 0 |
+
+   The ranges of the coloured and the Japanese output now overlap, so by the rule above the own engine is not worse
+   there. That is not a gain of the own engine: its medians are about those of 2026-12-24 (0.058 and 0.096), while
+   libghostty's Japanese one rose from 0.063. The coloured text is the start of this repository's log at the time, so it
+   was not the same in both rounds. Nor does the overlap settle it: the own engine was slower in all five pairs with
+   colours and in four with Japanese, and in both the ranges meet through a single run: one of libghostty (0.054) for the
+   coloured output, one of the own engine (0.077) for the Japanese one. The medians differ by 0.01 s (coloured) and
+   0.02 s (Japanese) for 5.5 MB; in single pairs the own engine was up to 0.03 s and 0.05 s slower.
+
+   The CPU time of `seq` stays unresolved too: the ranges overlap, but the own engine used more in four of the five
+   pairs. The idle condition is open as before: libghostty's terminal had no focus and did not blink. So the condition
+   for stage 5, not worse on every row, is still not shown to be met, and work stops here.
+
+   Work starts again when someone needs what only the own engine gives, such as the shorter time from a key to its image,
+   or when libghostty stops being usable for cmds. The first step is then to measure again: idle CPU with focus on both
+   sides, and the end of the output looked for more often than every 10 ms.
 
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is

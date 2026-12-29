@@ -1082,8 +1082,8 @@ extension APIServer {
                 "app_dark": .bool(dark),
             ]))
         case "debug.leftover":
-            // Tests only: the Leftover Processes popover (#1155), opened or closed with `press`.
-            connection.reply(id: id, result: LeftoverIndicator.Opener.shared.debugState(press: try params.bool("press") == true, in: controller.window))
+            // Tests only: the Leftover Processes popover (#1155), opened or closed with `press`; `stop` double-clicks Stop of a pid.
+            connection.reply(id: id, result: LeftoverIndicator.Opener.shared.debugState(press: try params.bool("press") == true, stop: try params.int("stop"), in: controller.window))
         case "debug.sidebar_row":
             // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))

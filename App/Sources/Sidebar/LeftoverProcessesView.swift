@@ -58,8 +58,9 @@ enum LeftoverIndicator {
             self.popover = popover
         }
 
+        #if DEBUG
         /// `debug.leftover`: `press` clicks the row in the footer. `built`: how often the list was built since the popover was made.
-        func debugState(press: Bool, in window: NSWindow?) -> JSONValue {
+        func debugState(press: Bool, stop: Int?, in window: NSWindow?) -> JSONValue {
             var pressed = false
             if press {
                 var views = window?.contentView.map { [$0] } ?? []
@@ -77,12 +78,14 @@ enum LeftoverIndicator {
                 }
             }
             let list = popover?.contentViewController as? LeftoverProcessesController
-            return .object(["pressed": .bool(pressed), "window": .bool(window?.isVisible == true), "shown": .bool(popover?.isShown == true), "follows": .bool(list?.debugFollows == true), "built": .number(Double(list?.debugBuilt ?? 0))])
+            if let stop { list?.debugStop(pid: stop) }
+            return .object(["pressed": .bool(pressed), "window": .bool(window?.isVisible == true), "shown": .bool(popover?.isShown == true), "follows": .bool(list?.debugFollows == true), "built": .number(Double(list?.debugBuilt ?? 0)), "rows": .array(list?.debugRows ?? []), "png_base64": list?.debugPNG.map { .string($0) } ?? .null])
         }
+        #endif
     }
 }
 
-/// The leftover processes with a Stop button each (SIGTERM; a second click sends SIGKILL). Follows the scans only while it is on screen:
+/// The leftover processes with a Stop button each (SIGTERM; Force Stop, once the process is seen to go on, sends SIGKILL). Follows the scans only while it is on screen:
 /// the closed popover stays in memory until the next one opens (#1155).
 @MainActor
 final class LeftoverProcessesController: NSViewController {
@@ -90,15 +93,34 @@ final class LeftoverProcessesController: NSViewController {
     private let stack = NSStackView()
     private let summary = NSTextField(labelWithString: "")
     private var subscription: AnyCancellable?
-    /// Processes already sent SIGTERM (pid → start): their button sends SIGKILL.
-    private var terminated: [Int32: Double] = [:]
-    private var shownKey = ""
-    /// The memory column by process: most scans change only these numbers.
-    private var memoryLabels: [Int32: NSTextField] = [:]
+    /// Nil until the popover is opened.
+    private var rows: LeftoverRows?
+    /// What each row was built from, and its memory column: most scans change only these numbers.
+    private var shown: [(key: String, memory: NSTextField)] = []
     var debugFollows: Bool { subscription != nil }
     private(set) var debugBuilt = 0
-    /// Rows shown; the summary points to `cmds top --leftover` for the rest.
-    private static let maxRows = 30
+    #if DEBUG
+    /// Each row's Stop button as it is on the screen.
+    var debugRows: [JSONValue] {
+        stack.layoutSubtreeIfNeeded()
+        return stack.arrangedSubviews.compactMap { line in
+            guard let stop = (line as? NSStackView)?.arrangedSubviews.last as? NSButton, let window = stop.window else { return nil }
+            let frame = window.convertToScreen(stop.convert(stop.bounds, to: nil))
+            return .object(["pid": .number(Double(stop.tag)), "title": .string(stop.title), "enabled": .bool(stop.isEnabled), "y": .number(frame.midY), "height": .number(line.frame.height), "x": .number(frame.minX), "width": .number(frame.width)])
+        }
+    }
+    /// A double click on the Stop button of `pid`.
+    func debugStop(pid: Int) {
+        let button = stack.arrangedSubviews.compactMap { ($0 as? NSStackView)?.arrangedSubviews.last as? NSButton }.first { $0.tag == pid }
+        button?.performClick(nil)
+        button?.performClick(nil)
+    }
+    var debugPNG: String? {
+        guard isViewLoaded, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: image)
+        return image.representation(using: .png, properties: [:])?.base64EncodedString()
+    }
+    #endif
 
     init(controller: AppController) {
         self.controller = controller
@@ -145,32 +167,41 @@ final class LeftoverProcessesController: NSViewController {
 
     private func reload() {
         let list = controller.leftoverProcesses()
+        var rows = self.rows ?? LeftoverRows(list.processes)
+        rows.update(list.processes, scan: controller.processScans, now: ProcessInfo.processInfo.systemUptime)
+        self.rows = rows
         summary.stringValue = list.total == 0
             ? String(localized: "No leftover processes.")
-            : LeftoverIndicator.title(list) + (list.total > Self.maxRows ? " · " + String(localized: "see cmds top --leftover") : "")
-        let key = list.processes.prefix(Self.maxRows)
-            .map { "\($0.pid)|\($0.started)|\($0.name)|\($0.command ?? "")|\($0.pane ?? $0.workspace)|\(terminated[$0.pid] == $0.started)" }.joined(separator: "\n")
-        guard key != shownKey else {
-            for process in list.processes.prefix(Self.maxRows) {
-                guard let label = memoryLabels[process.pid] else { continue }
+            : LeftoverIndicator.title(list) + (rows.leavesOut(of: list.total) ? " · " + String(localized: "see cmds top --leftover") : "")
+        var built = false
+        for (index, row) in rows.rows.enumerated() {
+            let process = row.process
+            let key = "\(process.pid)|\(process.started)|\(process.name)|\(process.command ?? "")|\(process.pane ?? process.workspace)|\(row.force)|\(row.canStop)|\(row.ended)"
+            if index < shown.count, shown[index].key == key {
                 let text = ResourceFormat.bytes(process.memoryBytes)
-                if label.stringValue != text { label.stringValue = text }
+                if !row.ended, shown[index].memory.stringValue != text { shown[index].memory.stringValue = text }
+                continue
             }
-            return
+            built = true
+            let (view, memory) = self.row(row)
+            if index < shown.count {
+                stack.removeView(stack.arrangedSubviews[index])
+                stack.insertArrangedSubview(view, at: index)
+                shown[index] = (key, memory)
+            } else {
+                stack.addArrangedSubview(view)
+                shown.append((key, memory))
+            }
         }
-        shownKey = key
-        debugBuilt += 1
-        memoryLabels = [:]
-        for view in stack.arrangedSubviews { stack.removeView(view) }
-        terminated = terminated.filter { pid, started in list.processes.contains { $0.pid == pid && $0.started == started } }
-        for process in list.processes.prefix(Self.maxRows) { stack.addArrangedSubview(row(process)) }
+        if built { debugBuilt += 1 }
     }
 
-    private func row(_ process: ProcessEntry) -> NSView {
+    private func row(_ row: LeftoverRows.Row) -> (view: NSView, memory: NSTextField) {
+        let process = row.process
         let name = NSTextField(labelWithString: process.name)
         name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        let detail = NSTextField(labelWithString: [process.command, "pid \(process.pid) · \(process.pane ?? process.workspace)"]
-            .compactMap { $0 }.joined(separator: "\n"))
+        let detail = NSTextField(labelWithString: [process.command ?? process.name, "pid \(process.pid) · \(process.pane ?? process.workspace)"]
+            .joined(separator: "\n"))
         detail.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingMiddle
@@ -182,31 +213,33 @@ final class LeftoverProcessesController: NSViewController {
         text.spacing = 1
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let memory = NSTextField(labelWithString: ResourceFormat.bytes(process.memoryBytes))
+        let memory = NSTextField(labelWithString: row.ended ? String(localized: "Ended", comment: "a leftover process that no longer runs") : ResourceFormat.bytes(process.memoryBytes))
         memory.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        memoryLabels[process.pid] = memory
-        let force = terminated[process.pid] == process.started
-        let stop = NSButton(title: force ? String(localized: "Force Stop") : String(localized: "Stop"),
+        let stop = NSButton(title: row.force ? String(localized: "Force Stop") : String(localized: "Stop"),
                             target: self, action: #selector(stop(_:)))
         stop.bezelStyle = .rounded
         stop.controlSize = .small
         stop.tag = Int(process.pid)
         stop.identifier = NSUserInterfaceItemIdentifier(String(process.started))
-        let row = NSStackView(views: [text, memory, stop])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 10
-        row.widthAnchor.constraint(equalToConstant: 388).isActive = true
-        return row
+        stop.isEnabled = row.canStop
+        if row.ended { for label in [name, memory] { label.textColor = .secondaryLabelColor } }
+        let line = NSStackView(views: [text, memory, stop])
+        line.orientation = .horizontal
+        line.distribution = .fill // Stop at the right edge, whatever the memory column says
+        text.setHuggingPriority(.init(1), for: .horizontal)
+        line.alignment = .centerY
+        line.spacing = 10
+        line.widthAnchor.constraint(equalToConstant: 388).isActive = true
+        return (line, memory)
     }
 
     @objc private func stop(_ sender: NSButton) {
         let pid = Int32(sender.tag)
-        let started = sender.identifier.flatMap { Double($0.rawValue) }
-        let force = started != nil && terminated[pid] == started
+        guard let started = sender.identifier.flatMap({ Double($0.rawValue) }) else { return }
+        let force = rows?.rows.first { $0.process.pid == pid && $0.process.started == started }?.force == true
         do {
             try controller.killProcess(ProcessKillRequest(pid: pid, force: force, started: started))
-            if let started { terminated[pid] = started }
+            rows?.signalled(pid: pid, started: started, scan: controller.processScans, now: ProcessInfo.processInfo.systemUptime)
             sender.isEnabled = false
         } catch {
             let alert = NSAlert()

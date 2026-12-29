@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.180.1] - 2026-12-30
+Mac only; no iPhone/iPad release.
+
+### Fixed
+
+- Leftover Processes in the sidebar's footer: while the list is open, its rows keep their places (#1155). They moved when the memory of the processes
+  changed their order and when one ended, so a click on Stop could reach another process. An ended process is marked **Ended**; new
+  ones are shown when you open the list again. **Force Stop** comes only when a process still runs a few seconds after Stop, so a double
+  click on Stop does not kill it.
+- Kept instructions: while the pane's agent works, `cmds queue list` and the stall notice say so, also when a schedule run waits
+  for the same pane (#1402). They named the schedule run, and the queue looked stuck.
+
 ## [0.180.0] - 2026-12-29
 Mac only; no iPhone/iPad release.
 

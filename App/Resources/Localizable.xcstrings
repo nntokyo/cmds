@@ -188,6 +188,17 @@
         }
       }
     },
+    "Ended" : {
+      "comment" : "a leftover process that no longer runs",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了済み"
+          }
+        }
+      }
+    },
     "Ended: the saved password changed" : {
       "comment" : "Confirm Password Without Asking (#1342)",
       "localizations" : {
