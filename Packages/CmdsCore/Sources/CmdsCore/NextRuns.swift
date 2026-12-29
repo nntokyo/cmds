@@ -22,8 +22,8 @@ public struct NextRuns: Equatable {
     }
 
     /// What the texts of these runs depend on: the runs, and how each date is written (today, within `week`, later). The texts of
-    /// one key are the same, also a while later. The calendar brings the time zone, the locale the language and the 12/24-hour setting,
-    /// which `==` of two calendars leaves out.
+    /// one key are the same, also a while later. The calendar brings the time zone, the locale the language and the 12/24-hour setting
+    /// (`==` of two calendars does not see that setting).
     public struct Key: Equatable {
         let runs: [Run]
         let today: Date

@@ -375,8 +375,8 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   asks for it (`ToolTipLabel`, #1185); the footer's account-limit tooltips are built again only when what they say
   changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole minutes to the reset,
   seconds under a minute, the elapsed share), and `AgentFormat.resetTime` reuses its `DateFormatter`s
-  (`DateFormatterCache`). The line with the next schedule is made again only when its text
-  changes too (`NextRuns.Key`), and the width of a limit's label is measured
+  (`DateFormatterCache`). The line with the next schedule, too, is made again only when its text
+  changes (`NextRuns.Key`), and the width of a limit's label is measured
   once per text (#1155). Endless sidebar and ring animations run only while seen (`AnimationVisibility`).
 - A process belongs to a workspace by (1) `CMDS_WORKSPACE_ID` in its environment with our `CMDS_SOCKET_PATH` — macOS
   hides the environment of Apple platform binaries (`/bin/zsh`, `make`, `git`), so this only covers third-party ones

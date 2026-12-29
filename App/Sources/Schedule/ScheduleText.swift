@@ -172,13 +172,13 @@ enum ScheduleText {
     /// when what it says changes (#1155).
     static func nextRunHint(_ schedules: [Schedule], now: Date = Date()) -> NextRunHint? {
         let next = NextRuns(of: schedules, count: nextRunHintCount)
+        guard let first = next.runs.first else { return nil }
         return hint.value(for: next.key(now: now)) {
-            guard let first = next.runs.first else { return nil }
             let lines = next.runs.map { "\(ScheduleStrings.time($0.at, now: now))  \($0.name)" }
             return NextRunHint(title: "\(first.name) · \(ScheduleStrings.time(first.at, now: now))",
                                tooltip: String(localized: "Next schedules (Window › Schedules):") + "\n" + lines.joined(separator: "\n"))
         }
     }
 
-    private static var hint = Memo<NextRuns.Key, NextRunHint?>()
+    private static var hint = Memo<NextRuns.Key, NextRunHint>()
 }
