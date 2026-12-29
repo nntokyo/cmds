@@ -1,4 +1,6 @@
 import AppKit
+import CmdsCore
+import WebKit
 
 #if DEBUG
 /// Tests only: a view drawn into a bitmap without being on screen (`debug.offscreen_snapshot`), so a window's layout can
@@ -33,6 +35,50 @@ enum OffscreenSnapshot {
         image.draw(in: NSRect(origin: .zero, size: bounds.size))
         NSGraphicsContext.restoreGraphicsState()
         return canvas.representation(using: .png, properties: [:])
+    }
+
+    /// `view` (a window's content or frame view) as it is, on `background` (0xRRGGBB), with its size in pixels. A web page draws
+    /// in another process and is missing in what AppKit draws: with `pages` its own snapshot is put in its place, over
+    /// anything that lies on the page.
+    static func window(_ view: NSView, background: Int, pages: Bool) async throws -> (png: Data, pixels: NSSize) {
+        view.layoutSubtreeIfNeeded()
+        guard let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw RPCError.invalidParams("the window has nothing to draw")
+        }
+        view.cacheDisplay(in: view.bounds, to: drawn)
+        let picture = NSImage(size: view.bounds.size)
+        picture.addRepresentation(drawn)
+        var shots: [(NSImage, NSRect)] = []
+        for page in pages ? webViews(in: view) : [] {
+            guard let image = NSImage(data: try await BrowserPane.png(of: page, configuration: WKSnapshotConfiguration())) else { continue }
+            var rect = page.convert(page.bounds, to: view)
+            if view.isFlipped { rect.origin.y = view.bounds.height - rect.maxY }
+            shots.append((image, rect))
+        }
+        let pixels = NSSize(width: drawn.pixelsWide, height: drawn.pixelsHigh)
+        let output = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: drawn.pixelsWide, pixelsHigh: drawn.pixelsHigh,
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        guard let output, let context = NSGraphicsContext(bitmapImageRep: output) else { throw RPCError.invalidParams("no bitmap") }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        NSColor(srgbRed: CGFloat((background >> 16) & 255) / 255, green: CGFloat((background >> 8) & 255) / 255,
+                blue: CGFloat(background & 255) / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: pixels).fill()
+        picture.draw(in: NSRect(origin: .zero, size: pixels))
+        let scale = pixels.width / view.bounds.width
+        for (image, rect) in shots {
+            image.draw(in: NSRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale))
+        }
+        guard let png = output.representation(using: .png, properties: [:]) else { throw RPCError.invalidParams("no PNG") }
+        return (png, pixels)
+    }
+
+    private static func webViews(in view: NSView) -> [WKWebView] {
+        if view.isHidden { return [] }
+        if let page = view as? WKWebView { return page.bounds.isEmpty ? [] : [page] }
+        return view.subviews.flatMap(webViews)
     }
 }
 #endif

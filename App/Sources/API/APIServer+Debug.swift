@@ -1047,40 +1047,20 @@ extension APIServer {
                 guard let look = WindowAppearance(rawValue: look) else { throw RPCError.invalidParams("look must be light, dark or system") }
                 AppSettings.shared.windowAppearance = look  // the instance's own setting, as Settings › General sets it
             }
-            view.layoutSubtreeIfNeeded()
-            guard let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-                throw RPCError.invalidParams("the window has nothing to draw")
+            // `frame`: with the title bar and its buttons. `pages`: web pages too, each from its own snapshot (#1410).
+            let whole = try params.bool("frame") == true ? view.superview ?? view : view, pages = try params.bool("pages") ?? false, under = hex
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    let (png, pixels) = try await OffscreenSnapshot.window(whole, background: under, pages: pages)
+                    try png.write(to: URL(fileURLWithPath: path))
+                    let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    return .object([
+                        "width": .number(Double(whole.bounds.width)), "height": .number(Double(whole.bounds.height)),
+                        "pixels_wide": .number(Double(pixels.width)), "pixels_high": .number(Double(pixels.height)),
+                        "app_dark": .bool(dark),
+                    ])
+                }
             }
-            view.cacheDisplay(in: view.bounds, to: drawn)
-            let picture = NSImage(size: view.bounds.size)
-            picture.addRepresentation(drawn)
-            let output = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: drawn.pixelsWide,
-                                          pixelsHigh: drawn.pixelsHigh, bitsPerSample: 8, samplesPerPixel: 4,
-                                          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                          bytesPerRow: 0, bitsPerPixel: 0)
-            guard let output, let context = NSGraphicsContext(bitmapImageRep: output) else {
-                throw RPCError.invalidParams("no bitmap")
-            }
-            do {
-                NSGraphicsContext.saveGraphicsState()
-                defer { NSGraphicsContext.restoreGraphicsState() }
-                NSGraphicsContext.current = context
-                NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255,
-                        blue: CGFloat(hex & 255) / 255, alpha: 1).setFill()
-                let pixels = NSRect(x: 0, y: 0, width: drawn.pixelsWide, height: drawn.pixelsHigh)
-                pixels.fill()
-                picture.draw(in: pixels)
-            }
-            guard let data = output.representation(using: .png, properties: [:]) else {
-                throw RPCError.invalidParams("no PNG")
-            }
-            try data.write(to: URL(fileURLWithPath: path))
-            let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            connection.reply(id: id, result: .object([
-                "width": .number(Double(view.bounds.width)), "height": .number(Double(view.bounds.height)),
-                "pixels_wide": .number(Double(drawn.pixelsWide)), "pixels_high": .number(Double(drawn.pixelsHigh)),
-                "app_dark": .bool(dark),
-            ]))
         case "debug.leftover":
             // Tests only: the Leftover Processes popover (#1155), opened or closed with `press`; `stop` double-clicks Stop of a pid.
             connection.reply(id: id, result: LeftoverIndicator.Opener.shared.debugState(press: try params.bool("press") == true, stop: try params.int("stop"), in: controller.window))
