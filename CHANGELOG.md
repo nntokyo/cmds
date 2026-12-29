@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.180.2] - 2026-12-30
+Mac only; no iPhone/iPad release.
+
 ### Changed
 
 - Window › Agent Turns: its file is written at most every five minutes and when cmds quits, not after every turn (#1279). It holds up
