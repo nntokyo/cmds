@@ -32,7 +32,6 @@ final class SidebarRowLinesTests: XCTestCase {
         let short: Double = full.short(disconnected: false, calls: false).height(metrics)
         var usual = full
         (usual.host, usual.ports, usual.usage) = (false, false, false)
-        // In steps with a type: older compilers give up on the sum in one expression.
         let shown: Double = usual.height(metrics, notificationLines: 1)
         let gaps: Double = 13 * 2
         let list: Double = 12 * short + gaps + shown
@@ -45,7 +44,10 @@ final class SidebarRowLinesTests: XCTestCase {
     /// The heights of the full rows are as they were.
     func testHeights() {
         let metrics = SidebarRowLines.Metrics(scale: 1)
-        let expected: Double = 17 + 9 * 14 + 8 * 2 + 12
+        // In steps with a type: an older compiler gave up on the sum in one expression.
+        let details: Double = 9 * 14
+        let gaps: Double = 8 * 2
+        let expected: Double = 17 + details + gaps + 12
         XCTAssertEqual(full.height(metrics, notificationLines: 2), expected)
         XCTAssertEqual(SidebarRowLines(status: false, host: false, branch: false, ports: false, usage: false, agent: false, notification: false).height(metrics), 29)
         XCTAssertEqual(SidebarRowLines.Metrics(scale: 1.25).detail, 18)
