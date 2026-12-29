@@ -130,7 +130,7 @@ extension AppController {
         if let window, window.isVisible {
             alert.beginSheetModal(for: window, completionHandler: handle)
         } else {
-            handle(alert.runModal())
+            alert.ask(then: handle)
         }
     }
 
@@ -197,7 +197,7 @@ extension AppController {
         if let window, window.isVisible {
             alert.beginSheetModal(for: window, completionHandler: handle)
         } else {
-            handle(alert.runModal())
+            alert.ask(then: handle)
         }
     }
 }

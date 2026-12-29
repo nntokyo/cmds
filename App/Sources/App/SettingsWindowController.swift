@@ -1073,7 +1073,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 if !added.isEmpty { lines.append(String(localized: "Registered with \(added.joined(separator: ", ")).", comment: "Settings › Agents › MCP server")) }
                 if !failed.isEmpty { lines.append(String(localized: "Could not register with \(failed.joined(separator: ", ")); see Console for the reason.", comment: "Settings › Agents › MCP server")) }
                 alert.informativeText = lines.joined(separator: "\n")
-                alert.runModal()
+                alert.ask()
             }
         }
     }

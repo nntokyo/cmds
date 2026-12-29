@@ -132,7 +132,7 @@ extension AppController {
             alert.beginSheetModal(for: window, completionHandler: handle)
             alert.window.initialFirstResponder = textView
         } else {
-            handle(alert.runModal())
+            alert.ask(then: handle)
         }
     }
 }

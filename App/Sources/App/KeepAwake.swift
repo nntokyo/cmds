@@ -40,6 +40,8 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
     private var powerSource: CFRunLoopSource?
     private var refreshTimer: Timer?
     private var batteryAlertShown = false
+    /// The question about it is open, or waits for another one: no second one meanwhile, also when the Mac was plugged in in between.
+    private var isAskingOnBattery = false
     /// The change whose administrator dialog is open: cmds goes on meanwhile (#1360).
     private var change: (sleepDisabled: Bool, script: AdministratorScript)?
 
@@ -210,13 +212,17 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
         batteryAlertShown = true
         postNotification(title: String(localized: "Mac is on battery"),
                          body: String(localized: "cmds keeps it awake with the lid closed. A closed Mac that never sleeps drains the battery and can overheat in a bag."))
+        guard !isAskingOnBattery else { return } // the question of an earlier time is still open: the notification is enough
+        isAskingOnBattery = true
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "Turn off Keep Awake With Lid Closed?")
         alert.informativeText = String(localized: "This Mac switched to battery power. While the setting is on, closing the lid does not put it to sleep — in a bag it keeps running, drains the battery and can get hot. macOS will ask for your administrator password to turn it off.")
         alert.addButton(withTitle: String(localized: "Turn Off"))
         alert.addButton(withTitle: String(localized: "Keep Awake"))
-        present(alert) { response in
+        // It may come up later, after another question: not when the Mac is plugged in again by then.
+        present(alert, unless: { KeepAwakeManager.readOnBattery() != true }) { response in
+            KeepAwakeManager.shared.isAskingOnBattery = false
             if response == .alertFirstButtonReturn { KeepAwakeManager.shared.disableLid() }
         }
     }
@@ -311,11 +317,12 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
         }
     }
 
-    private func present(_ alert: NSAlert, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+    /// `unless`: only without a window, asked right before the question comes up; true: it does not, as if it was cancelled.
+    private func present(_ alert: NSAlert, unless isOver: @escaping @MainActor () -> Bool = { false }, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         if let window = AppController.shared.window, window.isVisible {
             alert.beginSheetModal(for: window) { response in MainActor.assumeIsolated { completion(response) } }
         } else {
-            completion(alert.runModal())
+            alert.ask(unless: isOver, then: completion)
         }
     }
 

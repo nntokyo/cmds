@@ -317,8 +317,7 @@ enum LocalAgentSheet {
                 if let window, window.attachedSheet == nil {
                     alert.beginSheetModal(for: window) { _ in explaining -= 1 }
                 } else {
-                    alert.runModal()
-                    explaining -= 1
+                    alert.ask(then: { _ in explaining -= 1 })
                 }
             }
         }
@@ -374,7 +373,7 @@ enum LocalAgentSheet {
         if let window, window.attachedSheet == nil {
             alert.beginSheetModal(for: window, completionHandler: handle)
         } else {
-            handle(alert.runModal())
+            alert.ask(then: handle)
         }
     }
 
