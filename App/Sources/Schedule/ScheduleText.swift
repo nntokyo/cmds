@@ -168,13 +168,17 @@ enum ScheduleText {
     /// How many next runs the sidebar's tooltip lists.
     private static let nextRunHintCount = 3
 
-    /// The earliest next run of an enabled schedule (`Morning tests · 09:00`); the next three in the tooltip.
-    static func nextRunHint(_ schedules: [Schedule], now: Date = Date()) -> NextRunHint? {
-        let upcoming = schedules.filter(\.enabled).compactMap { schedule in schedule.nextFireAt.map { (schedule, $0) } }
-            .sorted { $0.1 < $1.1 }.prefix(nextRunHintCount)
-        guard let first = upcoming.first else { return nil }
-        let lines = upcoming.map { "\(ScheduleStrings.time($0.1, now: now))  \($0.0.name)" }
-        return NextRunHint(title: "\(first.0.name) · \(ScheduleStrings.time(first.1, now: now))",
-                           tooltip: String(localized: "Next schedules (Window › Schedules):") + "\n" + lines.joined(separator: "\n"))
+    /// The earliest next run of an enabled schedule (`Morning tests · 09:00`); the next three in the tooltip. Made again only
+    /// when what it says changes (#1155).
+    @MainActor static func nextRunHint(_ schedules: [Schedule], now: Date = Date()) -> NextRunHint? {
+        let next = NextRuns(of: schedules, count: nextRunHintCount)
+        return hint.value(for: next.key(now: now)) {
+            guard let first = next.runs.first else { return nil }
+            let lines = next.runs.map { "\(ScheduleStrings.time($0.at, now: now))  \($0.name)" }
+            return NextRunHint(title: "\(first.name) · \(ScheduleStrings.time(first.at, now: now))",
+                               tooltip: String(localized: "Next schedules (Window › Schedules):") + "\n" + lines.joined(separator: "\n"))
+        }
     }
+
+    @MainActor private static var hint = Memo<NextRuns.Key, NextRunHint?>()
 }

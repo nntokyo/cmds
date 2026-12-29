@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Sidebar: the line with the next schedule and the labels of the account limits are worked out again only when they change, not at
+  every reading and agent report (#1155).
+
 ## [0.180.2] - 2026-12-30
 Mac only; no iPhone/iPad release.
 

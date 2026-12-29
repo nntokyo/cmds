@@ -129,7 +129,7 @@ enum ScheduleStrings {
     /// `15:00` today, `Thu 09:00` this week, else `Nov 12 09:00`.
     static func time(_ date: Date, now: Date = Date()) -> String {
         if Calendar.current.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
-        if abs(date.timeIntervalSince(now)) < 6 * 86400 {
+        if abs(date.timeIntervalSince(now)) < NextRuns.week {
             return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         }
         return date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
