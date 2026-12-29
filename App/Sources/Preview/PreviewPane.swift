@@ -101,10 +101,21 @@ final class PreviewPane: NSView {
         if newPath != path { devicePointer = nil }
         path = newPath
         forcedFormat = format
+        place = nil
         noticeBar.show(nil)
         load()
         DeviceService.shared.previewOpened(self)
         onStateChange?()
+    }
+
+    /// The line the file was opened at, from a program's `path:line` (#1359): marked, and handed to the editor.
+    private(set) var place: FileReference?
+
+    /// Shows a line of the file shown; not in a picture, a film or a PDF.
+    func go(to place: FileReference) {
+        guard place.path == path, place.line != nil, showsText else { return }
+        self.place = place
+        load()
     }
 
     func reload() { load(keepScroll: true) }
@@ -391,6 +402,7 @@ final class PreviewPane: NSView {
             if fd < 0 { return .text }
             Darwin.close(fd)
         }
+        if place != nil { return .source }
         switch format {
         case .markdown: return .markdown
         case .diff: return .diff
@@ -448,7 +460,7 @@ final class PreviewPane: NSView {
         let view = webView ?? makeWebView()
         if content !== view { setContent(view) }
         let title = fileName
-        let path = path
+        let path = path, line = place?.line
         renderGeneration += 1
         let generation = renderGeneration
         let notice = String(localized: "Showing the first \(PreviewFormat.maxRenderedBytes / 1024 / 1024) MB.")
@@ -459,7 +471,7 @@ final class PreviewPane: NSView {
         renderTask?.cancel()
         let work = Task.detached(priority: .userInitiated) {
             let issueBase = mode == .markdown ? GitRemote.issueBase(forFileAt: path) : nil
-            return PreviewPane.renderPage(mode: mode, path: path, title: title, notice: notice,
+            return PreviewPane.renderPage(mode: mode, path: path, title: title, notice: notice, line: line,
                                           context: MermaidMap.Context(issueBase: issueBase, arrangements: arrangements))
         }
         renderTask = work
@@ -471,7 +483,7 @@ final class PreviewPane: NSView {
         }
     }
 
-    private nonisolated static func renderPage(mode: RenderMode, path: String, title: String, notice: String,
+    private nonisolated static func renderPage(mode: RenderMode, path: String, title: String, notice: String, line: Int?,
                                                context: MermaidMap.Context) -> RenderedPage {
         let source = readText(path)
         if let problem = source.problem {
@@ -487,7 +499,7 @@ final class PreviewPane: NSView {
         switch mode {
         case .markdown: (html, actions, nonce, orders) = MarkdownHTML.pageWithActions(source.text, title: title, context: context)
         case .diff: html = DiffHTML.page(source.text, title: title)
-        case .source: html = SourceHTML.page(source.text, title: title)
+        case .source: html = SourceHTML.page(source.text, title: title, line: line, markup: line == nil || PreviewText.isMarkup(path))
         default:
             html = PreviewHTML.page(title: title, bodyClass: "markdown",
                                     body: "<pre><code>" + PreviewHTML.escape(source.text) + "</code></pre>")
@@ -512,6 +524,8 @@ final class PreviewPane: NSView {
         }
         guard keepScroll else {
             pendingERState = nil
+            pendingScroll = nil
+            goesToLine = place != nil
             load()
             return
         }
@@ -532,7 +546,14 @@ final class PreviewPane: NSView {
 
     fileprivate var pendingScroll: Double?
 
+    private var goesToLine = false
+
     fileprivate func restoreScroll() {
+        if goesToLine {
+            goesToLine = false
+            webView?.evaluateJavaScript("document.getElementById('cmds-line')?.scrollIntoView({ block: 'center' })")
+            return
+        }
         guard let y = pendingScroll, y > 0 else { return }
         pendingScroll = nil
         webView?.evaluateJavaScript("window.scrollTo(0, \(y))")
@@ -752,7 +773,8 @@ final class PreviewPane: NSView {
             pathButton.isEnabled = true
             return
         }
-        openButton.toolTip = String(localized: "Open in Default App")
+        openButton.toolTip = editor.map { String(localized: "Open in \($0.app.name)", comment: "Preview: open the file in the editor chosen in Settings; %@ is its name") }
+            ?? String(localized: "Open in Default App")
         openButton.setAccessibilityLabel(openButton.toolTip)
         let directory = (path as NSString).deletingLastPathComponent.abbreviatingHome
         // A live view: the device's OS in place of cmds' own folder (the button still reveals the file).
@@ -784,7 +806,24 @@ final class PreviewPane: NSView {
             return
         }
         guard fileExists else { return NSSound.beep() }
+        if let editor { return TextEditors.open(place ?? FileReference(path: path), in: editor) }
         NSWorkspace.shared.open(URL(fileURLWithPath: path))
+    }
+
+    /// By how it is shown or by its type, not by more of its content: a film or a PDF may be on a slow disk.
+    private var showsText: Bool {
+        switch renderMode {
+        case .markdown, .diff, .text, .source: true
+        // Quick Look shows source files whose type macOS knows (.swift, .json); an SVG is a text, too.
+        case .quickLook, .image: PreviewText.isTextType(fileExtension: (path as NSString).pathExtension)
+        case .video, .issues: false
+        }
+    }
+
+    /// The editor chosen in Settings, for a text; nil: the file's default app.
+    private var editor: TextEditors.Installed? {
+        guard AppSettings.shared.textEditor != nil, fileExists, showsText else { return nil }
+        return TextEditors.chosen
     }
 
     @objc private func reloadClicked() { reload() }
@@ -1048,6 +1087,7 @@ final class FileWatcher {
 
 extension PreviewPane: TextSizeActions {
     @objc private func zoomSettingChanged() {
+        updateHeader() // the editor's name (#1359)
         let zoom = AppSettings.shared.previewZoom
         guard zoom != appliedDefaultZoom else { return }
         appliedDefaultZoom = zoom

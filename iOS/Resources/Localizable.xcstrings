@@ -1,6 +1,50 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Needs Input" : {
+      "comment" : "state: an agent waits for the user's answer or permission",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力待ち"
+          }
+        }
+      }
+    },
+    "Notice" : {
+      "comment" : "state: a bell or a program's notice, not seen yet",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お知らせ"
+          }
+        }
+      }
+    },
+    "Working" : {
+      "comment" : "state: the agent is busy",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作業中"
+          }
+        }
+      }
+    },
+    "Idle" : {
+      "comment" : "state: the agent waits for the next prompt",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待機"
+          }
+        }
+      }
+    },
     " %@ in" : {
       "comment" : "after Tokens: input tokens",
       "localizations" : {
@@ -5121,13 +5165,13 @@
         }
       }
     },
-    "%lld need you" : {
+    "%lld need input" : {
       "comment" : "workspace list: group header, accessibility",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 件の対応待ち"
+            "value" : "入力待ち %lld 件"
           }
         }
       }
@@ -5204,7 +5248,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cmds を開き、ペアリングしたコンピュータのアシスタントに、作業中と対応待ちのエージェントを尋ねます。答えは読み上げます。"
+            "value" : "cmds を開き、ペアリングしたコンピュータのアシスタントに、作業中と入力待ちのエージェントを尋ねます。答えは読み上げます。"
           }
         }
       }

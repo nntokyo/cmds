@@ -6,7 +6,7 @@ public struct AgentOverviewInfo: Codable, Equatable, Sendable {
     public struct Workspace: Codable, Equatable, Sendable {
         public var id: String
         public var title: String
-        /// needsUser, working, done, idle or stopped (`MenuBarSummary.State`).
+        /// needsUser, failed, working, done, notice, idle or stopped (`MenuBarSummary.State`).
         public var state: String
         /// "Claude Code", "Codex", … of the workspace's main agent.
         public var agent: String?
@@ -46,6 +46,8 @@ public struct AgentOverviewInfo: Codable, Equatable, Sendable {
         case .done: return "done"
         case .idle: return "idle"
         case .stopped: return "stopped"
+        case .failed: return "failed"
+        case .notice: return "notice"
         }
     }
 
@@ -78,6 +80,8 @@ public struct AgentOverviewInfo: Codable, Equatable, Sendable {
         case "done": return "done"
         case "idle": return "idle"
         case "stopped": return "stopped"
+        case "failed": return "failed"
+        case "notice": return "has a notice"
         default: return state
         }
     }

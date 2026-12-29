@@ -129,15 +129,18 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   `session-cookies/copy` (AES-GCM; 0600 in a 0700 folder; no backup). Its key, made for each copy, is in the Keychain. At launch
   file and key are deleted **before** a cookie is put back, so a copy works once; age, build and choice are checked by the pure
   type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`
-  refuses a plain `WKWebView` there). Launch and a usual quit each wait 3 s at most, a quit that installs an update 8 s (#1392); every failure means "sign in again", never an old
+  refuses a plain `WKWebView` there). Launch and a usual quit each wait 3 s at most, a quit that installs an update 20 s, 8 s at a logout or shutdown (#1392); every failure means "sign in again", never an old
   sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
   Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
   the copy a missing choice counts as none: nothing is kept until the person chooses again. An
   item another program made can be written but neither read nor deleted by cmds, so a new choice is read back before it counts. The file is deleted before the
   Keychain is asked anything. `lock` lets only one cmds use the folder. When the protection of one cookie (`HttpOnly`, `Secure`,
   SameSite, domain, partition) would not come back the same, its whole site is left out. A site is the registered name
-  (`SessionCookieCopy.Site`); an ending the short list lacks makes the group larger, not smaller. A site's cookies are put back
-  in one go, so the time limit cannot fall between them. The log has only how many sites were put back or left out.
+  (`SessionCookieCopy.Site`); an ending the short list lacks makes the group larger, not smaller. All cookies are put back
+  in one go, so the time limit cannot fall between them, also when the launch keeps the main thread longer than the limit. While cmds waits
+  at a quit, a page with a script at work, one that is open or else an empty one, keeps WebKit's network process from the lowest priority, at which its answer
+  took up to a minute on a busy Mac (#1392). The empty page's configuration comes from the first pane's page: a new one can hold the main thread for long, and no
+  time limit ends that. A test's instance writes the steps with their times to `session-cookie-steps.txt` in its support folder (`SessionCookieSteps`). The log has only how many sites were put back or left out.
   AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
   task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
@@ -310,7 +313,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   the requesting browser or the workspace's browser (`browserTabGroup`) unless `AppSettings.browserOpensTabs` is off.
 - **Attention / notification ring**: a pane lights up (colored ring border) when its program sends OSC 9/777,
   rings the bell, or `cmds notify` targets it — and the pane is not the focused pane of the key window.
-  Focusing the pane clears it. The workspace row in the sidebar shows a dot + the latest notification text.
+  Focusing the pane clears it. An agent's question (`AttentionKind.question`, #1358) lights the focused pane too and stays until it
+  is answered: by a key, by `personTyped` (the phone, the menu bar, a chat view), or when the agent goes on or ends. The workspace row in the sidebar shows a dot + the latest notification text.
 - Every terminal gets env `CMDS_SOCKET_PATH`, `CMDS_WORKSPACE_ID`, `CMDS_PANE_ID` so the CLI targets its own pane by
   default ([reference/environment.md](../reference/environment.md)).
 - **Session restore** (`Workspace/SessionStore.swift`): `session.json` in the support directory keeps the workspaces
@@ -838,8 +842,10 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
   isolated instance never registers or connects.
 - **Lid closed (opt-in, needs an administrator)**: macOS has no unprivileged API against clamshell sleep. cmds › Keep
   Awake With Lid Closed… shows a warning, then runs `/usr/bin/pmset -a disablesleep 1` through
-  `NSAppleScript("do shell script … with administrator privileges")`: macOS shows its own password dialog, cmds never
-  sees the password and only ever runs these two fixed commands. Unchecking it (or clicking the footer indicator)
+  `do shell script … with administrator privileges` in `/usr/bin/osascript` (`CmdsCore/AdministratorScript.swift`, #1360): macOS
+  shows its own password dialog, cmds never sees the password, only ever runs these two fixed commands (turning it on first checks with `kill -0` that the cmds that asked still runs, as the dialog outlives a crash), and goes on while the
+  dialog is open. One change at a time. cmds quit while the dialog that turns it on is open closes the dialog and leaves the marker
+  below, as the command may have started just before; while the dialog that restores is open, it waits for its end. Unchecking it (or clicking the footer indicator)
   runs `/usr/bin/pmset -a disablesleep 0`; so does quitting cmds (`applicationWillTerminate`, one more dialog). The
   setting is system-wide (`pmset -g` shows `SleepDisabled 1`) and is not tied to the cmds process.
   - cmds only turns `SleepDisabled` off again if it turned it on itself: it writes `lid-sleep-disabled.json` in the
@@ -906,7 +912,8 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Lock at a password prompt, own terminal engine (`VTScreenRenderer.watchPrompt`) | an image shown while the program hides what is typed | no count: a look every 200 ms, one pending at a time; ends when the program shows its keys again, the images are released or the pane is gone. It only reads the terminal's mode, and draws once at the end | the next such image |
 | Animation of an image, own terminal engine (`VTScreenRenderer.play`) | an image shown with an animation in the viewport that has a next frame | no count: as long as the program said (for ever, if it said so), 120 frames a second at most, one pending at a time; ends when the animation is over, stopped, deleted or scrolled away, with the images (a pane nobody sees) or the pane | the next image that shows it |
 | End of a program, own terminal engine (`VTSession.exitTold`) | macOS told the end before the program can be reaped | no count: asked again after 5 ms, the wait doubling to 0.5 s, one pending at a time; ends when it is reaped (an ending program normally waits only for its output to be read; output held with Ctrl-S holds it too), when something else reaped it, or with the session | — |
-| Requested resume of an agent (`PaneReadiness.resumeLookInterval`) | a resume asked for (by a person, the API, Resume Always or an account switch) in a pane that is not at a prompt yet | no count: a look every 0.4 s, every 2 s after the first minute, one pending; it only reads, and the command is typed once. Ends at the prompt, when an agent runs, or when a person dismisses it or closes the pane | — |
+| Requested resume of an agent (`PaneReadiness.resumeLookInterval`) | a resume asked for (by a person, the API, Resume Always or an account switch) in a pane that is not at a prompt yet | no count: a look every 0.4 s, every 2 s after the first minute, one pending; it only reads, and the command is typed once. Ends at the prompt, when an agent runs, or when a person dismisses it or closes the pane. At launch two agents start at a time (`ResumeTurns`, #1357): a pane that waits for its turn is not looked at; a place comes back at the agent's first report or after 20 s | — |
+| Resume that was typed (`ResumeWatch`, #1345) | the resumed Claude Code has not reported yet: it may ask whether to trust the folder, or have ended | a look every second, every 5 s after the first minute, one pending; for an hour at most. It only reads the screen and what runs in front; the person is told once, and the session is offered again, never typed again by itself | the next resume |
 | SSH host that does not answer (`SSHAnswerWatch`) | Return in a connected SSH pane | no count: a look every second; it only reads. Ends when the screen changes or `ssh` ends | the next Return |
 | Energy saver shutting down an idle device (`FailedShutdowns`) | 20 minutes without use | 3 shutdowns that failed in a row, 20 minutes apart; the device then stays on, as the device list shows (each failure is in the log) | a device command that uses it |
 | Device live view | a capture that failed | 5 in a row, or the device stopped | Resume, or the file opened again |
@@ -966,8 +973,8 @@ second from a background queue:
   to compare versions. The names are `StaticString`s: a title, path, command or text of a pane cannot get in. Over 1 MB the
   oldest lines go.
 - A wait that runs the run loop itself (a dialog, `Process.waitUntilExit` on the main thread) is not noted.
-- Not while cmds' own administrator password dialog waits for an answer (Keep Awake With Lid Closed, turned on or
-  restored at quit, and installing the command line tool run `NSAppleScript` on the main thread):
+- Not while the administrator password dialog that puts sleep back at quit waits for an answer (`KeepAwakeManager.stop`; every
+  other administrator dialog leaves the main thread free):
   `whileWaitingForPerson`. `system.ping` still answers busy then, with `waitingForPerson: true`. (A hang of 0.69.0 at
   quit was this dialog left unanswered.)
 

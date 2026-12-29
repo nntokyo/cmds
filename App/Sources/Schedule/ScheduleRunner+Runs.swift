@@ -40,6 +40,8 @@ final class ActiveScheduleRun {
     /// Whether the folder trust question on screen is one to answer (#775), worked out when it first shows, so the
     /// accounts' `.claude.json` files are read once per run.
     var trustAnswerable: Bool?
+    /// Where the session was resumed (`AgentResume.placed`, which reads its transcript): looked up once, when the question shows.
+    var trustFolder: String?
     /// Returns pressed on it, and when last: a Return lost while Claude Code was not reading yet is tried once more.
     var trustAnswers = 0
     /// The run waited because its pane's Claude account was limited (#858).
@@ -151,6 +153,8 @@ extension ScheduleRunner {
     private func step(_ run: ActiveScheduleRun, now: Date) {
         guard active.contains(where: { $0 === run }) else { return }
         yieldToQueuedResume(run, now: now)
+        // The agent's start is timed from its turn (#1357).
+        if run.record.state == .waitingForAgent, let pane = run.record.pane, controller.resumeTurns.isHeld(pane) { run.stateSince = now }
         let report = run.record.pane.flatMap(controller.pane(id:))?.looksReport ?? PaneLooks.Report()
         guard run.looks.due(at: now, report: report) else { return }
         let observation = observe(run, now: now)
@@ -478,8 +482,10 @@ extension ScheduleRunner {
               // Never while Claude Code's account question shows: that one is the person's (#858).
               ClaudeSessionOwner.accountQuestion(screen: screen) == nil,
               let shown = ClaudeFolderTrust.question(screen: screen),
-              let session = pane.resumeOffer ?? pane.agentSession, let folder = session.cwd,
-              ClaudeFolderTrust.names(shown, folder: folder) else { return false }
+              let session = pane.resumeOffer ?? pane.agentSession,
+              let folder = run.trustFolder ?? AgentResume.placed(session).cwd else { return false }
+        run.trustFolder = folder
+        guard ClaudeFolderTrust.names(shown, folder: folder) else { return false }
         if let known = run.trustAnswerable { return known }
         let answerable = folderTrustedElsewhere(session, folder: folder, pane: pane, expected: run.expect.sessionID)
         run.trustAnswerable = answerable

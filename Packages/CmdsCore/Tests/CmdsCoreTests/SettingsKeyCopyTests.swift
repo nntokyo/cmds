@@ -84,8 +84,12 @@ final class SettingsKeyCopyTests: XCTestCase {
                        "true is not 1; a repeated key inside a value is fine")
         try write("b/settings.json", #"{"model":"a", "theme":"x", "model":"b"}"#)
         XCTAssertThrowsError(try SettingsKeyCopy.copy(keys: ["flag"], source: root + "/a", target: root + "/b"))
-        XCTAssertEqual(SettingsKeyCopy.repeatedTopLevelKey(Data(#"{"a\"b":1,"a\u0022b":2}"#.utf8)), "a\"b")
-        XCTAssertNil(SettingsKeyCopy.repeatedTopLevelKey(Data(#"{"a":"model","model":[{"a":1}]}"#.utf8)))
+        XCTAssertEqual(SettingsKeyCopy.repeatedKey(Data(#"{"a\"b":1,"a\u0022b":2}"#.utf8), atAnyDepth: false), "a\"b")
+        for anyDepth in [false, true] { XCTAssertNil(SettingsKeyCopy.repeatedKey(Data(#"{"a":"model","model":[{"a":1},{"a":2}],"b":{"a":["a","a"]}}"#.utf8), atAnyDepth: anyDepth)) }
+        XCTAssertEqual(SettingsKeyCopy.repeatedKey(Data(#"{"a":[{"b":{}, "b":1}]}"#.utf8), atAnyDepth: true), "b")
+        // Written again, it would lose one of the two.
+        try write("b/settings.json", #"{"x":{"model":1,"model":2}}"#)
+        XCTAssertThrowsError(try SettingsKeyCopy.copy(keys: ["flag"], source: root + "/a", target: root + "/b"))
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: root + "/b").sorted(), ["settings.json"], "nothing written")
     }
 

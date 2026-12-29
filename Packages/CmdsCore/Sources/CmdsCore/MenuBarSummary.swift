@@ -5,10 +5,14 @@ import Foundation
 public struct MenuBarSummary: Equatable, Sendable {
     /// A workspace's state in the menu bar, in menu order.
     public enum State: Int, Comparable, Sendable, CaseIterable {
-        /// Orange in the sidebar: the agent needs input, or a notification is unseen.
+        /// Orange: an agent asks, and does not go on without an answer.
         case needsUser
+        /// Something failed, not seen yet (#1364).
+        case failed
         case working
         case done
+        /// A bell or a program's notice, not seen yet (#1364).
+        case notice
         case idle
         case stopped
 
@@ -26,9 +30,24 @@ public struct MenuBarSummary: Equatable, Sendable {
             self.id = id
             state = needsUser ? .needsUser : activity
         }
+
+        /// As the sidebar shows it (#1364).
+        public init(id: String, mark: StateMark?) {
+            self.id = id
+            state = switch mark {
+            case .question: .needsUser
+            case .failure: .failed
+            case .finished: .done
+            case .notice: .notice
+            case .working: .working
+            case .idle: .idle
+            case .stopped: .stopped
+            case nil: nil
+            }
+        }
     }
 
-    /// Workspaces with an agent, those that need the user first, then working, done, idle, stopped; sidebar order
+    /// Workspaces with an agent, those that need the user first, then what failed, working, done, notices, idle, stopped; sidebar order
     /// within each.
     public let entries: [Entry]
 

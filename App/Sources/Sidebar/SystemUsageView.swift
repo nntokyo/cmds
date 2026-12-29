@@ -18,6 +18,8 @@ final class SystemUsageView: NSView {
     private let scheduleButton = NextScheduleIndicator.makeButton()
     /// "3 leftover processes · 1.2 GB" (#193); click lists them with Stop buttons. Hidden when none.
     private let leftoverButton = LeftoverIndicator.makeButton()
+    /// That short rows exist (#1365), while the rows do not fit.
+    private let shortRowsButton = ShortRowsNotice.makeButton()
 
     /// Title column: "CPU"/"Mem" alone, wide enough for "Claude"/"Codex" when agent rows show (meters stay aligned).
     /// Grows for longer translations ("メモリ").
@@ -45,6 +47,7 @@ final class SystemUsageView: NSView {
         KeepAwakeIndicator.applyTextSize(to: awakeButton)
         NextScheduleIndicator.applyTextSize(to: scheduleButton)
         LeftoverIndicator.applyTextSize(to: leftoverButton)
+        ShortRowsNotice.applyTextSize(to: shortRowsButton)
         let width = Self.titleWidth
         cpuRow.titleWidth = width
         memoryRow.titleWidth = width
@@ -56,7 +59,7 @@ final class SystemUsageView: NSView {
         agentStack.alignment = .leading
         agentStack.spacing = 5
         agentStack.isHidden = true
-        stack.setViews([scheduleButton, awakeButton, agentStack, cpuRow, memoryRow, leftoverButton], in: .top)
+        stack.setViews([shortRowsButton, scheduleButton, awakeButton, agentStack, cpuRow, memoryRow, leftoverButton], in: .top)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 5
@@ -119,6 +122,10 @@ final class SystemUsageView: NSView {
         guard cpuRow.isHidden == shows else { return }
         cpuRow.isHidden = !shows
         memoryRow.isHidden = !shows
+    }
+
+    func update(offersShortRows: Bool) {
+        if shortRowsButton.isHidden == offersShortRows { shortRowsButton.isHidden = !offersShortRows }
     }
 
     func update(leftovers: ProcessList) {

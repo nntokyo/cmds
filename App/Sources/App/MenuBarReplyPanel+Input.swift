@@ -92,6 +92,7 @@ extension MenuBarReplyPanel {
         DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller, weak pane] in
             pane?.chatSendInFlight = false
             try? controller.typeText(paneID: paneID, text: "\r")
+            if let pane { controller.personTyped("\r", in: pane) }
         }
         refreshSoon()
         return true
@@ -101,6 +102,7 @@ extension MenuBarReplyPanel {
         guard let paneID else { return }
         controller.noteHumanInput(paneID: paneID)
         try? controller.typeText(paneID: paneID, text: text)
+        if let pane = controller.pane(id: paneID) { controller.personTyped(text, in: pane) }
         refreshSoon()
     }
 

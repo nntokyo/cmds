@@ -14,6 +14,8 @@ struct DashboardView: View {
     /// Narrow, in the main window's console (#1118): less room around, smaller tiles.
     var compact = false
 
+    private var askingCount: Int { snapshot.agents.count { $0.state == .asks } }
+    private var failedCount: Int { snapshot.agents.count { $0.state == .error } }
     private var needsYouAgents: [DashboardSnapshot.Agent] {
         snapshot.agents.filter(\.needsYou)
     }
@@ -62,13 +64,14 @@ struct DashboardView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 118 : 140), spacing: 10)], spacing: 10) {
                 SummaryTile(title: "Agents", value: "\(snapshot.agents.count)", tint: .primary)
                 SummaryTile(
-                    title: "Needs you",
-                    value: "\(needsYouAgents.count)",
-                    tint: needsYouAgents.isEmpty ? .secondary : .red,
-                    highlighted: !needsYouAgents.isEmpty
+                    title: "Needs Input",
+                    value: "\(askingCount)",
+                    tint: askingCount > 0 ? .orange : .secondary,
+                    highlighted: askingCount > 0
                 )
+                if failedCount > 0 { SummaryTile(title: "Failed", value: "\(failedCount)", tint: .red, highlighted: true) }
                 SummaryTile(title: "Working", value: "\(workingCount)", tint: workingCount > 0 ? .blue : .secondary)
-                SummaryTile(title: "Idle", value: "\(idleCount)", tint: idleCount > 0 ? .green : .secondary)
+                SummaryTile(title: "Idle", value: "\(idleCount)", tint: .secondary)
                 nextScheduleTile
                 if !compact { macTile }
             }
@@ -111,7 +114,7 @@ struct DashboardView: View {
         let names = Dictionary((workspaces?.workspaces ?? []).flatMap(\.agents).map { ($0.id, $0.name) },
                                uniquingKeysWith: { first, _ in first })
         return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Needs you", count: needsYouAgents.count, tint: .red)
+            SectionTitle(title: "To look at", count: needsYouAgents.count, tint: askingCount > 0 ? .orange : .red)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10, alignment: .top)], spacing: 10) {
                 ForEach(needsYouAgents) { agent in
                     NeedsYouCard(agent: agent, name: names[agent.id], now: snapshot.at) { onSelectPane(agent.id) }
@@ -818,7 +821,10 @@ private struct DashboardWorkspaceCard: View {
     var compact = false
     let onSelectPane: (String) -> Void
 
-    private var needsYou: Int { agents.filter(\.needsYou).count }
+    private var needsYou: Int { agents.count { $0.state == .asks } }
+    private var failed: Int { agents.count { $0.state == .error } }
+    /// Orange for a question, red for a failure (#1364).
+    private var callTint: Color? { needsYou > 0 ? .orange : failed > 0 ? .red : nil }
 
     /// Narrow, with panes of more than one kind: their counts go under the name, which keeps the header's width.
     private var countsBelow: Bool {
@@ -843,13 +849,16 @@ private struct DashboardWorkspaceCard: View {
         guard !agents.isEmpty else { return workspace.title }
         var label = String(localized: "\(workspace.title), \(agents.count) agents", comment: "dashboard workspaces (#1152): VoiceOver for a workspace's card: its name and how many agents it has")
         if needsYou > 0 {
-            label = String(localized: "\(label), \(needsYou) need you", comment: "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask or failed")
+            label = String(localized: "\(label), \(needsYou) need input", comment: "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask")
+        }
+        if failed > 0 {
+            label = String(localized: "\(label), \(failed) failed", comment: "dashboard workspaces (#1364): VoiceOver for a workspace's card with agents that failed")
         }
         return label
     }
 
     var body: some View {
-        let tint: Color = needsYou > 0 ? .red : (workspace.selected ? .accentColor : Color(nsColor: .separatorColor))
+        let tint: Color = callTint ?? (workspace.selected ? .accentColor : Color(nsColor: .separatorColor))
         VStack(alignment: .leading, spacing: 6) {
             header
             // The folder unless the title is its name already (a workspace named after its folder, `~`).
@@ -889,13 +898,13 @@ private struct DashboardWorkspaceCard: View {
                 .fill(.background.secondary)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(needsYou > 0 ? Color.red.opacity(0.06) : .clear)
+                        .fill(callTint?.opacity(0.06) ?? .clear)
                 )
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(tint.opacity(needsYou > 0 || workspace.selected ? 0.6 : 1),
-                              lineWidth: needsYou > 0 || workspace.selected ? 1.2 : 0.5)
+                .strokeBorder(tint.opacity(callTint != nil || workspace.selected ? 0.6 : 1),
+                              lineWidth: callTint != nil || workspace.selected ? 1.2 : 0.5)
         )
         .contextMenu {
             WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
@@ -917,9 +926,10 @@ private struct DashboardWorkspaceCard: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if workspace.attention {
-                        Image(systemName: "bell.fill")
+                        let mark = workspace.mark.flatMap { $0.calls ? $0 : nil }
+                        Image(systemName: mark?.symbol ?? "bell.fill")
                             .font(.caption2)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(mark.map { Color(nsColor: $0.color) } ?? .secondary)
                             .accessibilityHidden(true)  // said in the button's label
                     }
                     Spacer(minLength: 0)
@@ -937,6 +947,15 @@ private struct DashboardWorkspaceCard: View {
             }
             if needsYou > 0 {
                 NeedsYouBadge(count: needsYou, compact: compact)
+            }
+            if failed > 0 {
+                Label { Text(verbatim: "\(failed)") } icon: { Image(systemName: StateMark.failure.symbol) }
+                    .labelStyle(.titleAndIcon)
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Color(nsColor: StateMark.failure.color))
+                    .fixedSize()
+                    .help(StateMark.failure.text)
+                    .accessibilityHidden(true)  // said in the card's label
             }
             Menu {
                 WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
@@ -993,8 +1012,8 @@ private struct WorkspaceAccessibilityActions: ViewModifier {
     }
 }
 
-/// How many of a workspace's agents need you: in words in the window ("2 need you"), a count with a mark in the
-/// console. White on a dark red, readable in both appearances (6:1 and more).
+/// How many of a workspace's agents ask: in words in the window ("2 need input"), a count with a mark in the
+/// console. White on a dark orange, readable in both appearances (6:1 and more).
 @MainActor
 private struct NeedsYouBadge: View {
     let count: Int
@@ -1008,17 +1027,17 @@ private struct NeedsYouBadge: View {
                     Text(verbatim: "\(count)")
                 }
             } else {
-                Text(String(localized: "\(count) need you", comment: "sidebar group header, accessibility"))
+                Text(String(localized: "\(count) need input", comment: "sidebar group header, accessibility"))
             }
         }
         .font(.caption2.weight(.semibold).monospacedDigit())
         .foregroundStyle(.white)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
-        .background(Color(red: 0.72, green: 0.11, blue: 0.11), in: Capsule())
+        .background(Color(red: 0.68, green: 0.31, blue: 0), in: Capsule())
         .lineLimit(1)
         .fixedSize()
-        .help(String(localized: "\(count) need you", comment: "sidebar group header, accessibility"))
+        .help(String(localized: "\(count) need input", comment: "sidebar group header, accessibility"))
         .accessibilityHidden(true)  // said in the card's label
     }
 }
@@ -1372,20 +1391,20 @@ extension MemberState {
         case .working: .blue
         case .background: .teal
         case .switching: .purple
-        case .idle: .green
+        case .idle: .secondary
         case .stopped: .gray
         }
     }
 
     var label: String {
         switch self {
-        case .asks: String(localized: "Asks")
-        case .error: String(localized: "Error")
-        case .working: String(localized: "Working")
+        case .asks: StateMark.question.text
+        case .error: StateMark.failure.text
+        case .working: StateMark.working.text
         case .background: String(localized: "Subagent")
         case .switching: String(localized: "Switching")
-        case .idle: String(localized: "Idle")
-        case .stopped: String(localized: "Stopped")
+        case .idle: StateMark.idle.text
+        case .stopped: StateMark.stopped.text
         }
     }
 }

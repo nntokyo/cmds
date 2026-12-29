@@ -205,6 +205,7 @@ extension SyncServer {
             guard spendInput(text.utf8.count, from: client) else { return answer(false, .rateLimited) }
             Task { @MainActor in
                 let refusal = await controller.chatAnswer(pane, question: question, text: text)
+                if refusal == nil { controller.personTyped(text, in: pane) }
                 answer(refusal == nil, refusal)
             }
         case .stop?:

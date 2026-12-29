@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import CmdsCore
 import os
 
@@ -107,11 +107,18 @@ extension AppController {
             handleSubagentHook(pane: pane, agent: agent, now: now)
             return
         }
+        // It is up, also without a status line that reports to cmds (#1357).
+        endResumeTurn(pane)
         pane.agentSignals.hookBusyFollowsSpinner = false
         // The idle notice (`atPrompt`) leaves the pane idle, as `Stop` did: `ClaudeHook.Event.hookState`.
         let state = event.hookState
         switch event {
-        case .needsInput, .atPrompt: break
+        case .atPrompt: break
+        case .needsInput:
+            // Which question it is: counted for Window › Permission Questions (#1363).
+            if input["notification_type"]?.stringValue == "permission_prompt", let path = pane.chatSource?.path, pane.chatSource?.format == .claude {
+                PermissionQuestionsWindowController.store.note(transcript: path, at: now)
+            }
         case .finished:
             agentTurnFinished(pane, now: now)
         case .working:
@@ -136,7 +143,13 @@ extension AppController {
         case .subagent:
             return // handled above
         }
-        noteHook(pane, state: state, notification: event.notification, now: now)
+        let type = input["notification_type"]?.stringValue
+        if case .needsInput(let note) = event, !ClaudeHook.waits(type: type) {
+            // Only told: the agent works on or rests as before.
+            raiseAttention(pane: pane, title: note.title, body: note.body, date: now)
+            return
+        }
+        noteHook(pane, state: state, notification: event.notification, asks: ClaudeHook.asks(type: type), now: now)
     }
 
     /// `agent.codex_hook`: a Codex hook payload as `cmds hook codex` forwards it. Codex runs hooks with its own
@@ -225,7 +238,7 @@ extension AppController {
     /// Records a hook's state for the pane (nil: the agent ended): working again clears an older notification; a
     /// notification raises attention. `at`: when the event arrived (earlier than `now` for a parked Codex event).
     private func noteHook(_ pane: Pane, state: AgentSignals.HookState?, notification: ClaudeHook.Notification?,
-                          at: Date? = nil, now: Date) {
+                          asks: Bool = true, at: Date? = nil, now: Date) {
         let at = at ?? now
         // The agent moved on: the screens kept for periodic checks are read again (#1158).
         pane.chatScreenCache.reset()
@@ -238,7 +251,8 @@ extension AppController {
         }
         if let notification {
             updateAgentActivity(pane, now: now, emitChange: false)
-            raiseAttention(pane: pane, title: notification.title, body: notification.body, date: at)
+            raiseAttention(pane: pane, title: notification.title, body: notification.body,
+                           kind: state == .needsInput ? (asks ? .question : .notice) : state == .finished ? .finished : nil, date: at)
         } else {
             updateAgentActivity(pane, now: now)
         }
@@ -252,6 +266,13 @@ extension AppController {
             // Evidence from right after the notification still belongs to the turn that raised it.
             clearNotification(of: pane, before: busyAt.addingTimeInterval(-AgentSignals.reportGrace))
         }
+        if pane.attentionKind == .question, let asked = pane.attentionDate, pane.agentSignals.questionIsOver(since: asked, at: now) {
+            clearAttention(pane, answered: asked)
+            if let workspace = workspace(id: pane.workspaceID), workspace.notificationPaneID == pane.id, workspace.notificationDate == asked {
+                workspace.clearNotificationText()
+                emit(.workspace(id: workspace.id))
+            }
+        }
         guard activity != pane.agentActivity else { return }
         pane.agentActivity = activity
         if pane.restartNotes.saw(busy: activity == .busy, idle: activity == .idle, at: now) { scheduleSave() }
@@ -264,8 +285,17 @@ extension AppController {
     func paneDidReceiveKeyInput(_ pane: Pane) {
         pane.agentSignals.keyInputAt = Date()
         if pane.ssh != nil { sshKeyPressed(pane) }
+        // Moving about in a question's choices does not answer it (#1358).
+        if pane.attentionKind == .question, let key = NSApp.currentEvent, key.type == .keyDown, !AttentionKind.answers(keyCode: key.keyCode) { return }
         // Not one that arrived while typing (the user may not have read it yet).
         clearNotification(of: pane, before: Date().addingTimeInterval(-1))
+    }
+
+    /// The person typed `text` into the pane from somewhere else than its own keys: the phone, the menu bar, a chat view. No key press
+    /// is seen then, and an agent does not tell that its question was refused (#1358).
+    func personTyped(_ text: String, in pane: Pane) {
+        guard pane.attentionKind == .question, let asked = pane.attentionDate, AttentionKind.answers(text: text) else { return }
+        clearNotification(of: pane, before: asked.addingTimeInterval(0.001))
     }
 
     /// Clears the pane's attention and the workspace's notification text when they came from this pane before `date`.
@@ -273,7 +303,7 @@ extension AppController {
         guard let workspace = workspace(id: pane.workspaceID) else { return }
         var changed = false
         if pane.attention, (pane.attentionDate ?? .distantPast) < date {
-            clearAttention(pane)
+            clearAttention(pane, answered: pane.attentionKind == .question ? date : nil)
             changed = true
         }
         if workspace.notificationPaneID == pane.id, (workspace.notificationDate ?? .distantPast) < date {

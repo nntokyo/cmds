@@ -40,6 +40,87 @@ final class GitCheckpointTests: XCTestCase {
         try? String(contentsOfFile: repo + "/" + path, encoding: .utf8)
     }
 
+    /// #1366: only what changed after the prompt, committed or not, whoever did it; the index stays.
+    func testChangesSinceAPrompt() throws {
+        try write("a.txt", "before the prompt\n")
+        try write("old.txt", "untracked before\n")
+        let first = try GitCheckpoint.current(in: repo, title: "first")
+        XCTAssertTrue(first.isNew)
+        XCTAssertTrue(try GitCheckpoint.changes(since: first.checkpoint, named: "x", in: repo).text.hasSuffix("# No changes since then.\n"))
+        let same = try GitCheckpoint.current(in: repo, title: "second")
+        XCTAssertFalse(same.isNew)
+        XCTAssertEqual(same.checkpoint.commit, first.checkpoint.commit)
+
+        try write("committed.txt", "in a commit\n")
+        try git(["add", "committed.txt"])
+        try git(["commit", "--quiet", "-m", "between"])
+        try write("new.txt", "by hand\n")
+        // Another agent's prompt in the same folder makes a newer checkpoint: the first one still counts for this pane.
+        try GitCheckpoint.take(in: repo, title: "another agent")
+        try write("a.txt", "after the prompt\n")
+        try git(["add", "a.txt"])
+        let status = try git(["status", "--porcelain"])
+        let changes = try GitCheckpoint.changes(since: first.checkpoint, named: "the last prompt", in: repo)
+        XCTAssertTrue(changes.text.hasPrefix("# Changes in \(repo!) (master) since the last prompt\n"), changes.text)
+        for line in ["+in a commit", "+by hand", "-before the prompt", "+after the prompt"] { XCTAssertTrue(changes.text.contains("\n" + line + "\n"), line) }
+        XCTAssertFalse(changes.text.contains("old.txt"), "it was there before the prompt")
+        XCTAssertFalse(changes.text.contains("-one"), "compared with the prompt, not with the last commit")
+        XCTAssertEqual(try git(["status", "--porcelain"]), status)
+    }
+
+    /// Ignored after the prompt, but still there: not deleted.
+    func testAFileIgnoredSinceIsNotShownAsDeleted() throws {
+        try write("local.cfg", "same\n")
+        try write("sub/日本.txt", "in a repository made later\n")
+        try write("removed.cfg", "gone\n")
+        let prompt = try GitCheckpoint.current(in: repo, title: "x").checkpoint
+        try write(".gitignore", "build/\n*.cfg\n")
+        // Grown since it is ignored: never copied into git.
+        try write("local.cfg", String(repeating: "grown\n", count: 1000))
+        try Git.check(["init", "--quiet"], in: repo + "/sub")
+        for command in [["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "x"]] { try Git.check(command, in: repo + "/sub") }
+        try FileManager.default.removeItem(atPath: repo + "/removed.cfg")
+        let text = try GitCheckpoint.changes(since: prompt, named: "x", in: repo).text
+        XCTAssertTrue(text.contains("# Not compared, may have changed (git ignores them now, or they are in a repository of their own):\n#   local.cfg\n#   sub/日本.txt\n\n"), text)
+        XCTAssertFalse(text.contains("-same") || text.contains("grown") || text.contains("-in a repository"), text)
+        XCTAssertTrue(text.contains("-gone"), text)
+    }
+
+    /// Something else is at the path now: the file is gone, and said so.
+    func testAFileReplacedByAFolderOrBehindALinkIsDeleted() throws {
+        try write("x", "a file\n")
+        try write("d/a", "in a folder\n")
+        let prompt = try GitCheckpoint.current(in: repo, title: "x").checkpoint
+        try FileManager.default.removeItem(atPath: repo + "/x")
+        try write("x/new", "in a folder of its name\n")
+        try FileManager.default.moveItem(atPath: repo + "/d", toPath: root + "/moved")
+        try FileManager.default.createSymbolicLink(atPath: repo + "/d", withDestinationPath: root + "/moved")
+        let text = try GitCheckpoint.changes(since: prompt, named: "x", in: repo).text
+        XCTAssertTrue(text.contains("--- a/x\n+++ /dev/null"), text)
+        XCTAssertTrue(text.contains("--- a/d/a\n+++ /dev/null") || text.contains("rename from d/a"), text)
+        XCTAssertFalse(text.contains("# Not compared"), text)
+    }
+
+    func testALongDiffNamesEveryFileFirst() throws {
+        let prompt = try GitCheckpoint.current(in: repo, title: "x").checkpoint
+        try write("a.log", String(repeating: "0123456789abcde\n", count: (Worktrees.maxDiffSize >> 4) + 1))
+        try write("src/日.swift", "let z = 1\n")
+        let text = try GitCheckpoint.changes(since: prompt, named: "x", in: repo).text
+        XCTAssertTrue(text.contains("#   A\tsrc/日.swift\n"))
+        XCTAssertTrue(text.hasSuffix("# … cut: the diff is too long.\n"))
+    }
+
+    func testACheckpointThatGitForgotIsAnError() throws {
+        var prompt = try GitCheckpoint.current(in: repo, title: "x").checkpoint
+        prompt.commit = String(repeating: "1", count: 40)
+        XCTAssertThrowsError(try GitCheckpoint.changes(since: prompt, named: "x", in: repo)) { XCTAssertEqual($0 as? GitCheckpoint.Failure, .gone) }
+    }
+
+    func testNoFilesToCompareWithIsAnError() throws {
+        XCTAssertThrowsError(try GitCheckpoint.current(in: root, title: "x")) { XCTAssertEqual($0 as? GitCheckpoint.Failure, .notAWorkTree) }
+        XCTAssertNil(try GitCheckpoint.take(in: root, title: "x"))
+    }
+
     func testTakingLeavesIndexAndHeadAloneAndSkipsAnUnchangedTree() throws {
         try write("a.txt", "two\n")
         try write("new.txt", "untracked\n")

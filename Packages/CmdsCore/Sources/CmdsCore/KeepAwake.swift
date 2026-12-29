@@ -48,8 +48,8 @@ public struct KeepAwakeStatus: Codable, Equatable, Sendable {
     }
 }
 
-/// Commands that change the system-wide `SleepDisabled` setting. Only these fixed strings are ever run with
-/// administrator privileges (no user input is interpolated).
+/// Commands that change the system-wide `SleepDisabled` setting. Only these fixed strings, with cmds' own process id, are
+/// ever run with administrator privileges (no user input is interpolated).
 public enum SleepDisabledCommand {
     public static let pmsetPath = "/usr/bin/pmset"
 
@@ -63,21 +63,20 @@ public enum SleepDisabledCommand {
         ([pmsetPath] + arguments(sleepDisabled: sleepDisabled)).joined(separator: " ")
     }
 
-    /// AppleScript for `NSAppleScript`: macOS shows its own administrator dialog; the password never reaches cmds.
-    public static func appleScript(sleepDisabled: Bool) -> String {
+    /// For `AdministratorScript`: macOS shows its own administrator dialog; the password never reaches cmds.
+    /// Turning it on works only while the cmds that asked (`pid`) runs: the dialog outlives a cmds that crashed, and the next launch has
+    /// then seen the setting off and removed the marker.
+    public static func appleScript(sleepDisabled: Bool, pid: Int32 = getpid()) -> String {
         let prompt = sleepDisabled
             ? "cmds wants to keep this Mac awake when the lid is closed (pmset disablesleep 1)."
             : "cmds wants to let this Mac sleep again when the lid is closed (pmset disablesleep 0)."
-        return "do shell script \"\(escape(shellCommand(sleepDisabled: sleepDisabled)))\" "
-            + "with prompt \"\(escape(prompt))\" with administrator privileges"
+        let command = (sleepDisabled ? "/bin/kill -0 \(pid) && " : "") + shellCommand(sleepDisabled: sleepDisabled)
+        return "do shell script \(AdministratorScript.literal(command)) "
+            + "with prompt \(AdministratorScript.literal(prompt)) with administrator privileges"
     }
 
     /// Fallback for the user: `sudo pmset -a disablesleep 0`.
     public static let manualRestore = "sudo " + shellCommand(sleepDisabled: false)
-
-    static func escape(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-    }
 
     /// `SleepDisabled` from `pmset -g` output (`System-wide power settings:` / ` SleepDisabled\t\t1`).
     /// A missing line means off; nil when the output does not look like `pmset -g` at all.
@@ -96,12 +95,10 @@ public enum SleepDisabledCommand {
     }
 }
 
-/// Reads and changes `SleepDisabled`. The app's implementation runs `pmset`; tests use a fake.
+/// Reads `SleepDisabled`. The app's implementation runs `pmset`; tests use a fake.
 public protocol SleepDisabledSystem: AnyObject {
     /// Current `SleepDisabled`, nil if unknown.
     func readSleepDisabled() -> Bool?
-    /// Runs `pmset -a disablesleep 1/0` with administrator privileges (asks the user).
-    func setSleepDisabled(_ disabled: Bool) throws
 }
 
 /// "cmds turned SleepDisabled on" marker, kept on disk so a run that crashed or was killed is noticed at the next launch.
@@ -226,51 +223,57 @@ public final class LidSleepController {
         return .offerRestore
     }
 
-    /// Turns `SleepDisabled` on (one admin dialog). Throws `.alreadyDisabledOutsideCmds` instead of taking over a
-    /// setting someone else made.
-    public func enable() throws {
+    /// Before the admin dialog that turns `SleepDisabled` on or off. False: nothing to change, no dialog. The caller runs the dialog
+    /// while cmds goes on, then calls `ended`.
+    /// Turning it on throws `.alreadyDisabledOutsideCmds` instead of taking over a setting someone else made. Turning it off does nothing
+    /// when cmds does not own the setting.
+    public func begin(sleepDisabled: Bool) throws -> Bool {
+        guard sleepDisabled else {
+            guard ownedByCmds else { return false }
+            refresh()
+            guard systemSleepDisabled == false else { return true }
+            markers.remove()
+            return false
+        }
         guard isAvailable else { throw LidSleepError.unavailable }
         refresh()
         if systemSleepDisabled == true {
-            if markers.exists { return }
+            if markers.exists { return false }
             throw LidSleepError.alreadyDisabledOutsideCmds
         }
         try markers.write(enabledAt: now(), pid: pid)
-        do {
-            try system.setSleepDisabled(true)
-        } catch {
-            markers.remove()
+        return true
+    }
+
+    /// After the dialog of `begin`: throws when the setting was not changed.
+    public func ended(sleepDisabled: Bool, _ outcome: AdministratorScript.Outcome) throws {
+        refresh()
+        // Kept while cmds may have turned sleep off, also when the command ended badly after it did or the setting cannot be read.
+        let gone = sleepDisabled ? outcome == .cancelled || (outcome != .done && systemSleepDisabled == false) : outcome == .done
+        if gone { markers.remove() }
+        switch outcome {
+        case .done: return
+        case .cancelled, .stopped: throw LidSleepError.cancelled
+        case .failed(let message): throw LidSleepError.failed(message)
+        }
+    }
+
+    /// At quit: puts sleep back if cmds turned it off. `open`: the change whose dialog is on the screen. `cancel` closes that dialog, `wait`
+    /// waits for its end, `ask` shows the one that restores. False: sleep is still disabled by cmds; the marker stays for the next launch.
+    public func quit(open: Bool?, cancel: () -> Void, wait: () -> AdministratorScript.Outcome, ask: () -> AdministratorScript.Outcome) -> Bool {
+        if open == false {
+            try? ended(sleepDisabled: false, wait())
+            return !ownedByCmds
+        }
+        if open == true {
+            cancel()
             refresh()
-            throw error
+            // Not turned on. The command may still have started just before: the marker stays, and the next launch looks (`launchCheck`).
+            guard systemSleepDisabled == true else { return systemSleepDisabled == false }
         }
-        refresh()
-    }
-
-    /// Turns `SleepDisabled` off again if cmds turned it on (one admin dialog; none if it is already off).
-    /// Does nothing when cmds does not own the setting.
-    public func disable() throws {
-        guard isAvailable, markers.exists else { return }
-        refresh()
-        if systemSleepDisabled == false {
-            markers.remove()
-            return
-        }
-        try system.setSleepDisabled(false)
-        markers.remove()
-        refresh()
-    }
-
-    /// At quit. Returns false if sleep is still disabled by cmds afterwards (dialog cancelled or failed); the
-    /// marker then stays for the next launch.
-    @discardableResult
-    public func restoreOnQuit() -> Bool {
-        guard ownedByCmds else { return true }
-        do {
-            try disable()
-            return true
-        } catch {
-            return false
-        }
+        guard (try? begin(sleepDisabled: false)) == true else { return true }
+        try? ended(sleepDisabled: false, ask())
+        return !ownedByCmds
     }
 
     /// The Mac switched power source. True when the user should be asked to turn the option off (on battery while

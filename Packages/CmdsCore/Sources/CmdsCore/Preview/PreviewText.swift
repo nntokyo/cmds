@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Turning a text file's bytes into the text a preview shows (#919): UTF-8 first; else the Japanese encodings older
 /// files and Windows tools still write (Shift_JIS, EUC-JP, ISO-2022-JP) and UTF-16 with a byte order mark, so such a
@@ -18,6 +19,13 @@ public enum PreviewText {
         if let text = utf8(data, allowCutEnd: truncated) { return Decoded(text: stripBOM(text), encoding: nil) }
         if let decoded = other(data, allowCutEnd: truncated) { return decoded }
         return Decoded(text: String(decoding: data, as: UTF8.self), encoding: nil)
+    }
+
+    /// Whether macOS knows files of this kind as plain text, such as source code; nothing is read. Not RTF, which only a word processor
+    /// should open.
+    public static func isTextType(fileExtension: String) -> Bool {
+        guard !fileExtension.isEmpty, let type = UTType(filenameExtension: fileExtension) else { return false }
+        return type.conforms(to: .text) && !type.conforms(to: .rtf)
     }
 
     /// Whether a sample of a file without a known type is text: no NUL byte, and UTF-8 or one of the other encodings.
@@ -154,5 +162,10 @@ public enum PreviewText {
 
     private static func stripBOM(_ text: String) -> String {
         text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+    }
+
+    /// Tags are worth colouring in it.
+    public static func isMarkup(_ path: String) -> Bool {
+        ["html", "htm", "xhtml", "xml", "svg", "plist", "vue", "storyboard", "xib"].contains((path as NSString).pathExtension.lowercased())
     }
 }

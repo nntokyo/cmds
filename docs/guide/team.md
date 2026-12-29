@@ -145,9 +145,10 @@ Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill
 **Window › Dashboard** (⇧⌘0) shows the same board as a picture, for taking in everything within half a minute, and
 is where you manage all your workspaces:
 
-- tiles: how many agents, how many need you (a question, a permission prompt or an error), working, idle, the next
+- tiles: how many agents, how many need input (a question or a permission prompt), how many failed (shown only when
+  there are any), working, idle, the next
   schedule, and the Mac's CPU and memory, then a bar of **Agents by state**;
-- the agents that need you, first, named as in their workspace ("api · Claude 2"; a click goes to the pane);
+- **To look at**: the agents that ask or failed, first, named as in their workspace ("api · Claude 2"; a click goes to the pane);
 - **Workspaces**: every workspace in the sidebar's order, under its group's title (the ones outside a group under
   **Not in a Group**), as one card each:
   - the cards of all groups share two or three columns in a wide window, each card in the shortest column, so short
@@ -156,9 +157,9 @@ is where you manage all your workspaces:
     SSH host, how many terminal, browser, preview and files panes it has, and its **…** menu;
   - below, a short row per agent: its state, its name in the workspace (Claude 1, Claude 2), its account or local
     model, cost, queued instructions and for how long, the question or last line, and a thin bar of its context.
-    The ones that need you come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
+    The ones that ask or failed come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
     Talk in Chat in the console). **Stop** shows while a Claude Code or Antigravity agent works on this Mac;
-  - a workspace with an agent that needs you has a red frame and says how many;
+  - a workspace with an agent that asks has an orange frame, one with a failed agent a red one, and both say how many;
   - without agents, a card says what runs in its terminals, or how long ago a command last finished there (with its
     exit code when it failed);
   - the **…** menu and a right click on a card do what the console's do (below): go to, rename, move to a group,

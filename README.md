@@ -16,7 +16,7 @@ over an encrypted connection. Written in Swift and AppKit. GPL-3.0.
   right/down splits, zoom, compact sidebar.
 - **Find and command palette**: ⌘F searches a terminal's scrollback (libghostty's highlighted search; Match Case and
   regular expressions too), ⇧⌘P finds workspaces, panes, menu commands, agent sessions and ports.
-- **Attention ring**: panes light up on OSC 9/777 notifications, the bell or `cmds notify`; ⇧⌘U jumps to the latest.
+- **Attention ring**: panes light up on OSC 9/777 notifications, the bell or `cmds notify`; ⇧⌘U goes to the next one, questions first.
 - **Tabs**: stack terminals, browsers, previews and files panes as tabs in any place of the layout (⌘T); links and
   agents' pages open as browser tabs instead of new splits.
 - **Browser panes**: WebKit next to your terminal, scriptable (`cmds browser eval`, `snapshot`), with phone, tablet and desktop sizes, a breakpoint indicator and light/dark (`cmds browser device`), page source, a console and an SEO report (also for agents through MCP), Point at Element (⇧⌘C: click something on the page, say what is wrong, and the agent in the terminal gets it with the element's source line and a screenshot), and Google Chrome's bookmarks bar.
@@ -131,7 +131,7 @@ More: [docs/guide/getting-started.md](docs/guide/getting-started.md).
 | New tab / next tab / previous tab | ⌘T / ⌥⌘] / ⌥⌘[ |
 | Focus pane left / right / up / down | ⌥⌘← / → / ↑ / ↓ |
 | Zoom pane | ⇧⌘↩ |
-| Jump to latest attention | ⇧⌘U |
+| Jump to next attention | ⇧⌘U |
 | Open browser split / open in preview | ⇧⌘B / ⇧⌘O |
 | New files pane | ⇧⌘E |
 | Address bar / reload (or reconnect SSH) / back / forward | ⌘L / ⌘R / ⌘[ / ⌘] |

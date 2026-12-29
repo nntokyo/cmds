@@ -400,6 +400,10 @@ extension AppController {
             pane.accountSwitch = change
             updateResumeBanner(pane)
             scheduleSave()
+            // This tells the end of the resume: not `watchResumes` as well, and not behind its question.
+            if let mark = pane.resumeWatchMark, pane.attentionKind == .question, pane.attentionDate == mark { clearAttention(pane) }
+            pane.resumeWatch = nil
+            pane.resumeWatchMark = nil
             raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized, level: .warning)
         }
         if now.timeIntervalSince(since) >= ClaudeAccountSwitchTiming.resumingLimit { return offerAgain(.resumeDidNotComeBack) }
@@ -426,7 +430,9 @@ extension AppController {
         }
         // Claude Code runs without the question and never reports (its account has no cmds status line, or the copy
         // was not recognized): after a while the switch is over, quietly; nothing is held for it any longer.
-        change.quietSince = foreground == .agent && !question ? (change.quietSince ?? now) : nil
+        // The question about the folder's trust waits for the person too (#1345).
+        let waits = question || ScheduleRunTiming.showsChoice(screen: terminal.visibleText())
+        change.quietSince = foreground == .agent && !waits ? (change.quietSince ?? now) : nil
         if let quiet = change.quietSince, now.timeIntervalSince(quiet) >= ClaudeAccountSwitchTiming.resumingQuietLimit {
             pane.accountSwitch = nil
             updateResumeBanner(pane)

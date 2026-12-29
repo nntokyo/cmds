@@ -109,6 +109,16 @@ public enum ClaudeHook {
         return message.lowercased().contains("waiting for your input")
     }
 
+    /// Whether a notification of this type waits for an answer at its pane (#1358): the others (signed in, a background agent done or
+    /// waiting elsewhere) are only told. Without a type (older versions) it is taken for a question.
+    public static func asks(type: String?) -> Bool {
+        type.map { ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "quota_auto_resume_stale"].contains($0) } ?? true
+    }
+
+    /// Whether the agent waits then. `agent_needs_input` may be about another session, answered there, or a question here: it waits, but
+    /// its mark goes when seen, as cmds may never learn of the answer.
+    public static func waits(type: String?) -> Bool { type == "agent_needs_input" || asks(type: type) }
+
     /// The payload the CLI sends to the app (`agent.claude_hook`): only the fields the app uses, with `Stop`'s summary
     /// already taken from the transcript (the app never reads files named in a payload).
     public static func forwardedInput(fromHookInput data: Data, event: Event) -> JSONValue {

@@ -43,6 +43,9 @@ write the file's note. It matches text. It does not see a layout that changes it
 event, a loop written as `while`, one kind swapped for another in the same file, or a guard whose answer is ignored: the
 pull request template asks for those, and one review of every pull request answers the same four questions.
 
+The same script refuses an AppleScript that runs inside cmds (`NSAppleScript`, OSAKit): it holds the main thread, and with it every
+pane, until its dialog is answered (#1360). `AdministratorScript` in CmdsCore runs one in a process of its own.
+
 ## Website deploy (from a Mac)
 
 The website is deployed from the maintainer's Mac, never from GitHub Actions, so a deploy does not depend on GitHub

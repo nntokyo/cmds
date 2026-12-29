@@ -7,7 +7,8 @@
    it is ("once: …" or the table's row).
 2. No page of a browser pane loads before the sign-ins kept over a restart are back (#1314): the browser's sources make
    `PaneWebView`, never a plain `WKWebView`.
-3. Each guard is still called by the app and still has its test, so a loop cannot come back by a guard being left out.
+3. No AppleScript runs inside cmds: it runs on the main thread, and its password dialog stopped every pane (#1360).
+4. Each guard is still called by the app and still has its test, so a loop cannot come back by a guard being left out.
 
 Usage: repeats_check.py [--update]
 """
@@ -24,6 +25,7 @@ REPEATS = re.compile(r"\bTimer(?:\.init)?\(|\bscheduledTimer\b|\bTimer\.publish\
                      r"|\bCVDisplayLink|\bCADisplayLink|\bdisplayLink\(|\bFSEventStreamCreate\(|\bmakeFileSystemObjectSource\b"
                      r"|\bDirectoryWatcher\(|\bFileWatcher\("
                      r"|\brepeatCount = \.infinity\b|\brepeatForever\b|\bAVAudioEngineConfigurationChange\b|\.debounce\(|\.throttle\(")
+IN_PROCESS_SCRIPT = re.compile(r"\b(?:NSAppleScript|OSAScript)\b|\bimport (?:OSAKit|AppleScriptKit)\b")
 # A web page loaded again (elsewhere `reload()` is mostly a list drawn again).
 PAGES = re.compile(r"(?<!func )\breload(?:All|Ended|ForWatch|FromOrigin)?\(\)|\b[wW]ebView\.load\(")
 PAGE_FILES = re.compile(r"/Browser/|WebPageView")
@@ -109,6 +111,10 @@ def main():
     for path in sorted((ROOT / "App/Sources/Browser").rglob("*.swift")):
         if re.search(r"\bWKWebView(?:\.init)?\(", code(path.read_text(encoding="utf-8"))):
             problems.append(f"{path.relative_to(ROOT)}: makes a WKWebView; use PaneWebView, which waits for the kept sign-ins (#1314)")
+    for source in SOURCES:
+        for path in sorted((ROOT / source).rglob("*.swift")):
+            if IN_PROCESS_SCRIPT.search(code(path.read_text(encoding="utf-8"))):
+                problems.append(f"{path.relative_to(ROOT)}: runs an AppleScript inside cmds, which stops the window until it ends; use AdministratorScript, a process of its own (#1360)")
     tests = "\n".join(code(p.read_text(encoding="utf-8")) for p in (ROOT / TESTS).glob("*.swift"))
     for path, call, test in GUARDS:
         file = ROOT / path

@@ -91,7 +91,7 @@ extension AppController {
             for pane in workspace.orderedPanes {
                 guard let offer = pane.resumeOffer else { continue }
                 offers.append(.init(workspace: workspace.id, pane: pane.id, agent: offer.agent, sessionID: offer.sessionID,
-                                    command: AgentResume.command(for: offer)))
+                                    command: AgentResume.typedCommand(for: offer)))
             }
         }
         return ImportResult(workspaces: created.map(\.id), panes: created.reduce(0) { $0 + $1.panes.count },

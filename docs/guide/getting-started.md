@@ -35,7 +35,8 @@ cmds opens with one workspace: a terminal in your home directory, listed as a ve
 - **⇧⌘N** opens an SSH workspace on a server from your `~/.ssh/config`.
 
 When a program in a pane you are not looking at wants attention (an agent waiting for approval, a finished build that
-rings the bell), the pane gets an orange ring and the sidebar shows its message; **⇧⌘U** jumps there. More:
+rings the bell), the pane gets a ring (orange when an agent asks something) and the sidebar shows its message; **⇧⌘U** jumps there, to an
+agent's question first. More:
 [workspaces-and-panes.md](workspaces-and-panes.md); every shortcut: [reference/shortcuts.md](../reference/shortcuts.md).
 
 ## The `cmds` command

@@ -21,8 +21,9 @@ final class SessionCookieCopyTests: XCTestCase {
     }
 
     func testAnUpdateWaitsLongerForTheCopyThanAUsualQuit() {
-        XCTAssertEqual(SessionCookieCopy.longestWait(installsUpdate: true), 8)
-        XCTAssertEqual(SessionCookieCopy.longestWait(installsUpdate: false), 3)
+        XCTAssertEqual(SessionCookieCopy.longestWait(installsUpdate: true, atLogout: false), 20)
+        XCTAssertEqual(SessionCookieCopy.longestWait(installsUpdate: true, atLogout: true), 8)
+        for atLogout in [false, true] { XCTAssertEqual(SessionCookieCopy.longestWait(installsUpdate: false, atLogout: atLogout), 3) }
     }
 
     func testOpensWithItsKeyAndHidesNamesAndValues() throws {

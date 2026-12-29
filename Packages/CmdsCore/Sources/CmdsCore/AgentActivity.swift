@@ -200,6 +200,18 @@ public struct AgentSignals: Equatable, Sendable {
         return hook == .busy || valid(hookAt).map { animatedAt > $0 } ?? true
     }
 
+    /// A question the agent asked at `date` is over (#1358): it went on, stopped, or ended. By the same evidence as `activity(at:)`, so a
+    /// question is not left behind when the agent's state has moved on.
+    public func questionIsOver(since date: Date, at now: Date) -> Bool {
+        if let endedAt, endedAt >= date { return true }
+        if let hookAt, hookAt > date, hook != .needsInput { return true }
+        let settled = date.addingTimeInterval(Self.reportGrace)
+        if let lastBusyAt, lastBusyAt > settled { return true }
+        // Refused (Esc sends no hook): the title went back to the idle sign.
+        if let titleChangedAt, titleGlyph == .idle, titleChangedAt > settled { return true }
+        return false
+    }
+
     /// The agent was seen working after `date`, even if the turn has ended since (a schedule run's prompt).
     public func workedSince(_ date: Date) -> Bool {
         (lastBusyAt ?? .distantPast) > date || (valid(workingHookAt) ?? .distantPast) > date

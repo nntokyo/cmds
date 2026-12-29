@@ -26,6 +26,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let appearanceControl = NSSegmentedControl()
     private let browserZoomPopup = NSPopUpButton()
     private let previewZoomPopup = NSPopUpButton()
+    private let editorPopup = NSPopUpButton()
     private let subagentsPopup = NSPopUpButton()
     /// Settings › Agents › Orchestration: the context threshold (#865).
     private let contextPopup = NSPopUpButton()
@@ -64,6 +65,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let notificationsButton = NSButton(title: String(localized: "Open Notification Settings…", comment: "Settings › General › Terminal (#919)"), target: nil, action: nil)
     private var notificationsObserver: NSObjectProtocol?
     /// Settings › Sidebar: what the rows and the footer show (#107).
+    private let shortRowsCheckbox = NSButton(checkboxWithTitle: String(localized: "Short rows", comment: "Settings › Sidebar (#1365)"), target: nil, action: nil)
     private let sidebarItemCheckboxes = SettingsWindowController.checkboxes(for: SidebarItem.self)
     /// Settings › Menu Bar: one checkbox per part of the item (#105).
     private let menuBarOptionCheckboxes = SettingsWindowController.checkboxes(for: MenuBarOption.self)
@@ -219,6 +221,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         }
         browserZoomPopup.action = #selector(browserZoomChanged)
         previewZoomPopup.action = #selector(previewZoomChanged)
+        editorPopup.target = self
+        editorPopup.action = #selector(editorChanged)
 
         for display in SubagentDisplay.allCases {
             subagentsPopup.addItem(withTitle: display.title)
@@ -352,6 +356,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 [index == 0 ? Self.label(label) : NSGridCell.emptyContentView, self.sidebarItemCheckboxes[item]!]
             }
         }
+        shortRowsCheckbox.target = self
+        shortRowsCheckbox.action = #selector(shortRowsToggled)
         checkUpdatesCheckbox.target = self
         checkUpdatesCheckbox.action = #selector(checkUpdatesToggled)
         installUpdatesCheckbox.target = self
@@ -374,6 +380,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "⌘W, ⌘⇧W, a tab's × and the sidebar ask first when an agent, another program or an SSH session runs there. Agents and scripts closing panes are never asked.", comment: "Settings › General › Terminal (#919)"))],
             [Self.header(String(localized: "Preview")), NSGridCell.emptyContentView],
             [Self.label(String(localized: "Preview zoom:")), previewZoomPopup],
+            [Self.label(String(localized: "Open texts in:", comment: "Settings › General: the editor a preview's Open button uses")), editorPopup],
             [Self.header(String(localized: "Files", comment: "Settings › General: section (files panes)")), NSGridCell.emptyContentView],
             [Self.label(String(localized: "Hide in folder trees:", comment: "Settings › General › Files")), treeExcludedField],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Names the folder tree of files panes leaves out, like hidden files (Show Hidden Files shows them): separated by commas; * and ? are wildcards, e.g. node_modules, _backup*.", comment: "Settings › General › Files"))],
@@ -412,10 +419,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, chromeProblemNote],
             [NSGridCell.emptyContentView, chromeAccessButton],
         ]
-        let sidebar: [[NSView]] = [[Self.label(String(localized: "Text size:")), sidebarControl]]
+        let sidebar: [[NSView]] = [[Self.label(String(localized: "Text size:")), sidebarControl],
+                                   [Self.label(String(localized: "Workspaces:", comment: "Settings › Sidebar (#1365)")), shortRowsCheckbox],
+                                   [NSGridCell.emptyContentView, Self.note(String(localized: "Name, state and branch only. The selected workspace keeps its full row; point at another one to see the rest. Short rows never leave out a question, a failure, a lost connection or files changed in two worktrees, unless you turned that part off below.", comment: "Settings › Sidebar (#1365)"))]]
             + sidebarRows(SidebarItem.rowItems, String(localized: "Show in each workspace:", comment: "Settings › Sidebar"))
             + sidebarRows(SidebarItem.footerItems, String(localized: "Footer:", comment: "Settings › Sidebar"))
-            + [[NSGridCell.emptyContentView, Self.note(String(localized: "The workspace name, the agent's state and its task always show."))]]
+            + [[NSGridCell.emptyContentView, Self.note(String(localized: "The workspace name always shows, and so do the agent's state and task in full rows. A short row with a branch shows the state as a mark only, and none for a stopped agent."))]]
         let agents: [[NSView]] = [
             [Self.label(String(localized: "Show subagents:")), subagentsPopup],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Claude Code subagents as cards under each workspace, with their current action. Needs the SubagentStart / SubagentStop hooks."))],
@@ -453,7 +462,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         ]
         let menuBar: [[NSView]] = [
             [NSGridCell.emptyContentView, menuBarCheckbox],
-            [NSGridCell.emptyContentView, Self.note(String(localized: "An orange badge counts the workspaces that need you (orange in the sidebar). Choose what else the icon and its menu show."))],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "An orange badge counts the workspaces where an agent waits for your answer (Needs Input in the sidebar). Choose what else the icon and its menu show."))],
             [Self.label(String(localized: "Icon:", comment: "Settings › Menu Bar")), option(.workingBadge)],
             [NSGridCell.emptyContentView, option(.warningDot)],
             [NSGridCell.emptyContentView, option(.animation)],
@@ -883,6 +892,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         sidebarControl.selectedSegment = SidebarTextSize.allCases.firstIndex(of: settings.sidebarTextSize) ?? 1
         select(settings.browserZoom, in: browserZoomPopup)
         select(settings.previewZoom, in: previewZoomPopup)
+        editorPopup.removeAllItems()
+        editorPopup.addItem(withTitle: String(localized: "Default App", comment: "Settings › General › Open texts in"))
+        for editor in TextEditors.installed {
+            editorPopup.addItem(withTitle: editor.app.name)
+            editorPopup.lastItem?.representedObject = editor.app.id
+        }
+        editorPopup.selectItem(at: max(0, editorPopup.indexOfItem(withRepresentedObject: settings.textEditor)))
         subagentsPopup.selectItem(at: subagentsPopup.indexOfItem(withRepresentedObject: settings.showSubagents.rawValue))
         menuBarCheckbox.state = settings.showInMenuBar ? .on : .off
         inspectableCheckbox.state = settings.browserInspectable ? .on : .off
@@ -923,6 +939,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         recoveryCheckbox.state = RecoveryRunner.enabled ? .on : .off
         checkpointsCheckbox.state = AppSettings.shared.agentCheckpoints ? .on : .off
         teamAnswerCheckbox.state = AppController.teamAnswerEnabled ? .on : .off
+        shortRowsCheckbox.state = settings.shortSidebarRows ? .on : .off
         for (item, checkbox) in sidebarItemCheckboxes { checkbox.state = settings.sidebar(item) ? .on : .off }
         for (option, checkbox) in menuBarOptionCheckboxes {
             checkbox.state = settings.menuBar(option) ? .on : .off
@@ -1322,6 +1339,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refreshLoginItem()
     }
 
+    @objc private func shortRowsToggled() { settings.shortSidebarRows = shortRowsCheckbox.state == .on }
+
     @objc private func menuBarToggled() {
         settings.showInMenuBar = menuBarCheckbox.state == .on
     }
@@ -1411,6 +1430,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func previewZoomChanged() {
         settings.previewZoom = previewZoomPopup.selectedItem?.representedObject as? Double ?? 1
+    }
+
+    @objc private func editorChanged() {
+        settings.textEditor = editorPopup.selectedItem?.representedObject as? String
     }
 }
 

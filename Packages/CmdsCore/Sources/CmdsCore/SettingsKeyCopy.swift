@@ -11,7 +11,7 @@ import Foundation
 /// - Before the target is changed, a copy is saved as `settings.json.before-cmds-DATE`. The new file is written next to
 ///   it and moved into place (with the old file's permissions) only if the target still holds what was read. It is
 ///   written anew: keys sorted, JSON's own spacing; the values of the other keys stay the same. A target that is a
-///   link, is not a JSON object, or repeats a top-level key (Claude Code would take the last) is left alone. A missing
+///   link, is not a JSON object, or repeats a key at any depth (Claude Code would take the last) is left alone. A missing
 ///   target is created.
 public enum SettingsKeyCopy {
     public static let fileName = "settings.json"
@@ -80,11 +80,33 @@ public enum SettingsKeyCopy {
         guard standardized(source) != standardized(target) else { throw SettingsError("the source and the target are the same folder") }
         let sourcePath = settingsPath(source)
         let targetPath = settingsPath(target)
-        guard let from = try object(at: sourcePath) else { throw SettingsError("\(sourcePath) does not exist") }
+        guard let from = try object(at: sourcePath, toWrite: true) else { throw SettingsError("\(sourcePath) does not exist") }
         if let missing = keys.first(where: { from[$0] == nil }) { throw SettingsError("\(missing) is not in \(sourcePath)") }
         let original = ConfigCheck.entryKind(targetPath) == .none ? nil : try read(targetPath)
-        var to = try original.map { try parse($0, path: targetPath) } ?? [:]
+        var to = try original.map { try parse($0, path: targetPath, toWrite: true) } ?? [:]
         for key in keys { to[key] = from[key] }
+        return Result(copied: keys, backup: try write(to, over: original, in: target, now: now))
+    }
+
+    /// Adds `rule` to `permissions.allow` of the folder's settings.json (#1363). False: it is there already, nothing was changed.
+    public static func allow(rule: String, in folder: String, now: Date = Date()) throws -> Bool {
+        let path = settingsPath(folder)
+        let original = ConfigCheck.entryKind(path) == .none ? nil : try read(path)
+        var object = try original.map { try parse($0, path: path, toWrite: true) } ?? [:]
+        guard var permissions = (object["permissions"] ?? [String: Any]()) as? [String: Any], var allow = (permissions["allow"] ?? [String]()) as? [String] else {
+            throw SettingsError("the permissions in \(path) have an unknown form; left as they are")
+        }
+        guard !allow.contains(rule) else { return false }
+        allow.append(rule)
+        permissions["allow"] = allow
+        object["permissions"] = permissions
+        _ = try write(object, over: original, in: folder, now: now)
+        return true
+    }
+
+    /// The new file in place of what was read (`original`; nil: there was none). Returns the name of the saved copy.
+    private static func write(_ to: [String: Any], over original: Data?, in target: String, now: Date) throws -> String? {
+        let targetPath = settingsPath(target)
         let data = try JSONSerialization.data(withJSONObject: to, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         guard let original else {
             guard ConfigCheck.isDirectory(target, .default) else { throw SettingsError("\(target) does not exist") }
@@ -93,7 +115,7 @@ public enum SettingsKeyCopy {
             } catch {
                 throw SettingsError("could not write \(targetPath) (it may have appeared meanwhile): \(error)")
             }
-            return Result(copied: keys, backup: nil)
+            return nil
         }
         guard ConfigCheck.entryKind(targetPath) == .file else { throw SettingsError("\(targetPath) is not a plain file; left as it is") }
         let fm = FileManager.default
@@ -117,7 +139,7 @@ public enum SettingsKeyCopy {
             try? fm.removeItem(atPath: temporary)
             throw SettingsError("could not replace \(targetPath): \(reason)")
         }
-        return Result(copied: keys, backup: backupName)
+        return backupName
     }
 
     static func settingsPath(_ folder: String) -> String { (folder as NSString).appendingPathComponent(fileName) }
@@ -129,45 +151,47 @@ public enum SettingsKeyCopy {
         return data
     }
 
-    static func parse(_ data: Data, path: String) throws -> [String: Any] {
+    /// `toWrite`: its values are written again, so a repeated key is refused at any depth: a `deny` of `permissions` could get lost.
+    static func parse(_ data: Data, path: String, toWrite: Bool = false) throws -> [String: Any] {
         if data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) { return [:] }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw SettingsError("\(path) is not a JSON object", kind: .notAnObject(path: path))
         }
         // Foundation keeps the first of a repeated key, JavaScript the last: such a file is not rewritten.
-        if let repeated = repeatedTopLevelKey(data) {
+        if let repeated = repeatedKey(data, atAnyDepth: toWrite) {
             throw SettingsError("\(path) has the key \(repeated) more than once; left as it is",
                                 kind: .repeatedKey(repeated, path: path))
         }
         return object
     }
 
-    /// A key that appears more than once in the top-level object (a small scan of the JSON text), else nil.
-    static func repeatedTopLevelKey(_ data: Data) -> String? {
+    /// A key that appears more than once in the top-level object, or in any object (a small scan of the JSON text), else nil.
+    static func repeatedKey(_ data: Data, atAnyDepth: Bool) -> String? {
         let bytes = [UInt8](data)
-        var depth = 0
         var index = 0
-        var seen = Set<String>()
+        /// The keys of each object that is open; nil for a list.
+        var seen: [Set<String>?] = []
         while index < bytes.count {
             let byte = bytes[index]
             if byte == UInt8(ascii: "\"") {
                 var end = index + 1
                 while end < bytes.count, bytes[end] != UInt8(ascii: "\"") { end += bytes[end] == UInt8(ascii: "\\") ? 2 : 1 }
-                if depth == 1 {
+                if let last = seen.indices.last, seen[last] != nil, atAnyDepth || last == 0 {
                     var next = end + 1
                     while next < bytes.count, [0x20, 0x0A, 0x0D, 0x09].contains(bytes[next]) { next += 1 }
                     if next < bytes.count, bytes[next] == UInt8(ascii: ":"),
                        let key = try? JSONSerialization.jsonObject(with: Data(bytes[index...min(end, bytes.count - 1)]),
                                                                    options: .fragmentsAllowed) as? String,
-                       !seen.insert(key).inserted {
+                       seen[last]?.insert(key).inserted == false {
                         return key
                     }
                 }
                 index = end + 1
                 continue
             }
-            if byte == UInt8(ascii: "{") || byte == UInt8(ascii: "[") { depth += 1 }
-            if byte == UInt8(ascii: "}") || byte == UInt8(ascii: "]") { depth -= 1 }
+            if byte == UInt8(ascii: "{") { seen.append([]) }
+            if byte == UInt8(ascii: "[") { seen.append(nil) }
+            if byte == UInt8(ascii: "}") || byte == UInt8(ascii: "]") { _ = seen.popLast() }
             index += 1
         }
         return nil
@@ -179,10 +203,10 @@ public enum SettingsKeyCopy {
     }
 
     /// The file's object; nil when there is no file.
-    static func object(at path: String) throws -> [String: Any]? {
+    static func object(at path: String, toWrite: Bool = false) throws -> [String: Any]? {
         switch ConfigSharing.resolvedKind(path) {
         case .none: return nil
-        case .file: return try parse(read(path), path: path)
+        case .file: return try parse(read(path), path: path, toWrite: toWrite)
         default: throw SettingsError("\(path) is not a file", kind: .notAFile(path: path))
         }
     }

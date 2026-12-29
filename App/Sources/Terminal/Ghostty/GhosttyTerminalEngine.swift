@@ -201,6 +201,12 @@ final class GhosttyTerminalSurface: TerminalSurface {
 
     func scrollbackText(maxLines: Int) -> String {
         guard maxLines > 0, let surface = surfaceView.surface else { return "" }
+        // Asked again after it: the rows must still be the same ones (a program that left the alternate screen, which has no history).
+        if let bar = scrollbar(), let text = TerminalTail.text(maxLines: maxLines, total: bar.total, read: { screenText($0, ansi: false) }),
+           let after = scrollbar(), after.pruned == bar.pruned, after.total >= bar.total, bar.total > bar.rows || after.total == bar.total {
+            return text
+        }
+        // The rows moved under it (history cleared or pruned in between): all of it at once.
         let sel = ghostty_selection_s(
             top_left: ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
             bottom_right: ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),

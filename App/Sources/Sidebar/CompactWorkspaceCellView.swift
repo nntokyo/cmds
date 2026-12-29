@@ -12,7 +12,7 @@ final class CompactWorkspaceCellView: NSTableCellView {
     private var appliedScale = SidebarTextSize.scale
 
     private let numberLabel = NSTextField(labelWithString: "")
-    private let dot = NSView()
+    private let dot = StateMarkView(size: 9)
     private let statusBar = NSView()
     private var statusKey: String?
     private var tooltipText: String?
@@ -32,9 +32,7 @@ final class CompactWorkspaceCellView: NSTableCellView {
         numberLabel.font = Self.numberFont
         numberLabel.alignment = .center
         numberLabel.lineBreakMode = .byClipping
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = 3.5
-        dot.layer?.backgroundColor = NSColor.systemOrange.cgColor
+        dot.wantsLayer = true // for the pulse
         statusBar.wantsLayer = true
         statusBar.layer?.cornerRadius = 1
         accountButton.isBordered = false
@@ -50,10 +48,10 @@ final class CompactWorkspaceCellView: NSTableCellView {
             numberLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             numberLabel.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -2),
             numberLabel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor),
-            dot.widthAnchor.constraint(equalToConstant: 7),
-            dot.heightAnchor.constraint(equalToConstant: 7),
+            dot.widthAnchor.constraint(equalToConstant: 11),
+            dot.heightAnchor.constraint(equalToConstant: 11),
             dot.leadingAnchor.constraint(equalTo: numberLabel.trailingAnchor, constant: 1),
-            dot.topAnchor.constraint(equalTo: numberLabel.topAnchor, constant: 1),
+            dot.topAnchor.constraint(equalTo: numberLabel.topAnchor, constant: -1),
             statusBar.centerXAnchor.constraint(equalTo: centerXAnchor),
             statusBar.widthAnchor.constraint(equalToConstant: 16),
             statusBar.heightAnchor.constraint(equalToConstant: 2),
@@ -79,15 +77,11 @@ final class CompactWorkspaceCellView: NSTableCellView {
         }
         let number = "\(index + 1)"
         if numberLabel.stringValue != number { numberLabel.stringValue = number }
-        // Same colours as the full row's dot: orange = attention / needs input, accent (pulsing) = working,
-        // green = idle.
-        let color = AgentActivityStyle.dotColor(for: workspace)
-        dot.isHidden = color == nil
-        // Resolved again once the cell is in the window: it is filled in before (with the app's appearance, #1129).
-        if let color { LayerColors.set(dot, background: color) }
+        // The same marks as in the full row; working pulses.
+        dot.mark = AgentActivityStyle.shown(for: workspace)
         pulsing = AgentActivityStyle.isWorking(workspace)
         applyPulse()
-        numberLabel.textColor = AgentActivityStyle.needsUser(workspace) ? .labelColor : .secondaryLabelColor
+        numberLabel.textColor = dot.mark?.calls == true ? .labelColor : .secondaryLabelColor
         statusKey = nil
         tooltipText = nil
         updateUsage(with: workspace)
@@ -182,12 +176,15 @@ final class CompactWorkspaceCellView: NSTableCellView {
     var debugAccountTitle: String? { accountButton.isHidden ? nil : accountTitle }
     #endif
 
-    /// Everything the full row shows.
+    /// Everything the full row shows; also the tooltip of a short row (#1365).
     @MainActor
-    private static func tooltip(_ workspace: Workspace, index: Int) -> String {
+    static func tooltip(_ workspace: Workspace, index: Int) -> String {
         var lines = [workspace.displayTitle + (index < 9 ? "  ⌘\(index + 1)" : "")
-                     + (AgentActivityStyle.badge(for: workspace).map { "  (\($0.text))" } ?? "")]
+                     + (AgentActivityStyle.mark(for: workspace).map { "  (\($0.text))" } ?? "")]
         if let topic = workspace.agentTopic { lines.append(topic) }
+        if AppSettings.shared.showSubagents != .off, workspace.runningSubagentCount > 0 {
+            lines.append(String(localized: "\(workspace.runningSubagentCount) subagents running"))
+        }
         if let host = workspace.remoteHost ?? workspace.sshPanes.first?.ssh?.launch.host { lines.append("ssh \(host)") }
         if let branch = workspace.gitBranch { lines.append("⎇ \(branch)") }
         if let cwd = workspace.workingDirectory { lines.append(cwd.abbreviatingHome) }

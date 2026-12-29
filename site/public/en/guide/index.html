@@ -97,7 +97,7 @@
         <li><strong>Tabs</strong>: <kbd>⌘T</kbd> (Pane › New Tab, or the tab bar's +) adds a tab beside the pane: a browser tab in a browser, else a terminal. <kbd>⌥⌘]</kbd> / <kbd>⌥⌘[</kbd> go to the next / previous tab; <kbd>⌘W</kbd> or a tab's × closes it. Drag a tab onto another tab bar to join it, or onto the strip along the top of a pane to make tabs of the two. Tabs you don't see keep running, and they come back with the session. Also <code>cmds tab</code> and <code>cmds pane move --beside P --tab</code>.</li>
         <li><strong>Moving panes</strong>: drag the grip that appears at a pane's top edge onto another pane's edge to split there, onto its centre to swap the two, onto a workspace in the sidebar to move it there, or out of the window for a new workspace. Also Pane › Swap with Pane Left / Right / Up / Down (<kbd>⌥⇧⌘</kbd> + arrows), Move to Workspace…, Move to New Workspace, and <code>cmds pane move</code> / <code>cmds pane swap</code>. Programs in terminals and browser pages keep running.</li>
         <li>Each sidebar row shows the git branch, directory, listening ports, the agent's state and task, and the latest notification. <kbd>⌥⌘F</kbd> filters; View › Group Workspaces by Project groups them.</li>
-        <li>When a program in a pane you are not looking at sends a notification (OSC 9/777, the bell, <code>cmds notify</code>), the pane lights up with an <strong>orange ring</strong>. <kbd>⇧⌘U</kbd> jumps to the latest.</li>
+        <li>When a program in a pane you are not looking at sends a notification (OSC 9/777, the bell, <code>cmds notify</code>), the pane lights up with a <strong>ring</strong>: orange when an agent waits for your answer, red for a failure, green for finished work, blue for other notices. <kbd>⇧⌘U</kbd> goes to the next one, questions first.</li>
       </ul>
       <figure>
         <picture>
@@ -229,7 +229,7 @@ cmds stats                                # CPU and memory per workspace and for
         <div>
           <h3>Reading the sidebar</h3>
           <ul>
-            <li><strong>Working</strong> (blue), <strong>Needs Input</strong> (orange), <strong>Done</strong> (green), <strong>Idle</strong> and <strong>Stopped</strong> (grey)</li>
+            <li><strong>Needs Input</strong> (orange), <strong>Failed</strong> (red), <strong>Done</strong> (green), <strong>Notice</strong> and <strong>Working</strong> (blue), <strong>Idle</strong> and <strong>Stopped</strong> (grey)</li>
             <li>The second line is the agent's task (Claude Code's title), with “Sub 3” while subagents run</li>
             <li>Model, context use and the session's cost</li>
             <li>At the bottom: account limits (5-hour, 7-day, Claude's spend limit) and the Mac's CPU and memory; orange from 80 %, red from 95 %</li>
@@ -405,7 +405,7 @@ cmds schedule history   # past runs</code></pre>
             <tr><td>Move the divider between panes</td><td><kbd>⌃⌘←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td></tr>
             <tr><td>Zoom pane (tile)</td><td><kbd>⇧⌘↩</kbd></td></tr>
             <tr><td>Tile all workspaces</td><td><kbd>⌃⌘T</kbd></td></tr>
-            <tr><td>Jump to latest attention</td><td><kbd>⇧⌘U</kbd></td></tr>
+            <tr><td>Jump to next attention</td><td><kbd>⇧⌘U</kbd></td></tr>
             <tr><td>Browser split / open in preview</td><td><kbd>⇧⌘B</kbd> / <kbd>⇧⌘O</kbd></td></tr>
             <tr><td>Files pane / remote files pane</td><td><kbd>⇧⌘E</kbd> / <kbd>⌥⇧⌘E</kbd></td></tr>
             <tr><td>Copy / move to the other pane</td><td><kbd>F5</kbd> / <kbd>F6</kbd></td></tr>

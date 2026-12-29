@@ -16,7 +16,8 @@ final class HangWatchdog: @unchecked Sendable {
     static let shared = HangWatchdog()
 
     private let queue = DispatchQueue(label: "tokyo.n-n.cmds.hang-watchdog", qos: .utility)
-    private let lock = NSLock()
+    /// Hands on the priority of whoever waits: the main thread takes it at each pass of its loop, and the queue has a low one.
+    private let lock = OSAllocatedUnfairLock()
     private var timer: DispatchSourceTimer?
     private var directory: URL?
     /// A beat posted to the main queue that has not run yet, since then (`now`, which stops while the Mac sleeps).
@@ -54,11 +55,11 @@ final class HangWatchdog: @unchecked Sendable {
     }
 
     /// Runs `body` (on the main thread) while the watchdog records no hang: it shows a dialog that waits for a
-    /// person, such as the administrator password dialog of `NSAppleScript … with administrator privileges`.
+    /// person, such as the administrator password dialog at the end of cmds.
     func whileWaitingForPerson<T>(_ body: () throws -> T) rethrows -> T {
-        lock.withLock { waitingForPerson += 1 }
+        lock.withLockUnchecked { waitingForPerson += 1 }
         defer {
-            lock.withLock {
+            lock.withLockUnchecked {
                 waitingForPerson -= 1
                 // The time spent in the dialog is not a hang: a block that goes on is timed from its end.
                 if waitingForPerson == 0, pendingSince != nil { pendingSince = Self.now }
@@ -70,7 +71,7 @@ final class HangWatchdog: @unchecked Sendable {
 
     /// Starts watching; samples and the log go to `supportDirectory/hangs`. Main thread.
     @MainActor func start(supportDirectory: URL) {
-        lock.withLock {
+        lock.withLockUnchecked {
             directory = supportDirectory.appendingPathComponent(HangWatchdogPolicy.directoryName, isDirectory: true)
             inFront = NSApp.isActive
             hourCountedAt = Self.now
@@ -99,14 +100,14 @@ final class HangWatchdog: @unchecked Sendable {
 
     /// How long the main thread has not answered (0 while it does).
     var mainBlockedFor: TimeInterval {
-        lock.withLock { pendingSince.map { Self.seconds(since: $0) } ?? 0 }
+        lock.withLockUnchecked { pendingSince.map { Self.seconds(since: $0) } ?? 0 }
     }
 
     /// A dialog of cmds' own is waiting for a person (`whileWaitingForPerson`).
-    var isWaitingForPerson: Bool { lock.withLock { waitingForPerson > 0 } }
+    var isWaitingForPerson: Bool { lock.withLockUnchecked { waitingForPerson > 0 } }
 
     /// The latest sample's path (nil before the first hang).
-    var latestReport: String? { lock.withLock { lastReport } }
+    var latestReport: String? { lock.withLockUnchecked { lastReport } }
 
     private static func seconds(since start: UInt64) -> TimeInterval {
         let now = now
@@ -121,7 +122,7 @@ final class HangWatchdog: @unchecked Sendable {
         for (activities, order) in [(begin, CFIndex.min), (CFRunLoopActivity.beforeWaiting.rawValue, CFIndex.max)] {
             guard let observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, order, { [unowned self] _, activity in
                 let now = Self.now
-                lock.withLock { passSince = activity == .beforeWaiting ? nil : now }
+                lock.withLockUnchecked { passSince = activity == .beforeWaiting ? nil : now }
                 let stall = activity == .beforeWaiting ? clock.end(at: now) : clock.begin(at: now)
                 if let stall { note(stall) }
             }) else { continue }
@@ -129,14 +130,14 @@ final class HangWatchdog: @unchecked Sendable {
             CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         }
         _ = clock.begin(at: Self.now)
-        lock.withLock { passSince = Self.now }
+        lock.withLockUnchecked { passSince = Self.now }
     }
 
     /// A pass of the main run loop took long and is over. (On the main thread: only what is needed of it.)
     private func note(_ stall: MainThreadStalls.Stall) {
         let ended = Date()
         let agents = MainActor.assumeIsolated { AppController.shared.panesWithAgent }
-        let front: Bool = lock.withLock {
+        let front: Bool = lock.withLockUnchecked {
             self.agents = agents
             hour.add(stall, inFront: inFront)
             return inFront
@@ -153,7 +154,7 @@ final class HangWatchdog: @unchecked Sendable {
     }
 
     private func setInFront(_ front: Bool) {
-        lock.withLock {
+        lock.withLockUnchecked {
             countFrontTime()
             inFront = front
         }
@@ -168,7 +169,7 @@ final class HangWatchdog: @unchecked Sendable {
 
     /// Writes the hour and begins the next. On the queue.
     private func closeHour(at now: Date) {
-        let (ended, agents): (MainThreadStalls.Hour, Int) = lock.withLock {
+        let (ended, agents): (MainThreadStalls.Hour, Int) = lock.withLockUnchecked {
             countFrontTime()
             defer { hour = MainThreadStalls.Hour(at: now) }
             return (hour, self.agents)
@@ -181,7 +182,7 @@ final class HangWatchdog: @unchecked Sendable {
     private func check() {
         let now = Date()
         enum Step { case beat, nothing, sample(TimeInterval), hang(TimeInterval) }
-        let (step, hourIsOver): (Step, Bool) = lock.withLock {
+        let (step, hourIsOver): (Step, Bool) = lock.withLockUnchecked {
             let hourIsOver = hour.isOver(at: now)
             if !hourIsOver { countFrontTime() }
             guard let since = pendingSince else {
@@ -215,7 +216,7 @@ final class HangWatchdog: @unchecked Sendable {
         // For the hour's line: once a minute is enough.
         let agents = beats % 60 == 0 ? MainActor.assumeIsolated { AppController.shared.panesWithAgent } : nil
         beats += 1
-        lock.withLock {
+        lock.withLockUnchecked {
             if let agents { self.agents = agents }
             pendingSince = nil
             recordedThisHang = false
@@ -225,20 +226,20 @@ final class HangWatchdog: @unchecked Sendable {
 
     /// 30 s: the sample taken at 5 s gets a hang's name, so short stalls never push it out; without one, it is taken now.
     private func recordHang(blockedFor: TimeInterval, at now: Date) {
-        guard let sample = lock.withLock({ sampleOfThisHang }) else { return recordSample(blockedFor: blockedFor, at: now, isHang: true) }
+        guard let sample = lock.withLockUnchecked({ sampleOfThisHang }) else { return recordSample(blockedFor: blockedFor, at: now, isHang: true) }
         hangLog.error("the main thread has not answered for \(Int(blockedFor)) s")
         let file = sample.deletingLastPathComponent().appendingPathComponent(HangWatchdogPolicy.fileName(at: now))
         guard (try? FileManager.default.moveItem(at: sample, to: file)) != nil else { return }
-        lock.withLock { lastReport = file.path }
+        lock.withLockUnchecked { lastReport = file.path }
         appendLog(HangWatchdogPolicy.logLine(startedAt: now.addingTimeInterval(-blockedFor), file: file.lastPathComponent))
         deleteOldSamples(in: file.deletingLastPathComponent())
     }
 
     private func recordSample(blockedFor: TimeInterval, at now: Date, isHang: Bool) {
-        guard let directory = lock.withLock({ directory }) else { return }
+        guard let directory = lock.withLockUnchecked({ directory }) else { return }
         let file = directory.appendingPathComponent(isHang ? HangWatchdogPolicy.fileName(at: now) : HangWatchdogPolicy.stallFileName(at: now))
         hangLog.error("the main thread has not answered for \(Int(blockedFor)) s; sampling to \(file.path, privacy: .public)")
-        lock.withLock { lastSampleAt = now }
+        lock.withLockUnchecked { lastSampleAt = now }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
@@ -261,7 +262,7 @@ final class HangWatchdog: @unchecked Sendable {
             return
         }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        lock.withLock {
+        lock.withLockUnchecked {
             lastReport = file.path
             // Over meanwhile: a later hang takes its own.
             if let pendingSince, let passSince, Self.seconds(since: max(pendingSince, passSince)) >= MainThreadStalls.sampleAfter { sampleOfThisHang = file }
@@ -278,7 +279,7 @@ final class HangWatchdog: @unchecked Sendable {
 
     /// On the queue.
     private func appendLog(_ line: String) {
-        guard let directory = lock.withLock({ directory }) else { return }
+        guard let directory = lock.withLockUnchecked({ directory }) else { return }
         let url = directory.appendingPathComponent(HangWatchdogPolicy.logName)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])

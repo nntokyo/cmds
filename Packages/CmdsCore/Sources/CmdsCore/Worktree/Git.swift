@@ -74,7 +74,10 @@ public enum Git {
 
     /// `.gitFailed` naming the git subcommand (`git diff failed: …`).
     private static func failure(_ arguments: [String], _ message: String) -> WorktreeError {
-        .gitFailed(command: "git " + (arguments.first ?? ""), message: message)
+        // Without the settings in front (`-c name=value`).
+        var command = arguments[...]
+        while command.first == "-c" { command = command.dropFirst(2) }
+        return .gitFailed(command: "git " + (command.first { !$0.hasPrefix("--") } ?? ""), message: message)
     }
 
     /// `ref` (`refs/heads/main`, `refs/remotes/origin/main`) exists.

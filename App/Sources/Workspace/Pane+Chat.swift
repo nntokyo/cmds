@@ -261,9 +261,11 @@ extension AppController {
         view.composer.onTyping = { [weak pane] in pane?.terminal?.noteHumanInput() }
         view.composer.liveState = { [weak pane] in pane?.chatComposerState() ?? ChatComposerView.State() }
         view.composer.onScrollTranscript = { [weak view] selector in view?.scrollTranscript(selector) ?? false }
-        view.onCancelQuestion = { [weak pane] in
-            pane?.terminal?.noteHumanInput()
-            pane?.terminal?.typeText("\u{1B}")
+        view.onCancelQuestion = { [weak self, weak pane] in
+            guard let pane else { return }
+            pane.terminal?.noteHumanInput()
+            pane.terminal?.typeText("\u{1B}")
+            self?.personTyped("\u{1B}", in: pane)
         }
         view.currentSessionKey = { [weak pane] in pane?.chatSource?.key }
         return view

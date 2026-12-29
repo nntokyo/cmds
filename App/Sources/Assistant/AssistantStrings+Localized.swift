@@ -66,6 +66,8 @@ private extension AssistantLine {
         case .done(let workspace): return String(localized: "\(workspace) is done.", comment: "assistant: spoken status of a workspace")
         case .idle(let workspace): return String(localized: "\(workspace) is idle.", comment: "assistant: spoken status of a workspace")
         case .stopped(let workspace): return String(localized: "\(workspace) has stopped.", comment: "assistant: spoken status of a workspace")
+        case .workspaceFailed(let workspace): return String(localized: "Something failed in \(workspace).", comment: "assistant: spoken status of a workspace")
+        case .workspaceNotice(let workspace): return String(localized: "\(workspace) has a notice.", comment: "assistant: spoken status of a workspace")
         case .noAgentIn(let workspace): return String(localized: "No agent is running in \(workspace).", comment: "assistant")
         case .shellIdle: return String(localized: "Its shell is idle.", comment: "assistant: a workspace without an agent; its shell waits for a command")
         case .shellRunning(let command):

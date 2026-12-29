@@ -16,6 +16,8 @@ public enum GitCheckpoint {
     public static let refPrefix = "refs/worktree/cmds/checkpoints/"
     /// Checkpoints kept per work tree.
     public static let keep = 50
+    /// Files named on top of a diff that is cut.
+    static let maxNames = 200
     /// Longest title kept (the first line of the prompt).
     static let maxTitle = 80
     /// No checkpoint when the untracked (not ignored) files are more than this many or this large: an unignored
@@ -46,12 +48,15 @@ public enum GitCheckpoint {
         case notAWorkTree
         case unsupported(String)
         case tooManyNewFiles
+        /// git deleted the checkpoint's files (many checkpoints later, or `git gc`).
+        case gone
 
         public var errorDescription: String? {
             switch self {
             case .notAWorkTree: "The folder is not in a git work tree."
             case .unsupported(let reason): "Checkpoints are not used in this repository: \(reason)."
             case .tooManyNewFiles: "There are too many or too large new files to save them first; commit or ignore them."
+            case .gone: "git no longer has the files of that checkpoint."
             }
         }
     }
@@ -67,8 +72,8 @@ public enum GitCheckpoint {
         try Git.check(safe + arguments, in: top, timeout: timeout, environment: environment)
     }
 
-    private static func gitData(_ arguments: [String], in top: String) throws -> Data {
-        try Git.checkedOutput(safe + arguments, in: top).stdout
+    private static func gitData(_ arguments: [String], in top: String, environment: [String: String] = [:]) throws -> Data {
+        try Git.checkedOutput(safe + arguments, in: top, environment: environment).stdout
     }
 
     /// The top folder of the work tree `directory` is in; nil outside one (or in a bare repository).
@@ -90,32 +95,70 @@ public enum GitCheckpoint {
         return nil
     }
 
-    /// The tree of the work tree as it is now, written to the object store with a temporary index.
-    static func snapshotTree(in top: String) throws -> String {
+    /// Runs `body` with a temporary index: the environment for git's commands, and the index's path (no file yet).
+    private static func withIndex<T>(in top: String, _ body: ([String: String], String) throws -> T) throws -> T {
         let gitDir = try git(["rev-parse", "--absolute-git-dir"], in: top)
         let index = (gitDir as NSString).appendingPathComponent("cmds-checkpoint-index-\(UUID().uuidString)")
         defer {
             try? FileManager.default.removeItem(atPath: index)
             try? FileManager.default.removeItem(atPath: index + ".lock")
         }
-        // A copy of the real index keeps git's file stat cache: only changed files are read again.
-        let real = (gitDir as NSString).appendingPathComponent("index")
-        if FileManager.default.fileExists(atPath: real) { try FileManager.default.copyItem(atPath: real, toPath: index) }
-        let environment = ["GIT_INDEX_FILE": index]
-        try git(["add", "-A", "--", "."], in: top, timeout: 60, environment: environment)
-        return try git(["write-tree"], in: top, environment: environment)
+        return try body(["GIT_INDEX_FILE": index], index)
+    }
+
+    /// The tree of the work tree as it is now, written to the object store with a temporary index.
+    static func snapshotTree(in top: String) throws -> String {
+        try withIndex(in: top) { environment, index in
+            // A copy of the real index keeps git's file stat cache: only changed files are read again.
+            let real = (index as NSString).deletingLastPathComponent + "/index"
+            if FileManager.default.fileExists(atPath: real) { try FileManager.default.copyItem(atPath: real, toPath: index) }
+            try git(["add", "-A", "--", "."], in: top, timeout: 60, environment: environment)
+            return try git(["write-tree"], in: top, environment: environment)
+        }
+    }
+
+    /// The tree of `commit` without `paths`.
+    private static func tree(of commit: String, without paths: [String], in top: String) throws -> String {
+        try withIndex(in: top) { environment, _ in
+            try git(["read-tree", commit], in: top, environment: environment)
+            let list = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-checkpoint-\(UUID().uuidString)")
+            try Data(paths.joined(separator: "\0").utf8).write(to: list)
+            defer { try? FileManager.default.removeItem(at: list) }
+            try git(["--literal-pathspecs", "rm", "--cached", "-r", "-f", "-q", "--ignore-unmatch", "--pathspec-from-file=\(list.path)", "--pathspec-file-nul"],
+                    in: top, timeout: 60, environment: environment)
+            return try git(["write-tree"], in: top, environment: environment)
+        }
+    }
+
+    /// Whether what a checkpoint has at `path` can still be there: not behind a linked folder, and a folder only for a repository.
+    private static func isThere(_ path: String, repository: Bool, in top: String) -> Bool {
+        let full = (top as NSString).appendingPathComponent(path), folder = (full as NSString).deletingLastPathComponent
+        guard let type = (try? FileManager.default.attributesOfItem(atPath: full))?[.type] as? FileAttributeType,
+              WorktreePaths.canonical(folder).lowercased() == folder.lowercased() else { return false }
+        return type != .typeDirectory || (repository && FileManager.default.fileExists(atPath: (full as NSString).appendingPathComponent(".git")))
     }
 
     /// Takes a checkpoint titled `title`; nil when the files are the same as in the newest one, or when the
     /// untracked files are over the limits. Throws `unsupported` for repositories left out.
     @discardableResult
     public static func take(in directory: String, title: String, now: Date = Date()) throws -> Checkpoint? {
-        guard let top = workTree(of: directory) else { return nil }
+        do {
+            let state = try current(in: directory, title: title, now: now)
+            return state.isNew ? state.checkpoint : nil
+        } catch Failure.notAWorkTree, Failure.tooManyNewFiles {
+            return nil
+        }
+    }
+
+    /// The checkpoint that holds the files as they are now: a new one, or the newest when nothing changed since it. Throws when there can
+    /// be none.
+    public static func current(in directory: String, title: String, now: Date = Date()) throws -> (checkpoint: Checkpoint, isNew: Bool) {
+        guard let top = workTree(of: directory) else { throw Failure.notAWorkTree }
         if let reason = unsupportedReason(in: top) { throw Failure.unsupported(reason) }
-        guard untrackedFitsLimits(in: top) else { return nil }
+        guard untrackedFitsLimits(in: top) else { throw Failure.tooManyNewFiles }
         let tree = try snapshotTree(in: top)
         if let newest = try list(in: top).first, (try? git(["rev-parse", newest.commit + "^{tree}"], in: top)) == tree {
-            return nil
+            return (newest, false)
         }
         let line = TranscriptText.firstLine(title.replacingOccurrences(of: "\0", with: ""), maxLength: maxTitle)
         let message = line.isEmpty ? "checkpoint" : line
@@ -132,8 +175,41 @@ public enum GitCheckpoint {
         let ref = refPrefix + String(millis)
         try git(["update-ref", ref, commit], in: top)
         try prune(in: top)
-        return Checkpoint(ref: ref, commit: commit, date: Date(timeIntervalSince1970: TimeInterval(millis) / 1000),
-                          title: message)
+        return (Checkpoint(ref: ref, commit: commit, date: Date(timeIntervalSince1970: TimeInterval(millis) / 1000),
+                           title: message), true)
+    }
+
+    /// What changed in the work tree of `directory` since `checkpoint`, whoever changed it: committed or not, untracked files too (#1366).
+    /// `named`: that moment, for the first line. No file and no index is changed; git only gets objects that nothing refers to.
+    public static func changes(since checkpoint: Checkpoint, named since: String, in directory: String) throws -> Worktrees.Changes {
+        guard let top = workTree(of: directory) else { throw Failure.notAWorkTree }
+        if let reason = unsupportedReason(in: top) { throw Failure.unsupported(reason) }
+        guard untrackedFitsLimits(in: top) else { throw Failure.tooManyNewFiles }
+        guard try Git.isCommit(checkpoint.commit, in: top) else { throw Failure.gone }
+        let now = try snapshotTree(in: top)
+        // In the checkpoint and still on the disk, but not in the tree of now: ignored since then, or in a repository made since. Not deleted,
+        // and not copied into git to be compared: an ignored file may be of any size.
+        let there = Set(try paths(gitData(["ls-tree", "-r", "--name-only", "-z", now], in: top)).map { $0.lowercased() })
+        // "<mode> <type> <object>\t<path>"; mode 160000 is a repository in this one.
+        let left = try paths(gitData(["ls-tree", "-r", "-z", checkpoint.commit], in: top)).compactMap { entry -> String? in
+            guard let tab = entry.firstIndex(of: "\t") else { return nil }
+            let path = String(entry[entry.index(after: tab)...])
+            return !there.contains(path.lowercased()) && isThere(path, repository: entry.hasPrefix("160000 "), in: top) ? path : nil
+        }
+        let before = left.isEmpty ? checkpoint.commit : try tree(of: checkpoint.commit, without: left, in: top)
+        let branch = try Git.currentBranch(in: top)
+        let compare = ["--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", before, now, "--"]
+        let diff = try gitData(["diff"] + compare, in: top)
+        func named(_ lines: [String]) -> String { lines.prefix(maxNames).map { "#   \($0)\n" }.joined() + (lines.count > maxNames ? "#   …\n" : "") }
+        var text = "# Changes in \(top)" + (branch.map { " (\($0))" } ?? "") + " since \(since)\n"
+            + "# Whoever made them: this agent, another one or a person. Commits made since, and a switch of branches, are included.\n"
+        if !left.isEmpty { text += "# Not compared, may have changed (git ignores them now, or they are in a repository of their own):\n" + named(left) }
+        if diff.count > Worktrees.maxDiffSize { // cut below: every file by name first
+            let files = try git(["-c", "core.quotePath=false", "diff", "--name-status"] + compare, in: top).split(separator: "\n").map(String.init)
+            text += "# The diff is too long and is cut below. \(files.count > maxNames ? "The first \(maxNames)" : "All") changed files:\n" + named(files)
+        }
+        return Worktrees.Changes(text: text + "\n" + (diff.isEmpty ? (left.isEmpty ? "# No changes since then.\n" : "# No changes in the other files.\n") : Worktrees.cut(String(decoding: diff, as: UTF8.self))),
+                                 base: checkpoint.commit, branch: branch, root: top)
     }
 
     /// The checkpoints of the work tree `directory` is in, newest first.

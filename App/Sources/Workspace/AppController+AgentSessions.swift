@@ -62,6 +62,7 @@ extension AppController {
             }
             return
         }
+        endResumeTurn(pane)
         let host = pane.ssh?.launch.host
         let title = AgentResume.cleanTitle(pane.title)
         var record: AgentSession
@@ -158,7 +159,7 @@ extension AppController {
 
     /// Session restore: applies the saved sessions of a workspace (pane indexes in reading order).
     func restoreAgentSessions(_ saved: [SessionState.PaneAgentSession]?, in workspace: Workspace,
-                              mode: AgentResumeMode? = nil) {
+                              mode: AgentResumeMode? = nil, atLaunch: Bool = false) {
         guard let saved, !saved.isEmpty else { return }
         let mode = mode ?? AgentResumeSettings.mode
         let panes = workspace.orderedPanes
@@ -188,6 +189,7 @@ extension AppController {
             pane.agentSessionSavedAt = session.lastSeen
             pane.resumeOffer = session
             if mode == .always || resuming != nil { pane.resumeRequestedAt = Date() }
+            pane.resumeAtLaunch = atLaunch && resuming == nil && pane.resumeRequestedAt != nil
             // As saved; from an older cmds (no mark), as the transcript's last turn says (a local Claude Code session).
             let cutOff = entry.interrupted ?? (session.agent == .claude && session.host == nil
                 ? ClaudeTurnState.cutOff(sessionID: session.sessionID, configDir: session.configDir) ?? false : false)
@@ -311,6 +313,7 @@ extension AppController {
             return "an agent is running in this pane"
         }
         if pane.resumeRequestedAt == nil { pane.resumeRequestedAt = Date() }
+        pane.resumeAtLaunch = false // asked for: not held back (#1357)
         if byPerson { pane.shellRestarts.resumedByPerson() }
         // Asking to resume an SSH pane that is not connected connects it (the user asked; never on launch).
         if let ssh = pane.ssh, !ssh.connected { try? connectSSH(paneID: pane.id) }
@@ -329,9 +332,15 @@ extension AppController {
         scheduleSave()
     }
 
+    /// The pane's agent reported, or nothing is resumed there: the next pane's turn (#1357).
+    func endResumeTurn(_ pane: Pane) {
+        if resumeTurns.ended(pane.id) { startResumeTimerIfNeeded() }
+    }
+
     func clearResumeOffer(_ pane: Pane) {
         pane.resumeOffer = nil
         pane.resumeRequestedAt = nil
+        pane.resumeAtLaunch = false
         pane.resumeScreen.reset()
         updateResumeBanner(pane)
         // The number of offers in the workspace changed: refresh the other banners' Resume All.
@@ -352,10 +361,18 @@ extension AppController {
         return String(localized: "\(name) session (\(detail))")
     }
 
+    /// What the bar's button types, also for a session that comes back in another folder than the one it was started in (#1345).
+    private func shownResumeCommand(_ pane: Pane, _ offer: AgentSession) -> String? {
+        if let shown = pane.shownResume, shown.session == offer.sessionID, shown.cwd == offer.cwd { return shown.command }
+        let command = AgentResume.command(for: AgentResume.placed(offer))
+        pane.shownResume = command.map { (offer.sessionID, offer.cwd, $0) }
+        return command
+    }
+
     func updateResumeBanner(_ pane: Pane) {
         // An account switch (AppController+Accounts) takes the bar first.
         if showAccountBanner(pane) { return }
-        guard let offer = pane.resumeOffer, let command = AgentResume.command(for: offer) else {
+        guard let offer = pane.resumeOffer, AgentResume.command(for: offer) != nil, let command = shownResumeCommand(pane, offer) else {
             pane.container.setBanner(nil)
             return
         }
@@ -404,24 +421,35 @@ extension AppController {
 
     private func resumeTick(now: Date = Date()) {
         resumeTimer = nil
-        var shortestWait: TimeInterval?
+        var panes: [String: Pane] = [:]
+        var waiting: [ResumeTurns.Waiting] = []
+        let shown = Set(isTiling ? tiledWorkspaceIDs : [selectedWorkspaceID].compactMap { $0 })
         for workspace in workspaces {
+            let visible = shown.contains(workspace.id) ? Set(workspace.visiblePanes.map(\.id)) : []
             for pane in workspace.orderedPanes where pane.resumeRequestedAt != nil && pane.resumeOffer != nil {
-                var step = resumeReadiness(pane, now: now)
-                if step == .ready, !performResume(pane) { step = .wait }
-                switch step {
-                case .wait:
-                    let since = max(pane.resumeRequestedAt ?? now, pane.terminal == nil ? .distantPast : pane.terminalStartedAt)
-                    shortestWait = min(shortestWait ?? .infinity, now.timeIntervalSince(since))
-                case .agentRunning:
-                    // Rule: never type over a running agent; the offer is moot.
-                    clearResumeOffer(pane)
-                    resumeNotTyped(pane, agentRunning: true)
-                case .ready: break // typed, or moot
-                }
+                panes[pane.id] = pane
+                waiting.append(.init(pane: pane.id, atLaunch: pane.resumeAtLaunch, visible: visible.contains(pane.id),
+                                     since: max(pane.resumeRequestedAt ?? now, pane.terminal == nil ? .distantPast : pane.terminalStartedAt)))
             }
         }
-        if let shortestWait { armResumeTimer(PaneReadiness.resumeLookInterval(waited: shortestWait)) }
+        // Worked on as a copy: a look may end another pane's resume (`clearResumeOffer`).
+        var turns = resumeTurns
+        let next = turns.tick(waiting, now: now) { id in
+            guard let pane = panes[id] else { return .moot }
+            switch resumeReadiness(pane, now: now) {
+            case .wait: return .notReady
+            case .agentRunning:
+                // Rule: never type over a running agent; the offer is moot.
+                clearResumeOffer(pane)
+                resumeNotTyped(pane, agentRunning: true)
+                return .moot
+            case .ready:
+                guard performResume(pane) else { return .notReady }
+                return pane.resumedSessionID != nil && pane.agentUsage == nil && pane.resumeOffer == nil ? .typed : .moot
+            }
+        }
+        resumeTurns = turns
+        if let next { armResumeTimer(next) }
     }
 
     /// Rules: `PaneReadiness.resumeGate` / `resumeStep` (always at an empty prompt: never into an editor, a password
@@ -470,8 +498,64 @@ extension AppController {
         pane.resumedSessionID = offer.sessionID
         startLineage(pane, session: offer, now: Date())
         terminal.typeText(Self.testClaudeLine(command) + "\r")
+        if offer.agent == .claude, pane.ssh == nil {
+            pane.resumeWatch = ResumeWatch(typedAt: Date())
+            armResumeWatch(1)
+        }
         scheduleSave()
         return true
+    }
+
+    /// Looks at the panes where a resume was typed and the agent has not reported (`ResumeWatch`, #1345): one look pending at a time.
+    private func armResumeWatch(_ interval: TimeInterval) {
+        let at = Date(timeIntervalSinceNow: interval)
+        if let resumeWatchTimer, resumeWatchTimer.isValid, resumeWatchTimer.fireDate <= at { return }
+        resumeWatchTimer?.invalidate()
+        let timer = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.watchResumes() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        resumeWatchTimer = timer
+    }
+
+    private func watchResumes(now: Date = Date()) {
+        resumeWatchTimer = nil
+        var next: TimeInterval?
+        for pane in workspaces.flatMap(\.orderedPanes) {
+            guard var watch = pane.resumeWatch, let terminal = pane.terminal, !pane.isClosing else { continue }
+            // A hook counts too: the status line may not reach cmds.
+            let reported = pane.agentUsage != nil || pane.resumeOffer != nil || (pane.agentSignals.hookAt ?? .distantPast) > watch.typedAt
+            if !reported { noteStartQuestion(pane, now: now) }
+            let step = watch.look(reported: reported,
+                                  foreground: pane.inputForeground(terminal, now: now).foreground,
+                                  trustQuestion: ClaudeFolderTrust.question(screen: terminal.visibleText()) != nil, now: now)
+            pane.resumeWatch = watch
+            switch step {
+            case .wait(let interval): next = min(next ?? .infinity, interval)
+            case .tellQuestion:
+                let before = pane.attentionDate
+                raiseAttention(pane: pane, title: "Claude Code",
+                               body: String(localized: "asks whether to trust the folder. Its session is resumed when you answer.", comment: "notification (#1345), after the title Claude Code"),
+                               kind: .question)
+                pane.resumeWatchMark = pane.attentionDate == before ? nil : pane.attentionDate
+                next = min(next ?? .infinity, 1)
+            case .done, .ended:
+                pane.resumeWatch = nil
+                // Not another question's mark, and not when the watch only ran out: the question may still be there.
+                if let mark = pane.resumeWatchMark, pane.attentionKind == .question, pane.attentionDate == mark, reported || step == .ended {
+                    clearAttention(pane)
+                }
+                pane.resumeWatchMark = nil
+                // An account switch looks after its own resume (`watchResuming`); only the question is told here.
+                guard step == .ended, pane.accountSwitch?.isResuming != true, let session = pane.agentSession, session.sessionID == pane.resumedSessionID else { continue }
+                pane.resumeOffer = session
+                updateResumeBanner(pane)
+                raiseAttention(pane: pane, title: String(localized: "Agent not resumed", comment: "notification (#1217): the shell was cut off under its agent again and again"),
+                               body: String(localized: "Claude Code ended before its session was back. The pane has a button to try again.", comment: "notification (#1345)"),
+                               level: .error)
+            }
+        }
+        if let next { armResumeWatch(next) }
     }
 
     /// Tests of an isolated instance (DEBUG): `CMDS_TEST_CLAUDE` stands in for Claude Code in a typed resume or start

@@ -58,7 +58,7 @@ private struct GroupHeader: View {
                     .lineLimit(1)
                 Spacer()
                 if waiting > 0 {
-                    Label { Text(verbatim: "\(waiting)") } icon: { Image(systemName: "circle.fill") }
+                    Label { Text(verbatim: "\(waiting)") } icon: { Image(systemName: StateMark.question.symbol) }
                         .labelStyle(.titleAndIcon)
                         .foregroundStyle(.orange)
                 }
@@ -79,7 +79,7 @@ private struct GroupHeader: View {
         let state = expanded ? String(localized: "Expanded") : String(localized: "Collapsed")
         let workspaces = String(AttributedString(localized: "^[\(count) workspace](inflect: true)").characters)
         guard waiting > 0 else { return Text(verbatim: "\(state), \(workspaces)") }
-        return Text(verbatim: "\(state), \(workspaces), " + String(localized: "\(waiting) need you"))
+        return Text(verbatim: "\(state), \(workspaces), " + String(localized: "\(waiting) need input"))
     }
 }
 
@@ -107,7 +107,7 @@ struct WorkspaceListView: View {
 
     private func row(_ workspace: WorkspaceInfo) -> some View {
         NavigationLink(value: workspace.id) {
-            WorkspaceRow(workspace: workspace, attention: client.needsAttention(workspace),
+            WorkspaceRow(workspace: workspace, mark: client.mark(workspace),
                          agentLimits: client.agentLimits, accountLimits: client.accountLimits)
         }
         .contextMenu {
@@ -131,7 +131,7 @@ struct WorkspaceListView: View {
                         }
                     } header: {
                         GroupHeader(name: group, count: section.workspaces.count,
-                                    waiting: section.workspaces.filter { client.needsAttention($0) }.count,
+                                    waiting: section.workspaces.filter { client.mark($0) == .question }.count,
                                     expanded: isExpanded(group, section.workspaces)) {
                             expanded[group] = !isExpanded(group, section.workspaces)
                         }
@@ -261,18 +261,18 @@ struct WorkspaceListView: View {
 
 struct WorkspaceRow: View {
     let workspace: WorkspaceInfo
-    let attention: Bool
+    let mark: StateMark?
     var agentLimits: [AgentLimits] = []
     var accountLimits: [ServerMessage.State.AccountLimit] = []
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Circle()
-                .fill(attention ? Color.orange : Color.clear)
-                .overlay(Circle().stroke(attention ? Color.clear : Color.secondary.opacity(0.3), lineWidth: 1))
-                .frame(width: 9, height: 9)
-                .padding(.top, 6)
-                .accessibilityLabel(attention ? String(localized: "Needs attention") : "")
+            Image(systemName: mark?.symbol ?? "circle")
+                .font(.system(size: mark == nil ? 9 : 13, weight: mark == nil ? .regular : .semibold))
+                .foregroundStyle(mark?.tint ?? Color.secondary.opacity(0.3))
+                .frame(width: 14, height: 14)
+                .padding(.top, 3)
+                .accessibilityLabel(mark?.text ?? "")
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(DefaultTitle.localized(workspace.title)).font(.headline).lineLimit(1)
@@ -322,7 +322,7 @@ struct WorkspaceRow: View {
                     let level = workspace.notificationLevel ?? .info
                     Text(level.decorate(note))
                         .font(.caption)
-                        .foregroundStyle(Self.color(of: level, attention: attention))
+                        .foregroundStyle(Self.color(of: level, mark: mark))
                         .lineLimit(2)
                 }
             }
@@ -330,13 +330,13 @@ struct WorkspaceRow: View {
         .padding(.vertical, 2)
     }
 
-    /// As in the Mac's sidebar (#174 G21): success green, warning orange, error red, else orange while it needs you.
-    static func color(of level: NotificationLevel, attention: Bool) -> Color {
+    /// As in the Mac's sidebar (#174 G21): success green, a warning by its ⚠︎, error red, else the colour of its mark (#1364).
+    static func color(of level: NotificationLevel, mark: StateMark?) -> Color {
         switch level {
         case .success: return .green
-        case .warning: return .orange
+        case .warning: return .primary
         case .error: return .red
-        case .info: return attention ? .orange : .secondary
+        case .info: return mark?.tint ?? .secondary
         }
     }
 }
@@ -358,7 +358,7 @@ struct BranchLine: View {
             .layoutPriority(0)
             if let summary = workspace.gitSummary, !summary.badge.isEmpty {
                 Text(verbatim: summary.badge)
-                    .foregroundStyle(summary.changes > 0 ? Color.orange : Color.secondary)
+                    .foregroundStyle(Color.secondary)
                     .accessibilityLabel(Self.summaryLabel(summary))
                     .fixedSize()
             }
@@ -389,7 +389,7 @@ struct BranchLine: View {
         case (.merged, _): return .purple
         case (.closed, _): return .secondary
         case (_, .failing?): return .red
-        case (_, .pending?): return .orange
+        case (_, .pending?): return .secondary
         case (_, .passing?): return .green
         default: return .secondary
         }
@@ -466,5 +466,31 @@ struct WorkspaceDetailView: View {
         guard let pane = selectedPane else { return }
         client.setVisiblePanes(pane.kind == .terminal ? [pane.id] : [])
         client.setViewedPane(pane.id, workspaceID: workspace.id)
+    }
+}
+
+/// The marks of the Mac's sidebar, in the same words and colours (#1364).
+extension StateMark {
+    var tint: Color {
+        switch ink {
+        case .orange: .orange
+        case .red: .red
+        case .green: .green
+        case .blue: .blue
+        case .accent: .accentColor
+        case .grey: .secondary
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .question: String(localized: "Needs Input", comment: "state: an agent waits for the user's answer or permission")
+        case .failure: String(localized: "Failed")
+        case .finished: String(localized: "Done")
+        case .notice: String(localized: "Notice", comment: "state: a bell or a program's notice, not seen yet")
+        case .working: String(localized: "Working", comment: "state: the agent is busy")
+        case .idle: String(localized: "Idle", comment: "state: the agent waits for the next prompt")
+        case .stopped: String(localized: "Stopped", comment: "state: the agent exited")
+        }
     }
 }

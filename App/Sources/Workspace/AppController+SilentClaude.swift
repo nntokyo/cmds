@@ -6,7 +6,7 @@ import CmdsCore
 /// `claude`. cmds then knows no session, limit or account for the pane, and a session it remembered there from before
 /// is not the one running. Seen from the process itself (`PaneProcessProbe.claudeProcess`: started over
 /// `silentAfter` ago, no status line report since), this:
-/// - drops the pane's remembered session when the process started after it was last seen, and takes the pane's account
+/// - drops the pane's remembered session when the process started after it was last seen (not for a resume that cmds typed and that waits at a question), and takes the pane's account
 ///   from the process's `CLAUDE_CONFIG_DIR`;
 /// - says why in the account switch (`AccountSwitchProblem.notReporting`) instead of switching a stale session;
 /// - offers to set the folder up (status line and hooks, `ClaudeAccountSetup`; added as an account when it is none),
@@ -43,7 +43,7 @@ extension AppController {
         var offer: (pane: Pane, silent: SilentClaude, kind: ClaudeAccountSetup.Offer)?
         for pane in workspaces.flatMap(\.orderedPanes) {
             guard let silent = silentClaude(in: pane, foregroundOnly: true, now: now) else { continue }
-            forgetStaleSession(pane, silent)
+            forgetStaleSession(pane, silent, now: now)
             if offer == nil, !Self.silentClaudeOffered.contains(silent.configDir), let kind = setUpOffer(silent.configDir) {
                 offer = (pane, silent, kind)
             }
@@ -55,8 +55,19 @@ extension AppController {
         }
     }
 
+    /// Notes that Claude Code shows a question of its start: about the folder's trust (#1345) or the session's account (#790).
+    @discardableResult
+    func noteStartQuestion(_ pane: Pane, now: Date) -> Bool {
+        guard let screen = pane.terminal?.visibleText(),
+              // Whichever option is selected: `ClaudeFolderTrust.question` is there for answering, and knows it only with "Yes" selected.
+              ScheduleRunTiming.showsChoice(screen: screen) || ClaudeSessionOwner.accountQuestionShown(screen: screen) else { return false }
+        pane.startQuestionAt = now
+        return true
+    }
+
     /// The session remembered for the pane is from before this Claude Code started: not the one running.
-    private func forgetStaleSession(_ pane: Pane, _ silent: SilentClaude) {
+    private func forgetStaleSession(_ pane: Pane, _ silent: SilentClaude, now: Date) {
+        noteStartQuestion(pane, now: now)
         let account = ClaudeAccounts.account(forConfigDir: silent.process.configDir, in: claudeAccounts.accounts)?.name
         if pane.claudeAccount != account, pane.accountSwitch?.isBusy != true {
             pane.claudeAccount = account
@@ -64,7 +75,10 @@ extension AppController {
             scheduleSave()
         }
         guard let session = pane.agentSession, session.agent == .claude, pane.resumeOffer == nil,
-              session.lastSeen < silent.process.startedAt else { return }
+              session.lastSeen < silent.process.startedAt,
+              // The resume that cmds typed, waiting at a question before its first report (#1345).
+              !ResumeWatch.asks(for: session.sessionID, resumed: pane.resumedSessionID.flatMap { id in pane.resumedAt.map { (id, $0) } },
+                                processStarted: silent.process.startedAt, askedAt: pane.startQuestionAt, now: now) else { return }
         forgetAgentSession(pane)
     }
 

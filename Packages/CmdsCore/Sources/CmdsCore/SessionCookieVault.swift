@@ -31,10 +31,12 @@ public struct SessionCookieVault: Sendable {
     private let keyService: String
     private let choiceService: String
     private let keychain: any SessionCookieKeychain
+    private let steps: SessionCookieSteps?
 
-    public init(directory: URL, namespace: String, keychain: any SessionCookieKeychain) {
+    public init(directory: URL, namespace: String, keychain: any SessionCookieKeychain, steps: SessionCookieSteps? = nil) {
         self.directory = directory
         self.keychain = keychain
+        self.steps = steps
         file = directory.appendingPathComponent("copy")
         chosen = directory.appendingPathComponent("chosen")
         keyService = "cmds browser sign-in copy (\(namespace))"
@@ -81,26 +83,38 @@ public struct SessionCookieVault: Sendable {
     }
 
     public func write(_ copy: SessionCookieCopy) {
-        guard clear(), !copy.cookies.isEmpty else { return }
+        guard clear() else { return mark(.keysNotCleared) }
+        guard !copy.cookies.isEmpty else { return mark(.nothingToKeep) }
+        mark(.keysCleared)
         let key = SymmetricKey(size: .bits256)
         do {
             let data = try copy.sealed(with: key)
-            guard data.count <= SessionCookieCopy.maximumSize else { return NSLog("cmds: too many browser sign-ins to keep") }
+            guard data.count <= SessionCookieCopy.maximumSize else {
+                mark(.tooLarge)
+                return NSLog("cmds: too many browser sign-ins to keep")
+            }
+            mark(.sealed)
             try makeDirectory()
             guard keychain.write(keyService, copy.header.id.uuidString, key.withUnsafeBytes { Data($0) }) else {
+                mark(.keyRefused)
                 return NSLog("cmds: browser sign-ins are not kept: the Keychain did not take the key")
             }
+            mark(.keyWritten)
             // Made for the user alone from the start; never over something that is there.
             let descriptor = Darwin.open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
             guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             try handle.write(contentsOf: data)
             try handle.close()
+            mark(.fileWritten)
         } catch {
+            mark(.fileFailed)
             NSLog("cmds: browser sign-ins are not kept: \((error as NSError).domain) \((error as NSError).code)")
             _ = clear()
         }
     }
+
+    private func mark(_ step: SessionCookieSteps.Step) { steps?.mark(step) }
 
     private func makeDirectory() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

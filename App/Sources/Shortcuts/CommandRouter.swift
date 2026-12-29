@@ -130,6 +130,11 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         guard let id = controller.selectedWorkspaceID else { return }
         ShowChangesAction.run(workspaceID: id, controller: controller, window: windowController?.window)
     }
+    /// Workspace › Show Changes Since the Last Prompt (#1366).
+    @objc func showChangesSinceLastPrompt(_ sender: Any?) {
+        guard let id = controller.selectedWorkspaceID else { return }
+        ShowChangesAction.run(workspaceID: id, scope: .lastPrompt, controller: controller, window: windowController?.window)
+    }
     /// Workspace › Environment Variables…: the selected workspace's variables (AppController+WorkspaceEnvironment).
     @objc func editWorkspaceEnvironment(_ sender: Any?) { controller.editWorkspaceEnvironmentFromMenu() }
 
@@ -565,7 +570,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func toggleTileAll(_ sender: Any?) { controller.toggleTileAll() }
     @objc func tileSelected(_ sender: Any?) { controller.restoreTileSelection() }
     @objc func showSingleWorkspace(_ sender: Any?) { try? controller.setTiling(.off) }
-    @objc func jumpToAttention(_ sender: Any?) { controller.jumpToLatestAttention() }
+    @objc func jumpToAttention(_ sender: Any?) { controller.jumpToNextAttention() }
     /// ⌃⇧⌘ + arrow: moves the active tile (beeps at the edge).
     @objc func moveTileLeft(_ sender: Any?) { moveTile(.left) }
     @objc func moveTileRight(_ sender: Any?) { moveTile(.right) }
@@ -605,6 +610,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func toggleSidebar(_ sender: Any?) { windowController?.toggleSidebar() }
     @objc func toggleConsole(_ sender: Any?) { windowController?.toggleConsole() }
     @objc func toggleCompactSidebar(_ sender: Any?) { windowController?.toggleCompactSidebar() }
+    @objc func toggleShortRows(_ sender: Any?) { AppSettings.shared.shortSidebarRows.toggle() }
     @objc func filterWorkspaces(_ sender: Any?) { windowController?.showSidebarFilter() }
     @objc func toggleWorkspaceUsage(_ sender: Any?) {
         SidebarPreferences.showsWorkspaceUsage.toggle()
@@ -615,6 +621,8 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         sidebar.setGroupsByProject(!sidebar.groupsByProject)
     }
 
+    @objc func showPermissionQuestions(_ sender: Any?) { PermissionQuestionsWindowController.shared.show() }
+    @objc func showMarks(_ sender: Any?) { MarksWindowController.shared.showWindow(sender) }
     @objc func showFeedback(_ sender: Any?) { FeedbackWindowController.shared.showFeedback(sender) }
 
     @objc func showShortcuts(_ sender: Any?) {
@@ -625,7 +633,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             Workspace 1–9 ⌘1…⌘9 · Next/previous ⌃Tab / ⌃⇧Tab, ⇧⌘] / ⇧⌘[
             Split right ⌘D · Split down ⇧⌘D · Zoom pane ⇧⌘↩
             New tab ⌘T · Next/previous tab ⌥⌘] / ⌥⌘[ · Close tab ⌘W
-            Focus pane ⌥⌘←/→/↑/↓ · Swap pane ⌥⇧⌘←/→/↑/↓ · Latest attention ⇧⌘U
+            Focus pane ⌥⌘←/→/↑/↓ · Swap pane ⌥⇧⌘←/→/↑/↓ · Next attention ⇧⌘U
             Browser split ⇧⌘B · Address ⌘L · Reload ⌘R · Back ⌘[ · Forward ⌘]
             Open in Preview ⇧⌘O · ⌘-click a file path in a terminal to preview it
             New Files Pane ⇧⌘E · Open Folder Tree ⌃⌘E · in the list: Return open · Space preview · F5/F6 copy/move to the other pane · F2 rename · F7 new folder · ⌘⌫ Trash · ⌘↑ up · ⇧⌘. hidden files
@@ -788,6 +796,9 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         case #selector(toggleCompactSidebar(_:)):
             menuItem.state = windowController?.sidebar.isCompact == true ? .on : .off
             return true
+        case #selector(toggleShortRows(_:)):
+            menuItem.state = AppSettings.shared.shortSidebarRows ? .on : .off
+            return windowController?.sidebar.isCompact != true
         case #selector(toggleWorkspaceUsage(_:)):
             menuItem.state = SidebarPreferences.showsWorkspaceUsage ? .on : .off
             return true
@@ -830,7 +841,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             return controller.canMoveActiveTile
         case #selector(selectWorkspace(_:)):
             return controller.workspaces.indices.contains(menuItem.tag)
-        case #selector(showChanges(_:)):
+        case #selector(showChanges(_:)), #selector(showChangesSinceLastPrompt(_:)):
             // Only in a repository, as far as is known: the summary comes with the branch.
             return controller.selectedWorkspace.map { !$0.isRemote && $0.gitSummary != nil } ?? false
         case #selector(jumpToAttention(_:)):

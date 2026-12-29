@@ -258,7 +258,20 @@ public enum AgentResume {
     /// conversation yet.
     public static func typedCommand(for session: AgentSession, home: String = NSHomeDirectory()) -> String? {
         if !hasConversation(session, home: home), let start = startCommand(for: session, home: home) { return start }
-        return command(for: session, home: home)
+        return command(for: placed(session, home: home), home: home)
+    }
+
+    /// A local Claude Code session started in the home folder, in the folder it worked in last (#1345): for the home folder Claude Code
+    /// asks at every start whether to trust it, and ends when nobody answers. It finds a session by its id from any folder.
+    /// Any other session as it is.
+    public static func placed(_ session: AgentSession, home: String = NSHomeDirectory()) -> AgentSession {
+        guard session.agent == .claude, session.host == nil, let cwd = session.cwd,
+              cwd == "~" || (cwd as NSString).standardizingPath == (home as NSString).standardizingPath,
+              let folder = ClaudeTurnState.lastFolder(sessionID: session.sessionID, configDir: session.configDir, except: home, home: home),
+              quotedPath(folder) != nil else { return session }
+        var session = session
+        session.cwd = folder
+        return session
     }
 
     /// Single-quoted for sh/bash/zsh/fish/tcsh alike: only absolute or `~/…` paths without `'`, `\`, `!` or

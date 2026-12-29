@@ -98,7 +98,7 @@ enum MenuBarIcon {
         }
     }
 
-    /// A workspace's state mark in the menu (16 pt): turning arc while working, orange "!", green check, grey dot.
+    /// A workspace's state mark in the menu (16 pt): a turning arc while working, else the shape and colour of `StateMark`.
     /// `highlighted`: the item under the pointer, on the accent-coloured selection, where the marks are drawn in white
     /// (a blue arc would vanish there).
     static func stateImage(_ state: MenuBarSummary.State, phase: Double, highlighted: Bool = false) -> NSImage {
@@ -114,7 +114,13 @@ enum MenuBarIcon {
                 track.stroke()
                 drawArc(in: rect.insetBy(dx: 2, dy: 2), phase: phase, color: color, lineWidth: 2)
             case .needsUser:
-                symbol("exclamationmark.circle.fill", colors: highlighted ? [.systemOrange, .white] : [.white, .systemOrange])?
+                symbol(StateMark.question.symbol, colors: highlighted ? [.systemOrange, .white] : [.white, .systemOrange])?
+                    .draw(in: rect)
+            case .failed:
+                symbol(StateMark.failure.symbol, colors: highlighted ? [.systemRed, .white] : [.white, .systemRed])?
+                    .draw(in: rect)
+            case .notice:
+                symbol(StateMark.notice.symbol, colors: highlighted ? [.systemBlue, .white] : [.white, .systemBlue])?
                     .draw(in: rect)
             case .done:
                 symbol("checkmark.circle.fill", colors: highlighted ? [.systemGreen, .white] : [.white, .systemGreen])?

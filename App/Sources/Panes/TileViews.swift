@@ -137,7 +137,9 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
     /// Header text and colours, ring state. `active` = the tile with the keyboard.
     func update(with workspace: Workspace, active: Bool, zoomed: Bool) {
         header.update(with: workspace, active: active, zoomed: zoomed)
-        ring.state = AgentActivityStyle.needsUser(workspace) ? .attention : .off
+        let mark = AgentActivityStyle.mark(for: workspace)
+        ring.mark = mark?.calls == true ? mark : nil
+        ring.state = ring.mark == nil ? .off : .attention
     }
 
     /// Subagent cards (empty list or `shown == false` collapses the strip).
@@ -152,7 +154,7 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
 /// Header strip of a tile. Clicking anywhere on it (except the button) activates the tile.
 @MainActor
 private final class TileHeaderView: NSView {
-    private let dot = NSView()
+    private let dot = StateMarkView(size: 11)
     private let titleLabel = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
     private let topicLabel = NSTextField(labelWithString: "")
@@ -166,8 +168,6 @@ private final class TileHeaderView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = 4
         titleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
@@ -187,9 +187,9 @@ private final class TileHeaderView: NSView {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 8),
-            dot.heightAnchor.constraint(equalToConstant: 8),
-            dot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            dot.widthAnchor.constraint(equalToConstant: 13),
+            dot.heightAnchor.constraint(equalToConstant: 13),
+            dot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             dot.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleLabel.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 6),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -212,11 +212,9 @@ private final class TileHeaderView: NSView {
         let title = workspace.displayTitle
         if titleLabel.stringValue != title { titleLabel.stringValue = title }
         titleLabel.textColor = active ? .labelColor : .secondaryLabelColor
-        let color = AgentActivityStyle.dotColor(for: workspace)
-        dot.isHidden = color == nil
-        if let color { LayerColors.set(dot, background: color) }
+        dot.mark = AgentActivityStyle.shown(for: workspace)
         LayerColors.set(self, background: active ? .controlAccentColor.dynamicAlpha(0.22) : ChromeColors.tileHeader)
-        let badge = AgentActivityStyle.badge(for: workspace)
+        let badge = AgentActivityStyle.mark(for: workspace)
         stateLabel.isHidden = badge == nil
         stateLabel.stringValue = badge?.text ?? ""
         stateLabel.textColor = badge?.color

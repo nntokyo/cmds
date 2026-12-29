@@ -946,6 +946,16 @@ final class CompanionClient {
     func needsAttention(_ pane: PaneInfo) -> Bool {
         pane.attention || unreadPaneIDs.contains(pane.id)
     }
+
+    /// What it calls for (#1364). A Mac from before says only that it does: a question, as it showed then.
+    func mark(_ pane: PaneInfo) -> StateMark? {
+        guard needsAttention(pane) else { return nil }
+        return .of(calls: [pane.attention ? pane.attentionKind ?? .question : .notice], activity: nil)
+    }
+
+    func mark(_ workspace: WorkspaceInfo) -> StateMark? {
+        workspace.panes.compactMap { mark($0) }.min() ?? (workspace.attention ? .question : unreadWorkspaceIDs.contains(workspace.id) ? .notice : nil)
+    }
 }
 
 /// A `scheduleAction` the Mac refused (#497).

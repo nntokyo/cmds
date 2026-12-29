@@ -61,6 +61,8 @@ public struct PaneInfo: Codable, Equatable, Sendable, Identifiable {
     /// Terminal panes whose agent runs on a local model (#1121, `ollama launch`): the model; `account` is then nil.
     /// Added later.
     public var localModel: String?
+    /// Why `attention` is on (#1358). Added later.
+    public var attentionKind: AttentionKind?
 
     public init(id: String, kind: PaneKind, title: String, focused: Bool, attention: Bool,
                 workingDirectory: String? = nil, url: String? = nil, agent: AgentUsage? = nil,

@@ -39,13 +39,13 @@ App/Sources/Browser/BrowserPane+WebDev.swift	1	one pending: console drawer redra
 App/Sources/Browser/BrowserPane.swift	10	loads by a person, agent or setting; notice 10 s; script check 0.2 s to its deadline
 App/Sources/Browser/BrowserPasswordsWindowController.swift	4	list read when shown or changed; one shots: hide after 30 s, clear copy after 60 s
 App/Sources/Browser/BrowserProfiles.swift	1	deleting a profile: tried every 0.5 s, 10 times at most
-App/Sources/Browser/BrowserProfilesWindowController.swift	9	no timer: lists read when shown, on a state change while visible, or after an action
+App/Sources/Browser/BrowserProfilesWindowController.swift	11	one shot: says after 5 s that the websites could not be read (#1344); before a removal, waits for the search that holds the profile, 5 s at most; lists read when shown, on a state change while visible, or after an action
 App/Sources/Browser/BrowserUploadStaging.swift	1	one shot for each upload folder: removes it unused after 15 minutes
 App/Sources/Browser/ChromeBookmarksBar.swift	3	no timer: bar rebuilt when the bookmarks changed; in no window, once when shown
 App/Sources/Browser/DirectoryWatcher.swift	1	table: ReloadGuard (the watch itself)
 App/Sources/Browser/OffscreenRenderHost.swift	1	one shot: 0.5 s wait to paint before a snapshot off screen
 App/Sources/Browser/ResponsiveView.swift	6	table: FrameBounce; file:// page: one reload per change of the file (FileSignature); Reload by a person
-App/Sources/Browser/SessionCookies.swift	2	one shots, 3 s at launch, 3 s (8 s with an update, #1392) at quit (a Timer: the main queue may stand still then): pages load, or cmds ends, without the kept sign-ins
+App/Sources/Browser/SessionCookies.swift	2	one shots, 3 s at launch, 3 s (20 s with an update, 8 s at a logout, #1392) at quit (a Timer: the main queue may stand still then): pages load, or cmds ends, without the kept sign-ins
 App/Sources/Dashboard/ConsoleViewController.swift	3	3 s timer while the console shows, no reads out of view; one shots 0.15 s and 3.1 s
 App/Sources/Dashboard/ConsoleWorkspaces.swift	1	one shot: looks 15 s after a Start whether the agent runs
 App/Sources/Dashboard/DashboardWindowController.swift	3	3 s timer to windowWillClose, no reads out of view; one shots 0.15 s and 3.1 s
@@ -91,7 +91,7 @@ App/Sources/Video/VideoEditorBar.swift	1	0.3 s poll until the export ends or tea
 App/Sources/Video/VideoJobs.swift	1	bounded: looks every 0.25 s until the job ends or the caller's time is up
 App/Sources/Video/VideoRenderer.swift	2	5 ms wait for the GIF writer until it fails; 0.3 s progress until the export ends
 App/Sources/Workspace/AppController+AccountSwitch.swift	1	table: account switch; the timer ends with the last switch
-App/Sources/Workspace/AppController+AgentSessions.swift	1	table: requested resume; one look pending at a time
+App/Sources/Workspace/AppController+AgentSessions.swift	2	table: requested resume, resume that was typed; one look of each pending at a time
 App/Sources/Workspace/AppController+AgentTurns.swift	1	20 s timer while an agent turn is open; ends itself
 App/Sources/Workspace/AppController+Agents.swift	1	one shot, one pending: usage labels drawn 0.25 s after a report
 App/Sources/Workspace/AppController+PointAtElement.swift	2	one shots: Return 0.4 s after the text; the "done" notice after 0.3 s

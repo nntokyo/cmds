@@ -1,4 +1,5 @@
 import AppKit
+import CmdsCore
 
 /// Hosts a pane's content view and draws the focus outline and the attention ring above it.
 final class PaneContainerView: NSView {
@@ -9,9 +10,9 @@ final class PaneContainerView: NSView {
         didSet { if attention != oldValue { updateRing() } }
     }
 
-    /// An error lights the ring red (`NotificationLevel`, #174 G21).
-    var attentionIsError = false {
-        didSet { ring.isError = attentionIsError }
+    /// What the ring calls for: its colour (#1364).
+    var mark: StateMark? {
+        didSet { ring.mark = mark }
     }
 
     /// Subtle outline for the focused pane when the workspace shows several panes.
@@ -172,7 +173,7 @@ final class PaneContainerView: NSView {
     }
 }
 
-/// Non-interactive overlay: a pulsing colored border when lit.
+/// Non-interactive overlay: a coloured border when lit, pulsing for a question only (#1364).
 final class AttentionRingView: NSView {
     enum State { case off, focused, attention }
 
@@ -180,11 +181,11 @@ final class AttentionRingView: NSView {
         didSet { if state != oldValue { apply() } }
     }
 
-    var isError = false {
-        didSet { if isError != oldValue, state == .attention { apply() } }
+    var mark: StateMark? {
+        didSet { if mark != oldValue, state == .attention { apply() } }
     }
 
-    private var ringColor: NSColor { isError ? .systemRed : .systemOrange }
+    private var ringColor: NSColor { (mark ?? .notice).color }
     private static let pulseKey = "cmds.pulse"
     /// The attention ring pulses only while its window is seen (also from another app: it calls the eye, #1158).
     private lazy var visibility = AnimationVisibility(whileActive: false) { [weak self] in
@@ -238,7 +239,7 @@ final class AttentionRingView: NSView {
             layer.shadowRadius = 6
             layer.shadowOffset = .zero
             layer.shadowOpacity = 0.9
-            guard visibility.isLive else { return }
+            guard visibility.isLive, mark == .question else { return }
             let pulse = CABasicAnimation(keyPath: "opacity")
             pulse.fromValue = 1.0
             pulse.toValue = 0.35

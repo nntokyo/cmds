@@ -4,6 +4,16 @@ import XCTest
 final class PreviewTextTests: XCTestCase {
     private let japanese = "日本語のメモ：設定を確認する。ｶﾀｶﾅ\n"
 
+    /// Which files a line can be shown in and an editor opens, by the name alone (#1359).
+    func testTextTypes() {
+        for name in ["swift", "py", "js", "json", "txt", "log", "c", "h", "html", "css", "sh", "yaml", "csv", "svg"] {
+            XCTAssertTrue(PreviewText.isTextType(fileExtension: name), name)
+        }
+        for name in ["pdf", "mov", "mp4", "png", "jpg", "rtf", "zip", "docx", "", "no-such-kind"] {
+            XCTAssertFalse(PreviewText.isTextType(fileExtension: name), name)
+        }
+    }
+
     func testUTF8StaysAsItIs() {
         let decoded = PreviewText.decode(Data(japanese.utf8))
         XCTAssertEqual(decoded, .init(text: japanese, encoding: nil))

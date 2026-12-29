@@ -150,6 +150,9 @@ final class AppController {
     private var saveWorkItem: DispatchWorkItem?
     /// Polls panes with a queued agent-session resume until their shell prompt is ready (AppController+AgentSessions).
     var resumeTimer: Timer?
+    var resumeWatchTimer: Timer?
+    var resumeTurns = ResumeTurns()
+    var attentionTour = AttentionTour()
     /// Follows subagent transcripts while any subagent is listed (AppController+Subagents).
     var subagentTimer: Timer?
     /// The user's Claude Code accounts (AppController+Accounts.swift), from `claude-accounts.json` in the support
@@ -326,7 +329,7 @@ final class AppController {
         let workspace = try resolveWorkspace(id)
         guard workspace.id != selectedWorkspaceID else { return }
         setSelectedWorkspace(workspace.id)
-        if isWindowKey, let pane = workspace.focusedPane { clearAttention(pane) }
+        if isWindowKey, let pane = workspace.focusedPane { attentionSeen(pane) }
         emit(.workspaces)
         focusSelectedPaneView()
     }
@@ -481,7 +484,7 @@ final class AppController {
         let changedWorkspace = workspace.id != selectedWorkspaceID
         setSelectedWorkspace(workspace.id)
         applyFocus(pane, in: workspace)
-        clearAttention(pane)
+        attentionSeen(pane)
         emit(changedWorkspace ? .workspaces : .workspace(id: workspace.id))
         pane.focus()
     }
@@ -840,7 +843,7 @@ final class AppController {
 
     /// ⌘-click on a file path in a terminal (or Space in a files pane): shows it in the workspace's preview pane if it
     /// has one, else in a new preview split to the right. The pane keeps the keyboard.
-    func openFileFromTerminal(_ pane: Pane, path: String) {
+    func openFileFromTerminal(_ pane: Pane, path: String, line: Int? = nil, column: Int? = nil) {
         guard let workspace = workspace(id: pane.workspaceID) else { return }
         // A preview on screen, else one in the background of another place (brought to the front); never a tab of
         // the terminal's own group, which would hide the terminal.
@@ -850,7 +853,9 @@ final class AppController {
         let existing = workspace.visiblePanes.first(where: showsFiles)
             ?? workspace.orderedPanes.first { showsFiles($0) && !ownGroup.contains($0.id) }
         do {
-            try openFile(paneID: existing?.id ?? pane.id, path: path, focus: false)
+            let shown = try openFile(paneID: existing?.id ?? pane.id, path: path, focus: false)
+            // The path as it was opened (`/private/tmp` is `/tmp` there).
+            if let line, let preview = self.pane(id: shown.id)?.preview { preview.go(to: FileReference(path: preview.path, line: line, column: column)) }
             if let existing, workspace.root?.leaf(for: existing.id)?.selectTab(existing.id) == true {
                 emit(.workspace(id: workspace.id))
             }
@@ -900,7 +905,7 @@ final class AppController {
     /// The pane a click on the workspace goes to instead of its focused one: it asks the person something (#1355).
     func paneThatAsks(in workspace: Workspace) -> String? {
         WaitingPaneChoice.pane(of: workspace.orderedPanes.map {
-            .init(id: $0.id, asks: $0.agentActivity == .needsInput, since: $0.attention ? $0.attentionDate : nil)
+            .init(id: $0.id, asks: $0.agentActivity == .needsInput || $0.attentionKind == .question, since: $0.attention ? $0.attentionDate : nil)
         }, focused: workspace.focusedPaneID)
     }
 
@@ -921,19 +926,20 @@ final class AppController {
         selectWorkspace(at: ((current + offset) % count + count) % count)
     }
 
-    /// Focuses the pane whose attention was raised most recently.
-    func jumpToLatestAttention() {
-        let latest = workspaces.flatMap { $0.panes.values }
-            .filter(\.attention)
-            .max { ($0.attentionDate ?? .distantPast) < ($1.attentionDate ?? .distantPast) }
-        if let latest { try? focusPane(id: latest.id) }
+    /// ⇧⌘U: the next pane that calls, questions first (`AttentionTour`, #1358).
+    func jumpToNextAttention() {
+        let calls = workspaces.flatMap(\.orderedPanes).compactMap { pane in
+            pane.attentionKind.map { AttentionTour.Call(pane: pane.id, kind: $0, since: pane.attentionDate ?? .distantPast) }
+        }
+        if let next = attentionTour.next(calls, focused: focusedPane?.id) { try? focusPane(id: next) }
     }
 
     var attentionCount: Int { workspaces.reduce(0) { $0 + $1.panes.values.filter(\.attention).count } }
 
     /// Called when the window becomes key / the app becomes active: the visible focused pane is "seen".
     func windowDidBecomeKey() {
-        if let pane = focusedPane, pane.attention {
+        focusedPane?.failureBehindQuestion = nil
+        if let pane = focusedPane, pane.attentionKind?.endsWhenSeen == true {
             clearAttention(pane)
             emit(.workspace(id: pane.workspaceID))
         }
@@ -943,11 +949,11 @@ final class AppController {
 
     func paneDidBecomeFocused(_ pane: Pane) {
         guard let workspace = workspace(id: pane.workspaceID), !pane.isClosing else { return }
-        guard workspace.focusedPaneID != pane.id || pane.attention || workspace.id != selectedWorkspaceID else { return }
+        guard workspace.focusedPaneID != pane.id || pane.attentionKind?.endsWhenSeen == true || workspace.id != selectedWorkspaceID else { return }
         let changedWorkspace = workspace.id != selectedWorkspaceID
         setSelectedWorkspace(workspace.id)
         applyFocus(pane, in: workspace)
-        clearAttention(pane)
+        attentionSeen(pane)
         emit(changedWorkspace ? .workspaces : .workspace(id: workspace.id))
     }
 
@@ -1088,7 +1094,7 @@ final class AppController {
 
     /// Recreates workspaces from a saved session (cwd + layout; running programs are not restored).
     func restore(_ state: SessionState) {
-        let restored = restoreWorkspaces(state, resumeMode: AgentResumeSettings.mode)
+        let restored = restoreWorkspaces(state, resumeMode: AgentResumeSettings.mode, atLaunch: true)
         collapsedGroups = Set(state.collapsedGroups ?? [])
         tagSessions = state.tagSessions?.records ?? []
         TagHandover.prune(&tagSessions, now: Date())
@@ -1102,7 +1108,7 @@ final class AppController {
 
     /// Appends the workspaces of `state` (after any existing ones) and applies their agent sessions with `resumeMode`.
     /// Does not select, emit or focus; returns the new workspaces in order. Also used by `state.import`.
-    func restoreWorkspaces(_ state: SessionState, resumeMode: AgentResumeMode) -> [Workspace] {
+    func restoreWorkspaces(_ state: SessionState, resumeMode: AgentResumeMode, atLaunch: Bool = false) -> [Workspace] {
         var restored: [Workspace] = []
         let fileManager = FileManager.default
         func existing(_ path: String?) -> String {
@@ -1203,7 +1209,7 @@ final class AppController {
             }
             workspaces.append(workspace)
             restored.append(workspace)
-            restoreAgentSessions(saved.agentSessions, in: workspace, mode: resumeMode)
+            restoreAgentSessions(saved.agentSessions, in: workspace, mode: resumeMode, atLaunch: atLaunch)
             restoreScheduleTags(saved.paneTags, in: workspace)
             for index in saved.chatPanes ?? [] {
                 // Only with the session restored for the pane (not with Resume set to Never).
@@ -1258,7 +1264,7 @@ final class AppController {
         raiseAttention(pane: pane, title: title,
                        body: String(localized: "after \(span) in \(DefaultTitle.localized(pane.title))",
                                     comment: "notification body of a long command; arguments: duration, pane title"),
-                       level: failed ? .error : (exitCode == nil ? .info : .success))
+                       level: failed ? .error : (exitCode == nil ? .info : .success), kind: failed ? .failure : .finished)
     }
 
     func isVisiblyFocused(_ pane: Pane) -> Bool {
@@ -1373,12 +1379,23 @@ final class AppController {
            pane.ssh != nil || wasRemote || (pane.workingDirectory != nil && pane.workingDirectory != workspace.workingDirectory) {
             updateLocation(of: workspace, from: pane)
         }
-        if isWindowKey, workspace.id == selectedWorkspaceID { clearAttention(pane) }
+        if isWindowKey, workspace.id == selectedWorkspaceID { attentionSeen(pane) }
     }
 
-    func clearAttention(_ pane: Pane) {
+    /// The person looks at the pane: a question stays until it is answered (#1358).
+    func attentionSeen(_ pane: Pane) {
+        pane.failureBehindQuestion = nil
+        if pane.attentionKind?.endsWhenSeen == true { clearAttention(pane) }
+    }
+
+    /// `answered`: its question was; a failure that came meanwhile (since then) is marked now, unless the person is at the pane.
+    func clearAttention(_ pane: Pane, answered since: Date? = nil) {
         guard pane.attention else { return }
+        let behind = pane.failureBehindQuestion
         pane.setAttention(false)
+        if let since, let behind, behind.date >= since, !isVisiblyFocused(pane) {
+            pane.setAttention(true, kind: .failure, level: behind.level, at: behind.date)
+        }
         updateDockBadge()
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
     }

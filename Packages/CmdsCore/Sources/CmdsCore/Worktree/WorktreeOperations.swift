@@ -193,10 +193,13 @@ public enum Worktrees {
         let diff = try Git.checkedOutput(["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", from, "--"], in: top)
         var body = String(decoding: diff.stdout, as: UTF8.self)
         try appendUntrackedFiles(in: top, to: &body)
-        if body.utf8.count > maxDiffSize {
-            body = String(decoding: body.utf8.prefix(maxDiffSize), as: UTF8.self) + "\n# … cut: the diff is too long.\n"
-        }
-        return body
+        return cut(body)
+    }
+
+    /// A diff, cut at `maxDiffSize`.
+    static func cut(_ body: String) -> String {
+        guard body.utf8.count > maxDiffSize else { return body }
+        return String(decoding: body.utf8.prefix(maxDiffSize), as: UTF8.self) + "\n# … cut: the diff is too long.\n"
     }
 
     /// Show Changes' `#` lines for the commits `base..HEAD`, newest first (at most `maxCommits`).

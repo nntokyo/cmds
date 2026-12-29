@@ -20,7 +20,8 @@ iOS companion connected, notifies the phone (unless that pane is open on the pho
 - the terminal bell (sidebar text "Bell"),
 - `cmds notify [--title T] <text>` (e.g. from an agent's hook).
 
-Focusing the pane clears the ring; ⇧⌘U jumps to the most recent one. When cmds is in the background, a macOS
+Focusing the pane clears the ring, except an agent's question: that stays until it is answered. ⇧⌘U goes from one pane to
+the next, questions first. When cmds is in the background, a macOS
 notification is shown as well.
 
 ## Claude Code
@@ -71,9 +72,25 @@ uses the same fields and keeps nothing else). It always exits 0 and does nothing
 ```
 
 (`command -v` keeps the hook quiet in terminals where `cmds` is not on `PATH`.) The ring lights only when the pane
-is not the focused pane of the key window; the sidebar text always updates. Without `UserPromptSubmit` the stale text
+is not the focused pane of the key window, except for a question, which stays marked until you answer it; the sidebar text always updates. Without `UserPromptSubmit` the stale text
 still goes when you type in the pane or when Claude visibly works again (status-line figures move, or its title
 spinner turns); see [Agent state](workspaces-and-panes.md#agent-state).
+
+### Permission questions that come often
+
+**Window › Permission Questions** lists what Claude Code asked permission for most in the last 7 days (#1363), counted when its
+`Notification` hook reports a permission question in a local pane. cmds never answers one.
+
+- For a question about certain commands that read, test or build (`git status`, `npm run test`), you can copy a rule or choose
+  **Allow in Claude Code…**: it shows the line and the `settings.json` it goes into, and keeps a copy of the file as it was. The
+  file is written anew: its keys are sorted, and the other values stay the same.
+- The rule is the exact command, never a pattern, and holds in every folder. Tests and builds run what the project's files say: an
+  agent that may edit those files can then make the command do anything without a question. git starts programs that the git settings of the folder name
+  (`diff.external`, `textconv`, `core.fsmonitor`), also in a folder you got from somebody else. cmds says so before you add such a rule.
+- No rule is offered for anything else, among them commands that delete, send or publish, tests and builds with more words than the usual (`make test deploy`), commands joined with `;`, `&&` or `|`,
+  file changes, web pages and MCP tools.
+- The list is in `permission-questions.json` in cmds' support folder (0600): the tool, the program (`git push`), the
+  settings folder of the account, and the command only where a rule is offered. When a subagent asks, another command that waits at the same time may be counted. Nothing in the CLI, the socket or MCP reads it or adds a rule.
 
 ### Subagents
 
@@ -283,7 +300,7 @@ propose schedules:
 | `close_pane` | Close a pane opened from the agent's terminal: by this server, an earlier one or the CLI (`cmds browser open`, `cmds open`, `cmds split`); refuses others |
 | `set_status` | Sidebar status text for the agent's workspace; `level` `success`, `warning` or `error` colours it (e.g. tests failed) |
 | `team_status` | The team board: every agent pane's state (working, asks/permission, error/api…, idle, stopped), context, cost, limits and kept instructions; `all` adds terminal panes. Other panes' last lines only when the user allows it in Settings › Agents › Orchestration ([Team board](team.md)). Read only |
-| `list_agents` | The agents of every workspace: state (needs you and for how long, working, done, idle, stopped), agent, what it works on, the sidebar's text, its {group} and agent panes. Read only; no screen text |
+| `list_agents` | The agents of every workspace: state (needs you and for how long, failed, done, notice, working, idle, stopped; the first that fits, so an agent can still work behind failed, done or notice), agent, what it works on, the sidebar's text, its {group} and agent panes. Read only; no screen text |
 | `notify_user` | Tell you something (`text`, at most 1,000 characters; `title`, `level`): your pane's ring, the sidebar's text and a notification while cmds is in the background, as `cmds notify`; with the assistant on and Settings › Assistant › **Read out agents' messages** on (the default), it also reads it out as "An agent in <workspace> says: …" (at most 300 characters, control and format characters removed; one message per workspace every 30 seconds; never during a call or in your [quiet times](assistant.md#quiet-times), where it shows as text). `speak: false` only notifies. When cmds's notifications are off in System Settings, the agent is told that no banner appeared on the Mac (the cmds window and a connected iPhone still show it). With `show_pane` (an id or a tag) it points you to another pane, at most once a minute. This works only for an agent that runs directly in its pane's terminal; inside tmux, screen or zellij the call is refused and nothing is shown (#1389). The notification, which then also comes while cmds is in front (unless you are already in that pane), says which workspace's agent asks, names the pane and quotes the agent; only your click on it shows that pane, nothing is selected before. The ring and the sidebar's text stay the asking pane's, so the other pane's agent keeps its own (#1385) |
 | `list_schedules` | Your [schedules](schedules.md) that are on (or running now), with their next run, last result and problems. A last line says how many are off, and how many of those have a problem or whose last run failed, was skipped or was missed; `all` lists the off ones too. `group` (a sidebar group) and `pane` (id or tag) list only what concerns that group or pane, and say when another schedule that is on has a problem. A schedule that continues a session is found by the pane it was made for or the one that runs the session now |
 | `propose_schedule` | Propose a schedule (`options`: the words of `cmds schedule add`). Nothing is added by the agent: cmds checks it, notifies you ("An agent proposes a schedule", **Review…**) and opens it in the schedule editor, filled in and marked as an agent's proposal, with what it types or starts shown in full above the fields; only your **Save** adds it (Return does not), **Cancel** drops it. One proposal a minute and two waiting per agent; four spaces in a row in a command are refused. Proposals not reviewed open when you next open the Schedules window (at most 5, for 24 hours; a relaunch forgets them) |
@@ -675,7 +692,9 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
   - *Ask* (default): a bar at the top of the pane — "Resume Claude Code session “topic” (model, 2 h ago)" with
     **Resume**, **Resume All (n)** (every offered pane of the workspace; shown when there is more than one) and **Dismiss** (forget it). Also
     Pane › Resume Agent Session / Resume All Agent Sessions.
-  - *Always*: resumes every remembered session by itself once the pane's shell prompt is ready. A local Claude Code
+  - *Always*: resumes every remembered session by itself once the pane's shell prompt is ready, two at a time so that the Mac
+    stays usable: the panes you see first, the next one when an agent is up, or after 20 seconds. A session you resume yourself
+    does not wait. A local Claude Code
     session is then told, once, what it needs to go on (see [What a resumed session is told](#what-a-resumed-session-is-told)).
   - *Never*: forgets them.
   - **A shell cut off under its agent** (#942): when the shell of a local pane ends while its agent is still running
@@ -691,6 +710,10 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
     another login Claude Code would only ask "This session belongs to another account" (#790). Only owner records
     made through a sign-in (`"via":"login"`) count: sessions without one were seen to resume under another login
     without the question, and keep their account (#794).
+- **A session started in your home folder** is resumed in the folder it worked in last (#1345): for the home folder Claude Code asks at
+  every start whether you trust it, and ends when nobody answers. When it asks for another folder, the pane shows it as a question
+  for you. cmds answers it only for a folder that you trust under another of your accounts, after an account switch or in a schedule's run
+  (#775). When Claude Code ends before the session is back, the pane offers the session again.
 - **What is typed**, into the pane's own shell and only once: `cd '<dir>' && claude --resume <id>`,
   `cd '<dir>' && codex resume <id>` or `cd '<dir>' && agy --resume <id>` (Return included). Only ids made of letters, digits, `-`, `_`, `.` are accepted;
   a directory that cannot be quoted the same way in sh/zsh/fish/tcsh is left out of the command. A local Claude Code
