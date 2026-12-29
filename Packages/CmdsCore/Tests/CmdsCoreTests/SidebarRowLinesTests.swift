@@ -29,17 +29,24 @@ final class SidebarRowLinesTests: XCTestCase {
     /// Between two rows the sidebar leaves 2 points.
     func testThirteenRowsFit() {
         let metrics = SidebarRowLines.Metrics(scale: 1)
-        let short = full.short(disconnected: false, calls: false).height(metrics)
+        let short: Double = full.short(disconnected: false, calls: false).height(metrics)
         var usual = full
         (usual.host, usual.ports, usual.usage) = (false, false, false)
-        XCTAssertLessThanOrEqual(12 * short + 13 * 2 + usual.height(metrics, notificationLines: 1), 800 - 160)
-        XCTAssertGreaterThan(13 * usual.height(metrics), 800, "in full they do not")
+        // In steps with a type: older compilers give up on the sum in one expression.
+        let shown: Double = usual.height(metrics, notificationLines: 1)
+        let gaps: Double = 13 * 2
+        let list: Double = 12 * short + gaps + shown
+        let room: Double = 800 - 160
+        XCTAssertLessThanOrEqual(list, room)
+        let inFull: Double = 13 * usual.height(metrics)
+        XCTAssertGreaterThan(inFull, 800, "in full they do not")
     }
 
     /// The heights of the full rows are as they were.
     func testHeights() {
         let metrics = SidebarRowLines.Metrics(scale: 1)
-        XCTAssertEqual(full.height(metrics, notificationLines: 2), 17 + 9 * 14 + 8 * 2 + 12)
+        let expected: Double = 17 + 9 * 14 + 8 * 2 + 12
+        XCTAssertEqual(full.height(metrics, notificationLines: 2), expected)
         XCTAssertEqual(SidebarRowLines(status: false, host: false, branch: false, ports: false, usage: false, agent: false, notification: false).height(metrics), 29)
         XCTAssertEqual(SidebarRowLines.Metrics(scale: 1.25).detail, 18)
     }
