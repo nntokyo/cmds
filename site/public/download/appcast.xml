@@ -7,15 +7,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.180.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.180.0</link>
-      <sparkle:version>225</sparkle:version>
-      <sparkle:shortVersionString>0.180.0</sparkle:shortVersionString>
+      <title>cmds 0.180.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.180.1</link>
+      <sparkle:version>227</sparkle:version>
+      <sparkle:shortVersionString>0.180.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 29 Dec 2026 12:47:35 GMT</pubDate>
+      <pubDate>Tue, 29 Dec 2026 15:00:04 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.179.1 からの変更</h2>
+<h2>0.180.0 からの変更</h2>
+<h3>追加</h3>
+<ul>
+<li>設定 › アシスタント：「キーを削除…」で、保存した NVIDIA の API キーをキーチェーンから消せるようになりました（#1413）。これまでは「キーチェーンアクセス」でしか消せませんでした。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>NVIDIA の API キーを保存しているだけでは、NVIDIA に接続しなくなりました（#1413）。声の一覧を問い合わせるのは、NVIDIA の声を選んでいる間と、声の一覧を開いたときだけです。これまでは、設定を開くだけで接続していました。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>設定 › アシスタント と説明書に、NVIDIA の声を使うときに NVIDIA へ送るものを、実際の動きのとおりに書きました（#1413）。答えだけでなく、アシスタントが話す文章のすべてです。</li>
+<li>サイドバーの下の「残存プロセス」：一覧を開いている間、行の場所が動かなくなりました（#1155）。これまでは、メモリの量の順が変わったときや、プロセスが終わったときに行が動き、「停止」を押したつもりが別のプロセスに当たることがありました。終わったプロセスには「終了済み」と出ます。新しいプロセスは、一覧を開き直すと出ます。「強制終了」は、停止してから数秒たってもプロセスが動いているときにだけ出るので、「停止」を続けて 2 回押しても強制終了にはなりません。</li>
+<li>預かっている指示：ペインのエージェントが作業中のときは、予約の実行も同じペインを待っていても、<code>cmds queue list</code> と、止まっているときの通知に、作業中だと出るようになりました（#1402）。これまでは予約の実行が理由だと出て、列が詰まって見えました。</li>
+</ul>
+<h2>0.180.0 で入った変更（0.179.1 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
 <ul>
 <li>ブラウザ：サイトがもう一度パスワードを求める画面（「パスワードの確認」）を、毎回あなたに聞かずに、cmds が保存済みのパスワードで通せるようになりました（#1342）。その画面で、鍵のボタン ›「パスワードの確認を聞かずに通す…」を選び、Touch ID か Mac のパスワードで許可したページだけで動きます。はじめはオフです。許可は、1 つのアドレス、アカウント、ログインプロファイルと、質問に名前が出たワークスペースに限ります。<b>許可すると、そのワークスペースのエージェントと、cmds を操作できるプログラムは、あなたがいなくてもこの確認を通り、その先にある支払いや設定に進めるようになります。</b>cmds が、エージェントやプログラムにパスワードを渡すことはありません。通れなかったときは 1 回で止めます。通れたか cmds に分からないときは、1 時間以上たってから、次に頼まれたときにパスワードをもう一度送ります。分からないままが続けば、最初の 1 回も入れて 3 回で止めます。許可したページは、設定 › ブラウザの「聞かずに通すパスワードの確認…」で見られ、いつでも取り消せます。取り消しても、すでに通した分は、サイトが次に聞くまで有効です。専用のログインプロファイルでだけ使え、Amazon と Google では使えません。</li>
@@ -204,7 +219,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.179.1</h2>
+<h2>Changes since 0.180.0</h2>
+<h3>Added</h3>
+<ul>
+<li>Settings › Assistant: <b>Remove Key…</b> deletes the saved NVIDIA API key from the keychain, after a question (#1413). Before, only Keychain Access could.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>A saved NVIDIA API key causes no connection by itself any more (#1413): cmds asks NVIDIA for its list of voices only while one of them is chosen or when you open the Voice list. Before, opening Settings was enough.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Settings › Assistant and the guide say what goes to NVIDIA when you use one of its voices (#1413): the text of everything the assistant speaks, not only answers.</li>
+<li>Leftover Processes in the sidebar's footer: while the list is open, its rows keep their places (#1155). They moved when the memory of the processes changed their order and when one ended, so a click on Stop could reach another process. An ended process is marked <b>Ended</b>; new ones are shown when you open the list again. <b>Force Stop</b> comes only when a process still runs a few seconds after Stop, so a double click on Stop does not kill it.</li>
+<li>Kept instructions: while the pane's agent works, <code>cmds queue list</code> and the stall notice say so, also when a schedule run waits for the same pane (#1402). They named the schedule run, and the queue looked stuck.</li>
+</ul>
+<h2>Changes that came with 0.180.0 (if you update from 0.179.1 or earlier, read these too)</h2>
 <h3>Added</h3>
 <ul>
 <li>Browser: you can choose pages on which cmds answers "Confirm your password" without asking you each time (#1342). It works only on a page you allowed with Touch ID or your Mac's password (key button › Confirm Password Without Asking…) and is off until then. What you allow is one address, account and login profile, for the workspaces named in the question. <b>Agents of these workspaces, and programs that can control cmds, then get past that page without you, and on to the payments or settings behind it.</b> cmds never gives them the password. It stops after one try that does not get through. When cmds cannot tell whether it got through, it sends the password again the next time it is asked, an hour later at the earliest. After three such tries in a row, counting the first, it stops. Settings › Browser › Password Confirmations Without Asking… lists the pages; you can take each one back at any time. What the site has already let through stays open until it asks again. It needs a login profile of its own, and does not work for Amazon and Google.</li>
@@ -394,10 +424,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.180.0/cmds-0.180.0.dmg" length="30343142" type="application/octet-stream" sparkle:edSignature="qesvwI2A1vqW4luL2ACz2oaaqNe4+o71358q/z5o6uN4/X2KJ6Se4DW3DmWUg91kg/AEJS/56TMld1+fe8fSDg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.180.1/cmds-0.180.1.dmg" length="30362602" type="application/octet-stream" sparkle:edSignature="WPZVHDlPO8NczJVFO6xPnc4dWM1HduPXNDSfdBz5lneLnJ7dd6Ur1Y0xUvX/Xd55h8N2zDIOzfSCOYKUPj8zCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: /Oo2F5LlOoj5q4GiT1UshMPVK0nkpAlKePKvnaLpTcGjaoVn+GPt3xi5N44E/QUMYna14JXfU+stUgXmOfWPBg==
-length: 65865
+edSignature: 2qol6/n4xtKsx7uxSONkK58fcIWqZlWePDHI2tQaH9pidmP5mN4+NlxVtpt/r8zunmpq3OQTgLJwPMb5Ppm1Bg==
+length: 69385
 -->
