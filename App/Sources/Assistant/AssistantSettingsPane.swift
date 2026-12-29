@@ -410,7 +410,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         let personal = AssistantVoices.personal(voices, language: language)
         let nvidia = Self.nvidiaVoices(language: language)
         let key = ([language, "\(authorization)"] + personal.map(\.identifier) + nvidia).joined(separator: "|")
-        if key != voiceListKey {
+        // Not while the list is open: the item under the pointer would go (#1413).
+        if key != voiceListKey, !voiceMenuOpen {
             voiceListKey = key
             voicePopup.removeAllItems()
             voicePopup.addItem(withTitle: String(localized: "System Voice", comment: "Settings › Assistant › Voice"))
@@ -430,7 +431,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             for name in nvidia { addNvidiaVoice(name) }
         }
         let index = settings.assistantVoice.map { voicePopup.indexOfItem(withRepresentedObject: $0) } ?? 0
-        voicePopup.selectItem(at: max(index, 0))
+        if !voiceMenuOpen { voicePopup.selectItem(at: max(index, 0)) }
 
         let state = AssistantVoices.personalVoiceState(authorization, voices: voices, language: language)
         personalButton.isHidden = state != .notRequested
@@ -444,10 +445,12 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         voicePopup.lastItem?.representedObject = NvidiaSpeech.setting(forVoice: name)
     }
 
-    /// The service's voices the open list does not have yet, at its end (`fillVoices` puts it in order after it closed).
+    /// The service's voices the open list does not have yet, at its end (`fillVoices` puts it in order at the next refresh).
     private func appendNvidiaVoices() {
         let new = Self.nvidiaVoices(language: AssistantLanguage.current.voiceLanguage)
             .filter { voicePopup.indexOfItem(withRepresentedObject: NvidiaSpeech.setting(forVoice: $0)) < 0 }
+        guard !new.isEmpty else { return }
+        if NvidiaSpeech.voiceName(fromSetting: voicePopup.lastItem?.representedObject as? String) == nil { voicePopup.menu?.addItem(.separator()) }
         for name in new { addNvidiaVoice(name) }
     }
 
@@ -499,12 +502,12 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             let result = await NvidiaSynthesis.voices()
             guard let self else { return }
             self.nvidiaVoicesLoading = false
+            // The key was removed or replaced meanwhile: this list is not its, and the new key's may be due.
+            guard Self.nvidiaKeyChanges == changes else { return self.refresh() }
             // Only a list redraws Settings: a failure keeps the known voices and does not start another read.
             guard case .success(let voices) = result, !voices.isEmpty else { return }
-            // The key was removed or replaced meanwhile: this list is not its.
-            guard Self.nvidiaKeyChanges == changes else { return }
             Self.nvidiaVoices = voices
-            // An open list is not rebuilt under the pointer: the new voices come at its end, the rest when it closes.
+            // An open list is not rebuilt under the pointer: the new voices come at its end, the order at the next refresh.
             if self.voiceMenuOpen { self.appendNvidiaVoices() } else { self.refresh() }
         }
     }
@@ -589,6 +592,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             await NvidiaSynthesis.reset()
             Self.nvidiaSaving = false
             Self.nvidiaSaveFailure = result == .saved ? nil : result
+            if result == .saved { AssistantNvidiaVoice.forgetLastError() }
             Self.nvidiaVoices = nil
             Self.nvidiaVoicesTried = false
             self?.refresh()
@@ -599,11 +603,12 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         guard let window = nvidiaRemoveButton.window, !Self.nvidiaSaving else { return }
         let alert = NSAlert()
         alert.messageText = String(localized: "Remove the NVIDIA API key from this Mac?", comment: "Settings › Assistant: question before the saved key is removed (#1413)")
-        alert.informativeText = String(localized: "It is deleted from the keychain. The assistant then speaks with the system voice, and cmds no longer connects to NVIDIA. To use NVIDIA's voices again, type a key.", comment: "Settings › Assistant: under Remove the NVIDIA API key (#1413)")
+        alert.informativeText = String(localized: "It is deleted from the keychain, and cmds no longer connects to NVIDIA. If one of NVIDIA's voices is chosen, the system voice speaks instead. To use NVIDIA's voices again, type a key.", comment: "Settings › Assistant: under Remove the NVIDIA API key (#1413)")
         alert.addButton(withTitle: String(localized: "Remove", comment: "Settings › Assistant: removes the saved NVIDIA API key"))
+        alert.buttons.first?.hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel", comment: "button"))
         alert.beginSheetModal(for: window) { [weak self] answer in
-            guard answer == .alertFirstButtonReturn else { return }
+            guard answer == .alertFirstButtonReturn, !Self.nvidiaSaving else { return }
             self?.storeNvidiaKey("")
         }
     }
@@ -636,6 +641,28 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             slider.doubleValue = value
             slider.sendAction(slider.action, to: slider.target)
         }
+    }
+
+    /// Tests (`debug.show_settings` `nvidia`, #1413): `type:KEY` ends editing the key field with KEY in it, `open` and
+    /// `close` are the Voice list's, `ask` clicks Remove Key… and `confirm` the question's Remove.
+    func debugNvidia(_ step: String) {
+        switch step {
+        case let step where step.hasPrefix("type:"):
+            nvidiaKeyField.stringValue = String(step.dropFirst(5))
+            controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: nvidiaKeyField))
+        case "open": voicePopup.menu.map(menuWillOpen)
+        case "close": voicePopup.menu.map(menuDidClose)
+        case "ask": nvidiaRemoveButton.performClick(nil)
+        case "confirm":
+            guard let window = nvidiaRemoveButton.window, let sheet = window.attachedSheet else { return }
+            window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+        default: break
+        }
+    }
+
+    /// What the NVIDIA rows show (tests): the note, whether Remove Key… is there, and the Voice list.
+    var debugNvidiaState: (note: String, removable: Bool, voices: [String]) {
+        (nvidiaNote.stringValue, !nvidiaRemoveButton.isHidden, voicePopup.itemTitles)
     }
     #endif
 
@@ -776,9 +803,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     func menuDidClose(_ menu: NSMenu) {
         guard menu === voicePopup.menu else { return }
+        // No refresh here: the choice is sent after this, and a rebuilt list would drop it.
         voiceMenuOpen = false
-        // After the choice was sent: a rebuilt list would drop it.
-        DispatchQueue.main.async { [weak self] in self?.refresh() }
     }
 
     @objc private func dictationChanged() {

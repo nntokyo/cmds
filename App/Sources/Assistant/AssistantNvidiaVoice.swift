@@ -6,7 +6,7 @@ import os
 private let nvidiaLog = Logger(subsystem: "tokyo.n-n.cmds", category: "assistant")
 
 /// NVIDIA's hosted voices for the assistant's answers (Settings › Assistant › Voice, "NVIDIA" voices): Magpie TTS
-/// Multilingual on build.nvidia.com, called with the user's own API key (`NvidiaKey`). Only the answer's text is sent;
+/// Multilingual on build.nvidia.com, called with the user's own API key (`NvidiaKey`). Only the text to be spoken is sent;
 /// the reply's PCM plays here through `AVAudioEngine`, at the rate chosen in Settings (`AVAudioUnitTimePitch`: the
 /// service has no rate of its own). Parts are fetched as soon as they are queued and played in order. A part that
 /// cannot be fetched (no key, offline, a refused key) is said by the system voice instead, so the assistant never
@@ -38,6 +38,8 @@ final class AssistantNvidiaVoice {
     var onEnd: ((Int) -> Void)?
     /// The last failure, for Settings (nil after a part played).
     private(set) static var lastError: String?
+    /// The key was removed or replaced (#1413): its problem is over.
+    static func forgetLastError() { lastError = nil }
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -250,6 +252,9 @@ enum NvidiaSynthesis {
         case .success(let id): functionID = id
         case .failure(let error): return .failure(error)
         }
+        // The key was removed or replaced while the function was looked up: nothing more is sent with it (#1413).
+        guard !Task.isCancelled, NvidiaKey.value == key else { return .failure(Failure(description: "the API key changed")) }
+        nvidiaLog.info("request to \(NvidiaSpeech.host, privacy: .public)\(path, privacy: .public)")
         var request = URLRequest(url: URL(string: "https://\(NvidiaSpeech.host)\(path)")!)
         request.httpMethod = "POST"
         for (name, value) in NvidiaSpeech.headers(apiKey: key, functionID: functionID) { request.setValue(value, forHTTPHeaderField: name) }
@@ -274,6 +279,7 @@ enum NvidiaSynthesis {
 
     private static func function(key: String) async -> Result<String, Failure> {
         if let id = await cache.get() { return .success(id) }
+        nvidiaLog.info("request to \(NvidiaSpeech.functionsURL.host ?? "", privacy: .public): functions")
         var request = URLRequest(url: NvidiaSpeech.functionsURL)
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")

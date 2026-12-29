@@ -4,7 +4,7 @@ import Foundation
 /// assistant's voice, when the user chose an NVIDIA voice and gave an API key. The service is gRPC on
 /// `grpc.nvcf.nvidia.com` (NVIDIA Cloud Functions: the model is picked by the `function-id` header); a unary call is a
 /// plain HTTP/2 POST, so this file only encodes and decodes the few protobuf messages and gRPC frames it needs
-/// (`riva_tts.proto`, MIT): no gRPC library. Only the answer's text is sent, never audio from the microphone.
+/// (`riva_tts.proto`, MIT): no gRPC library. Only the text to be spoken is sent, never audio from the microphone.
 public enum NvidiaSpeech {
     public static let host = "grpc.nvcf.nvidia.com"
 

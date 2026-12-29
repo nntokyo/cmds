@@ -13944,13 +13944,13 @@
         }
       }
     },
-    "It is deleted from the keychain. The assistant then speaks with the system voice, and cmds no longer connects to NVIDIA. To use NVIDIA's voices again, type a key.": {
+    "It is deleted from the keychain, and cmds no longer connects to NVIDIA. If one of NVIDIA's voices is chosen, the system voice speaks instead. To use NVIDIA's voices again, type a key.": {
       "comment": "Settings › Assistant: under Remove the NVIDIA API key (#1413)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キーチェーンから削除します。以後、アシスタントはシステムの声で話し、cmdsはNVIDIAに接続しません。NVIDIAの声をまた使うには、キーを入力してください。"
+            "value": "キーチェーンから削除し、以後cmdsはNVIDIAに接続しません。NVIDIAの声を選んでいるときは、代わりにシステムの声で話します。NVIDIAの声をまた使うには、キーを入力してください。"
           }
         }
       }

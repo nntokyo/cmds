@@ -1315,8 +1315,12 @@ extension APIServer {
             // Settings › Assistant's Rate / Volume slider moved and let go (#634: the sample is said).
             SettingsWindowController.shared.assistantPane.debugSlide(rate: try params.double("assistantRate"),
                                                                      volume: try params.double("assistantVolume"))
+            // Its NVIDIA key and Voice list (#1413: what is sent, and when).
+            if let step = try params.string("nvidia") { SettingsWindowController.shared.assistantPane.debugNvidia(step) }
             let frame = SettingsWindowController.shared.window?.frame ?? .zero
+            let nvidia = SettingsWindowController.shared.assistantPane.debugNvidiaState
             var result: [String: JSONValue] = [
+                "nvidia": .object(["note": .string(nvidia.note), "removable": .bool(nvidia.removable), "voices": .array(nvidia.voices.map { .string($0) })]),
                 "window": .number(Double(SettingsWindowController.shared.window?.windowNumber ?? 0)),
                 "frame": .array([frame.minX, frame.minY, frame.width, frame.height].map { .number(Double($0)) }),
             ]

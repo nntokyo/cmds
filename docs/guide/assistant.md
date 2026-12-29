@@ -264,7 +264,7 @@ into their Settings) and never read the release app's. With such a voice the tex
 speaks (answers, confirmations, which can repeat your words, announcements and summaries) is sent to NVIDIA's service
 (`grpc.nvcf.nvidia.com`) and the audio it returns plays here; the rate applies when it plays. Audio from the microphone is
 never sent. cmds asks the service for its list of voices only while one of them is chosen or when you open the Voice
-list with a key saved. **Remove Key…** beside the field deletes the key from the keychain, after a question; cmds then does
+list with a key saved; it finds the service through `api.nvcf.nvidia.com`, with one of them chosen also when the assistant starts. **Remove Key…** beside the field deletes the key from the keychain, after a question; cmds then does
 not connect to NVIDIA. A part that cannot be spoken that way (no key, offline, the key refused) is said by the system voice, and
 Settings shows the last problem. NVIDIA's terms for its API trial apply to the key.
 
