@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to use — cmds</title>
-<meta name="description" content="How to use cmds: install and first launch, workspaces and splits, tiled view, browser and preview panes, the cmds command, Claude Code setup, pairing the iPhone, SSH workspaces, the voice assistant and keyboard shortcuts.">
+<meta name="description" content="How to use cmds: installing it, workspaces and splits, setting up Claude Code and Codex, pairing an iPhone, SSH workspaces and keyboard shortcuts.">
 <link rel="canonical" href="https://cmds.n-n.tokyo/en/guide/">
 <link rel="alternate" hreflang="ja" href="https://cmds.n-n.tokyo/guide/">
 <link rel="alternate" hreflang="en" href="https://cmds.n-n.tokyo/en/guide/">
@@ -71,7 +71,7 @@
     <div class="wrap narrow">
       <h2><span class="step-num">1</span>Install and first launch</h2>
       <ol>
-        <li>Open the <a href="https://github.com/nntokyo/cmds/releases/download/v0.179.0/cmds-0.179.0.dmg">DMG</a> and drag <code>cmds.app</code> to Applications (or <code>~/Applications</code>), then open it from there. To build from source, see the <a href="https://github.com/nntokyo/cmds#build-from-source">README</a> (needs Xcode, XcodeGen and Zig).</li>
+        <li>Open the <a href="https://github.com/nntokyo/cmds/releases/download/v0.180.0/cmds-0.180.0.dmg">DMG</a> and drag <code>cmds.app</code> to Applications (or <code>~/Applications</code>), then open it from there. To build from source, see the <a href="https://github.com/nntokyo/cmds#build-from-source">README</a> (needs Xcode, XcodeGen and Zig).</li>
         <li>If the macOS firewall is on, macOS asks about incoming connections. Choose <strong>Allow</strong> if you want to use the iPhone/iPad companion; the terminal works either way.</li>
         <li>Allow notifications, so panes that need you can notify you while cmds is in the background.</li>
         <li>Updates are automatic (0.2.0 and later): cmds checks once a day, downloads a new version and installs it when cmds quits. <strong>cmds › Check for Updates…</strong> installs it now; turn it off in <strong>cmds › Settings… › Updates</strong>.</li>
@@ -96,8 +96,8 @@
         <li><kbd>⌘D</kbd> splits right, <kbd>⇧⌘D</kbd> down. <kbd>⌥⌘</kbd> + arrows move between panes, <kbd>⇧⌘↩</kbd> zooms a pane, <kbd>⌘W</kbd> closes it.</li>
         <li><strong>Tabs</strong>: <kbd>⌘T</kbd> (Pane › New Tab, or the tab bar's +) adds a tab beside the pane: a browser tab in a browser, else a terminal. <kbd>⌥⌘]</kbd> / <kbd>⌥⌘[</kbd> go to the next / previous tab; <kbd>⌘W</kbd> or a tab's × closes it. Drag a tab onto another tab bar to join it, or onto the strip along the top of a pane to make tabs of the two. Tabs you don't see keep running, and they come back with the session. Also <code>cmds tab</code> and <code>cmds pane move --beside P --tab</code>.</li>
         <li><strong>Moving panes</strong>: drag the grip that appears at a pane's top edge onto another pane's edge to split there, onto its centre to swap the two, onto a workspace in the sidebar to move it there, or out of the window for a new workspace. Also Pane › Swap with Pane Left / Right / Up / Down (<kbd>⌥⇧⌘</kbd> + arrows), Move to Workspace…, Move to New Workspace, and <code>cmds pane move</code> / <code>cmds pane swap</code>. Programs in terminals and browser pages keep running.</li>
-        <li>Each sidebar row shows the git branch, directory, listening ports, the agent's state and task, and the latest notification. <kbd>⌥⌘F</kbd> filters; View › Group Workspaces by Project groups them.</li>
-        <li>When a program in a pane you are not looking at sends a notification (OSC 9/777, the bell, <code>cmds notify</code>), the pane lights up with a <strong>ring</strong>: orange when an agent waits for your answer, red for a failure, green for finished work, blue for other notices. <kbd>⇧⌘U</kbd> goes to the next one, questions first.</li>
+        <li>A sidebar row shows the git branch, directory, listening ports, the agent's state and task, and the latest notification (<a href="#sidebar-options">short rows</a>: only the name, state and branch). <kbd>⌥⌘F</kbd> filters; View › Group Workspaces by Project groups them.</li>
+        <li>When a program in a pane you are not looking at sends a notification (OSC 9/777, the bell, <code>cmds notify</code>), the pane lights up with a <strong>ring</strong>: orange when an agent waits for your answer, red for a failure, green for finished work, blue for other notices. Each state's mark has its own shape too: Help › <strong>What the Marks Mean</strong> lists the marks. <kbd>⇧⌘U</kbd> goes to the next pane that calls you, questions first.</li>
       </ul>
       <figure>
         <picture>
@@ -113,7 +113,8 @@
       <h3 id="widget">Widget</h3>
       <p>See the same on the desktop or in Notification Center: right-click the desktop › <strong>Edit Widgets…</strong> and add <strong>cmds</strong> (small or medium). Small shows the badges, the workspace waiting longest and your most used limit; medium the list of workspaces and the rings. Click to open that workspace. When cmds has not updated it for five minutes, it says "cmds isn't running".</p>
       <h3 id="sidebar-options">What the sidebar shows</h3>
-      <p>Settings › <strong>Sidebar</strong> chooses what each workspace row shows (Git branch, directory, listening ports, the agent's model, context and cost, the latest notification) and what the footer shows (AI limits, CPU and memory). Turn off what you don't need for shorter rows and more workspaces at a glance. Settings is split into tabs: General, Sidebar, Agents, Menu Bar, Updates.</p>
+      <p>Settings › <strong>Sidebar</strong> chooses what each workspace row shows (Git branch, directory, listening ports, the agent's model, context and cost, the latest notification) and what the footer shows (AI limits, CPU and memory). Turn off what you don't need for shorter rows.</p>
+      <p><strong>Short rows</strong>: View › <strong>Short Rows in the Sidebar</strong> leaves the name, state and branch in each row, so that more workspaces fit. The selected workspace keeps its full row; point at another one to see the rest. A question, a failure, a lost connection and files changed in two worktrees still show in a short row, unless you turned that part off in Settings. New installations start with short rows; after an update, your rows stay as they were.</p>
     </div>
   </section>
 
@@ -222,6 +223,10 @@ cmds stats                                # CPU and memory per workspace and for
         <li>Codex: usage needs no setup. State and notifications come from Codex hooks: in <code>~/.codex/hooks.json</code>, add <code>command -v cmds &gt;/dev/null &amp;&amp; cmds hook codex || true</code> to <code>PermissionRequest</code>, <code>Stop</code> (ending in <code>|| echo '{}'</code>), <code>UserPromptSubmit</code>, <code>PreToolUse</code>, <code>PostToolUse</code> and <code>Interrupt</code>, then trust them in Codex's <code>/hooks</code>. cmds then shows approvals (orange, with the command), work and finished turns, also for sessions on the shared app-server. Without hooks, set <code>notifications = true</code>, <code>notification_method = "osc9"</code> and <code>notification_condition = "always"</code> under <code>[tui]</code> for notifications only (with both, every turn notifies twice).</li>
         <li>Antigravity (<code>agy</code>): add <code>"statusLine": {"type": "command", "command": "/Applications/cmds.app/Contents/Resources/bin/cmds hook agy-status", "stack_with_default": true}</code> to <code>~/.gemini/antigravity-cli/settings.json</code> to show its model, context and limits (Gemini 5h / 7d, third-party models) like Claude Code's. Settings › <strong>Agents</strong> › Antigravity limits › <strong>Set Up…</strong> adds this for you (it keeps a copy of the file, and asks before replacing another status line). The limits come only from interactive sessions: <code>agy -p</code> never runs the status line, so it does not update them.</li>
       </ul>
+      <h3 id="permission-questions">Fewer permission questions</h3>
+      <p>Window › <strong>Permission Questions</strong> lists what Claude Code asked permission for most in the last 7 days, counting local panes with the hooks above. For certain commands that read, test or build, you can copy a rule, or add it to Claude Code's allow list after seeing the line and the file it goes into. A rule holds for that exact command only, in every folder. Tests, builds and git can start other programs; cmds says so before you add such a rule. cmds never answers a question for you.</p>
+      <h3 id="changes-since-prompt">What changed since your last prompt</h3>
+      <p>Workspace › <strong>Show Changes Since the Last Prompt</strong> shows only what changed in the project since you last sent a prompt to Claude Code, committed or not, whoever changed it. When it cannot compare, it says why.</p>
       <h3 id="claude-accounts">Switching Claude accounts</h3>
       <p>With several Claude accounts set up, click the account in a sidebar row (or right-click the row › <strong>Claude Account</strong>) and choose another. Claude Code quits once it is idle and the session continues under that account (the same as <code>cmds accounts switch --to NAME</code>). Accounts at their limit show when they reset. When the session cannot move, such as in an SSH pane, cmds says why.</p>
       <p>The same menu handles accounts without the command line. <strong>Sign In</strong> opens a workspace under the account and runs <code>claude auth login</code>. <strong>Set Up for cmds</strong> adds cmds's status line and hooks to the account's <code>settings.json</code> when they are missing (the previous file is kept). There are also <strong>Switch Automatically at the Limit</strong>, <strong>Clear Limit</strong> and <strong>Share Sessions…</strong>. An account shown as "not signed in", "not set up" or "same sign-in as …" cannot take a session as it is: two accounts signed in to the same Claude account share one limit. On the command line: <code>cmds accounts login NAME</code>, <code>cmds accounts setup NAME</code>.</p>
@@ -230,13 +235,13 @@ cmds stats                                # CPU and memory per workspace and for
           <h3>Reading the sidebar</h3>
           <ul>
             <li><strong>Needs Input</strong> (orange), <strong>Failed</strong> (red), <strong>Done</strong> (green), <strong>Notice</strong> and <strong>Working</strong> (blue), <strong>Idle</strong> and <strong>Stopped</strong> (grey)</li>
-            <li>The second line is the agent's task (Claude Code's title), with “Sub 3” while subagents run</li>
-            <li>Model, context use and the session's cost</li>
-            <li>At the bottom: account limits (5-hour, 7-day, Claude's spend limit) and the Mac's CPU and memory; orange from 80 %, red from 95 %</li>
+            <li>In a short row, the branch is under the name, and the message of a question or a failure under that</li>
+            <li>The selected workspace's row also shows the agent's task (Claude Code's title, else the folder), the model, context use and the session's cost, with “Sub 3” while subagents run</li>
+            <li>At the bottom: account limits (5-hour, 7-day, Claude's spend limit; orange from 80 %, red from 95 %) and the Mac's CPU and memory</li>
           </ul>
         </div>
         <figure>
-          <img src="/img/en-sidebar.webp" width="374" height="1600" loading="lazy" class="sidebar-shot" alt="Close-up of the sidebar: workspaces that are Working, Needs Input and Done, each with Claude's model, context and cost; limit meters at the bottom.">
+          <img src="/img/en-sidebar-2.webp" width="360" height="1600" loading="lazy" class="sidebar-shot" alt="Close-up of the sidebar with short rows: an orange mark for a question, green for finished work, red for a failure. Only the selected workspace shows Claude's model, context and cost; limit meters at the bottom.">
         </figure>
       </div>
     </div>
