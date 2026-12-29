@@ -5,13 +5,15 @@ public struct LeftoverRows: Equatable, Sendable {
     public struct Row: Equatable, Sendable {
         public var process: ProcessEntry
         public var ended = false
+        /// It runs, but is no leftover any more: its pane or workspace is open again.
+        public var inUse = false
         /// When Stop was last clicked: the latest scan then, and the time in seconds.
         struct Click: Equatable, Sendable { var scan: Int, at: Double }
         var signalled: Click?
         /// The next click sends SIGKILL.
         public fileprivate(set) var force = false
         /// Off after a click, until it is known that the process goes on.
-        public var canStop: Bool { !ended && signalled == nil }
+        public var canStop: Bool { !ended && !inUse && signalled == nil }
     }
 
     public private(set) var rows: [Row]
@@ -24,16 +26,19 @@ public struct LeftoverRows: Equatable, Sendable {
     /// Takes the processes of the scan number `scan`; also called again with the same scan. A process that still runs two scans
     /// and two seconds after a click on Stop gets Force Stop: the next scan may have begun before the signal, two scans may come right after
     /// each other, and the second click of a double click must not kill. `now`: seconds of a clock that only goes on.
-    public mutating func update(_ processes: [ProcessEntry], scan: Int, now: Double) {
+    /// `isRunning`: whether the scan has the process with this pid and start time at all, as a leftover or not.
+    public mutating func update(_ processes: [ProcessEntry], scan: Int, now: Double,
+                                isRunning: (_ pid: Int32, _ started: Double) -> Bool = { _, _ in false }) {
         for index in rows.indices {
             // The system gives a pid again: the start time tells two processes apart.
             let shown = rows[index].process
             if let running = processes.first(where: { $0.pid == shown.pid && $0.started == shown.started }) {
                 rows[index].process = running
-                rows[index].ended = false
+                (rows[index].ended, rows[index].inUse) = (false, false)
                 if let sent = rows[index].signalled, scan >= sent.scan + 2, now - sent.at >= 2 { (rows[index].signalled, rows[index].force) = (nil, true) }
             } else {
-                rows[index].ended = true
+                rows[index].inUse = isRunning(shown.pid, shown.started)
+                rows[index].ended = !rows[index].inUse
             }
         }
     }
@@ -45,5 +50,5 @@ public struct LeftoverRows: Equatable, Sendable {
     }
 
     /// Whether some of `total` running processes have no row.
-    public func leavesOut(of total: Int) -> Bool { total > rows.count { !$0.ended } }
+    public func leavesOut(of total: Int) -> Bool { total > rows.count { !$0.ended && !$0.inUse } }
 }
