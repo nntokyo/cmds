@@ -168,10 +168,7 @@ final class LeftoverProcessesController: NSViewController {
     private func reload() {
         let list = controller.leftoverProcesses()
         var rows = self.rows ?? LeftoverRows(list.processes)
-        let scanned = controller.scannedProcesses
-        rows.update(list.processes, scan: controller.processScans, now: ProcessInfo.processInfo.systemUptime) { pid, started in
-            scanned.contains { $0.pid == pid && Double($0.startMicroseconds) / 1_000_000 == started }
-        }
+        rows.update(list.processes, scan: controller.processScans, now: ProcessInfo.processInfo.systemUptime)
         self.rows = rows
         summary.stringValue = list.total == 0
             ? String(localized: "No leftover processes.")
@@ -179,10 +176,10 @@ final class LeftoverProcessesController: NSViewController {
         var built = false
         for (index, row) in rows.rows.enumerated() {
             let process = row.process
-            let key = "\(process.pid)|\(process.started)|\(process.name)|\(process.command ?? "")|\(process.pane ?? process.workspace)|\(row.force)|\(row.canStop)|\(row.ended)|\(row.inUse)"
+            let key = "\(process.pid)|\(process.started)|\(process.name)|\(process.command ?? "")|\(process.pane ?? process.workspace)|\(row.force)|\(row.canStop)|\(row.ended)"
             if index < shown.count, shown[index].key == key {
                 let text = ResourceFormat.bytes(process.memoryBytes)
-                if !row.ended, !row.inUse, shown[index].memory.stringValue != text { shown[index].memory.stringValue = text }
+                if !row.ended, shown[index].memory.stringValue != text { shown[index].memory.stringValue = text }
                 continue
             }
             built = true
@@ -216,9 +213,7 @@ final class LeftoverProcessesController: NSViewController {
         text.spacing = 1
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let state = row.ended ? String(localized: "Ended", comment: "a leftover process that no longer runs")
-            : row.inUse ? String(localized: "In Use", comment: "a process that was left over; its pane or workspace is open again") : nil
-        let memory = NSTextField(labelWithString: state ?? ResourceFormat.bytes(process.memoryBytes))
+        let memory = NSTextField(labelWithString: row.ended ? String(localized: "Ended", comment: "a leftover process that no longer runs") : ResourceFormat.bytes(process.memoryBytes))
         memory.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         let stop = NSButton(title: row.force ? String(localized: "Force Stop") : String(localized: "Stop"),
                             target: self, action: #selector(stop(_:)))
@@ -227,7 +222,7 @@ final class LeftoverProcessesController: NSViewController {
         stop.tag = Int(process.pid)
         stop.identifier = NSUserInterfaceItemIdentifier(String(process.started))
         stop.isEnabled = row.canStop
-        if state != nil { for label in [name, memory] { label.textColor = .secondaryLabelColor } }
+        if row.ended { for label in [name, memory] { label.textColor = .secondaryLabelColor } }
         let line = NSStackView(views: [text, memory, stop])
         line.orientation = .horizontal
         line.distribution = .fill // Stop at the right edge, whatever the memory column says

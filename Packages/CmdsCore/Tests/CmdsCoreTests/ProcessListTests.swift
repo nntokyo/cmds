@@ -36,6 +36,14 @@ final class ProcessListTests: XCTestCase {
         XCTAssertEqual(list.total, 0)
     }
 
+    /// The scan before the move names the workspace that the pane left, which closed with its last pane.
+    func testAProcessOfAMovedPaneIsNoLeftover() {
+        let list = ProcessList.build([process(10, "w1", "p1", memory: 100), process(11, "w1", nil, memory: 50)],
+                                     request: ProcessListRequest(leftover: true), livePanes: ["p1"], liveWorkspaces: ["w2"],
+                                     appStarted: launch)
+        XCTAssertEqual(list.processes.map(\.pid), [11], "without a pane the workspace decides")
+    }
+
     func testBuildSortsMarksLeftoversFiltersAndCuts() {
         let scanned = [
             process(10, "w1", "p1", memory: 100),
