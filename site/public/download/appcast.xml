@@ -7,15 +7,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.179.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.179.0</link>
-      <sparkle:version>223</sparkle:version>
-      <sparkle:shortVersionString>0.179.0</sparkle:shortVersionString>
+      <title>cmds 0.179.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.179.1</link>
+      <sparkle:version>224</sparkle:version>
+      <sparkle:shortVersionString>0.179.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 29 Dec 2026 08:29:38 GMT</pubDate>
+      <pubDate>Tue, 29 Dec 2026 11:39:54 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.178.0 からの変更</h2>
+<h2>0.179.0 からの変更</h2>
+<h3>修正</h3>
+<ul>
+<li>予約とキュー（#1395）：Claude Code に送る長い文に改行がちょうど 1 つあると、送られずに入力欄に残る問題を直しました。Claude Code はその文を縮めて「+1 line」と表示します。cmds は、それをあなたの入力と取り違えていました。また、入力欄が変わったか、だれかがキーを打ったために cmds が Return を押さなかったときは、貼り付けた文が入力欄に残っているかもしれないことも、予約の理由に書くようにしました。</li>
+<li>cmds のウインドウを閉じているか隠しているときに cmds が質問を出すと、答えるまでエージェントと cmds コマンドが待たされる問題を直しました（#1398）。たとえば、Mac がバッテリーに切り替わったときに出る、「蓋を閉じてもスリープしない」をオフにするかの質問です。</li>
+</ul>
+<h2>0.179.0 で入った変更（0.178.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
 <ul>
 <li>サイドバーの短い行（#1365）：名前、状態、ブランチだけの行にでき、標準の文字サイズなら、高さ 800 ポイントのウインドウに 13 ほどのワークスペースが入ります。選んだワークスペースは省かずに表示し、ほかはポインタを重ねると残りを見られます。質問、失敗、接続の切断などは、短い行でも省きません（設定でオフにした項目を除きます）。<b>更新しても、いまの行は変わりません。</b>使うには「表示」›「サイドバーの行を短く表示」を選ぶか、設定 › サイドバーの「短い行で表示」をオンにしてください。</li>
@@ -177,7 +183,13 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.178.0</h2>
+<h2>Changes since 0.179.0</h2>
+<h3>Fixed</h3>
+<ul>
+<li>Schedules and the queue (#1395): a long text for Claude Code with exactly one line break is now sent. Claude Code shows it shortened, as "+1 line", which cmds took for something you typed, so the text stayed in the input box. When cmds does not press Return because the input box changed or someone typed there, the schedule's reason now also says that what cmds pasted may still be in the box.</li>
+<li>A question that cmds shows while its window is closed or hidden no longer makes agents and the <code>cmds</code> command wait until you answer it (#1398). One example is the question whether to turn off Keep Awake With Lid Closed when the Mac goes on battery.</li>
+</ul>
+<h2>Changes that came with 0.179.0 (if you update from 0.178.0 or earlier, read these too)</h2>
 <h3>Added</h3>
 <ul>
 <li>⌘-click on <code>path:line</code> or <code>path:line:column</code> in a terminal opens the file at that line, marked (#1359); the line was ignored. In Settings › General, <b>Open texts in</b> chooses the editor for a preview's Open button, which then opens the file at that line.</li>
@@ -340,10 +352,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.179.0/cmds-0.179.0.dmg" length="30018547" type="application/octet-stream" sparkle:edSignature="FmdpwtUqSOcEEY7TkiqaTUnTeGfFi+LB9CDYmagu5+qUJ56CE07q3BrgKFrDQhkpgy4e/okx4bxUTh7QkVoiCw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.179.1/cmds-0.179.1.dmg" length="29969363" type="application/octet-stream" sparkle:edSignature="40ihF9EEtgOtT2Qi3b3KUUSbSpd2NtkY+JOLB/HaQ6zaPgYflyoUKud4RoipHUc8Vhdz0uyRFHcuRdbZBtWxDg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 10UkpN3yP2sa1OI6p3N1sMWLpYtRnUB7KfO9iLRZsxJpHOtvCfCx28hplciKXrX/1YfVc9ENfdCPtdYEKY8WDQ==
-length: 56243
+edSignature: u93ykBugVvhCe0QNgYYZC1tIicwWwTE/Jo9lVMQYUQb7DMrS5nvIlHGHpSitJhwSV4tvE5veSz4M4DWc57EnAw==
+length: 58125
 -->

@@ -1020,7 +1020,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         case .differentSession: return "the pane was running a different session"
         case .ambiguousSession: return "several panes hold the session"
         case .sessionMovedOn: return "the pane went on with another session (nothing was resumed elsewhere)"
-        case .inputChanged: return "the input box changed, or someone typed there, before Return was due, so cmds did not press it (check the pane)"
+        case .inputChanged: return "the input box changed, or someone typed there, before Return was due, so cmds did not press it (what cmds pasted may still be in the box: check the pane)"
         case .movedToOtherAccount: return "the session had moved to another account"
         case .notClaude: return "the agent in the pane is not Claude Code"
         case .notCodex: return "the agent in the pane is not Codex"

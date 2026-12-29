@@ -203,6 +203,15 @@ final class AgentInputBoxTests: XCTestCase {
         let long = (1...12).map { "line \($0) of a long note" }.joined(separator: "\n")
         XCTAssertEqual(AgentInputBox.check(pasted: long, rows: claude(["❯ [Pasted text #1 +12 lines]"])), .matches)
         XCTAssertEqual(AgentInputBox.check(pasted: long, rows: claude(["❯ hi [Pasted text #1 +12 lines]"])), .differs)
+        // One line break in it: "line", not "lines" (#1395).
+        let oneBreak = String(repeating: "a", count: 600) + "\n" + String(repeating: "b", count: 416)
+        XCTAssertEqual(AgentInputBox.check(pasted: oneBreak, rows: claude(["❯ [Pasted text #2 +1 line]"])), .matches)
+        XCTAssertEqual(AgentInputBox.check(pasted: oneBreak + "\n", rows: claude(["❯ [Pasted text #2 +1 line]"])), .matches, "a line break at the end is not counted")
+        for box in ["[Pasted text #1 +1 line] hi", "hi [Pasted text #1 +1 line]", "[Pasted text #1 +1 line][Pasted text #2 +1 line]"] {
+            XCTAssertEqual(AgentInputBox.check(pasted: oneBreak, rows: claude(["❯ " + box])), .differs, box)
+        }
+        XCTAssertEqual(AgentInputBox.check(pasted: long, rows: claude(["❯ [Pasted text #1 +1 line]"])), .differs, "not cmds' twelve lines")
+        XCTAssertEqual(AgentInputBox.check(pasted: long, rows: claude(["❯ [Pasted text #1 +11 lines][Pasted text #2 +1 line]"])), .differs)
         XCTAssertEqual(AgentInputBox.check(pasted: "short", rows: claude(["❯ [Pasted text #1]"])), .differs, "a short paste is never collapsed")
         let scrolledRows = ["⏺ Done.", "", "──── ↑ 9 more " + String(repeating: "─", count: 40), "  line 11 of a long note",
                             "  line 12 of a long note", rule, "  ⏵⏵ auto"]

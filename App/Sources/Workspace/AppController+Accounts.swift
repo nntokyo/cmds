@@ -62,7 +62,7 @@ extension AppController {
             if let window = AppController.shared.window, window.isVisible {
                 alert.beginSheetModal(for: window)
             } else {
-                alert.runModal()
+                alert.ask()
             }
         }
     }

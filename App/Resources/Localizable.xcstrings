@@ -17370,12 +17370,12 @@
         }
       }
     },
-    "The input box changed, or someone typed there, before Return was due, so cmds did not press it. Check the pane.": {
+    "The input box changed, or someone typed there, before Return was due, so cmds did not press it. What cmds pasted may still be in the box: check the pane.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Return を押す前に入力欄が変わったか、だれかがキーを打ったため、cmds は Return を押しませんでした。ペインを確かめてください。"
+            "value": "Return を押す前に入力欄が変わったか、だれかがキーを打ったため、cmds は Return を押しませんでした。cmds が貼り付けた文が入力欄に残っているかもしれません。ペインを確かめてください。"
           }
         }
       }

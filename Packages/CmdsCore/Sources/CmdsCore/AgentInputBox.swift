@@ -43,8 +43,8 @@ public enum AgentInputBox {
     /// Whether the box holds exactly `pasted`, read just before cmds presses Return after pasting it (#858): text a
     /// resumed agent put back, or a person typed, between the paste and Return must not be sent with it.
     /// - `.matches`: the box's text is the paste (white space aside: the box wraps long lines), or Claude Code shows it
-    ///   collapsed (`[Pasted text #1 +12 lines]`) and nothing else, or the box shows the paste's last lines with its
-    ///   first ones scrolled away (`↑ N more`).
+    ///   collapsed (`[Pasted text #1 +12 lines]`, `+1 line` for one line break, #1395) and nothing else, or the box
+    ///   shows the paste's last lines with its first ones scrolled away (`↑ N more`).
     /// - `.empty`: the box is empty: the paste has not been drawn yet (a long session redraws slowly). Wait longer.
     /// - `.differs`: anything else in the box (more text, other text, a part of it).
     /// - `.unknown`: no box on screen.
@@ -66,6 +66,11 @@ public enum AgentInputBox {
             if text == want, !scrolled { return .matches }
             // Claude Code collapses a long paste into tokens: only cmds' own paste can be in them, and nothing else.
             if !scrolled, long, text.range(of: #"^(\[Pastedtext#\d+(\+\d+lines)?\])+$"#, options: .regularExpression) != nil {
+                return .matches
+            }
+            // One line break: "line", not "lines" (#1395). Only alone, for a paste with exactly one: a second token could be someone else's paste.
+            if !scrolled, long, text.range(of: #"^\[Pastedtext#\d+\+1line\]$"#, options: .regularExpression) != nil,
+               pasted.trimmingCharacters(in: .newlines).filter(\.isNewline).count == 1 {
                 return .matches
             }
             // Earlier lines scrolled away: the rows shown must be the paste's last part, and the paste long enough to
