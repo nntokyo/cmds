@@ -22,19 +22,22 @@ public struct NextRuns: Equatable {
     }
 
     /// What the texts of these runs depend on: the runs, and how each date is written (today, within `week`, later). The texts of
-    /// one key are the same, also a while later. The calendar brings the time zone and the language's way to write a time.
+    /// one key are the same, also a while later. The calendar brings the time zone, the locale the language and the 12/24-hour setting,
+    /// which `==` of two calendars leaves out.
     public struct Key: Equatable {
         let runs: [Run]
         let today: Date
         let near: [Bool]
         let calendar: Calendar
+        let locale: Locale
     }
 
     /// Dates nearer than this have their weekday instead of the day of the month.
     public static let week: TimeInterval = 6 * 86400
 
-    public func key(now: Date, calendar: Calendar = .current) -> Key {
+    /// `locale`: never `autoupdatingCurrent`, which is always equal to itself.
+    public func key(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> Key {
         Key(runs: runs, today: calendar.startOfDay(for: now), near: runs.map { abs($0.at.timeIntervalSince(now)) < Self.week },
-            calendar: calendar)
+            calendar: calendar, locale: locale)
     }
 }

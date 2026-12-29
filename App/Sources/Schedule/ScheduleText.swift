@@ -170,7 +170,7 @@ enum ScheduleText {
 
     /// The earliest next run of an enabled schedule (`Morning tests · 09:00`); the next three in the tooltip. Made again only
     /// when what it says changes (#1155).
-    @MainActor static func nextRunHint(_ schedules: [Schedule], now: Date = Date()) -> NextRunHint? {
+    static func nextRunHint(_ schedules: [Schedule], now: Date = Date()) -> NextRunHint? {
         let next = NextRuns(of: schedules, count: nextRunHintCount)
         return hint.value(for: next.key(now: now)) {
             guard let first = next.runs.first else { return nil }
@@ -180,5 +180,5 @@ enum ScheduleText {
         }
     }
 
-    @MainActor private static var hint = Memo<NextRuns.Key, NextRunHint?>()
+    private static var hint = Memo<NextRuns.Key, NextRunHint?>()
 }

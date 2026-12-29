@@ -40,10 +40,19 @@ final class NextRunsTests: XCTestCase {
         // Another name, another time.
         XCTAssertNotEqual(key, NextRuns(of: [schedule("b", in: 3600)], count: 3).key(now: now, calendar: calendar))
         XCTAssertNotEqual(key, NextRuns(of: [schedule("a", in: 3660)], count: 3).key(now: now, calendar: calendar))
-        // Another time zone.
-        var other = calendar
-        other.timeZone = TimeZone(identifier: "Europe/Berlin")!
-        XCTAssertNotEqual(key, runs.key(now: now, calendar: other))
+    }
+
+    func testTheKeyChangesWithTheWayATimeIsWritten() {
+        // The same start of today, but another offset on the day of the run (summer time).
+        var berlin = calendar, lagos = calendar
+        berlin.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        lagos.timeZone = TimeZone(identifier: "Africa/Lagos")!
+        XCTAssertEqual(berlin.startOfDay(for: now), lagos.startOfDay(for: now))
+        let runs = NextRuns(of: [schedule("a", in: 180 * 86400)], count: 3)
+        XCTAssertNotEqual(runs.key(now: now, calendar: berlin), runs.key(now: now, calendar: lagos))
+        // 3:00 PM or 15:00.
+        XCTAssertNotEqual(runs.key(now: now, calendar: calendar, locale: Locale(identifier: "en_US")),
+                          runs.key(now: now, calendar: calendar, locale: Locale(identifier: "en_US@hours=h23")))
     }
 
     func testTheKeyChangesWhenADateComesWithinTheWeek() {
