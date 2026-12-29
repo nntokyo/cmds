@@ -149,7 +149,8 @@ public enum MainThreadStalls {
         return Data(tail[tail.index(after: lineEnd)...])
     }
 
-    /// The name of a socket method's work: its family, from this list. The method itself comes from a client and may hold anything.
+    /// The name of a socket method's work: its family, or the method itself for panes, from these lists. What a client sends
+    /// may hold anything.
     public static func apiWork(_ method: String) -> StaticString {
         switch method.prefix(while: { $0 != "." }) {
         case "account": "api.account"
@@ -157,7 +158,7 @@ public enum MainThreadStalls {
         case "app": "api.app"
         case "browser": "api.browser"
         case "files": "api.files"
-        case "pane": "api.pane"
+        case "pane": paneWork(method)
         case "project": "api.project"
         case "remote": "api.remote"
         case "schedule": "api.schedule"
@@ -171,6 +172,28 @@ public enum MainThreadStalls {
         case "view": "api.view"
         case "workspace": "api.workspace"
         default: "api"
+        }
+    }
+
+    /// Requests about panes were most of the named stalls recorded on a busy Mac (#1155), so each has its own name. One that is not in
+    /// this list is only `api.pane`.
+    private static func paneWork(_ method: String) -> StaticString {
+        switch method {
+        case "pane.close": "api.pane.close"
+        case "pane.export": "api.pane.export"
+        case "pane.focus": "api.pane.focus"
+        case "pane.list": "api.pane.list"
+        case "pane.move": "api.pane.move"
+        case "pane.new_tab": "api.pane.new_tab"
+        case "pane.open_file": "api.pane.open_file"
+        case "pane.read_text": "api.pane.read_text"
+        case "pane.reconnect": "api.pane.reconnect"
+        case "pane.send_text": "api.pane.send_text"
+        case "pane.split": "api.pane.split"
+        case "pane.swap": "api.pane.swap"
+        case "pane.tag": "api.pane.tag"
+        case "pane.wait_command": "api.pane.wait_command"
+        default: "api.pane"
         }
     }
 }

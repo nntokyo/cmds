@@ -75,6 +75,8 @@ final class MainThreadStallsTests: XCTestCase {
         let line = MainThreadStalls.logLine(.init(duration: 0.64, work: "session.save"), startedAt: date, around)
         XCTAssertNotNil(line.range(of: #"^[0-9T:+Z-]+\t0\.6 s\tsession\.save\tfront\tagents 12\tload 5\.1\n$"#, options: .regularExpression), line)
         XCTAssertEqual("\(MainThreadStalls.apiWork("browser.open"))", "api.browser")
+        XCTAssertEqual("\(MainThreadStalls.apiWork("pane.read_text"))", "api.pane.read_text")
+        XCTAssertEqual("\(MainThreadStalls.apiWork("pane.read_text /Users/me"))", "api.pane")
         XCTAssertTrue(MainThreadStalls.logLine(.init(duration: 1, work: nil), startedAt: date, .init(inFront: false, agents: 0, load: 0))
             .hasSuffix("\t1.0 s\t-\tbehind\tagents 0\tload 0.0\n"))
     }

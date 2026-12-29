@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The record of stalls (`hangs/hangs.log`) names the request about a pane that held cmds up, such as `api.pane.read_text`, not only
+  `api.pane` (#1155).
+
 ## [0.180.1] - 2026-12-30
 Mac only; no iPhone/iPad release.
 
