@@ -442,7 +442,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             : set
             ? String(localized: "Saved (type a new key to replace it)", comment: "Settings › Assistant: NVIDIA API key field when a key is stored")
             : "nvapi-…"
-        var lines = [String(localized: "NVIDIA's voices speak through build.nvidia.com with your own API key (free; get one there). Only the answers' text is sent to NVIDIA, never what you say. Without the key or a connection the system voice speaks.", comment: "Settings › Assistant: under NVIDIA API key")]
+        var lines = [String(localized: "NVIDIA's voices speak through build.nvidia.com with your own API key (free; get one there). With one of them chosen, the text of everything the assistant says is sent to NVIDIA, also your own words when it repeats them; audio from the microphone never is. While a key is saved, cmds also asks NVIDIA for its list of voices. Without the key or a connection the system voice speaks.", comment: "Settings › Assistant: under NVIDIA API key")]
         if Self.nvidiaSaveFailure == .failedKeptOld {
             lines.append(String(localized: "The key could not be saved in the keychain; the one saved before stays.", comment: "Settings › Assistant: saving the NVIDIA API key failed (#1135)"))
         } else if Self.nvidiaSaveFailure == .failedNone {

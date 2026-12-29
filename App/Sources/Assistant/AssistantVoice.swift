@@ -4,7 +4,7 @@ import CmdsCore
 /// Speaks the assistant's answers (#243) with `AVSpeechSynthesizer`, in the app's language, with the voice and rate
 /// from Settings › Assistant: a system voice or the user's own Personal Voice (when the user allowed cmds to use it and
 /// it speaks the language; else the system voice). Muted: says nothing and reports the end at once. On this Mac only,
-/// unless the user chose one of NVIDIA's voices and gave an API key (`AssistantNvidiaVoice`): then the answers' text,
+/// unless the user chose one of NVIDIA's voices and gave an API key (`AssistantNvidiaVoice`): then the text it speaks,
 /// and nothing else, goes to NVIDIA to be spoken.
 @MainActor
 final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {

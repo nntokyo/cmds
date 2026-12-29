@@ -13900,13 +13900,13 @@
         }
       }
     },
-    "NVIDIA's voices speak through build.nvidia.com with your own API key (free; get one there). Only the answers' text is sent to NVIDIA, never what you say. Without the key or a connection the system voice speaks.": {
+    "NVIDIA's voices speak through build.nvidia.com with your own API key (free; get one there). With one of them chosen, the text of everything the assistant says is sent to NVIDIA, also your own words when it repeats them; audio from the microphone never is. While a key is saved, cmds also asks NVIDIA for its list of voices. Without the key or a connection the system voice speaks.": {
       "comment": "Settings › Assistant: under NVIDIA API key",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "NVIDIAの声は、あなたのAPIキーでbuild.nvidia.comを通して話します（無料。キーはbuild.nvidia.comで取得できます）。NVIDIAに送るのは回答の文章だけで、あなたが話した音声は送りません。キーや接続が無いときはシステムの声で話します。"
+            "value": "NVIDIAの声は、あなたのAPIキーでbuild.nvidia.comを通して話します（無料。キーはbuild.nvidia.comで取得できます）。その声を選ぶと、アシスタントが話す文章をすべてNVIDIAに送ります（あなたの言葉を復唱するときは、その言葉も含みます）。マイクの音声は送りません。キーを保存している間は、声の一覧の確認のためにもNVIDIAに接続します。キーや接続が無いときはシステムの声で話します。"
           }
         }
       }

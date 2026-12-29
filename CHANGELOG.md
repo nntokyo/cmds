@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings › Assistant and the guide say what goes to NVIDIA when you use one of its voices (#1413): the text of everything the
+  assistant speaks, not only answers, and a look-up of the voices while a key is saved. What is sent did not change.
+
 ## [0.180.1] - 2026-12-30
 Mac only; no iPhone/iPad release.
 
