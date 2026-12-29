@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Window › Agent Turns: its file is written at most every five minutes and when cmds quits, not after every turn (#1279). It holds up
+  to 2,000 turns and is written whole, which was most of what cmds wrote to the disk with many agents at work.
+
 ## [0.180.1] - 2026-12-30
 Mac only; no iPhone/iPad release.
 

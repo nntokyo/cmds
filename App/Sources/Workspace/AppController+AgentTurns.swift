@@ -3,7 +3,7 @@ import CmdsCore
 
 /// Agent turns (docs/guide/ai-agents.md "Turn log", #1096): `agentTurnTracker` follows each Claude Code pane's
 /// current turn from its hooks and status-line reports; finished turns go to `agentTurns` (`agent-turns.json`,
-/// written with the session) and Window › Agent Turns lists them across panes with their cost. Prompts are never kept.
+/// written with the session, at most every five minutes) and Window › Agent Turns lists them across panes with their cost. Prompts are never kept.
 extension AppController {
     private static var agentTurnsSaveBlocked = false
     /// How often finished turns are logged without a next prompt, and turns of closed panes are ended.
@@ -22,8 +22,9 @@ extension AppController {
         return loaded.log
     }
 
-    func saveAgentTurnsIfNeeded() {
-        guard agentTurnsDirty, !Self.agentTurnsSaveBlocked else { return }
+    /// What is not written now stays dirty: the sweep writes it once it is due, and cmds when it quits (`force`).
+    func saveAgentTurnsIfNeeded(force: Bool = false) {
+        guard agentTurnsDirty, !Self.agentTurnsSaveBlocked, agentTurnLogSpacing.take(at: Date(), force: force) else { return }
         agentTurnsDirty = false
         SessionStore.queue.save("agent turn log", AgentTurnLogStore.content(agentTurns, to: AgentTurnLogStore.url()))
     }
@@ -32,7 +33,7 @@ extension AppController {
     func clearAgentTurns() {
         agentTurns.removeAll()
         agentTurnsDirty = true
-        scheduleSave()
+        saveAgentTurnsIfNeeded(force: true)
         NotificationCenter.default.post(name: .agentTurnsChanged, object: self)
     }
 
@@ -84,7 +85,8 @@ extension AppController {
         for id in agentTurnTracker.openPaneIDs where pane(id: id).map({ $0.isClosing }) ?? true {
             logAgentTurn(agentTurnTracker.close(paneID: id, at: now))
         }
-        if agentTurnTracker.openPaneIDs.isEmpty {
+        saveAgentTurnsIfNeeded()
+        if agentTurnTracker.openPaneIDs.isEmpty, !agentTurnsDirty || Self.agentTurnsSaveBlocked {
             agentTurnTimer?.invalidate()
             agentTurnTimer = nil
         }

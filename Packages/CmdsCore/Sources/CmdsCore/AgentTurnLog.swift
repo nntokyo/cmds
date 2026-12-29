@@ -104,6 +104,24 @@ public struct AgentTurnLog: Codable, Equatable, Sendable {
     }
 }
 
+/// When the turn log may be written again (#1279). The file holds up to 2,000 turns and is written whole, so with many
+/// agents at work a write after every turn is most of what cmds writes to the disk.
+public struct AgentTurnLogSpacing: Equatable, Sendable {
+    /// At most one write in this time: what a crash can lose of the log.
+    public static let interval: TimeInterval = 5 * 60
+    private var last: Date?
+
+    public init() {}
+
+    /// Whether to write now, noted as done if so. `force`: cmds quits, or the person cleared the list.
+    public mutating func take(at now: Date, force: Bool = false) -> Bool {
+        // A clock set back must not hold the log until it has caught up.
+        if !force, let last, now >= last, now.timeIntervalSince(last) < Self.interval { return false }
+        last = now
+        return true
+    }
+}
+
 /// Follows each pane's current turn from the hooks and status-line reports: a turn starts at the prompt
 /// (`UserPromptSubmit`), its cost is the session total's growth since then, and it is logged when the next prompt
 /// starts, the agent exits, the pane closes, or a while after the agent finished (the status line reports the last

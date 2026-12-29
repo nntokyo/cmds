@@ -27,6 +27,22 @@ final class AgentTurnLogTests: XCTestCase {
         XCTAssertEqual(turn?.model, "Opus")
     }
 
+    func testTheLogIsWrittenAtMostEveryFiveMinutes() {
+        var spacing = AgentTurnLogSpacing()
+        XCTAssertTrue(spacing.take(at: t0))
+        XCTAssertFalse(spacing.take(at: t0 + 1))
+        XCTAssertFalse(spacing.take(at: t0 + 299))
+        XCTAssertTrue(spacing.take(at: t0 + 300))
+        XCTAssertFalse(spacing.take(at: t0 + 301), "counted from the last write, not from the first")
+        // Quitting and clearing write at once, and count as a write.
+        XCTAssertTrue(spacing.take(at: t0 + 302, force: true))
+        XCTAssertFalse(spacing.take(at: t0 + 600))
+        XCTAssertTrue(spacing.take(at: t0 + 602))
+        // The clock was set back: no long wait.
+        XCTAssertTrue(spacing.take(at: t0 - 3600))
+        XCTAssertFalse(spacing.take(at: t0 - 3599))
+    }
+
     func testFinishedTurnIsLoggedAfterItSettles() {
         var tracker = AgentTurnTracker()
         _ = tracker.begin(paneID: "p", at: t0, usage: usage(cost: 2), agent: .claude, context: context)

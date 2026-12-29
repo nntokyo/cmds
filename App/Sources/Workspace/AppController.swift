@@ -173,6 +173,7 @@ final class AppController {
     /// Agent turns with their cost (AppController+AgentTurns, #1096), from `agent-turns.json`; written with the session.
     var agentTurns = AppController.loadAgentTurns()
     var agentTurnsDirty = false
+    var agentTurnLogSpacing = AgentTurnLogSpacing()
     var agentTurnTracker = AgentTurnTracker()
     var agentTurnTimer: Timer?
     /// `TagHandover` records (saved in `session.json`, #919).
@@ -1301,6 +1302,7 @@ final class AppController {
 
     func saveSessionBeforeQuit() {
         saveSession()
+        saveAgentTurnsIfNeeded(force: true)
         PerfProbe.measure("session.finish") { SessionStore.finish() }
     }
 
