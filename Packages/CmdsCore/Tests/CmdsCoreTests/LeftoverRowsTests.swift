@@ -27,20 +27,6 @@ final class LeftoverRowsTests: XCTestCase {
         XCTAssertEqual(rows.rows.map(\.ended), [false, false])
     }
 
-    func testAProcessWhoseWorkspaceIsOpenAgainHasNotEnded() {
-        var rows = LeftoverRows([process(1, 300), process(2, 200)])
-        rows.update([process(2, 200)], scan: 2, now: 2) { pid, started in pid == 1 && started == 1 }
-        XCTAssertEqual(rows.rows.map(\.ended), [false, false])
-        XCTAssertEqual(rows.rows.map(\.inUse), [true, false])
-        XCTAssertEqual(rows.rows.map(\.canStop), [false, true], "a program in use is not stopped from this list")
-        XCTAssertTrue(rows.leavesOut(of: 2), "its row stands for no leftover")
-        rows.update([process(2, 200)], scan: 3, now: 4)
-        XCTAssertEqual(rows.rows.map(\.ended), [true, false])
-        XCTAssertEqual(rows.rows.map(\.inUse), [false, false])
-        rows.update([process(1, 300), process(2, 200)], scan: 4, now: 6) { _, _ in true }
-        XCTAssertEqual(rows.rows.map(\.canStop), [true, true])
-    }
-
     func testAPidGivenAgainIsAnotherProcess() {
         var rows = LeftoverRows([process(1, 300, started: 1)])
         rows.update([process(1, 500, started: 2)], scan: 2, now: 2)

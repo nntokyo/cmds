@@ -1260,7 +1260,7 @@ Several agents, dev servers and builds at once can run a 16 GB Mac short of memo
   *leftover*: `cmds top --leftover` lists them, and the sidebar footer shows "N leftover processes · X GB"; click it for
   the list with a **Stop** button each (SIGTERM; **Force Stop** sends SIGKILL if one keeps running, a few seconds later).
   While the list is open its rows keep their places: a process that ended is marked **Ended**,
-  one whose workspace is open again **In Use** (it cannot be stopped here), and new ones are shown when you open the list again. `cmds kill PID`
+  and new ones are shown when you open it again. `cmds kill PID`
   (`--force` for SIGKILL) does the same from the command line. Both stop only processes cmds lists (checked by pid and
   start time in the app), never other processes, pid 1 or cmds itself. Processes left from before cmds started (after
   a crash, a quit or an update) count as leftovers too when macOS shows their environment (node, python and other

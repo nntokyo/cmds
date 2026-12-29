@@ -16,8 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Leftover Processes: when a workspace came back while the list was open, its running process was marked Ended. It is marked **In Use**
-  now, and still cannot be stopped from the list (#1155).
+- Leftover Processes: after the last pane of a workspace was moved to another one, its programs were listed as leftovers, with a Stop
+  button, until the next scan a few seconds later (#1155).
 
 ## [0.180.1] - 2026-12-30
 Mac only; no iPhone/iPad release.

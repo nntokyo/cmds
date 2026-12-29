@@ -37,9 +37,9 @@ public struct ScannedProcess: Equatable, Sendable {
     ///   older one carries the ids of an earlier run (ids repeat across launches).
     public func isLeftover(livePanes: Set<String>, liveWorkspaces: Set<String>, appStarted: UInt64) -> Bool {
         if startMicroseconds < appStarted { return true }
-        guard liveWorkspaces.contains(workspace) else { return true }
-        if let pane, !livePanes.contains(pane) { return true }
-        return false
+        // A pane keeps its id when it moves; until the next scan its processes still name the workspace it left, which may be closed.
+        if let pane { return !livePanes.contains(pane) }
+        return !liveWorkspaces.contains(workspace)
     }
 }
 

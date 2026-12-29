@@ -12155,17 +12155,6 @@
         }
       }
     },
-    "In Use": {
-      "comment": "a process that was left over; its pane or workspace is open again",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用中"
-          }
-        }
-      }
-    },
     "In any GitHub repository, the agent turns each request into an issue (or a comment on the open one), keeps its status and dates on the linked GitHub Project and closes it when done, with your gh sign-in. Public repositories: it asks you first.": {
       "comment": "Settings › Skills (#545)",
       "localizations": {
