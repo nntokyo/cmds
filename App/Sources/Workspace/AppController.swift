@@ -79,8 +79,13 @@ final class AppController {
     private(set) var systemSample: SystemSample?
     /// Processes started from our terminals, from the latest scan (`system.processes`, AppController+Processes, #193).
     private(set) var scannedProcesses: [ScannedProcess] = [] {
-        didSet { sidebarProcessLists = [:] }
+        didSet {
+            sidebarProcessLists = [:]
+            processScans += 1
+        }
     }
+    /// How many scans came in: tells a new one from the same one shown again.
+    private(set) var processScans = 0
     /// The sidebar's process lists (leftovers, each row's heaviest), made once per scan and state change rather than
     /// for every row and footer refresh (#1170). Emptied when the scan or the panes change (`emitNow`).
     var sidebarProcessLists: [ProcessListRequest: ProcessList] = [:]

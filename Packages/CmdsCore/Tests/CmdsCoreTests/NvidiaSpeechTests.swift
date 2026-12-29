@@ -15,6 +15,22 @@ final class NvidiaSpeechTests: XCTestCase {
         XCTAssertEqual(NvidiaSpeech.displayName(ofVoice: "Magpie-Multilingual.EN-US.Aria.Calm"), "Aria (Calm)")
     }
 
+    /// #1413: a saved key alone causes no connection.
+    func testVoicesAreListedOnlyForAnNvidiaVoiceOrAnOpenedList() {
+        let nvidia = "nvidia:Magpie-Multilingual.JA-JP.Ray"
+        func may(_ chosen: String?, opened: Bool = false, key: NvidiaSpeech.KeyRead = .found, asked: Bool = false) -> Bool {
+            NvidiaSpeech.mayListVoices(chosen: chosen, listOpened: opened, key: key, asked: asked)
+        }
+        XCTAssertFalse(may(nil))
+        XCTAssertFalse(may("com.apple.voice.compact.ja-JP.Kyoko"))
+        XCTAssertTrue(may(nvidia))
+        XCTAssertTrue(may(nil, opened: true))
+        for key in [NvidiaSpeech.KeyRead.missing, .needsPermission] {
+            XCTAssertFalse(may(nvidia, opened: true, key: key))
+        }
+        XCTAssertFalse(may(nvidia, opened: true, asked: true))
+    }
+
     func testRequestEncoding() {
         let request = NvidiaSpeech.synthesizeRequest(text: "こんにちは", language: "ja-JP", voice: "V")
         let fields = Protobuf.fields(request)

@@ -272,6 +272,22 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(T.step(phase: .waiting, observation: resume, elapsed: 0), .hold(.otherInput))
     }
 
+    /// A schedule run that waits for the same agent does not hide that the agent works (#1402); still nothing is typed.
+    func testAWorkingAgentIsTheReasonAlsoWithAScheduleRun() {
+        for work in [{ $0.activity = .busy }, { $0.workingOnScreen = true }, { $0.subagentRunning = true }] as [(inout ScheduleRunTiming.Observation) -> Void] {
+            var run = idle()
+            run.otherInputInProgress = true
+            work(&run)
+            XCTAssertEqual(T.step(phase: .waiting, observation: run, elapsed: 0), .hold(.busy))
+            // A switch or a resume stays the reason: it goes first once the agent is done.
+            for flag in [\ScheduleRunTiming.Observation.accountSwitchInProgress, \.resumeQueued] {
+                var other = run
+                other[keyPath: flag] = true
+                XCTAssertEqual(T.step(phase: .waiting, observation: other, elapsed: 0), .hold(.otherInput))
+            }
+        }
+    }
+
     func testHoldsWhileThePanesAccountIsLimited() {
         var limited = idle()
         limited.paneAccountLimited = true

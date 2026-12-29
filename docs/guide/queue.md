@@ -60,7 +60,7 @@ once, until text has gone in again or nothing has waited so for 12 hours.
 Reasons: the agent is working; it asks for input or permission; it shows a numbered choice (a permission prompt or a
 question); its input box is not on screen (a dialog, or a screen cmds cannot read); a person is typing (a key in the last 10 seconds, or Japanese still being composed), or its input box holds typed text; no
 agent runs in the pane (a shell is never typed into: start the agent, the instruction then goes in); another program
-runs in the pane; `ssh` was started in the pane after the instruction was kept (it waits until `ssh` ends); a schedule run, account switch or resume is using the pane; the pane's agent account is at its limit
+runs in the pane; `ssh` was started in the pane after the instruction was kept (it waits until `ssh` ends); a schedule run, account switch or resume is using the pane (while the agent works, a schedule run is not named: the reason is then that the agent is working); the pane's agent account is at its limit
 (it waits for a switch or the reset; [accounts](ai-agents.md#when-an-account-hits-its-limit)); the pane is not open.
 A Codex pane counts as at its limit while one of Codex's usage windows is used up and has not reset, or after Codex
 refused a turn at its usage limit, by the newest figures Codex wrote (without a reset time: for 2 hours, then one

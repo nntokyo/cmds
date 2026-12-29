@@ -4,7 +4,7 @@ import Foundation
 /// assistant's voice, when the user chose an NVIDIA voice and gave an API key. The service is gRPC on
 /// `grpc.nvcf.nvidia.com` (NVIDIA Cloud Functions: the model is picked by the `function-id` header); a unary call is a
 /// plain HTTP/2 POST, so this file only encodes and decodes the few protobuf messages and gRPC frames it needs
-/// (`riva_tts.proto`, MIT): no gRPC library. Only the answer's text is sent, never audio from the microphone.
+/// (`riva_tts.proto`, MIT): no gRPC library. Only the text to be spoken is sent, never audio from the microphone.
 public enum NvidiaSpeech {
     public static let host = "grpc.nvcf.nvidia.com"
 
@@ -31,6 +31,13 @@ public enum NvidiaSpeech {
     /// Whether a read that may ask ended with the user's no (#1135): `errSecAuthFailed` (Deny) or `errSecUserCanceled`.
     /// `errSecInteractionNotAllowed` is not one: dialogs were off for a moment (another quiet read), so it may ask later.
     public static func isRefusal(status: Int32) -> Bool { status == -25293 || status == -128 }
+
+    /// Whether Settings may ask the service for its voices (#1413): only while one of NVIDIA's voices is chosen or the
+    /// person opens the Voice list. A saved key alone causes no connection. Never without a key cmds can read, nor again
+    /// for the same key (`asked`).
+    public static func mayListVoices(chosen setting: String?, listOpened: Bool, key: KeyRead, asked: Bool) -> Bool {
+        key == .found && !asked && (listOpened || voiceName(fromSetting: setting) != nil)
+    }
 
     /// What saving a key did (#1135), for Settings' note.
     public enum SaveResult: Equatable, Sendable {

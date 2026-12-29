@@ -294,7 +294,7 @@ public enum PaneQueueHold: String, Codable, Sendable {
     case otherProgram
     /// `ssh` came to the front after the instruction was kept (#1305): it goes in only once ssh ends here.
     case remoteProgram
-    /// A schedule run uses the pane, an account switch is in progress or a resume is queued.
+    /// A schedule run uses the pane while its agent does not work, an account switch is in progress or a resume is queued.
     case otherInput
     /// The pane's Claude account (or Codex account, #919) is at its limit and no switch is moving it: the agent could
     /// not answer (#858).
@@ -450,8 +450,10 @@ public enum PaneQueueTiming {
             return o.foreground == .shell && !o.agentOnTerminal ? .agentNotRunning : .otherProgram
         }
         guard o.agent.map(typesInto) ?? false else { return .otherProgram }
-        if o.otherInputInProgress || o.accountSwitchInProgress || o.resumeQueued { return .otherInput }
+        if o.accountSwitchInProgress || o.resumeQueued { return .otherInput }
+        // Before a schedule run: that one waits for the agent too, or the agent works on what it sent (#1402).
         if o.activity == .busy || o.workingOnScreen || o.subagentRunning { return .busy }
+        if o.otherInputInProgress { return .otherInput }
         // The screen first: it is what a person sees, and what tells a misreading apart (#818).
         if o.choiceOnScreen { return .choiceOnScreen }
         if o.inputBoxMissing { return .noInputBox }
