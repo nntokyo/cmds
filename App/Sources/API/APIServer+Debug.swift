@@ -1048,14 +1048,15 @@ extension APIServer {
                 AppSettings.shared.windowAppearance = look  // the instance's own setting, as Settings › General sets it
             }
             // `frame`: with the title bar and its buttons. `pages`: web pages too, each from its own snapshot (#1410).
-            let whole = try params.bool("frame") == true ? view.superview ?? view : view, pages = try params.bool("pages") ?? false, under = hex
-            Task { @MainActor in
+            let whole = try params.bool("frame") == true ? view.superview ?? view : view
+            let pages = try params.bool("pages") ?? false
+            Task { @MainActor [hex] in
                 await respond(id, to: connection) {
-                    let (png, pixels) = try await OffscreenSnapshot.window(whole, background: under, pages: pages)
+                    let (png, points, pixels) = try await OffscreenSnapshot.window(whole, background: hex, pages: pages)
                     try png.write(to: URL(fileURLWithPath: path))
                     let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
                     return .object([
-                        "width": .number(Double(whole.bounds.width)), "height": .number(Double(whole.bounds.height)),
+                        "width": .number(Double(points.width)), "height": .number(Double(points.height)),
                         "pixels_wide": .number(Double(pixels.width)), "pixels_high": .number(Double(pixels.height)),
                         "app_dark": .bool(dark),
                     ])

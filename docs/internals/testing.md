@@ -100,7 +100,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   (points), `{pixels_wide, pixels_high}` (the PNG) and `app_dark` (the app's own appearance). `look` (`light`, `dark`,
   `system`) chooses that in Settings › General (#1106); the window follows a moment later, so its picture takes a second
   call. `frame: true` adds the title bar with its buttons, `pages: true` the web pages, each from its own snapshot and over
-  anything that lies on it (#1410). Terminals are in the picture when the instance was started with
+  anything that lies on it (#1410); a page that gives none makes the whole call fail, and the wait for it has no limit. Terminals are in the picture when the instance was started with
   `CMDS_TERMINAL_ENGINE=cmds` and `CMDS_TERMINAL_MEASURE=1`; their letters are then drawn by cmds' own engine, not by
   Ghostty. Check the whole window
   in both appearances with two instances: one started with `--args -NSRequiresAquaSystemAppearance YES` (the app in
