@@ -659,7 +659,7 @@ still open. The prompt itself is never kept: turns are named by pane and time.
 
 The last 2,000 turns are kept in `agent-turns.json` in the support folder (only this Mac; it is not synced). cmds writes
 the file at most every five minutes and when it quits; if it ends any other way, the turns since the last write are lost.
-**Clear…** empties it.
+**Clear…** empties it at once.
 
 ## Checkpoints
 
