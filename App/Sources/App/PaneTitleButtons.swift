@@ -293,7 +293,7 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
             let width = stack.fittingSize.width
             if view.frame.width != width { view.frame.size.width = width }
         }
-        onRefresh?()
+        if debugWidth == nil { onRefresh?() }
     }
 
     private func apply(_ state: (item: NSMenuItem, enabled: Bool)?, command: Command, to button: NSButton) {

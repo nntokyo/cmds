@@ -41,7 +41,8 @@ final class TitleBarTextTests: XCTestCase {
     }
 
     func testTheTitleKeepsAThirdOfTheWindow() {
-        // The narrowest window with a wide sidebar: a long title is not pushed out by buttons that fit.
+        // The narrowest window with a wide sidebar: a long title is not pushed out by buttons that fit. The formula only: the
+        // buttons that are always there may need more than this and leave the title less.
         let room = TitleBarRoom(window: 640, start: 356, margin: 16)
         XCTAssertEqual(room.forButtons(title: 900), 640 - 356 - 640.0 / 3 - 16, accuracy: 0.001)
         XCTAssertEqual(room.forTitle(buttons: room.forButtons(title: 900)), 640.0 / 3, accuracy: 0.001)
