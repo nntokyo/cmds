@@ -7,17 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.180.2] - 2026-12-30
+Mac only; no iPhone/iPad release.
+
 ### Changed
 
-- Window › Agent Turns: its file is written at most every five minutes and when cmds quits, not after every turn (#1279). It holds up
-  to 2,000 turns and is written whole, which was most of what cmds wrote to the disk with many agents at work.
-- The record of stalls (`hangs/hangs.log`) names the request about a pane that held cmds up, such as `api.pane.read_text`, not only
-  `api.pane` (#1155).
+- Window › Agent Turns: its file is written at most every five minutes, when cmds quits and when you clear the list, not after every
+  turn (#1279). It holds up to 2,000 turns and is written whole, which was most of what cmds wrote to the disk with many agents at
+  work. If cmds ends unexpectedly, about the last five minutes of turns can be missing from it.
+- The record of stalls (`hangs/hangs.log`) now gives the full name of a pane request that held cmds up, such as `api.pane.read_text`,
+  instead of only `api.pane` (#1155).
 
 ### Fixed
 
 - Leftover Processes: after the last pane of a workspace was moved to another one, its programs were listed as leftovers, with a Stop
-  button, until the next scan a few seconds later (#1155).
+  button, although they were in use, until the next scan a few seconds later (#1155).
 
 ## [0.180.1] - 2026-12-30
 Mac only; no iPhone/iPad release.
