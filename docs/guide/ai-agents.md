@@ -288,6 +288,7 @@ propose schedules:
 | `open_file` | Show a file (image, PDF, Markdown, diff, …) in a preview pane; given a folder, a files pane with its [folder tree](files.md#folder-tree) instead (files clicked in it show in the preview pane; the next folder reuses the pane) |
 | `device_list` / `device_boot` / `device_shutdown` / `device_install` / `device_launch` / `device_terminate` / `device_open_url` / `device_screenshot` / `device_record` / `device_logs` / `device_ui` / `device_tap` / `device_swipe` / `device_type` / `device_key` | [Simulators and emulators](devices.md): list, start and stop iOS simulators and Android emulators (never physical phones; memory checked), install and start apps, open URLs, see the screen, record it for up to 3 minutes, read the log; on Android, list the screen's elements and tap, swipe, type and press keys |
 | `local_llm` / `local_llm_chat` | [Local models](local-models.md) (Ollama): the server's models, installed and in memory, and freeing one's memory; one question to a model, its whole reply with tokens and speed. The prompt goes only to the model server, on this Mac or the computer `OLLAMA_HOST` names (cloud models are refused) |
+| `ask_on_device` | Apple's on-device model answers a question about a text file, or gives its gist, so the file does not fill the agent's context. Only on Macs where macOS' `fm` can be used; see [Apple's on-device model](local-models.md#apples-on-device-model) |
 | `video_info` / `video_frames` / `video_edit` / `video_status` | [Video editing](video.md): a file's length, size and codecs; a contact sheet of its frames for the agent to look at; render an edit (cut, join, text, subtitles, size, format, sound, silence cuts, music) and show the result; a render's progress or `cancel` |
 | `terminal_split` | Open a terminal pane split off the agent's terminal (`direction` `right` / `down`, `cwd`), without taking the focus, and type `command` into its shell (a dev server, a watcher); the pane stays when the command exits. Returns the pane id |
 | `terminal_read` | The visible screen of a terminal pane opened from the agent's terminal, or its last `lines` lines including scrollback (at most 2000) |
@@ -326,7 +327,7 @@ terminal (`CMDS_PANE_ID` not set) the server offers no tools, so registering it 
 
 The server answers one call at a time. A call the agent's client cancels (when you interrupt the agent, or the client
 stops waiting) gets no answer; `local_llm_chat` stops its model at once, and the other tools end at their own time
-limit. When the client goes away, a running `local_llm_chat` stops too.
+limit. When the client goes away, a running `local_llm_chat` stops too. `ask_on_device` stops in the same two cases.
 
 cmds registers it by itself: when it starts, when you add a Claude account, and when Claude Code reports a config
 folder in a pane (at most once a minute, so an account you sign in to while cmds runs is covered), it adds `cmds mcp`
