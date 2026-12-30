@@ -546,8 +546,15 @@ private final class LimitSegment: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The label's text width now.
-    var labelTextWidth: CGFloat { label.intrinsicContentSize.width.rounded(.up) }
+    /// The label's text width now. Measured again only for another text (#1155): the footer asks at every reading and agent report.
+    var labelTextWidth: CGFloat {
+        if let measuredWidth { return measuredWidth }
+        let width = label.intrinsicContentSize.width.rounded(.up)
+        measuredWidth = width
+        return width
+    }
+
+    private var measuredWidth: CGFloat?
 
     var labelWidth: CGFloat {
         get { labelWidthConstraint.constant }
@@ -558,7 +565,10 @@ private final class LimitSegment: NSView {
     }
 
     func set(label text: String, value newValue: String, fraction: Double, level newLevel: UsageLevel) {
-        if label.stringValue != text { label.stringValue = text }
+        if label.stringValue != text {
+            label.stringValue = text
+            measuredWidth = nil
+        }
         if value.stringValue != newValue { value.stringValue = newValue }
         let color = newLevel.color
         if level != newLevel {
