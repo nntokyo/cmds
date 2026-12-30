@@ -94,7 +94,7 @@ extension BrowserPane {
         breakpointLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         breakpointLabel.textColor = .secondaryLabelColor
         breakpointLabel.lineBreakMode = .byTruncatingTail
-        breakpointLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        breakpointLabel.setContentCompressionResistancePriority(.init(240), for: .horizontal)
         breakpointLabel.setContentHuggingPriority(.required, for: .horizontal)
         deviceButton.target = self
         deviceButton.action = #selector(deviceButtonClicked(_:))
@@ -336,6 +336,8 @@ extension BrowserPane {
             // Login profiles (BrowserPane+Profile.swift): the toolbar button and its menu.
             "profile": profile.map { .string($0) } ?? .null,
             "profileButton": .string(profileButton.title),
+            "profileNameShown": .bool(profileButton.imagePosition == .imageLeading),
+            "profileLabel": .string(profileButton.accessibilityLabel() ?? ""),
             "profileButtonFrame": .array({ let f = convert(profileButton.frame, from: profileButton.superview)
                 return [f.minX, f.minY, f.width, f.height].map { .number(Double($0)) } }()),
             "profileToolTip": .string(profileButton.toolTip ?? ""),

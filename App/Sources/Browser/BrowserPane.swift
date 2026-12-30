@@ -751,16 +751,24 @@ final class BrowserPane: NSView {
         profileButton.target = self
         profileButton.action = #selector(profileButtonClicked(_:))
         updateProfileButton()
-        let toolbar = NSStackView(views: [backButton, forwardButton, reloadButton, watchButton, profileButton, notSecureIcon,
-                                          addressField, passwordButton, breakpointLabel,
-                                          deviceButton, pointButton, developerButton])
+        let toolbar = BrowserToolbar(views: [backButton, forwardButton, reloadButton, watchButton, profileButton, notSecureIcon,
+                                             addressField, passwordButton, breakpointLabel,
+                                             deviceButton, pointButton, developerButton])
         toolbar.orientation = .horizontal
         toolbar.spacing = 6
         toolbar.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
         toolbar.translatesAutoresizingMaskIntoConstraints = false
-        // A narrow pane drops the indicator before squeezing the address field.
-        toolbar.setVisibilityPriority(.detachOnlyIfNecessary, for: breakpointLabel)
+        toolbar.addressField = addressField
+        toolbar.indicator = breakpointLabel
+        toolbar.profileButton = profileButton
         profileButton.widthAnchor.constraint(lessThanOrEqualToConstant: 140).isActive = true
+        // When the room gets short the indicator gives way first (240), then the profile's name (250) down to its icon, then
+        // the address (260), the buttons (750) last.
+        let addressWidth = addressField.widthAnchor.constraint(greaterThanOrEqualToConstant: BrowserToolbarRoom.minAddressWidth)
+        addressWidth.priority = .init(260)
+        let profileIcon = profileButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 24)  // less shrinks the icon
+        profileIcon.priority = .defaultHigh
+        NSLayoutConstraint.activate([addressWidth, profileIcon])
         buildDeviceControls()
         viewportHost.translatesAutoresizingMaskIntoConstraints = false
         viewportHost.addSubview(webView)

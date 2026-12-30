@@ -155,4 +155,27 @@ final class BrowserDeviceTests: XCTestCase {
         XCTAssertEqual(Breakpoints.label(width: 1920, thresholds: thresholds), "≥1280")
         XCTAssertNil(Breakpoints.label(width: 800, thresholds: []))
     }
+
+    /// A narrow pane drops the width indicator before it squeezes the address field (#1428).
+    func testToolbarRoom() {
+        XCTAssertTrue(BrowserToolbarRoom.showsIndicator(room: 420, indicator: 83, shown: false), "a wide pane shows both")
+        XCTAssertTrue(BrowserToolbarRoom.showsIndicator(room: 223, indicator: 83, shown: true), "just enough for the field")
+        XCTAssertFalse(BrowserToolbarRoom.showsIndicator(room: 222, indicator: 83, shown: true), "the field would be squeezed")
+        XCTAssertFalse(BrowserToolbarRoom.showsIndicator(room: 223, indicator: 160, shown: true), "a longer indicator goes earlier")
+        XCTAssertFalse(BrowserToolbarRoom.showsIndicator(room: 0, indicator: 83, shown: true), "narrower than the buttons")
+    }
+
+    /// Rounding of a point or so must not turn the indicator on and off at every layout.
+    func testToolbarIndicatorComesBackWithRoomToSpare() {
+        XCTAssertFalse(BrowserToolbarRoom.showsIndicator(room: 226, indicator: 83, shown: false))
+        XCTAssertTrue(BrowserToolbarRoom.showsIndicator(room: 227, indicator: 83, shown: false))
+    }
+
+    /// A profile's button shows its icon alone before only a scrap of the name is left.
+    func testToolbarProfileName() {
+        XCTAssertTrue(BrowserToolbarRoom.showsProfileName(room: 200, shown: true))
+        XCTAssertFalse(BrowserToolbarRoom.showsProfileName(room: 199, shown: true))
+        XCTAssertFalse(BrowserToolbarRoom.showsProfileName(room: 203, shown: false), "it comes back with room to spare")
+        XCTAssertTrue(BrowserToolbarRoom.showsProfileName(room: 204, shown: false))
+    }
 }
