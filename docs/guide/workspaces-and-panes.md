@@ -1225,9 +1225,9 @@ menu bar** turns the item off. For the icon: **Number of agents working** (the b
 memory runs short**, **Animate while agents work** (the arc turns only while the menu is
 open; with this off, or System Settings › Accessibility › Display › Reduce motion on, it stands still there too, and the
 assistant's dot does not pulse; nothing moves while the displays sleep, the screen is locked, the screen saver runs or
-another user is in front). For the menu: **CPU and memory**, **AI limits (Claude Code, Codex)**, **Workspaces with
-agents**, **Reply from the menu bar** (off: choosing a workspace brings cmds forward on it, as ⌥ does). All are on by
-default; the orange badge always shows. Isolated test instances (`CMDS_SUPPORT_DIR`) leave the
+another user is in front). For the menu: **CPU and memory**, **AI limits (Claude Code, Codex)**, **Context of each
+agent (ctx)**, **Workspaces with agents**, **Reply from the menu bar** (off: choosing a workspace brings cmds forward on
+it, as ⌥ does). All are on by default; the orange badge always shows. Isolated test instances (`CMDS_SUPPORT_DIR`) leave the
 item off unless their own setting turns it on.
 
 ### Widget
