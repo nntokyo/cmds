@@ -12,8 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `cmds run -- COMMAND`: runs a build, test or other command that prints a lot, keeps the whole output in a file and prints only the
   status, the failing lines and the last lines, so that it does not fill an agent's context (#1434).
 - Agents can ask Apple's on-device model about a long document or log with the MCP tool `ask_on_device`: the file is read on the Mac
-  and only the short answer enters the agent's context. Offered only on Macs where macOS' `fm` command can be used (macOS 27, Apple
-  Intelligence on, `fm`'s terms agreed to). Nothing is sent to a server.
+  and only the short answer enters the agent's context. Offered only on Macs where the model answers (macOS 26.4, Apple
+  Intelligence on). Nothing is sent to a server.
 
 ### Changed
 

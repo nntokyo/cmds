@@ -330,6 +330,9 @@ targets:
       - Packages/CmdsCore/Sources/cmds-cli
     dependencies:
       - package: CmdsCore
+      # ask_on_device (macOS 26.4+): weakly linked, FoundationModels does not exist before macOS 26.
+      - sdk: FoundationModels.framework
+        weak: true
     # Merged into the generated Info.plist: the CLI bundled in a Debug build talks to that build's socket in
     # ~/Library/Application Support/cmds-dev by default (#247).
     info:

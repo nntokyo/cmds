@@ -2,14 +2,13 @@ import CmdsCore
 import XCTest
 @testable import cmds_cli
 
-/// `ask_on_device` with `fm` replaced by a stub.
-final class AppleModelToolTests: XCTestCase {
+/// `ask_on_device` with the model replaced by a stub.
+final class OnDeviceToolTests: XCTestCase {
     private var folder = ""
     private var ready = true
     private var tokens = 100
     private var prompts: [String] = []
-    private var arguments: [[String]] = []
-    private var answer: (String) throws -> IssueTool.Output = { _ in .init(status: 0, out: "an answer\n", err: "") }
+    private var answer: (String) async throws -> String = { _ in "an answer\n" }
 
     override func setUpWithError() throws {
         folder = NSTemporaryDirectory() + "apple-model-\(UUID().uuidString)"
@@ -18,29 +17,26 @@ final class AppleModelToolTests: XCTestCase {
 
     override func tearDownWithError() throws { try FileManager.default.removeItem(atPath: folder) }
 
-    private func server(inside: Bool = true, fm: Bool = true) -> MCPServer {
-        let run: MCPServer.AppleModelRun = { [unowned self] arguments, input, _, _ in
-            switch arguments[0] {
-            case "license": return .init(status: 0, out: "Agreed to license FM1", err: "")
-            case "models": return .init(status: 1, out: ready ? "  ✓ system (AFM 3 Core)\n  ✗ pcc" : "  ✗ system (off)", err: "")
-            case "count-tokens": return .init(status: 0, out: "\(tokens)\n", err: "")
-            default:
-                self.arguments.append(arguments)
-                prompts.append(input ?? "")
-                return try answer(input ?? "")
-            }
-        }
+    private func server(inside: Bool = true, model: Bool = true) -> MCPServer {
+        // The server asks one question at a time and waits for it.
+        nonisolated(unsafe) let test = self
+        let access = OnDeviceModelAccess(isReady: { test.ready }, countTokens: { _ in test.tokens }, answer: { _, prompt in
+            test.prompts.append(prompt)
+            return try await test.answer(prompt)
+        })
         return MCPServer(environment: inside ? ["CMDS_PANE_ID": "p1"] : [:],
-                         call: { _, _, _ in throw CLIError.failure("no app") }, directory: folder, appleModel: fm ? run : nil)
+                         call: { _, _, _ in throw CLIError.failure("no app") }, directory: folder, onDeviceModel: model ? access : nil)
     }
 
     private func write(_ text: String, _ name: String = "a.txt") throws {
         try text.write(toFile: folder + "/" + name, atomically: true, encoding: .utf8)
     }
 
-    private func ask(_ json: String) -> (text: String, failed: Bool) {
+    private func ask(_ json: String, limit: TimeInterval = 60) -> (text: String, failed: Bool) {
         let line = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask_on_device","arguments":\#(json)}}"#
-        let result = server().handle(line: line)?["result"]
+        let server = server()
+        server.onDeviceTimeout = limit
+        let result = server.handle(line: line)?["result"]
         return (result?["content"]?.arrayValue?.first?["text"]?.stringValue ?? "", result?["isError"]?.boolValue == true)
     }
 
@@ -53,7 +49,7 @@ final class AppleModelToolTests: XCTestCase {
 
     func testOfferedOnlyWhereTheModelAnswers() {
         XCTAssertTrue(offers(server()) == (true, true))
-        XCTAssertTrue(offers(server(fm: false)) == (false, false))
+        XCTAssertTrue(offers(server(model: false)) == (false, false))
         XCTAssertTrue(offers(server(inside: false)) == (false, false))
         ready = false
         XCTAssertTrue(offers(server()) == (false, false))
@@ -65,7 +61,6 @@ final class AppleModelToolTests: XCTestCase {
         XCTAssertFalse(reply.failed, reply.text)
         XCTAssertTrue(reply.text.hasPrefix("an answer\n"), reply.text)
         XCTAssertEqual(prompts, ["<text>\ntwo\nthree\n</text>\n\nRequest: gist?"])
-        XCTAssertTrue(arguments[0].contains("system"))
     }
 
     func testALongTextIsReadInPieces() throws {
@@ -74,19 +69,21 @@ final class AppleModelToolTests: XCTestCase {
         let reply = ask(#"{"path":"a.txt","request":"gist?"}"#)
         XCTAssertEqual(prompts.count, 3)
         XCTAssertTrue(reply.text.contains("-90: an answer"), reply.text)
-        tokens = AppleModelCLI.maxTokens + 1
+        tokens = OnDeviceModel.maxTokens + 1
         XCTAssertTrue(ask(#"{"path":"a.txt","request":"gist?"}"#).failed)
         XCTAssertEqual(prompts.count, 3)
     }
 
     func testAPieceThatIsTooLongIsHalvedAFewTimesOnly() throws {
         try write((1...64).map { "line \($0)" }.joined(separator: "\n"))
-        let tooLong = IssueTool.Output(status: 1, out: "", err: "Error: The session's transcript exceeded the model's context size.")
-        answer = { $0.contains("line 1\n") && $0.contains("line 64\n") ? tooLong : .init(status: 0, out: "ok", err: "") }
+        answer = {
+            if $0.contains("line 1\n"), $0.contains("line 64\n") { throw OnDeviceModelAccess.TooLong() }
+            return "ok"
+        }
         XCTAssertFalse(ask(#"{"path":"a.txt","request":"gist?"}"#).failed)
         XCTAssertEqual(prompts.count, 3)
         prompts = []
-        answer = { _ in tooLong }
+        answer = { _ in throw OnDeviceModelAccess.TooLong() }
         XCTAssertTrue(ask(#"{"path":"a.txt","request":"gist?"}"#).failed)
         XCTAssertLessThan(prompts.count, 15)
     }
@@ -95,10 +92,10 @@ final class AppleModelToolTests: XCTestCase {
         try write((1...90).map { "line \($0)" }.joined(separator: "\n"))
         tokens = 5_000
         answer = { [unowned self] _ in
-            if prompts.count > 1 { throw IssueTool.Failure(message: "late", timedOut: true) }
-            return .init(status: 0, out: "ok", err: "")
+            if prompts.count > 1 { try await Task.sleep(for: .seconds(30)) }
+            return "ok"
         }
-        let reply = ask(#"{"path":"a.txt","request":"gist?"}"#)
+        let reply = ask(#"{"path":"a.txt","request":"gist?"}"#, limit: 2)
         XCTAssertFalse(reply.failed)
         XCTAssertTrue(reply.text.contains("-90 were not read"), reply.text)
     }

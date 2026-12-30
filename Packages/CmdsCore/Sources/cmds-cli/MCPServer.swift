@@ -17,7 +17,7 @@ extension CLI {
         try ctx.args.expectPositionals(0...0, usage: "cmds mcp")
         let server = MCPServer(environment: ctx.environment, call: { method, params, timeout in
             try ctx.call(method, params, timeout: timeout)
-        }, appleModel: MCPServer.systemAppleModel)
+        }, onDeviceModel: .system)
         server.serve()
     }
 }
@@ -152,17 +152,19 @@ final class MCPServer {
     private var skillsFailedAt: Date?
 
     init(environment: [String: String], call: @escaping Call, issueRunner: @escaping IssueTool.Run = IssueTool.runProcess,
-         directory: String? = nil, localModels: OllamaClient? = nil, appleModel: AppleModelRun? = nil) {
+         directory: String? = nil, localModels: OllamaClient? = nil, onDeviceModel: OnDeviceModelAccess? = nil) {
         self.environment = environment
         self.call = call
         self.issueRunner = issueRunner
         self.directory = directory
         self.localModels = localModels
-        appleModelRun = appleModel
+        self.onDeviceModel = onDeviceModel
     }
 
-    /// Runs `fm` for ask_on_device; nil where there is none.
-    let appleModelRun: AppleModelRun?
+    /// Seconds of one ask_on_device call, all its pieces; less in tests.
+    var onDeviceTimeout: TimeInterval = 60
+    /// Apple's on-device model for ask_on_device; nil on a macOS without it.
+    let onDeviceModel: OnDeviceModelAccess?
 
     /// The local model server's client (tests); else one for OLLAMA_HOST, else this Mac (#1121).
     private let localModels: OllamaClient?
@@ -274,7 +276,7 @@ final class MCPServer {
             // track_issue refuses to run while Manage GitHub issues is off (#545).
             return Self.result(id: id, .object(["tools": .array(insideCmds ? offeredTools().map(\.definition) : [])]))
         case "tools/call":
-            guard let name = params["name"]?.stringValue, let tool = (Self.tools + [Self.appleModelTool]).first(where: { $0.name == name }) else {
+            guard let name = params["name"]?.stringValue, let tool = (Self.tools + [Self.onDeviceTool]).first(where: { $0.name == name }) else {
                 return Self.error(id: id, code: -32602, message: "unknown tool: \(params["name"]?.stringValue ?? "")")
             }
             return Self.result(id: id, callTool(tool, arguments: params["arguments"] ?? .object([:])))
@@ -293,7 +295,7 @@ final class MCPServer {
 
     /// The tools of this Mac: ask_on_device only where Apple's on-device model answers.
     private func offeredTools() -> [Tool] {
-        appleModelReady() ? Self.tools + [Self.appleModelTool] : Self.tools
+        onDeviceReady() ? Self.tools + [Self.onDeviceTool] : Self.tools
     }
 
     private func initialize(_ params: JSONValue) -> JSONValue {
@@ -331,7 +333,7 @@ final class MCPServer {
         """
 
     private func instructionsWithSkills() -> String {
-        let own = Self.instructions + (appleModelReady() ? "\n" + Self.appleModelInstructions : "")
+        let own = Self.instructions + (onDeviceReady() ? "\n" + Self.onDeviceInstructions : "")
         guard let skills = SkillCatalog.instructions(for: enabledSkills()) else { return own }
         return own + "\n\n" + skills
     }
@@ -482,7 +484,7 @@ final class MCPServer {
         if let content = try runBrowserTool(name, arguments) { return content }
         if let content = try runDeviceOrVideoTool(name, arguments) { return content }
         if let content = try runLocalModelTool(name, arguments) { return content }
-        if let content = try runAppleModelTool(name, arguments) { return content }
+        if let content = try runOnDeviceTool(name, arguments) { return content }
         switch name {
         case "open_file":
             let path = absolutePath(try argument(arguments, "path"))

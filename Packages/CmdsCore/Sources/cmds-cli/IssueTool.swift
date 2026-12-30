@@ -46,10 +46,9 @@ struct IssueTool {
                        timeout: executable.hasSuffix("/git") ? gitTimeout : ghTimeout)
     }
 
-    /// Runs it and waits at most `timeout`; then it is stopped (SIGTERM, then SIGKILL) and this throws. `started` gets the
-    /// running process, for a caller that may stop it earlier.
+    /// Runs it and waits at most `timeout`; then it is stopped (SIGTERM, then SIGKILL) and this throws.
     static func runProcess(_ executable: String, _ arguments: [String], _ directory: String, _ input: String?,
-                           timeout: TimeInterval, started: (Process) -> Void = { _ in }) throws -> Output {
+                           timeout: TimeInterval) throws -> Output {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -83,7 +82,6 @@ struct IssueTool {
         }
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
-        started(process)
         if process.isRunning, exited.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
             if exited.wait(timeout: .now() + 1) == .timedOut { kill(process.processIdentifier, SIGKILL) }
