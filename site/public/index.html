@@ -147,8 +147,8 @@
         <div>
           <p>ほかのアプリで作業していても、エージェントの様子が文字を読まずに分かります。</p>
           <ul class="checks">
-            <li><strong>バッジ</strong>：オレンジは対応待ち、青は作業中のワークスペースの数。青いバッジの周りのリングは、メニューを開いている間だけ回ります。利用上限が 95% を超えたりメモリが逼迫すると、アイコンに赤い点。</li>
-            <li><strong>リンググラフ</strong>：CPU・メモリと、Claude Code / Codex の 5 時間・7 日間の利用上限。リセットまでの残り時間（「あと2時間10分」）も。80% でオレンジ、95% で赤。</li>
+            <li><strong>バッジ</strong>：オレンジは対応待ち、青は作業中のワークスペースの数。青いバッジの周りのリングは、メニューを開いている間だけ回ります。利用上限が 95% 以上になるか、メモリが逼迫すると、アイコンに赤い点。</li>
+            <li><strong>リンググラフ</strong>：CPU・メモリと、Claude Code / Codex の 5 時間・7 日間の利用上限、使用率の高いエージェントのコンテキスト（ctx）。利用上限はリセットまでの残り時間（「あと2時間10分」）も。利用上限とコンテキストは 80% でオレンジ、95% で赤。</li>
             <li><strong>エージェントの活動</strong>：ワークスペースごとに状態の印と、いまの作業や質問、対応待ちになってからの時間。</li>
             <li><strong>メニューバーから返信</strong>：ワークスペースを選ぶ（⌘1〜⌘9）と、アイコンの下にパネルが開きます。ペインの最新の画面を見ながら、許可の選択肢をボタンや数字キーで選んだり、返信を入力したりでき、cmds に切り替える必要はありません。⌥ を押しながら選ぶと、そのペインに移動します。</li>
             <li><strong>ウィジェット</strong>：デスクトップや通知センターにも同じ情報を。小サイズはバッジといちばん待たせているワークスペース、中サイズは一覧とリング。クリックでそのワークスペースへ。</li>
@@ -157,9 +157,9 @@
           <p><a href="/guide/#menubar">使い方を見る →</a></p>
         </div>
         <figure>
-          <img src="/img/ja-menubar-2.webp" width="1060" height="1148" loading="lazy" class="sidebar-shot" alt="メニューバーの cmds のアイコンに、対応待ち 1（オレンジ）と作業中 2（青、周りにリング）のバッジと、上限間近を示す赤い点。開いたメニューには Mac の CPU 31%・メモリ 63%、Claude の 5 時間 96%（あと2時間10分）・7 日 82%、Codex の 5 時間 21%・7 日 47% のリンググラフと、api-server（3分前から対応待ち）、my-app と billing（作業中）、docs-site（待機）の一覧。各行に ⌘1〜⌘4、下に「メニューバーの設定…」。">
-          <figcaption>メニューバー：対応待ちと作業中、CPU・メモリ・利用上限</figcaption>
-          <img src="/img/ja-widgets.webp" width="1260" height="484" loading="lazy" alt="デスクトップの cmds ウィジェット 2 つ。小サイズは対応待ち 1（オレンジ）と作業中 2（青）のバッジ、3 分前から対応待ちの api-server、Claude 7 日 82% のリング（リセットまで 3 日 17 時間）。中サイズは api-server（対応待ち）、my-app と billing（作業中）、docs-site（待機）の一覧と、Claude 7 日 82%・5 時間 46%・CPU 31% のリング。">
+          <img src="/img/ja-menubar-3.webp" width="1060" height="1284" loading="lazy" class="sidebar-shot" alt="メニューバーの cmds のアイコンに、対応待ち 1（オレンジ）と作業中 2（青、周りにリング）のバッジと、上限間近を示す赤い点。開いたメニューには Mac の CPU 31%・メモリ 63%、Claude の 5 時間 96%（あと2時間10分）・7 日 82%、Codex の 5 時間 21%・7 日 47%、コンテキスト（ctx）の docs-site 61%・web-store 52% のリンググラフと、api-server（3分前から対応待ち）、my-app と web-store（作業中）、docs-site（完了）の一覧。各行に ⌘1〜⌘4、下に「メニューバーの設定…」。">
+          <figcaption>メニューバー：対応待ちと作業中、CPU・メモリ・利用上限・コンテキスト</figcaption>
+          <img src="/img/ja-widgets-2.webp" width="1260" height="484" loading="lazy" alt="デスクトップの cmds ウィジェット 2 つ。どちらもアイコンに上限間近を示す赤い点。小サイズは対応待ち 1（オレンジ）と作業中 2（青）のバッジ、3 分前から対応待ちの api-server、Claude 5 時間 96% のリング（リセットまで 2 時間 10 分）。中サイズは api-server（対応待ち）、my-app と web-store（作業中）、docs-site（完了）の一覧と、Claude 5 時間 96%・Claude 7 日 82%・Codex 7 日 47% のリング。">
           <figcaption>ウィジェット（小・中）</figcaption>
         </figure>
       </div>
