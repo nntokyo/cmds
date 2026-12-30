@@ -452,6 +452,22 @@ one at a time. `list_processes` shows what its own panes use and which leftover 
 whose pane was closed) hold memory; it can ask you to stop them (`cmds top --leftover`, `cmds kill PID`, or the
 sidebar's leftover row; [Memory and leftover processes](workspaces-and-panes.md#memory-and-leftover-processes)).
 
+### Long command output
+
+What a command prints stays in the agent's context and is sent again with every later turn. `cmds run` keeps it out:
+
+```sh
+cmds run -- swift test                      # status, failing lines, last lines; the rest is in a file
+cmds run --match 'warning:' -- make         # the lines that match
+cmds run --timeout 600 -- 'npm ci && npm test'
+```
+
+It waits until the command ends, so the agent does not have to look again and again, and exits with the command's status.
+The file's path and line numbers are in the result: `sed -n 120,160p FILE` reads more. The MCP server's instructions tell
+agents to use it for builds, tests and logs. The files can hold whatever the command printed, secrets too: they are
+readable only by you, in `~/Library/Caches/cmds/runs`, and removed at the next `cmds run` when they are older than 7 days, beyond
+the newest 50, or more than 500 MB together.
+
 ### Browser DevTools
 
 For debugging a web front end in a browser pane without screenshots and hand-written JavaScript (CLI and MCP alike):

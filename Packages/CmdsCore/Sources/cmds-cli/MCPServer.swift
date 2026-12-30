@@ -55,7 +55,8 @@ final class MCPServer {
         with terminal_read and type into it with terminal_send (only panes opened from your terminal); after typing a \
         command (tests, a build), wait for it with terminal_wait rather than reading the pane again and again; list_ports shows \
         the ports the workspaces listen on. Before a build, test run or other heavy job, check system_stats: at advice \
-        wait the Mac is short of memory, so do not start another one. Close the panes you opened when you are done (close_pane; it also closes \
+        wait the Mac is short of memory, so do not start another one. In your own shell, run commands that print a lot (builds, tests, logs) \
+        with `cmds run -- COMMAND`: it waits, keeps the whole output in a file and prints only the status, the failing and the last lines. Close the panes you opened when you are done (close_pane; it also closes \
         panes opened from your terminal with the cmds CLI, such as `cmds browser open`, `cmds open` or `cmds split`). \
         When the user should know something now (a long job finished, a decision is needed), tell them once with notify_user \
         (progress goes in set_status). list_agents and list_workspaces show the other agents and workspaces (a project's \
