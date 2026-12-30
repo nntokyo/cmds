@@ -113,6 +113,8 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
     /// Lives as long as the window (the app's lifetime); the observer holds the buttons weakly.
     private var updateObserver: NSObjectProtocol?
     private var refreshPending = false
+    /// After the buttons were worked out: the title takes what they leave (#1423).
+    var onRefresh: (() -> Void)?
     private var refreshing = false
     /// Tests only: the room to use instead of the window's (`debug.title_buttons` `width`).
     private var debugWidth: CGFloat?
@@ -293,6 +295,7 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
             let width = stack.fittingSize.width
             if view.frame.width != width { view.frame.size.width = width }
         }
+        onRefresh?()
     }
 
     private func apply(_ state: (item: NSMenuItem, enabled: Bool)?, command: Command, to button: NSButton) {

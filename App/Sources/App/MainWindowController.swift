@@ -27,6 +27,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var mouseMonitor: Any?
     /// The focused pane's command buttons in the title bar (#953).
     private(set) var paneButtons: PaneTitleButtons?
+    /// The window's title and subtitle in full; the window has what fits (`fitTitle`).
+    private var titleText = TitleBarText(title: "cmds", subtitle: "")
+    private var titleFit = Memo<TitleFit, TitleBarText>()
 
     init(controller: AppController) {
         self.controller = controller
@@ -377,8 +380,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             title = "cmds"
             subtitle = ""
         }
-        if window?.title != title { window?.title = title }
-        if window?.subtitle != subtitle { window?.subtitle = subtitle }
+        titleText = TitleBarText(title: title, subtitle: subtitle)
+        fitTitle()
+    }
+
+    /// Shortens the title to what fits before the buttons (#1423); again when their number, the window or the sidebar changes
+    /// (`PaneTitleButtons.refresh`, after every event).
+    private func fitTitle() {
+        guard let window else { return }
+        // The title starts beside the sidebar, or beside the window's buttons when the sidebar is hidden or a rail.
+        let sidebar = sidebarItem.isCollapsed ? 0 : self.sidebar.view.frame.maxX
+        let start = max(sidebar, window.standardWindowButton(.zoomButton)?.frame.maxX ?? 0) + PaneTitleButtons.titleMargin
+        let room = window.frame.width - start - (paneButtons?.view.frame.width ?? 0) - PaneTitleButtons.titleMargin
+        let fitted = titleFit.value(for: TitleFit(text: titleText, room: room)) {
+            let font = NSFont.titleBarFont(ofSize: 0)
+            return titleText.fitted(room: room) { ($0 as NSString).size(withAttributes: [.font: font]).width }
+        }
+        if window.title != fitted.title { window.title = fitted.title }
+        if window.subtitle != fitted.subtitle { window.subtitle = fitted.subtitle }
+    }
+
+    private struct TitleFit: Equatable {
+        let text: TitleBarText
+        let room: Double
     }
 
     /// Puts the focused pane's command buttons at the right of the title bar (#953); after the main menu is built,
@@ -397,6 +421,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         } hasOtherFilesPane: {
             controller.focusedPane?.files?.otherPane?() != nil
         }
+        buttons.onRefresh = { [weak self] in self?.fitTitle() }
         window.addTitlebarAccessoryViewController(buttons)
         paneButtons = buttons
     }

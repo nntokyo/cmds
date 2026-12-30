@@ -1,0 +1,41 @@
+/// The window's title and subtitle as they fit between the start of the title and the buttons at the right of the title bar
+/// (#1423). macOS writes them as one line, `title – subtitle`, and would draw a long one under the buttons.
+public struct TitleBarText: Equatable, Sendable {
+    public var title: String
+    public var subtitle: String
+
+    public init(title: String, subtitle: String) {
+        self.title = title
+        self.subtitle = subtitle
+    }
+
+    /// The line as macOS writes it.
+    public var line: String { subtitle.isEmpty ? title : "\(title) – \(subtitle)" }
+
+    /// This text, or a shorter one that ends in "…". The subtitle (the running command) gives way first, then the title.
+    /// At least "…" stays. `width`: how wide a line is drawn.
+    public func fitted(room: Double, width: (String) -> Double) -> TitleBarText {
+        if width(line) <= room { return self }
+        if !subtitle.isEmpty, let short = Self.longest(of: subtitle, where: { width("\(title) – \($0)") <= room }) {
+            return TitleBarText(title: title, subtitle: short)
+        }
+        if width(title) <= room { return TitleBarText(title: title, subtitle: "") }
+        return TitleBarText(title: Self.longest(of: title, where: { width($0) <= room }) ?? "…", subtitle: "")
+    }
+
+    /// The longest beginning of `text`, at least one character, that fits together with "…"; without a space before it.
+    private static func longest(of text: String, where fits: (String) -> Bool) -> String? {
+        let characters = Array(text)
+        func short(_ count: Int) -> String {
+            var part = characters.prefix(count)
+            while part.count > 1, part.last == " " { part.removeLast() }
+            return String(part) + "…"
+        }
+        var low = 0, high = characters.count  // `low` characters fit (0: nothing is known to), `high` do not
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if fits(short(middle)) { low = middle } else { high = middle }
+        }
+        return low == 0 ? nil : short(low)
+    }
+}

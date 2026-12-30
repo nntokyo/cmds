@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A long window title, such as a long running command, no longer runs under the buttons at the right of the title bar: it ends in "…"
+  before them (#1423).
+
 ## [0.180.2] - 2026-12-30
 Mac only; no iPhone/iPad release.
 
