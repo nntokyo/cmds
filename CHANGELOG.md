@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Sidebar: the line with the next schedule is made again, and the labels of the account limits are measured again, only when they
+  change, not at every reading and agent report (#1155).
+
 ### Fixed
 
 - A long window title, such as a long running command, no longer runs under the buttons at the right of the title bar: it ends in "…"

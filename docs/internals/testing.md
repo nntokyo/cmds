@@ -94,12 +94,15 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"` or a fraction such as `"0.3"`
   shows its first or last rows, and `snapshot: true` adds `png_base64`, the tab drawn off screen without the toolbar
   (also with the screen locked; transparent background, so composite it on a dark or light colour to view it).
-  `debug.window_png {png, background?, look?}` (#1129) draws the main window as it is into the file `png` (an absolute path;
+  `debug.window_png {png, background?, look?, frame?, pages?}` (#1129) draws the main window as it is into the file `png` (an absolute path;
   nothing on the screen changes; terminals and the sidebar's material may come out empty, so `background`, a hex
   colour such as `1e1e1e`, `#1E1E1E` or `0x1e1e1e`, default `1e1e1e`, goes under it) and gives `{width, height}`
   (points), `{pixels_wide, pixels_high}` (the PNG) and `app_dark` (the app's own appearance). `look` (`light`, `dark`,
   `system`) chooses that in Settings › General (#1106); the window follows a moment later, so its picture takes a second
-  call. Check the whole window
+  call. `frame: true` adds the title bar with its buttons, `pages: true` the web pages, each from its own snapshot and over
+  anything that lies on it (#1410); a page that gives none makes the whole call fail, and the wait for it has no limit. An instance
+  started with `CMDS_TERMINAL_MEASURE=1` draws its terminals also while its window is covered, so they are in the picture.
+  Check the whole window
   in both appearances with two instances: one started with `--args -NSRequiresAquaSystemAppearance YES` (the app in
   Light; the window itself stays dark, so a colour fixed for the app's appearance shows up there) and one without,
   which is Dark only while macOS is in Dark mode (`app_dark` says which you got).
