@@ -7,15 +7,31 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.180.2</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.180.2</link>
-      <sparkle:version>228</sparkle:version>
-      <sparkle:shortVersionString>0.180.2</sparkle:shortVersionString>
+      <title>cmds 0.181.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.181.0</link>
+      <sparkle:version>231</sparkle:version>
+      <sparkle:shortVersionString>0.181.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 30 Dec 2026 00:37:29 GMT</pubDate>
+      <pubDate>Wed, 30 Dec 2026 18:40:14 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.180.1 からの変更</h2>
+<h2>0.180.2 からの変更</h2>
+<h3>追加</h3>
+<ul>
+<li><code>cmds run -- コマンド</code>：ビルドやテストなど、出力の多いコマンドを実行します（#1434）。出力はすべてファイルに残し、画面には結果と、失敗した行、最後の数行だけを出すので、エージェントのトークンを節約できます。</li>
+<li>エージェントが、長い資料やログの内容を Mac の中の Apple のモデルに尋ねられるようになりました（MCP ツール <code>ask_on_device</code>）。ファイルは Mac の中で読み、エージェントには短い答えだけが届きます。サーバーには何も送りません。macOS 26.4 以降で Apple Intelligence がオンの Mac でだけ使えます。小さなモデルなので、間違いや見落としがあります。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>エージェントが受け取るブラウザのスクリーンショットを、これまでの縦横半分の大きさにしました（#1434）。使うトークンが最大で 4 分の 1 ほどになります。元の大きさにするには、設定 › エージェント の「スクリーンショットを元の解像度で渡す」をオンにします。</li>
+<li>サイドバーの下の表示を、変わったときだけ作り直すようにして、動作を軽くしました（#1155）。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>長いウインドウの題名が、タイトルバー右側のボタンの下に重なる問題を直しました（#1423）。ボタンの手前で「…」と省略します。</li>
+<li>幅の狭いブラウザのペインで、アドレスが見えなくなる問題を直しました（#1428）。</li>
+</ul>
+<h2>0.180.2 で入った変更（0.180.1 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>変更</h3>
 <ul>
 <li>エージェントが何人も動いているとき、cmds がディスクに書き込む量が大きく減りました（#1279）。「ウインドウ」›「エージェントのターン」の記録を、ターンのたびではなく、多くても 5 分に 1 回と、終了するときに書きます。cmds が突然終わったときは、最後の 5 分ほどのターンが記録に残らないことがあります。</li>
@@ -228,7 +244,23 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.180.1</h2>
+<h2>Changes since 0.180.2</h2>
+<h3>Added</h3>
+<ul>
+<li><code>cmds run -- COMMAND</code> (#1434) runs a build, test or other command that prints a lot. It keeps the whole output in a file and prints only the result, the failing lines and the last lines, which saves an agent's tokens.</li>
+<li>Agents can ask Apple's model on the Mac about a long document or log (MCP tool <code>ask_on_device</code>). The file is read on the Mac and the agent gets only a short answer. Nothing is sent to a server. It needs macOS 26.4 or later with Apple Intelligence on. It is a small model: it can be wrong or miss things.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Browser screenshots for agents are half as wide and high as before (#1434), which takes up to four times fewer tokens. Settings › Agents › Full-resolution screenshots for agents brings the old size back.</li>
+<li>The bottom of the sidebar is made again only when it changes, which is less work for the Mac (#1155).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>A long window title no longer runs under the buttons at the right of the title bar (#1423): it ends in "…" before them.</li>
+<li>The address stays visible in a narrow browser pane (#1428).</li>
+</ul>
+<h2>Changes that came with 0.180.2 (if you update from 0.180.1 or earlier, read these too)</h2>
 <h3>Changed</h3>
 <ul>
 <li>cmds writes far less to the disk while many agents work (#1279). The log of Window › Agent Turns is written at most every five minutes and when cmds quits, not after every turn. If cmds ends unexpectedly, about the last five minutes of turns can be missing from it.</li>
@@ -442,10 +474,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.180.2/cmds-0.180.2.dmg" length="30393500" type="application/octet-stream" sparkle:edSignature="7We+HFwW5ZkerL0w5zXMiOk5gE9TL7womLNEwWYFaYpKIXK6U7XSm/6ACK3Ia3+X4hXlKdDxc/f2c8dvh8zgCg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.181.0/cmds-0.181.0.dmg" length="30443301" type="application/octet-stream" sparkle:edSignature="nOohfTOpC5E3ecva9bS671cikGAidvBlRvgkbadiHTUrimsQ1cD+ekEpZ0cTsFtvsvFEyRnz0JqN/3s9Kbl5BQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 35TnDttAoC00ejW3pva+X4TSND0BcWQ+tKGc8J4zkWmC2PKLE5HJAhxy1Y7LWYI/h9OPeWXRjzDLSN5KPu+SDw==
-length: 70928
+edSignature: jOgqnnIaE7kd3TDMB4TZioiz414QYWiw1lmEyREdufBBPgY7E3mLTHn0nDMBMEgWubJy49HXT5LK4KGuvDbbAg==
+length: 74019
 -->
