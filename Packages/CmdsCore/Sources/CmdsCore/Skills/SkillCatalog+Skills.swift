@@ -17,12 +17,13 @@ extension SkillCatalog {
             3. `browser_console`: fix the errors and unhandled rejections your change caused; mention the ones that were \
             there before.
             4. `browser_network` with `failed: true`: failing API calls (4xx/5xx, CORS, requests that never answered).
-            5. Look at it: `browser_snapshot`; for layout changes `browser_snapshot` with `devices` (e.g. iphone, ipad, \
-            desktop-1440) or `browser_responsive` to see the sizes side by side.
-            6. Light and dark: `browser_set_viewport` with `colorScheme` dark, snapshot, then light; set it back to \
-            system afterwards.
-            7. What you changed that reacts to input: find it with `browser_snapshot_tree`, use `browser_click` / \
-            `browser_fill` with its ref, then check `browser_console` again.
+            5. Read it with `browser_snapshot_tree` (`selector` for the part you changed): texts, names, states. What you \
+            changed that reacts to input: use `browser_click` / `browser_fill` with its ref, then check `browser_console` again.
+            6. Look at it last, once it works: a picture stays in your context for the rest of the session. \
+            `browser_snapshot`, with `selector` when only a part changed; for layout changes with `devices` (e.g. iphone, \
+            desktop-1440). Fix everything you see before you take the next one.
+            7. Light and dark, when colours changed: `browser_set_viewport` with `colorScheme` dark, snapshot, then light; \
+            set it back to system afterwards.
             8. Report what you checked and what you saw (sizes, schemes, errors left). Close the pane with `close_pane` \
             when you are done, unless the user wants to keep looking at it.
 

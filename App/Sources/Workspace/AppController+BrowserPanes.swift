@@ -133,6 +133,10 @@ extension AppController {
         return try await browser.whileAgentWorks { try await browser.evaluateJavaScript(script, timeout: timeout) }
     }
 
+    /// Settings › Agents › Full-resolution screenshots for agents (off by default, #1434).
+    static let fullResolutionSnapshotsKey = "agents.fullResolutionSnapshots"
+    static var fullResolutionSnapshots: Bool { AppSettings.shared.defaults.bool(forKey: fullResolutionSnapshotsKey) }
+
     func browserSnapshot(paneID: String, request: BrowserSnapshotRequest = BrowserSnapshotRequest()) async throws
         -> [BrowserSnapshotImage] {
         let browser = try await readyBrowser(paneID: paneID)

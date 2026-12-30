@@ -7,22 +7,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.181.0] - 2026-12-31
+Mac only; no iPhone/iPad release.
+
 ### Added
 
 - `cmds run -- COMMAND`: runs a build, test or other command that prints a lot, keeps the whole output in a file and prints only the
   status, the failing lines and the last lines, so that it does not fill an agent's context (#1434).
+- Agents can ask Apple's on-device model about a long document or log with the MCP tool `ask_on_device`: the file is read on the Mac
+  and only the short answer enters the agent's context. Offered only on Macs where the model answers (macOS 26.4, Apple
+  Intelligence on). Nothing is sent to a server.
 
 ### Changed
 
-- Sidebar: the line with the next schedule is made again, and the labels of the account limits are measured again, only when they
-  change, not at every reading and agent report (#1155).
+- Agents: `browser_snapshot` sends a page at one pixel per CSS pixel instead of two, which takes up to four times less of an agent's
+  context. `fullResolution: true` or Settings › Agents › Full-resolution screenshots for agents gives the old size, and `pathOnly: true`
+  saves the PNG and returns only its path. The web-check skill reads the page first and takes pictures last (#1434).
+- Sidebar footer: less repeated work (#1155). The line with the next schedule is rebuilt, and the width of the account limits' labels
+  measured, only when they change. Before, both happened at every update of the system figures and every agent report.
 
 ### Fixed
 
 - A long window title, such as a long running command, no longer runs under the buttons at the right of the title bar: it ends in "…"
   before them (#1423).
-- Browser panes: in a narrow pane the page's width and a long profile name in the toolbar pushed the address away. Now they give way
-  before the address field is squeezed, and come back when the pane is wider (#1428).
+- Browser panes: in a narrow pane, the page's width and a long profile name in the toolbar no longer push the address out of view
+  (#1428). The width is hidden first, then the profile's name is shortened, down to its icon; only then is the address field squeezed.
+  Both come back when the pane is wider.
 
 ## [0.180.2] - 2026-12-30
 Mac only; no iPhone/iPad release.

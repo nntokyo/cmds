@@ -13,8 +13,8 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     DEVELOPMENT_LANGUAGE: en
-    MARKETING_VERSION: "0.180.2"
-    CURRENT_PROJECT_VERSION: "228"
+    MARKETING_VERSION: "0.181.0"
+    CURRENT_PROJECT_VERSION: "231"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 packages:
@@ -330,6 +330,9 @@ targets:
       - Packages/CmdsCore/Sources/cmds-cli
     dependencies:
       - package: CmdsCore
+      # ask_on_device (macOS 26.4+): weakly linked, FoundationModels does not exist before macOS 26.
+      - sdk: FoundationModels.framework
+        weak: true
     # Merged into the generated Info.plist: the CLI bundled in a Debug build talks to that build's socket in
     # ~/Library/Application Support/cmds-dev by default (#247).
     info:

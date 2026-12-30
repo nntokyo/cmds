@@ -417,7 +417,8 @@ final class APIServer {
                 let pane = try browserPaneID(params)
                 Task { @MainActor in
                     await respond(id, to: connection) {
-                        BrowserSnapshotImage.result(try await self.controller.browserSnapshot(paneID: pane, request: request))
+                        BrowserSnapshotImage.result(try await self.controller.browserSnapshot(paneID: pane, request: request),
+                                                    fullResolution: AppController.fullResolutionSnapshots)
                     }
                 }
             case "agent.resume_notes":

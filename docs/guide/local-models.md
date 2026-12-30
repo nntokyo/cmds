@@ -205,3 +205,24 @@ details must come within 10 seconds; a reply ends after 30 minutes at most.
 
 A model in memory holds as much of your Mac's memory as `cmds llm ps` shows. Unload the ones you are done with before
 starting a large build.
+
+## Apple's on-device model
+
+Where Apple Intelligence is on, agents in cmds terminals get one more MCP tool, `ask_on_device`: the agent names a text
+file and a request, Apple's model on the Mac reads the file, and only its short answer enters the agent's context. A long
+document then costs the agent a few lines instead of its whole text.
+
+**When it is offered.** cmds checks each time an agent starts, and again at each call: macOS 26.4 or later, Apple
+Intelligence on, and its model downloaded. Otherwise the tool is not offered and nothing else changes. There is nothing to
+install or set up in cmds.
+
+**Its limits.**
+- The model reads 4,096 tokens at a time, its instructions and answer included. cmds cuts a longer text at line ends and asks
+  about each piece, one after the other: at most about 14,400 tokens a call. For more, the agent names `lines`.
+- A call takes 3 to 30 seconds and ends after 60; what was not read is then named.
+- It is a small model: it can be wrong or miss a line. The answer says so each time. For the errors of a build use
+  [`cmds run`](ai-agents.md), for exact words a search.
+- Only UTF-8 text files up to 1 MB, in the agent's working folder or among the logs of `cmds run`. Hidden files (`.env`, `.git`)
+  and keys are refused, also through a symbolic link.
+
+**Only on the Mac.** Nothing is sent to a server: cmds does not use Apple's cloud model (Private Cloud Compute).
