@@ -389,7 +389,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// (`PaneTitleButtons.refresh`).
     private func fitTitle() {
         guard let window else { return }
-        let room = titleRoom(in: window).forTitle(buttons: paneButtons?.view.frame.width ?? 0)
+        let room = titleRoom(in: window).forTitle(buttons: Double(paneButtons?.view.frame.width ?? 0))
         let fitted = titleFit.value(for: TitleFit(text: titleText, room: room)) { titleText.fitted(room: room, width: Self.titleWidth) }
         if window.title != fitted.title { window.title = fitted.title }
         if window.subtitle != fitted.subtitle { window.subtitle = fitted.subtitle }
