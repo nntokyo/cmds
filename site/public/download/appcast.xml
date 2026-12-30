@@ -7,15 +7,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.180.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.180.1</link>
-      <sparkle:version>227</sparkle:version>
-      <sparkle:shortVersionString>0.180.1</sparkle:shortVersionString>
+      <title>cmds 0.180.2</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.180.2</link>
+      <sparkle:version>228</sparkle:version>
+      <sparkle:shortVersionString>0.180.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 29 Dec 2026 15:00:04 GMT</pubDate>
+      <pubDate>Wed, 30 Dec 2026 00:37:29 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.180.0 からの変更</h2>
+<h2>0.180.1 からの変更</h2>
+<h3>変更</h3>
+<ul>
+<li>エージェントが何人も動いているとき、cmds がディスクに書き込む量が大きく減りました（#1279）。「ウインドウ」›「エージェントのターン」の記録を、ターンのたびではなく、多くても 5 分に 1 回と、終了するときに書きます。cmds が突然終わったときは、最後の 5 分ほどのターンが記録に残らないことがあります。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>サイドバーの下の「残存プロセス」：ワークスペースの最後のペインを別のワークスペースに移した直後の数秒間、使用中のプログラムが一覧に出て、「中止」を押せてしまう問題を直しました（#1155）。</li>
+</ul>
+<h2>0.180.1 で入った変更（0.180.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
 <ul>
 <li>設定 › アシスタント：「キーを削除…」で、保存した NVIDIA の API キーをキーチェーンから消せるようになりました（#1413）。これまでは「キーチェーンアクセス」でしか消せませんでした。</li>
@@ -27,7 +36,7 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <h3>修正</h3>
 <ul>
 <li>設定 › アシスタント と説明書に、NVIDIA の声を使うときに NVIDIA へ送るものを、実際の動きのとおりに書きました（#1413）。答えだけでなく、アシスタントが話す文章のすべてです。</li>
-<li>サイドバーの下の「残存プロセス」：一覧を開いている間、行の場所が動かなくなりました（#1155）。これまでは、メモリの量の順が変わったときや、プロセスが終わったときに行が動き、「停止」を押したつもりが別のプロセスに当たることがありました。終わったプロセスには「終了済み」と出ます。新しいプロセスは、一覧を開き直すと出ます。「強制終了」は、停止してから数秒たってもプロセスが動いているときにだけ出るので、「停止」を続けて 2 回押しても強制終了にはなりません。</li>
+<li>サイドバーの下の「残存プロセス」：一覧を開いている間、行の場所が動かなくなりました（#1155）。これまでは、メモリの量の順が変わったときや、プロセスが終わったときに行が動き、「中止」を押したつもりが別のプロセスに当たることがありました。終わったプロセスには「終了済み」と出ます。新しいプロセスは、一覧を開き直すと出ます。「強制終了」は、「中止」を押してから数秒たってもプロセスが動いているときにだけ出るので、「中止」を続けて 2 回押しても強制終了にはなりません。</li>
 <li>預かっている指示：ペインのエージェントが作業中のときは、予約の実行も同じペインを待っていても、<code>cmds queue list</code> と、止まっているときの通知に、作業中だと出るようになりました（#1402）。これまでは予約の実行が理由だと出て、列が詰まって見えました。</li>
 </ul>
 <h2>0.180.0 で入った変更（0.179.1 以前から更新する方は、こちらもご覧ください）</h2>
@@ -219,7 +228,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.180.0</h2>
+<h2>Changes since 0.180.1</h2>
+<h3>Changed</h3>
+<ul>
+<li>cmds writes far less to the disk while many agents work (#1279). The log of Window › Agent Turns is written at most every five minutes and when cmds quits, not after every turn. If cmds ends unexpectedly, about the last five minutes of turns can be missing from it.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Leftover Processes in the sidebar's footer: for a few seconds after the last pane of a workspace was moved to another one, its programs were listed, with a Stop button, although they were in use (#1155).</li>
+</ul>
+<h2>Changes that came with 0.180.1 (if you update from 0.180.0 or earlier, read these too)</h2>
 <h3>Added</h3>
 <ul>
 <li>Settings › Assistant: <b>Remove Key…</b> deletes the saved NVIDIA API key from the keychain, after a question (#1413). Before, only Keychain Access could.</li>
@@ -424,10 +442,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.180.1/cmds-0.180.1.dmg" length="30362602" type="application/octet-stream" sparkle:edSignature="WPZVHDlPO8NczJVFO6xPnc4dWM1HduPXNDSfdBz5lneLnJ7dd6Ur1Y0xUvX/Xd55h8N2zDIOzfSCOYKUPj8zCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.180.2/cmds-0.180.2.dmg" length="30393500" type="application/octet-stream" sparkle:edSignature="7We+HFwW5ZkerL0w5zXMiOk5gE9TL7womLNEwWYFaYpKIXK6U7XSm/6ACK3Ia3+X4hXlKdDxc/f2c8dvh8zgCg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 2qol6/n4xtKsx7uxSONkK58fcIWqZlWePDHI2tQaH9pidmP5mN4+NlxVtpt/r8zunmpq3OQTgLJwPMb5Ppm1Bg==
-length: 69385
+edSignature: 35TnDttAoC00ejW3pva+X4TSND0BcWQ+tKGc8J4zkWmC2PKLE5HJAhxy1Y7LWYI/h9OPeWXRjzDLSN5KPu+SDw==
+length: 70928
 -->
