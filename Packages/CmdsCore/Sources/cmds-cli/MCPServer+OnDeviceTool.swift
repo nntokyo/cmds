@@ -31,8 +31,9 @@ struct OnDeviceModelAccess: Sendable {
                     return try await session.respond(to: prompt, options: GenerationOptions(sampling: .greedy)).content
                 } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
                     throw TooLong()
-                } catch where String(describing: error).contains("contextSizeExceeded") {
-                    throw TooLong()  // LanguageModelError, macOS 27: by its name, so that older SDKs build this too
+                } catch where Mirror(reflecting: error).children.first?.label == "contextSizeExceeded" {
+                    // LanguageModelError, which macOS 27 throws instead: by its case's name, as the SDK of Xcode 26 lacks it.
+                    throw TooLong()
                 }
             })
     }()

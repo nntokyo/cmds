@@ -114,4 +114,16 @@ final class OnDeviceToolTests: XCTestCase {
         XCTAssertTrue(ask(#"{"path":"a.txt","request":"gist?"}"#).failed)
         XCTAssertEqual(prompts, [])
     }
+
+    /// The real model's error, whose type depends on the macOS version. Skipped where there is no model (CI).
+    func testTheRealModelSaysWhenATextIsTooLong() async throws {
+        guard let model = OnDeviceModelAccess.system, model.isReady() else { throw XCTSkip("no on-device model") }
+        let text = (0..<600).map { "line \($0): test case number \($0) passed" }.joined(separator: "\n")
+        let tokens = try await model.countTokens(text)
+        XCTAssertGreaterThan(tokens, 4_096)
+        do {
+            _ = try await model.answer(OnDeviceModel.instructions, OnDeviceModel.prompt(text: text, request: "gist?"))
+            XCTFail("answered")
+        } catch is OnDeviceModelAccess.TooLong {}
+    }
 }
