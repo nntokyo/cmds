@@ -464,14 +464,15 @@ cmds run --timeout 600 -- 'npm ci && npm test'
 
 Do not pipe the output into `tail` or `tee`: the shell then gives the status of the last command, and a failure looks like a
 success. For a build longer than the time limit of the agent's own shell tool, raise that limit too; after 10 seconds the file's
-path is printed, so the output can be read even when the tool gives up. A permission rule that allows every `cmds` command
+path is printed, so the output can be read even when the tool gives up. The command may then still run: look before you start
+it again. What a command leaves in the background is not stopped when it ends, nor when it prints more than 1 GB after that. A permission rule that allows every `cmds` command
 (`Bash(cmds:*)`) would let `cmds run` start anything without a question: allow single commands instead.
 
 It waits until the command ends, so the agent does not have to look again and again, and exits with the command's status.
 The file's path and line numbers are in the result: `sed -n 120,160p FILE` reads more. The MCP server's instructions tell
 agents to use it for builds, tests and logs. The files can hold whatever the command printed, secrets too: they are
 readable only by you, in `~/Library/Caches/cmds/runs`, and removed at the next `cmds run` when they are older than 7 days, beyond
-the newest 50, or more than 500 MB together; none of the last hour.
+the newest 50, or more than 500 MB together (5 GB for those of the last hour).
 
 ### Browser DevTools
 

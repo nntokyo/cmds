@@ -60,6 +60,9 @@ final class RunCLITests: XCTestCase {
     func testJSONIsCappedToo() throws {
         let report = try run(["for i in $(seq 1 400); do printf 'error: %01000d\\n' $i; done; exit 1"], lines: 200)
         XCTAssertLessThanOrEqual(encodeJSON(report.json, pretty: true).utf8.count, RunReport.maxBytes)
+        let short = encodeJSON(try run(["seq 1 3000"], lines: 200).json, pretty: true)
+        XCTAssertLessThanOrEqual(short.utf8.count, RunReport.maxBytes)
+        XCTAssertTrue(short.contains("\"3000\""))
     }
 
     func testTheReportSurvivesTheRemovalOfItsFile() throws {
@@ -70,11 +73,12 @@ final class RunCLITests: XCTestCase {
     }
 
     func testTheCommandHasNoTerminalAndIsTheLeaderOfItsSession() throws {
-        let report = try run(["read x </dev/tty; echo \"status $?\"; ps -o pgid= -p $$ | tr -d ' '; echo $$"], timeout: 10)
+        let report = try run(["read x </dev/tty; echo \"status $?\"; ps -o stat= -p $$"], timeout: 10)
         XCTAssertEqual(report.end, .exited(0))
-        let lines = try String(contentsOfFile: report.path, encoding: .utf8).split(separator: "\n").suffix(3)
+        let lines = try String(contentsOfFile: report.path, encoding: .utf8).split(separator: "\n").suffix(2)
         XCTAssertEqual(lines.first, "status 1")
-        XCTAssertEqual(Set(lines.dropFirst()).count, 1)
+        // "s": the leader of a session. Without one of its own, a test without a terminal would pass all the same.
+        XCTAssertTrue(try XCTUnwrap(lines.last).contains("s"))
     }
 
     func testARunawayOutputIsStopped() throws {
@@ -83,6 +87,14 @@ final class RunCLITests: XCTestCase {
         let end = ChildRun.run(["yes | head -c 200000000; sleep 20"], output: log.handle, timeout: 30, maxOutputBytes: 1_000_000)
         XCTAssertEqual(end, .tooMuchOutput)
         XCTAssertEqual(end.exitCode, 125)
+    }
+
+    func testTheTimeToCleanUpEndsWhenItPrintsTooMuch() throws {
+        let log = try RunLog.create(in: folder)
+        let started = Date()
+        let end = ChildRun.run(["trap 'yes | head -c 200000000; sleep 20' TERM; sleep 20 & wait; wait"], output: log.handle, timeout: 1, maxOutputBytes: 1_000_000)
+        XCTAssertEqual(end, .timedOut)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4)
     }
 
     func testTheTimeLimitLetsTheWholeGroupCleanUp() throws {
@@ -120,7 +132,12 @@ final class RunCLITests: XCTestCase {
 
     func testACommandThatLeavesAServerBehindDoesNotHang() throws {
         let started = Date()
-        let report = try run(["sleep 20 & echo $!"])
+        let log = try RunLog.create(in: folder)
+        var left = false
+        let end = ChildRun.run(["sleep 20 & echo $!"], output: log.handle, timeout: nil, onLeftRunning: { left = true })
+        let report = try RunReport(end: end, seconds: 0, log: log, lines: 15, pattern: nil, leftRunning: left)
+        XCTAssertTrue(report.text.contains("still running"))
+        ChildRun.run(["echo a | cat"], output: log.handle, timeout: nil, onLeftRunning: { XCTFail("nothing is left") })
         XCTAssertEqual(report.end, .exited(0))
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
         if let pid = Int32(report.whole?.split(separator: "\n").first ?? "") { kill(pid, SIGKILL) }
@@ -157,6 +174,11 @@ final class RunCLITests: XCTestCase {
         XCTAssertFalse(exists("huge"))
         XCTAssertTrue(exists("small"))
         XCTAssertFalse(exists("old"))
+        try add("recent", size: 20, age: 60)
+        try add("recentToo", size: 20, age: 120)
+        RunLog.prune(folder, now: Date(), maxTotalBytes: 10, maxRecentBytes: 30)
+        XCTAssertTrue(exists("recent"))
+        XCTAssertFalse(exists("recentToo"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder + "/note.txt"))
         let link = folder + "-link"
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: folder)

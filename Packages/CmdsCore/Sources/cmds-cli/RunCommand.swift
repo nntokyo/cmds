@@ -10,8 +10,8 @@ extension CLI {
                 summary: "Run a command and print a short result; its whole output goes to a file.",
                 details: """
                     For builds, tests and other commands that print a lot. Waits until the command ends and exits with its
-                    status (128 + N after signal N, 124 after --timeout, 125 when it was
-                    stopped because it printed more than \(RunLog.maxOutputBytes / 1_000_000_000) GB, 127 when it is not found). An output of up to
+                    status (128 + N after signal N, 124 after --timeout, 127 when it is not found). A command that prints more
+                    than \(RunLog.maxOutputBytes / 1_000_000_000) GB is stopped (125). An output of up to
                     \(RunReport.wholeLimit) bytes is printed as it is. Of a longer one: the status, the time, the file, the first
                     \(RunReport.matchLimit) lines that look like a failure (only when the command failed) and the last \(RunReport.defaultLines) lines; about
                     \(RunReport.maxBytes) bytes at most, also with --json. Read more of it with `sed -n 120,160p FILE` or `grep`.
@@ -25,8 +25,9 @@ extension CLI {
                     tail or tee: sh then gives the status of the last command, and a failure looks like a success. stdout
                     and stderr go to the same file, readable only by you, in ~/Library/Caches/cmds/runs; its path is also
                     printed to stderr when the command takes longer than \(Int(ChildRun.announceAfter)) seconds. The newest \(RunLog.maxFiles) are kept, for up to
-                    \(RunLog.maxDays) days and \(RunLog.maxTotalBytes / 1_000_000) MB; none of the last hour is removed. A command that asks questions needs a terminal pane instead: it gets no
-                    terminal.
+                    \(RunLog.maxDays) days and \(RunLog.maxTotalBytes / 1_000_000) MB; those of the last hour stay unless they pass \(RunLog.maxRecentBytes / 1_000_000_000) GB together.
+                    What the command leaves running in the background is not stopped when it ends, and is named in the result.
+                    A command that asks questions needs a terminal pane instead: it gets no terminal.
                     """,
                 options: ["lines", "match", "timeout"]) { ctx in
             let usage = "cmds run [--lines N] [--match REGEX] [--timeout SECONDS] -- COMMAND [ARG…]"
@@ -44,11 +45,13 @@ extension CLI {
             }
             let log = try RunLog.create()
             let started = Date()
-            let end = ChildRun.run(command, output: log.handle, timeout: timeout) {
+            var leftRunning = false
+            let end = ChildRun.run(command, output: log.handle, timeout: timeout, onLeftRunning: { leftRunning = true }) {
                 // An agent's tool may give up before the command ends: then this is the only way to the output.
                 FileHandle.standardError.write(Data("cmds run: still running, output in \(log.path)\n".utf8))
             }
-            let report = try RunReport(end: end, seconds: Date().timeIntervalSince(started), log: log, lines: lines, pattern: pattern)
+            let report = try RunReport(end: end, seconds: Date().timeIntervalSince(started), log: log, lines: lines, pattern: pattern,
+                                       leftRunning: leftRunning)
             if ctx.json { ctx.printJSON(report.json) } else { print(report.text, terminator: "") }
             fflush(stdout)
             // The status is the command's, whatever it is: CLIError has only cmds' own.
@@ -63,6 +66,8 @@ struct RunLog {
     static let maxDays = 7
     /// All kept logs together: they must not fill the disk.
     static let maxTotalBytes = 500_000_000
+    /// Those of the last hour together: a runaway command tried again and again must not fill the disk either.
+    static let maxRecentBytes = 5_000_000_000
     /// The most one command may print before it is stopped: a runaway one writes a gigabyte a second.
     static let maxOutputBytes = 1_000_000_000
 
@@ -97,8 +102,9 @@ struct RunLog {
     /// An agent was just told to read these.
     static let keptSeconds: TimeInterval = 3600
 
-    /// Removes logs that are too old or too many, with room for the next; none of the last hour and none in use.
-    static func prune(_ folder: String, now: Date, maxTotalBytes: Int = maxTotalBytes) {
+    /// Removes logs that are too old or too many, with room for the next. None in use, and none of the
+    /// last hour while those are not more than `maxRecentBytes`.
+    static func prune(_ folder: String, now: Date, maxTotalBytes: Int = maxTotalBytes, maxRecentBytes: Int = maxRecentBytes) {
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".log") }
         let files = names.compactMap { name -> (path: String, changed: Date, size: Int)? in
             let path = "\(folder)/\(name)"
@@ -111,7 +117,8 @@ struct RunLog {
         for file in files {
             let age = now.timeIntervalSince(file.changed)
             let fits = kept < maxFiles - 1 && total + file.size <= maxTotalBytes && age <= Double(maxDays) * 86400
-            if fits || age < keptSeconds || !removeUnused(file.path) {
+            let isRecent = age < keptSeconds && total + file.size <= maxRecentBytes
+            if fits || isRecent || !removeUnused(file.path) {
                 kept += 1
                 total += file.size
             }
@@ -149,9 +156,11 @@ enum ChildRun {
     static let grace: TimeInterval = 5
     static let announceAfter: TimeInterval = 10
 
-    /// `onLong` is called once when the command still runs after `announceAfter`.
+    /// `onLong` is called once when the command still runs after `announceAfter`, `onLeftRunning` when the command ended by
+    /// itself and something it started did not.
+    @discardableResult
     static func run(_ command: [String], output: FileHandle, timeout: Int?, maxOutputBytes: Int = RunLog.maxOutputBytes,
-                    onLong: () -> Void = {}) -> End {
+                    onLeftRunning: () -> Void = {}, onLong: () -> Void = {}) -> End {
         // `cmds run -- 'a | b'`: one word with spaces is a shell line.
         let words = command.count == 1 && command[0].contains(where: \.isWhitespace) ? ["/bin/sh", "-c", command[0]] : command
         var actions: posix_spawn_file_actions_t?
@@ -209,12 +218,20 @@ enum ChildRun {
         }
         waiter.start()
         func isAlive() -> Bool { kill(-group, 0) == 0 }
+        func isTooMuch() -> Bool {
+            var info = stat()
+            return fstat(output.fileDescriptor, &info) == 0 && info.st_size > maxOutputBytes
+        }
+        /// Until the whole group is gone, or `limit` seconds.
+        func waitForGroup(_ limit: TimeInterval) {
+            let until = Date().addingTimeInterval(limit)
+            while isAlive(), !isTooMuch(), Date() < until { usleep(50_000) }
+        }
         let started = Date()
         var announced = false
         // Ends with the command, the time limit or the size limit.
         while ended.wait(timeout: .now() + min(0.25, timeout.map { max(0, Double($0) - Date().timeIntervalSince(started)) } ?? 0.25)) == .timedOut {
-            var info = stat()
-            if fstat(output.fileDescriptor, &info) == 0, info.st_size > maxOutputBytes {
+            if isTooMuch() {
                 // At once: in the time to clean up it could write gigabytes more.
                 kill(-group, SIGKILL)
                 ended.wait()
@@ -224,8 +241,7 @@ enum ChildRun {
             if let timeout, elapsed >= Double(timeout) {
                 kill(-group, SIGTERM)
                 // The whole group gets the time to clean up, not only the shell that started it.
-                let until = Date().addingTimeInterval(grace)
-                while isAlive(), Date() < until { usleep(50_000) }
+                waitForGroup(grace)
                 if isAlive() { kill(-group, SIGKILL) }
                 ended.wait()
                 return .timedOut
@@ -235,6 +251,9 @@ enum ChildRun {
                 onLong()
             }
         }
+        // A moment for the other programs of a pipe, which end just after the last one.
+        waitForGroup(0.2)
+        if isAlive() { onLeftRunning() }
         let signalNumber = status & 0x7F
         return signalNumber == 0 ? .exited((status >> 8) & 0xFF) : .signalled(signalNumber)
     }
@@ -272,8 +291,11 @@ struct RunReport {
     let whole: String?
     let digest: OutputDigest
     let showsMatches: Bool
+    let leftRunning: Bool
 
-    init(end: ChildRun.End, seconds: TimeInterval, log: RunLog, lines: Int, pattern: NSRegularExpression?) throws {
+    init(end: ChildRun.End, seconds: TimeInterval, log: RunLog, lines: Int, pattern: NSRegularExpression?,
+         leftRunning: Bool = false) throws {
+        self.leftRunning = leftRunning
         self.end = end
         self.seconds = seconds
         path = log.path
@@ -327,10 +349,11 @@ struct RunReport {
 
     var text: String {
         let head = "\(statusText) · \(String(format: "%.1f", seconds)) s"
+        let left = leftRunning ? "something it started is still running and can write on to \(path)\n" : ""
         if let whole {
-            return whole + (whole.isEmpty || whole.hasSuffix("\n") ? "" : "\n") + head + "\n"
+            return whole + (whole.isEmpty || whole.hasSuffix("\n") ? "" : "\n") + head + "\n" + left
         }
-        var text = "\(head) · \(digest.lineCount) lines, \(digest.byteCount) bytes in \(path)\n"
+        var text = "\(head) · \(digest.lineCount) lines, \(digest.byteCount) bytes in \(path)\n" + left
         // 100: the two headings.
         let (matches, tail) = shown(bytes: Self.maxBytes - text.utf8.count - 100)
         if showsMatches, digest.matchCount > 0 {
@@ -361,12 +384,21 @@ struct RunReport {
         func list(_ lines: [OutputDigest.Line]) -> JSONValue {
             .array(lines.map { .object(["line": .number(Double($0.number)), "text": .string($0.text)]) })
         }
-        // Half of the room: JSON has names and escapes around each line.
-        let (matches, tail) = shown(bytes: Self.maxBytes / 2)
-        return .object([
-            "exitCode": .number(Double(end.exitCode)), "timedOut": .bool(end == .timedOut), "seconds": .number((seconds * 10).rounded() / 10),
-            "path": .string(path), "lines": .number(Double(digest.lineCount)), "bytes": .number(Double(digest.byteCount)),
-            "matchCount": .number(Double(digest.matchCount)), "matches": list(matches), "tail": list(tail),
-        ])
+        func object(room: Int) -> JSONValue {
+            let (matches, tail) = shown(bytes: room)
+            return .object([
+                "exitCode": .number(Double(end.exitCode)), "timedOut": .bool(end == .timedOut), "seconds": .number((seconds * 10).rounded() / 10),
+                "path": .string(path), "leftRunning": .bool(leftRunning), "lines": .number(Double(digest.lineCount)), "bytes": .number(Double(digest.byteCount)),
+                "matchCount": .number(Double(digest.matchCount)), "matches": list(matches), "tail": list(tail),
+            ])
+        }
+        // Names and escapes around each line take room too, for short lines more than the lines: measured, not guessed.
+        var room = Self.maxBytes
+        var result = object(room: room)
+        while room > 100, encodeJSON(result, pretty: true).utf8.count > Self.maxBytes {
+            room = room * 3 / 4
+            result = object(room: room)
+        }
+        return result
     }
 }
