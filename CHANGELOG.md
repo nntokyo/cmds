@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.180.3] - 2026-12-30
+Mac only; no iPhone/iPad release.
+
 ### Changed
 
 - Sidebar: the line with the next schedule is made again, and the labels of the account limits are measured again, only when they
