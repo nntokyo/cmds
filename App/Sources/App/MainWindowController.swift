@@ -395,11 +395,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if window.subtitle != fitted.subtitle { window.subtitle = fitted.subtitle }
     }
 
-    /// The title starts beside the sidebar, or beside the window's buttons when the sidebar is hidden or a rail.
+    /// The title starts beside the sidebar, or beside the window's buttons when the sidebar is hidden or a rail (macOS 27).
     private func titleRoom(in window: NSWindow) -> TitleBarRoom {
         let sidebar = sidebarItem.isCollapsed ? 0 : self.sidebar.view.frame.maxX
         let start = max(sidebar, window.standardWindowButton(.zoomButton)?.frame.maxX ?? 0) + PaneTitleButtons.titleMargin
-        return TitleBarRoom(window: window.frame.width, start: start, margin: PaneTitleButtons.titleMargin)
+        // Seen on macOS 27 only; for an older macOS the title is taken to be centred, as cmds did before #1423.
+        let centred = if #available(macOS 27, *) { false } else { true }
+        return TitleBarRoom(window: window.frame.width, start: start, margin: PaneTitleButtons.titleMargin, centred: centred)
     }
 
     private static func titleWidth(_ line: String) -> Double {
