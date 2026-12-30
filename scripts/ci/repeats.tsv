@@ -118,6 +118,7 @@ Packages/CmdsCore/Sources/cmds-cli/Commands.swift	1	CLI `stats --watch`: every 2
 Packages/CmdsCore/Sources/cmds-cli/DevToolsCommands.swift	1	CLI `browser console --follow`: every 0.5 s until interrupted or a call fails
 Packages/CmdsCore/Sources/cmds-cli/HarnessCommands.swift	1	bounded: looks every 0.2 s until claude ends, 10 min at most, then ends it
 Packages/CmdsCore/Sources/cmds-cli/MapCommands.swift	2	CLI `--every N` (60 s or more): runs until Ctrl-C; sleeps 30 s at most at a time
+Packages/CmdsCore/Sources/cmds-cli/RunCommand.swift	1	CLI `run`: looks at its command every 0.25 s until it ends; after --timeout every 0.05 s, 5 s at most, then kills it
 iOS/Sources/Connection/BluetoothTransport.swift	1	one shot: gives up on a found Mac after 5 s; each is tried once per connection
 iOS/Sources/Connection/ChatStore.swift	2	table: phone chat waiting for the Mac's answer (30 s, then gives up once); one shot: a second alert 0.7 s after the first
 iOS/Sources/Connection/CompanionClient.swift	6	table: phone connection; ping 10 s; unanswered history asked again after 3 or 10 s, growing to 60 s

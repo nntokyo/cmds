@@ -14,8 +14,10 @@ public struct OutputDigest {
         }
     }
 
-    /// The most of one line that is kept, in bytes; minified code and JSON are one line of megabytes.
+    /// The most of one line that is shown, in bytes; minified code and JSON are one line of megabytes.
     static let maxLineBytes = 300
+    /// The most of one line that is searched for a match.
+    public static let maxSearchedLineBytes = 65536
 
     public private(set) var byteCount = 0
     public private(set) var lineCount = 0
@@ -66,22 +68,22 @@ public struct OutputDigest {
     private mutating func add(_ bytes: UnsafeRawBufferPointer) {
         guard !bytes.isEmpty else { return }
         hasOpenLine = true
-        if endsWithReturn {
-            current.removeAll(keepingCapacity: true)
-            endsWithReturn = false
-        }
         var rest = bytes[...]
         // \r\n ends a line, and the \n can come with the next chunk: a \r at the end is only remembered.
+        let returnedBefore = endsWithReturn
         if rest.last == 0x0D {
             endsWithReturn = true
             while rest.last == 0x0D { rest = rest.dropLast() }
+            if rest.isEmpty { return }
+        } else {
+            endsWithReturn = false
         }
+        if returnedBefore { current.removeAll(keepingCapacity: true) }
         if let restart = rest.lastIndex(of: 0x0D) {
             current.removeAll(keepingCapacity: true)
             rest = rest[(restart + 1)...]
         }
-        // Room for escape sequences, which are taken out later.
-        current.append(contentsOf: rest.prefix(max(0, Self.maxLineBytes * 4 - current.count)))
+        current.append(contentsOf: rest.prefix(max(0, Self.maxSearchedLineBytes - current.count)))
     }
 
     private mutating func endLine() {
@@ -94,10 +96,11 @@ public struct OutputDigest {
             }
         }
         if let isMatch {
-            let text = Self.text(of: current)
+            // The whole line decides, not only the part that is shown.
+            let text = Self.plain(String(decoding: current, as: UTF8.self))
             if isMatch(text) {
                 matchCount += 1
-                if matches.count < matchLimit { matches.append(Line(number: lineCount, text: text)) }
+                if matches.count < matchLimit { matches.append(Line(number: lineCount, text: Self.shortened(text))) }
             }
         }
         current.removeAll(keepingCapacity: true)
@@ -131,7 +134,7 @@ public struct OutputDigest {
         guard mayFail.contains(where: { memmem(bytes, bytes.count, $0, $0.count) != nil }) else { return false }
         let text = line.replacingOccurrences(of: #"(?i)\b(?:0|no) (?:unexpected )?(?:errors?|failures?|failed|failing)\b"#, with: "",
                                              options: .regularExpression)
-        return text.range(of: #"(?i)\b(?:error|errors|fatal|failed|failure|failures|failing|panic|panicked|exception|traceback|not ok|undefined symbols?)\b|\w(?:Error|Exception)\b|^\s*(?:FAIL|✗|✘|×|✕)"#,
+        return text.range(of: #"(?i)\b(?:error|errors|fatal|failed|failure|failures|failing|panic|panicked|exception|traceback|not ok|undefined symbols?)\b|\w(?:Error|Exception)\b|^\s*(?:(?:--- )?FAIL|✗|✘|×|✕)"#,
                           options: .regularExpression) != nil
     }
 }

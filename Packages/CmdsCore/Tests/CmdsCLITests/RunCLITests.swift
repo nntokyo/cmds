@@ -13,8 +13,8 @@ final class RunCLITests: XCTestCase {
 
     private func run(_ command: [String], timeout: Int? = nil, lines: Int = 15, match: String? = nil) throws -> RunReport {
         let log = try RunLog.create(in: folder)
-        let end = try ChildRun.run(command, output: log.handle, timeout: timeout)
-        return try RunReport(end: end, seconds: 1.25, path: log.path, lines: lines, pattern: match.map { try NSRegularExpression(pattern: $0) })
+        let end = ChildRun.run(command, output: log.handle, timeout: timeout)
+        return try RunReport(end: end, seconds: 1.25, log: log, lines: lines, pattern: match.map { try NSRegularExpression(pattern: $0) })
     }
 
     func testAShortOutputIsPrintedWhole() throws {
@@ -40,10 +40,61 @@ final class RunCLITests: XCTestCase {
         XCTAssertTrue(report.text.contains("1: error: "))
     }
 
+    /// The cause stands among the last lines, but they do not all fit.
+    func testAFailureThatDoesNotFitIntoTheLastLinesIsStillShown() throws {
+        let command = ["w=$(printf '%0290d' 0); for i in $(seq 1 100); do echo $w; done; echo 'error: THE CAUSE'; for i in $(seq 1 14); do echo $w; done; exit 1"]
+        let report = try run(command)
+        XCTAssertTrue(report.text.contains("101: error: THE CAUSE\n"))
+        XCTAssertLessThanOrEqual(report.text.utf8.count, RunReport.maxBytes)
+        XCTAssertTrue(encodeJSON(report.json, pretty: true).contains("error: THE CAUSE"))
+        // Every match is in one of the two parts.
+        XCTAssertTrue(try run(["seq 1 3000; echo 'error: near the end'; exit 1"]).text.contains("matching lines: 1, among the last lines\n"))
+    }
+
+    func testAMatchFarInALongLineCounts() throws {
+        let report = try run(["printf '%0400d NEEDLE\\n' 0; seq 1 3000"], match: "NEEDLE")
+        XCTAssertTrue(report.text.contains("matching lines: 1, the first:\n1: 000"))
+        XCTAssertTrue(try run(["seq 1 3000"], match: "NEEDLE").text.contains("no matching lines\n"))
+    }
+
+    func testJSONIsCappedToo() throws {
+        let report = try run(["for i in $(seq 1 400); do printf 'error: %01000d\\n' $i; done; exit 1"], lines: 200)
+        XCTAssertLessThanOrEqual(encodeJSON(report.json, pretty: true).utf8.count, RunReport.maxBytes)
+    }
+
+    func testTheReportSurvivesTheRemovalOfItsFile() throws {
+        let log = try RunLog.create(in: folder)
+        let end = ChildRun.run(["sh", "-c", "echo result"], output: log.handle, timeout: nil)
+        unlink(log.path)
+        XCTAssertEqual(try RunReport(end: end, seconds: 0, log: log, lines: 15, pattern: nil).text, "result\nexit 0 · 0.0 s\n")
+    }
+
+    func testTheCommandHasNoTerminalAndIsTheLeaderOfItsSession() throws {
+        let report = try run(["read x </dev/tty; echo \"status $?\"; ps -o pgid= -p $$ | tr -d ' '; echo $$"], timeout: 10)
+        XCTAssertEqual(report.end, .exited(0))
+        let lines = try String(contentsOfFile: report.path, encoding: .utf8).split(separator: "\n").suffix(3)
+        XCTAssertEqual(lines.first, "status 1")
+        XCTAssertEqual(Set(lines.dropFirst()).count, 1)
+    }
+
+    func testARunawayOutputIsStopped() throws {
+        let log = try RunLog.create(in: folder)
+        // head: an end of its own, should the limit fail.
+        let end = ChildRun.run(["yes | head -c 200000000; sleep 20"], output: log.handle, timeout: 30, maxOutputBytes: 1_000_000)
+        XCTAssertEqual(end, .tooMuchOutput)
+        XCTAssertEqual(end.exitCode, 125)
+    }
+
+    func testTheTimeLimitLetsTheWholeGroupCleanUp() throws {
+        let report = try run(["sh -c 'trap \"sleep 0.5; echo cleaned; exit\" TERM; while :; do sleep 0.1; done' & wait"], timeout: 1)
+        XCTAssertEqual(report.end, .timedOut)
+        XCTAssertTrue(try String(contentsOfFile: report.path, encoding: .utf8).contains("cleaned"))
+    }
+
     func testASuccessShowsNoErrorLinesUnlessAsked() throws {
         let command = ["echo 'error: old'; seq 1 3000"]
         XCTAssertFalse(try run(command).text.contains("error: old"))
-        XCTAssertTrue(try run(command, match: "^err").text.contains("matching lines (1 of 1):\n1: error: old\n"))
+        XCTAssertTrue(try run(command, match: "^err").text.contains("matching lines: 1, the first:\n1: error: old\n"))
     }
 
     func testStatusesOfSignalsMissingCommandsAndTheTimeLimit() throws {
@@ -80,17 +131,33 @@ final class RunCLITests: XCTestCase {
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: first.path)[.posixPermissions] as? Int, 0o600)
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions] as? Int, 0o700)
         try "keep".write(toFile: folder + "/note.txt", atomically: true, encoding: .utf8)
-        for _ in 0..<(RunLog.maxFiles + 5) { _ = try RunLog.create(in: folder) }
         func logs() throws -> Int { try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".log") }.count }
-        XCTAssertEqual(try logs(), RunLog.maxFiles)
-        _ = try RunLog.create(in: folder, now: Date().addingTimeInterval(Double(RunLog.maxDays + 1) * 86400))
-        XCTAssertEqual(try logs(), 1)
+        for _ in 0..<(RunLog.maxFiles + 5) { _ = try RunLog.create(in: folder) }
+        XCTAssertEqual(try logs(), RunLog.maxFiles + 6, "none of the last hour goes")
+        let later = Date().addingTimeInterval(RunLog.keptSeconds + 60)
+        let inUse = try RunLog.create(in: folder, now: later)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path), "a run has it open")
+        XCTAssertEqual(try logs(), RunLog.maxFiles + 1, "the first is open and counts beside the newest")
+        _ = inUse
+        withExtendedLifetime((first, inUse)) {}
+    }
+
+    func testTheSizeOfAllLogsCountsOnlyWhatIsKept() throws {
+        _ = try RunLog.create(in: folder)
+        try "keep".write(toFile: folder + "/note.txt", atomically: true, encoding: .utf8)
+        func add(_ name: String, size: Int, age: TimeInterval) throws {
+            try Data(count: size).write(to: URL(fileURLWithPath: "\(folder)/\(name).log"))
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: "\(folder)/\(name).log")
+        }
+        try add("huge", size: 100, age: 7200)
+        try add("small", size: 5, age: 7300)
+        try add("old", size: 1, age: Double(RunLog.maxDays + 1) * 86400)
+        RunLog.prune(folder, now: Date(), maxTotalBytes: 10)
+        func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: "\(folder)/\(name).log") }
+        XCTAssertFalse(exists("huge"))
+        XCTAssertTrue(exists("small"))
+        XCTAssertFalse(exists("old"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder + "/note.txt"))
-        RunLog.prune(folder, now: Date(), maxTotalBytes: 10)
-        XCTAssertEqual(try logs(), 1)
-        try Data(count: 11).write(to: URL(fileURLWithPath: folder + "/big.log"))
-        RunLog.prune(folder, now: Date(), maxTotalBytes: 10)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder + "/big.log"))
         let link = folder + "-link"
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: folder)
         defer { try? FileManager.default.removeItem(atPath: link) }

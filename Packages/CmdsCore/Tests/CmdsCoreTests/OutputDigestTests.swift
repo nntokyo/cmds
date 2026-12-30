@@ -19,7 +19,7 @@ final class OutputDigestTests: XCTestCase {
 
     func testAProgressBarIsItsLastState() {
         XCTAssertEqual(digest(["10%\r50%\r100%\r\ndone\r\n"]).tail.map(\.text), ["100%", "done"])
-        XCTAssertEqual(digest(["10%\r", "50%", "\r", "\n", "a\rb", "c\n"]).tail.map(\.text), ["50%", "bc"])
+        XCTAssertEqual(digest(["10%\r", "50%", "\r", "\n", "a\rb", "c\n", "d\r", "\r\n"]).tail.map(\.text), ["50%", "bc", "d"])
         let long = String(repeating: "x", count: 5000)
         XCTAssertEqual(digest([long + "\rdone\n"]).tail.map(\.text), ["done"])
     }
@@ -38,7 +38,7 @@ final class OutputDigestTests: XCTestCase {
     }
 
     func testWhatLooksLikeAFailure() {
-        for line in ["a.swift:3:5: error: no", "FAIL src/a.test.ts", "✗ adds", "TypeError: x is undefined", "Tests: 2 failed, 3 passed",
+        for line in ["a.swift:3:5: error: no", "FAIL src/a.test.ts", "--- FAIL: TestX (0.00s)", "✗ adds", "TypeError: x is undefined", "Tests: 2 failed, 3 passed",
                      "not ok 3 - x", "thread 'main' panicked at", "ld: Undefined symbols:", "0 errors, 1 failure"] {
             XCTAssertTrue(OutputDigest.looksLikeFailure(line), line)
         }
