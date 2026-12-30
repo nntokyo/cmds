@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds run -- COMMAND`: runs a build, test or other command that prints a lot, keeps the whole output in a file and prints only the
+  status, the failing lines and the last lines, so that it does not fill an agent's context (#1434).
+
 ### Changed
 
 - Sidebar: the line with the next schedule is made again, and the labels of the account limits are measured again, only when they
