@@ -28,6 +28,43 @@ extension MCPServer {
         }
     }
 
+    /// Where `pathOnly` screenshots go. Not the temporary folder: an agent whose sandbox can write there could put a link
+    /// in its place, and this server, outside the sandbox, would write and tidy up wherever it leads.
+    static var snapshotFolder: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("cmds/snapshots", isDirectory: true)
+    }
+
+    /// Writes a screenshot, as captured, into cmds' own folder (never a path the agent names: the tool only looks at a
+    /// page) and returns its path. Files older than a day go at the next one.
+    static func saveSnapshot(_ png: Data, in folder: URL = snapshotFolder) throws -> String {
+        let files = FileManager.default
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            // Does not follow a link at the end of the path.
+            let own = try files.attributesOfItem(atPath: folder.path)
+            guard own[.type] as? FileAttributeType == .typeDirectory,
+                  (own[.ownerAccountID] as? NSNumber)?.uint32Value == getuid() else {
+                throw ToolError(message: "\(folder.path) is not a folder of cmds' own: nothing was saved")
+            }
+        } catch let error as ToolError {
+            throw error
+        } catch {
+            throw ToolError(message: "cannot create \(folder.path): \(error.localizedDescription)")
+        }
+        let old = Date().addingTimeInterval(-86_400)
+        for file in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        where file.pathExtension == "png" {
+            let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let date, date < old { try? files.removeItem(at: file) }
+        }
+        let file = folder.appendingPathComponent("page-\(UUID().uuidString.prefix(8)).png")
+        guard files.createFile(atPath: file.path, contents: png, attributes: [.posixPermissions: 0o600]) else {
+            throw ToolError(message: "cannot write \(file.path)")
+        }
+        return file.path
+    }
+
     private static func createdProfileNote(_ result: JSONValue) -> String {
         guard let name = result["createdProfile"]?.stringValue else { return "" }
         return " Made the login profile \"\(name)\"; it is kept until the user removes it."
@@ -100,7 +137,15 @@ extension MCPServer {
             if case .string(let string) = value { return [Self.text(string)] }
             return [Self.text(encodeJSON(value, pretty: false))]
         case "browser_snapshot":
-            let request = try toolArguments { try BrowserSnapshotRequest(params: arguments) }
+            // For this tool only: the app refuses params it does not know.
+            let pathOnly = try flag("pathOnly", in: arguments), askedFull = try flag("fullResolution", in: arguments)
+            var asked = arguments
+            if case .object(var object) = asked {
+                object["pathOnly"] = nil
+                object["fullResolution"] = nil
+                asked = .object(object)
+            }
+            let request = try toolArguments { try BrowserSnapshotRequest(params: asked) }
             let result = try browserCall("browser.snapshot", arguments, request.params,
                                          timeout: request.targets.isEmpty ? Self.pageTimeout : Self.devicesTimeout)
             guard let images = BrowserSnapshotImage.images(from: result) else {
@@ -109,17 +154,23 @@ extension MCPServer {
                     throw ToolError(message: "the snapshot returned no image")
                 }
                 guard let png = Data(base64Encoded: base64) else { throw ToolError(message: "the snapshot returned no image") }
+                if pathOnly { return [Self.text(try Self.saveSnapshot(png))] }
                 return [MCPImage.content(png: png).json]  // older app
             }
             guard !images.isEmpty else { throw ToolError(message: "the snapshot returned no image") }
-            if request.isPlain, images.count == 1 {  // else: a responsive view's frames
-                let content = MCPImage.content(png: images[0].png)
+            // Settings › Agents › full resolution, or this call's argument (#1434).
+            let full = askedFull || result["fullResolution"]?.boolValue == true
+            if request.isPlain, images.count == 1, !pathOnly {  // else: a responsive view's frames
+                let content = MCPImage.content(png: images[0].png, cssWidth: full ? nil : images[0].width)
                 return content.note.map { [Self.text($0), content.json] } ?? [content.json]
             }
-            return images.flatMap { image -> [JSONValue] in
+            return try images.flatMap { image -> [JSONValue] in
                 let what = request.selector.map { "element \($0)" } ?? (request.fullPage ? "full page" : "visible page")
                 let size = image.device.map { "\($0), " } ?? ""
-                let content = MCPImage.content(png: image.png)
+                if pathOnly {
+                    return [Self.text("\(size)\(what), \(image.width)×\(image.height) CSS px: \(try Self.saveSnapshot(image.png))")]
+                }
+                let content = MCPImage.content(png: image.png, cssWidth: full ? nil : image.width)
                 let note = content.note.map { " " + $0 } ?? ""
                 return [Self.text("\(size)\(what), \(image.width)×\(image.height) CSS px\(note)"), content.json]
             }

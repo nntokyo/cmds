@@ -20,6 +20,9 @@ Mac only; no iPhone/iPad release.
 
 ### Changed
 
+- Agents: `browser_snapshot` sends a page at one pixel per CSS pixel instead of two, which takes up to four times less of an agent's
+  context. `fullResolution: true` or Settings › Agents › Full-resolution screenshots for agents gives the old size, and `pathOnly: true`
+  saves the PNG and returns only its path. The web-check skill reads the page first and takes pictures last (#1434).
 - Sidebar footer: less repeated work (#1155). The line with the next schedule is rebuilt, and the width of the account limits' labels
   measured, only when they change. Before, both happened at every update of the system figures and every agent report.
 

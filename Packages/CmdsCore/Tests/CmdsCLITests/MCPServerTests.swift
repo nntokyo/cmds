@@ -1170,6 +1170,75 @@ final class MCPImageTests: XCTestCase {
         XCTAssertNil(content.note)
     }
 
+    /// #1434: a page captured at 2× goes out at one pixel per CSS pixel; never enlarged.
+    func testImageIsScaledToCSSPixels() throws {
+        let png = try noisePNG(width: 80, height: 60)
+        XCTAssertEqual(try size(MCPImage.content(png: png, cssWidth: 40).json), [40, 30])
+        XCTAssertEqual(MCPImage.content(png: png, cssWidth: 40).json["mimeType"]?.stringValue, "image/png")
+        XCTAssertNil(MCPImage.content(png: png, cssWidth: 40).note)
+        for width in [80, 200, 0] {
+            XCTAssertEqual(MCPImage.content(png: png, cssWidth: width).json["data"]?.stringValue, png.base64EncodedString())
+        }
+    }
+
+    func testSnapshotResolutionAndPathOnly() throws {
+        let png = try noisePNG(width: 80, height: 60)
+        let images = [BrowserSnapshotImage(device: nil, width: 40, height: 30, png: png)]
+        var fullSetting = false
+        var sent: [String: JSONValue?] = [:]
+        let server = MCPServer(environment: ["CMDS_PANE_ID": "p1", "CMDS_WORKSPACE_ID": "w1"], call: { method, params, _ in
+            guard method == "browser.snapshot" else { return .object([:]) }
+            sent = params
+            return BrowserSnapshotImage.result(images, fullResolution: fullSetting)
+        }, directory: nil)
+        func shot(_ arguments: String) throws -> [JSONValue] {
+            let line = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"browser_snapshot","arguments":\#(arguments)}}"#
+            let result = try XCTUnwrap(server.handle(line: line)?["result"])
+            XCTAssertEqual(result["isError"], .bool(false))
+            return result["content"]?.arrayValue ?? []
+        }
+        XCTAssertEqual(try size(try XCTUnwrap(shot("{}").last)), [40, 30])
+        XCTAssertEqual(try size(try XCTUnwrap(shot(#"{"selector":"h1"}"#).last)), [40, 30])
+        XCTAssertEqual(try size(try XCTUnwrap(shot(#"{"fullResolution":true}"#).last)), [80, 60])
+        XCTAssertNil(sent["fullResolution"] ?? nil, "an app refuses params it does not know")
+        fullSetting = true
+        XCTAssertEqual(try size(try XCTUnwrap(shot("{}").last)), [80, 60])
+
+        let saved = try shot(#"{"pathOnly":true}"#)
+        XCTAssertNil(sent["pathOnly"] ?? nil)
+        XCTAssertEqual(saved.map { $0["type"]?.stringValue }, ["text"])
+        let path = try XCTUnwrap(saved.first?["text"]?.stringValue?.components(separatedBy: "CSS px: ").last)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertEqual(FileManager.default.contents(atPath: path), png)
+    }
+
+    /// A link in place of the folder is refused: nothing is written or removed where it leads.
+    func testSnapshotFolderIsNotALink() throws {
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent("cmds-test-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? files.removeItem(at: base) }
+        let other = base.appendingPathComponent("other", isDirectory: true)
+        try files.createDirectory(at: other, withIntermediateDirectories: true)
+        let old = other.appendingPathComponent("old.png")
+        XCTAssertTrue(files.createFile(atPath: old.path, contents: Data([1]),
+                                       attributes: [.modificationDate: Date(timeIntervalSinceNow: -200_000)]))
+        let link = base.appendingPathComponent("link", isDirectory: true)
+        try files.createSymbolicLink(at: link, withDestinationURL: other)
+        XCTAssertThrowsError(try MCPServer.saveSnapshot(Data([2]), in: link))
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: other.path), ["old.png"])
+
+        // The folder itself: the new file is written, the old one goes.
+        let path = try MCPServer.saveSnapshot(Data([2]), in: other)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: other.path), [(path as NSString).lastPathComponent])
+    }
+
+    private func size(_ content: JSONValue) throws -> [Int] {
+        let data = try XCTUnwrap(Data(base64Encoded: content["data"]?.stringValue ?? ""))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        return [image.width, image.height]
+    }
+
     func testSeveralImagesAreNotSentTwice() {
         let one = BrowserSnapshotImage(device: nil, width: 1, height: 1, png: Data([1]))
         XCTAssertNotNil(BrowserSnapshotImage.result([one])["png_base64"])

@@ -34,6 +34,28 @@
         }
       }
     },
+    "cmds sends agents a browser pane’s screenshot at one pixel per CSS pixel: at 100% zoom, up to four times less of their context. On: as captured, up to twice as sharp. An agent can also ask for full resolution itself." : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds は、ブラウザペインのスクリーンショットを CSS の 1 ピクセルを 1 ピクセルとしてエージェントに渡します。拡大率 100% なら、会話に占める量は最大で 4 分の 1 になります。オンにすると、撮ったままの解像度（最大 2 倍）で渡します。エージェントが自分で元の解像度を頼むこともできます。"
+          }
+        }
+      }
+    },
+    "Full-resolution screenshots for agents" : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを元の解像度で渡す"
+          }
+        }
+      }
+    },
     "Password Confirmations Without Asking…" : {
       "comment" : "Confirm Password Without Asking (#1342)",
       "localizations" : {
