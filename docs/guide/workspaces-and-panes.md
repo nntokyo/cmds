@@ -900,7 +900,7 @@ cmds browser snapshot --full --device iphone,ipad,desktop-1440 -o /tmp/shot.png
   color scheme apply to the pane only; the other sizes use their preset's user agent and the pane's color scheme.
 - Full-page and element captures come from WebKit's PDF of the page: fixed headers appear once, at the top, and
   a page that sets no background of its own comes out on white.
-- Agents get the same through the MCP tool `browser_snapshot` (`fullPage`, `selector`, `device`, `devices`).
+- Agents get the same through the MCP tool `browser_snapshot` (`fullPage`, `selector`, `device`, `devices`, `fullResolution`, `pathOnly`).
 
 cmds can be chosen as the default web browser (**System Settings › Desktop & Dock › Default web browser**): links
 opened from other apps then open in a browser split beside the focused pane. Passkeys and security keys don't work in

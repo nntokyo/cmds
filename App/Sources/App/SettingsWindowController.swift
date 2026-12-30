@@ -31,6 +31,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Settings › Agents › Orchestration: the context threshold (#865).
     private let contextPopup = NSPopUpButton()
     private let autoCompactCheckbox = NSButton(checkboxWithTitle: String(localized: "Compact automatically", comment: "Settings › Agents › Orchestration (#865)"), target: nil, action: nil)
+    /// Settings › Agents: browser_snapshot's pictures as captured (#1434).
+    private let fullSnapshotsCheckbox = NSButton(checkboxWithTitle: String(localized: "Full-resolution screenshots for agents", comment: "Settings › Agents (#1434)"), target: nil, action: nil)
     private let teamAnswerCheckbox = NSButton(checkboxWithTitle: String(localized: "Let a managing agent answer agents’ questions", comment: "Settings › Agents › Orchestration (#838)"), target: nil, action: nil)
     /// Settings › Agents: checkpoints at each Claude Code prompt (#1096).
     private let checkpointsCheckbox = NSButton(checkboxWithTitle: String(localized: "Checkpoint the project at each prompt", comment: "Settings › Agents (#1096)"), target: nil, action: nil)
@@ -265,6 +267,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         contextPopup.action = #selector(contextThresholdChanged)
         autoCompactCheckbox.target = self
         autoCompactCheckbox.action = #selector(autoCompactToggled)
+        fullSnapshotsCheckbox.target = self
+        fullSnapshotsCheckbox.action = #selector(fullSnapshotsToggled)
         teamAnswerCheckbox.target = self
         teamAnswerCheckbox.action = #selector(teamAnswerToggled)
         recoveryCheckbox.target = self
@@ -435,6 +439,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Claude Code subagents as cards under each workspace, with their current action. Needs the SubagentStart / SubagentStop hooks."))],
             [Self.label(String(localized: "MCP server:", comment: "Settings › Agents")), mcpCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Adds `cmds mcp` to Claude Code (also each Claude account), Codex and the Antigravity CLI when missing, so agents in cmds terminals get browser panes, previews and terminal panes as tools. Once per agent: one you removed is not added again.", comment: "Settings › Agents"))],
+            [NSGridCell.emptyContentView, fullSnapshotsCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "cmds sends agents a browser pane’s screenshot at one pixel per CSS pixel: at 100% zoom, up to four times less of their context. On: as captured, up to twice as sharp. An agent can also ask for full resolution itself.", comment: "Settings › Agents (#1434)"))],
             [Self.label(String(localized: "Orchestration:", comment: "Settings › Agents (#839)")), teamTextCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "The team board (`cmds team`, the MCP tool team_status) shows every agent pane’s state to an agent that coordinates the others. With this on, team_status also shows it the first line of each pane’s last reply and error lines: text from other panes, which may include what you would not share. This chooses what agents are shown; it is not a lock (any program you run can read panes with `cmds read`). Only you answer permission prompts.", comment: "Settings › Agents › Orchestration (#839)"))],
             [Self.label(String(localized: "Context warning at:", comment: "Settings › Agents › Orchestration (#865)")), contextPopup],
@@ -943,6 +949,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         autoCompactCheckbox.state = ContextWatchRunner.enabled ? .on : .off
         recoveryCheckbox.state = RecoveryRunner.enabled ? .on : .off
         checkpointsCheckbox.state = AppSettings.shared.agentCheckpoints ? .on : .off
+        fullSnapshotsCheckbox.state = AppController.fullResolutionSnapshots ? .on : .off
         teamAnswerCheckbox.state = AppController.teamAnswerEnabled ? .on : .off
         shortRowsCheckbox.state = settings.shortSidebarRows ? .on : .off
         for (item, checkbox) in sidebarItemCheckboxes { checkbox.state = settings.sidebar(item) ? .on : .off }
@@ -1046,6 +1053,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func autoCompactToggled() {
         AppSettings.shared.defaults.set(autoCompactCheckbox.state == .on, forKey: ContextWatch.autoCompactKey)
+    }
+
+    @objc private func fullSnapshotsToggled() {
+        AppSettings.shared.defaults.set(fullSnapshotsCheckbox.state == .on, forKey: AppController.fullResolutionSnapshotsKey)
     }
 
     @objc private func teamAnswerToggled() {

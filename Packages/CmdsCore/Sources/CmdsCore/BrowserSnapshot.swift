@@ -165,9 +165,11 @@ public struct BrowserSnapshotImage: Equatable, Sendable {
     /// The answer: `images` (all of them; its presence tells a client that the app knows the #169 params) and, for one
     /// image, `png_base64` as well (what older clients read; they only asked for one). Several images are not sent twice
     /// over: device snapshots of a busy page ran to tens of megabytes (#745).
-    public static func result(_ images: [BrowserSnapshotImage]) -> JSONValue {
+    /// `fullResolution`: the user wants agents to get the images as captured (#1434); absent when off.
+    public static func result(_ images: [BrowserSnapshotImage], fullResolution: Bool = false) -> JSONValue {
         var object: [String: JSONValue] = ["images": .array(images.map(\.json))]
         if images.count <= 1 { object["png_base64"] = .string(images.first?.png.base64EncodedString() ?? "") }
+        if fullResolution { object["fullResolution"] = .bool(true) }
         return .object(object)
     }
 

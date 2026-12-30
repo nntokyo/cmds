@@ -56,7 +56,7 @@ extension MCPServer {
                           "timeout": .object(["type": "number", "description": .string("Seconds the script may run (default \(Int(BrowserEval.defaultTimeout)), at most \(Int(BrowserEval.maxTimeout))); then an error, and a page that stopped responding is reloaded.")])],
              required: ["script"]),
         Tool(name: "browser_snapshot",
-             description: "A PNG screenshot of a cmds browser pane: the visible page, or the full page (fullPage), one element (selector), or the page at other sizes (device, or up to \(BrowserSnapshotRequest.maxTargets) devices at once, each loaded again off screen with the same cookies). Returns one image per size, each after a line naming it. The pane is not scrolled or resized.",
+             description: "A PNG screenshot of a cmds browser pane: the visible page, or the full page (fullPage), one element (selector), or the page at other sizes (device, or up to \(BrowserSnapshotRequest.maxTargets) devices at once, each loaded again off screen with the same cookies). Returns one image per size, each after a line naming it, at one pixel per CSS pixel. The pane is not scrolled or resized. A picture costs you context on every later turn: read the page with browser_snapshot_tree, and take one when its look matters.",
              properties: [
                 "pane": browserPane,
                 "fullPage": .object(["type": "boolean", "description": .string("Capture the whole page (up to \(BrowserSnapshotRequest.maxHeight) CSS pixels tall).")]),
@@ -64,6 +64,8 @@ extension MCPServer {
                 "device": string("Capture at a preset (\(DevicePreset.idList)) or WIDTHxHEIGHT instead of the pane's size."),
                 "devices": .object(["type": "array", "items": .object(["type": "string"]),
                                     "description": "Several presets or WIDTHxHEIGHT sizes in one call, e.g. [\"iphone\", \"ipad\", \"desktop-1440\"] (phone, tablet, desktop)."]),
+                "fullResolution": .object(["type": "boolean", "description": "Send the picture as captured (up to 2 pixels per CSS pixel, about four times the context): for fine detail. Prefer selector."]),
+                "pathOnly": .object(["type": "boolean", "description": "Save the PNG as captured and return only its path, no picture: to show it (open_file) or keep it. A later pathOnly call removes files older than a day."]),
              ]),
         Tool(name: "browser_set_viewport",
              description: "Show a cmds browser pane at a device size (the page gets that CSS layout width and height, scaled to fit the pane), with a user agent and light/dark color scheme, to check responsive layouts. Only the arguments given change; without any it returns the current settings. \(CLI.browserDeviceLimits)",

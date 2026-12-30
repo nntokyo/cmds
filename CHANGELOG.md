@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Agents: `browser_snapshot` sends a page at one pixel per CSS pixel instead of two, which takes up to four times less of an agent's
+  context. `fullResolution: true` or Settings › Agents › Full-resolution screenshots for agents gives the old size, and `pathOnly: true`
+  saves the PNG and returns only its path. The web-check skill reads the page first and takes pictures last (#1434).
 - Sidebar: the line with the next schedule is made again, and the labels of the account limits are measured again, only when they
   change, not at every reading and agent report (#1155).
 
