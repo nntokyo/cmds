@@ -1,3 +1,24 @@
+/// How the title bar's width is shared between the title, which starts at `start`, and the buttons at the right (#1423).
+public struct TitleBarRoom: Equatable, Sendable {
+    public var window: Double
+    public var start: Double
+    /// Kept free before the buttons.
+    public var margin: Double
+
+    public init(window: Double, start: Double, margin: Double) {
+        self.window = window
+        self.start = start
+        self.margin = margin
+    }
+
+    /// What the buttons may take: all but the title, of which a third of the window is kept free at most. `title` is the width
+    /// of the whole title, never of a shortened one: buttons would come into the freed room and shorten it further.
+    public func forButtons(title: Double) -> Double { window - start - min(title, window / 3) - margin }
+
+    /// What the title may take beside buttons of this width.
+    public func forTitle(buttons: Double) -> Double { window - start - buttons - margin }
+}
+
 /// The window's title and subtitle as they fit between the start of the title and the buttons at the right of the title bar
 /// (#1423). macOS writes them as one line, `title – subtitle`, and would draw a long one under the buttons.
 public struct TitleBarText: Equatable, Sendable {
@@ -23,12 +44,12 @@ public struct TitleBarText: Equatable, Sendable {
         return TitleBarText(title: Self.longest(of: title, where: { width($0) <= room }) ?? "…", subtitle: "")
     }
 
-    /// The longest beginning of `text`, at least one character, that fits together with "…"; without a space before it.
+    /// The longest beginning of `text`, at least one character, that fits together with "…"; without a space before the "…".
     private static func longest(of text: String, where fits: (String) -> Bool) -> String? {
         let characters = Array(text)
         func short(_ count: Int) -> String {
             var part = characters.prefix(count)
-            while part.count > 1, part.last == " " { part.removeLast() }
+            while part.count > 1, part.last?.isWhitespace == true { part.removeLast() }
             return String(part) + "…"
         }
         var low = 0, high = characters.count  // `low` characters fit (0: nothing is known to), `high` do not

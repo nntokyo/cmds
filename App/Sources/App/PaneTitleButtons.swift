@@ -10,7 +10,7 @@ import AppKit
 /// watch and point button; a files pane's back, forward, up, tree, hidden files, follow and terminal buttons; a
 /// preview's reload; a disconnected SSH pane's Reconnect). Menu commands without a shortcut are included.
 ///
-/// What does not fit beside the centred window title goes to the … menu, which also holds the whole Pane menu and
+/// What does not fit beside the window title (`TitleBarRoom`) goes to the … menu, which also holds the whole Pane menu and
 /// Close Pane. Each button runs the main menu's item for its action and takes from it the title, the shortcut in the
 /// tooltip (the user's own, `cmds shortcuts set`), whether it can be used and whether it is on, through the router's
 /// menu validation, so the buttons never disagree with the menu.
@@ -92,7 +92,7 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
 
     static let buttonWidth: CGFloat = 24
     static let spacing: CGFloat = 2
-    /// Space kept on each side of the centred title.
+    /// Space kept before and after the title.
     static let titleMargin: CGFloat = 16
 
     private let router: CommandRouter
@@ -113,7 +113,9 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
     /// Lives as long as the window (the app's lifetime); the observer holds the buttons weakly.
     private var updateObserver: NSObjectProtocol?
     private var refreshPending = false
-    /// After the buttons were worked out: the title takes what they leave (#1423).
+    /// The room for the buttons beside the whole title (#1423).
+    var buttonRoom: (() -> CGFloat)?
+    /// After the buttons were worked out: the title takes what they leave.
     var onRefresh: (() -> Void)?
     private var refreshing = false
     /// Tests only: the room to use instead of the window's (`debug.title_buttons` `width`).
@@ -241,14 +243,10 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
         return (item, enabled)
     }
 
-    /// The room for the buttons: from the right edge to the centred title (with its subtitle), less a margin.
+    /// The room for the buttons: from the right edge to the title.
     private func room(in window: NSWindow) -> CGFloat {
         if let debugWidth { return debugWidth }
-        let font = NSFont.titleBarFont(ofSize: NSFont.systemFontSize)
-        let title = (window.title as NSString).size(withAttributes: [.font: font]).width
-        let subtitle = (window.subtitle as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)]).width
-        let titleWidth = min(max(title, subtitle), window.frame.width / 3)
-        return window.frame.width / 2 - titleWidth / 2 - Self.titleMargin
+        return buttonRoom?() ?? window.frame.width / 3
     }
 
     /// Shows the focused pane's commands, their titles, tooltips and states; moves what does not fit to the … menu.
