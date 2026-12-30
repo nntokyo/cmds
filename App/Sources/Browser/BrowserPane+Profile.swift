@@ -44,6 +44,11 @@ extension BrowserPane {
             ? String(localized: "Temporary data: its cookies and sign-ins are gone when its last pane closes")
             : profile.map { String(localized: "Login profile: \($0)") }
             ?? String(localized: "Login profile: shared (default)")
+        // The icon alone (a narrow pane) must still say which profile it is.
+        profileButton.setAccessibilityLabel(profile.map { String(localized: "Login profile: \(Self.profileTitle($0))") }
+            ?? String(localized: "Login profile: shared (default)"))
+        // At its least width the button's frame stays, so its new look alone may not start a layout pass (#1428).
+        profileButton.superview?.needsLayout = true
     }
 
     /// A profile's name as shown: temporary data has no name of its own.

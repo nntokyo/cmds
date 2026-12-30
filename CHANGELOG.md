@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A long window title, such as a long running command, no longer runs under the buttons at the right of the title bar: it ends in "…"
   before them (#1423).
+- Browser panes: in a narrow pane the page's width and a long profile name in the toolbar pushed the address away. Now they give way
+  before the address field is squeezed, and come back when the pane is wider (#1428).
 
 ## [0.180.2] - 2026-12-30
 Mac only; no iPhone/iPad release.

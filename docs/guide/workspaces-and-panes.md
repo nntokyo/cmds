@@ -520,7 +520,8 @@ yourself. Profiles and their sign-ins are kept across relaunches
 ([short ones](#sign-ins-that-end-when-cmds-quits) with limits), and Export / Import Workspaces
 keep each pane's profile name (the sign-ins themselves stay on the Mac).
 
-- The person button left of the address bar shows the pane's profile (just the icon for the shared data). Its menu
+- The person button left of the address bar shows the pane's profile (just the icon for the shared data, and in a
+  narrow pane; hover over it for the name). Its menu
   moves the pane to **Shared (Default)**, **Temporary** (below), another profile or a **New Profile…**; the page loads again in that profile
   (Back / Forward start over). Pop-ups, the responsive view and screenshots use the pane's profile.
 - New tabs and pages opened from a browser pane keep its profile. A terminal pane has a profile too: the one of the
@@ -940,8 +941,9 @@ To check a responsive layout, click the device button at the right end of the br
 The button is tinted while anything differs from the default. Next to it the toolbar shows the page's CSS width, the
 media-query breakpoint range it is in (`768–1023`, `<640`, `≥1280`; the width thresholds come from the page's
 readable style sheets, `min-width` / `max-width` and `width >= …` ranges), and the scale when the page is scaled down.
-Hover over it for the list of breakpoints. View › Bigger / Smaller apply once the page fills the pane again. The
-setting is kept per pane across relaunches and in exported workspaces.
+Hover over it for the list of breakpoints. In a narrow pane this text is left out to leave room for the address.
+View › Bigger / Smaller apply once the page fills the pane again. The setting is kept per pane across relaunches and in
+exported workspaces.
 
 From a terminal or an agent:
 

@@ -402,3 +402,26 @@ public enum Breakpoints {
         }
     }
 }
+
+/// How a browser pane's toolbar shares the width its buttons leave (#1428).
+public enum BrowserToolbarRoom {
+    /// What the address field keeps before the width indicator is shown beside it, in points: enough for
+    /// `http://localhost:3000/`, as the field shows the whole address (135 with its border).
+    public static let minAddressWidth = 140.0
+
+    /// Whether the indicator fits (`indicator`: its width with the gap before it) in the `room` it shares with the field.
+    /// `shown`: whether it is there now. It comes back only with some points to spare, so that rounding cannot turn it on
+    /// and off again and again.
+    public static func showsIndicator(room: Double, indicator: Double, shown: Bool) -> Bool {
+        room - indicator >= minAddressWidth + (shown ? 0 : 4)
+    }
+
+    /// The button of a login profile with less than this shows its icon alone: room for the icon and a few letters.
+    public static let minProfileNameWidth = 60.0
+
+    /// Whether the profile's button has its name, in the `room` it shares with the address field and the indicator.
+    /// `shown`: as for the indicator.
+    public static func showsProfileName(room: Double, shown: Bool) -> Bool {
+        room - minAddressWidth >= minProfileNameWidth + (shown ? 0 : 4)
+    }
+}
