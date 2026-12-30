@@ -153,8 +153,9 @@ title bar when the pointer is at the top of the screen.
 - What a pane shows in its own bar is not repeated: a browser's back, forward, reload, developer tools, reload on file
   changes and point-at-element buttons, a files pane's back, forward, up, folder tree, hidden files, follow and terminal
   buttons, a preview's reload and a disconnected SSH pane's **Reconnect**.
-- The buttons keep clear of the centred window title; those that do not fit are listed first in **…**, followed by the
-  whole **Pane** menu and **Close Pane**.
+- A window title that is too long for the room before the buttons ends in "…": the running command is shortened first, and left
+  out when nothing of it fits, then the workspace's name. Buttons that do not fit beside the title are listed first in **…**,
+  followed by the whole **Pane** menu and **Close Pane**.
 
 ### Tabs
 

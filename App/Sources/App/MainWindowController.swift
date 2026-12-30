@@ -27,6 +27,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var mouseMonitor: Any?
     /// The focused pane's command buttons in the title bar (#953).
     private(set) var paneButtons: PaneTitleButtons?
+    /// The window's title and subtitle in full; the window has what fits (`fitTitle`).
+    private var titleText = TitleBarText(title: "cmds", subtitle: "")
+    private var titleFit = Memo<TitleFit, TitleBarText>()
+    private var titleWidth = Memo<TitleBarText, Double>()
 
     init(controller: AppController) {
         self.controller = controller
@@ -377,8 +381,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             title = "cmds"
             subtitle = ""
         }
-        if window?.title != title { window?.title = title }
-        if window?.subtitle != subtitle { window?.subtitle = subtitle }
+        titleText = TitleBarText(title: title, subtitle: subtitle)
+        fitTitle()
+    }
+
+    /// Shortens the title to what fits before the buttons (#1423); again when their number, the window or the sidebar changes
+    /// (`PaneTitleButtons.refresh`).
+    private func fitTitle() {
+        guard let window else { return }
+        let room = titleRoom(in: window).forTitle(buttons: Double(paneButtons?.view.frame.width ?? 0))
+        let fitted = titleFit.value(for: TitleFit(text: titleText, room: room)) { titleText.fitted(room: room, width: Self.titleWidth) }
+        if window.title != fitted.title { window.title = fitted.title }
+        if window.subtitle != fitted.subtitle { window.subtitle = fitted.subtitle }
+    }
+
+    /// The title starts beside the sidebar, or beside the window's buttons when the sidebar is hidden or a rail.
+    private func titleRoom(in window: NSWindow) -> TitleBarRoom {
+        let sidebar = sidebarItem.isCollapsed ? 0 : self.sidebar.view.frame.maxX
+        let start = max(sidebar, window.standardWindowButton(.zoomButton)?.frame.maxX ?? 0) + PaneTitleButtons.titleMargin
+        return TitleBarRoom(window: window.frame.width, start: start, margin: PaneTitleButtons.titleMargin)
+    }
+
+    private static func titleWidth(_ line: String) -> Double {
+        (line as NSString).size(withAttributes: [.font: NSFont.titleBarFont(ofSize: 0)]).width
+    }
+
+    /// The window was resized, or the sidebar shown, hidden or resized, also while no event follows.
+    @objc private func titleRoomChanged(_ notification: Notification) { paneButtons?.setNeedsRefresh() }
+
+    private struct TitleFit: Equatable {
+        let text: TitleBarText
+        let room: Double
     }
 
     /// Puts the focused pane's command buttons at the right of the title bar (#953); after the main menu is built,
@@ -397,6 +430,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         } hasOtherFilesPane: {
             controller.focusedPane?.files?.otherPane?() != nil
         }
+        buttons.buttonRoom = { [weak self] in
+            guard let self, let window = self.window else { return 0 }
+            let whole = titleWidth.value(for: titleText) { Self.titleWidth(self.titleText.line) }
+            return titleRoom(in: window).forButtons(title: whole)
+        }
+        buttons.onRefresh = { [weak self] in self?.fitTitle() }
+        NotificationCenter.default.addObserver(self, selector: #selector(titleRoomChanged(_:)),
+                                               name: NSSplitView.didResizeSubviewsNotification, object: splitViewController.splitView)
         window.addTitlebarAccessoryViewController(buttons)
         paneButtons = buttons
     }
