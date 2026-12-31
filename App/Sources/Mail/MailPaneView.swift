@@ -348,7 +348,7 @@ private struct MailReader: View {
                             Text(MailAttachments.safeName(attachment)).lineLimit(1).truncationMode(.middle)
                             Text(Int64(attachment.size), format: .byteCount(style: .file)).foregroundStyle(.secondary)
                             Spacer(minLength: 8)
-                            if MailAttachments.canPreview(attachment) {
+                            if attachment.canPreview {
                                 Button(String(localized: "Quick Look")) {
                                     MailAttachments.shared.preview(attachment, for: model.previewOwner) { model.problem = $0 }
                                 }

@@ -14,14 +14,16 @@ final class MailAttachments: NSObject, NSWindowDelegate {
     private var folder: URL?
 
     /// Not kinds that are pages, programs or playlists: Quick Look would run a part of them, or load from the internet.
-    nonisolated static func canPreview(_ attachment: MailModel.Attachment) -> Bool {
+    nonisolated static func canPreview(_ attachment: MailModel.Attachment, _ data: Data) -> Bool {
         let name = safeName(attachment)
         let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? UTType(mimeType: attachment.type)
         guard let type, attachment.size <= 100 * 1024 * 1024 else { return false }
-        let kinds: [UTType] = [.image, .pdf, .plainText, .audio, .movie, .spreadsheet, .presentation, .rtf]
+        let kinds: [UTType] = [.image, .pdf, .plainText, .audio, .movie, .rtf]
+        let ending = (name as NSString).pathExtension.lowercased()
         let office = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "csv", "pages", "numbers", "key"]
-        return !type.conforms(to: .playlist) && !["m3u", "m3u8", "pls"].contains((name as NSString).pathExtension.lowercased()) && !type.conforms(to: .svg) && !type.conforms(to: .html) && !type.conforms(to: .script)
-            && (kinds.contains { type.conforms(to: $0) } || office.contains((name as NSString).pathExtension.lowercased()))
+        return !type.conforms(to: .playlist) && !["m3u", "m3u8", "pls"].contains(ending) && !type.conforms(to: .svg) && !type.conforms(to: .html) && !type.conforms(to: .script)
+            && (kinds.contains { type.conforms(to: $0) } || office.contains(ending))
+            && MailPage.isOfficeFile(data, ending: ending)
     }
 
     /// The name a stranger gave: no folders, no leading dot, not longer than a file system takes.

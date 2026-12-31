@@ -90,6 +90,19 @@ public struct MailPage: Equatable, Sendable {
         try! NSRegularExpression(pattern: pattern, options: .caseInsensitive)
     }
 
+    // MARK: Attachments
+
+    /// An office file is one by its first bytes. Quick Look shows a web page named `.doc` or `.xls` as a page, which can ask servers.
+    /// Other endings: true, their readers know nothing of pages.
+    public static func isOfficeFile(_ data: Data, ending: String) -> Bool {
+        switch ending.lowercased() {
+        case "doc", "xls", "ppt", "dot", "xlt", "pot", "pps": data.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+        case "docx", "xlsx", "pptx", "pages", "numbers", "key": data.starts(with: [0x50, 0x4B, 0x03, 0x04])
+        case "rtf": data.starts(with: Data("{\\rtf".utf8))
+        default: true
+        }
+    }
+
     // MARK: Links
 
     /// What a click on a link may open, after the person saw the address: a web page, or a new mail.

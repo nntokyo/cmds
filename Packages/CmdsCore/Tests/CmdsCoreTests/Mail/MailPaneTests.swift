@@ -87,6 +87,14 @@ final class MailPaneTests: XCTestCase {
         XCTAssertLessThan(MailPage(.init()).html.count, 2000)
     }
 
+    func testAPageNamedAsAnOfficeFile() {
+        let page = Data("<html><img src=https://e/x></html>".utf8)
+        for ending in ["doc", "XLS", "docx", "rtf"] { XCTAssertFalse(MailPage.isOfficeFile(page, ending: ending), ending) }
+        XCTAssertTrue(MailPage.isOfficeFile(Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0]), ending: "doc"))
+        XCTAssertTrue(MailPage.isOfficeFile(Data("PK\u{3}\u{4}x".utf8), ending: "docx"))
+        XCTAssertTrue(MailPage.isOfficeFile(Data("{\\rtf1 x}".utf8), ending: "rtf"))
+    }
+
     func testWhatALinkOpens() {
         for (link, opens) in [("https://a.example/x", true), ("http://a.example", true), ("mailto:a@b.example", true), ("file:///etc/passwd", false),
                               ("cmds://x", false), ("javascript:1", false), ("https:///x", false), ("data:text/html,x", false), ("x-apple.systempreferences:", false)] {

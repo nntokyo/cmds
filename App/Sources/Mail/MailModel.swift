@@ -29,6 +29,8 @@ final class MailModel: ObservableObject {
         var type: String
         var part: MailPart
         var size: Int
+        /// Looked at once: it decodes the whole of it.
+        var canPreview = false
     }
 
     /// Mails on their way to another folder: gone from the list, told to the server after `undoTime`, so that Undo needs no server.
@@ -338,8 +340,11 @@ final class MailModel: ObservableObject {
                 }
                 let (page, attachments, isIncomplete) = await Task.detached { () -> (MailPage, [Attachment], Bool) in
                     let content = MailPart(data).content
-                    let attachments = content.attachments.enumerated().map { index, part in
-                        Attachment(id: index, name: part.fileName ?? "", type: part.type, part: part, size: part.data.count)
+                    let attachments = content.attachments.enumerated().map { index, part -> Attachment in
+                        let data = part.data
+                        var out = Attachment(id: index, name: part.fileName ?? "", type: part.type, part: part, size: data.count)
+                        out.canPreview = MailAttachments.canPreview(out, data)
+                        return out
                     }
                     return (MailPage(content), attachments, content.isIncomplete || data.count >= IMAPClient.longestMail)
                 }.value
