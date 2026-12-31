@@ -513,7 +513,9 @@ Code: `CmdsCore/ClaudeAccount.swift` (accounts, rules, `claude-accounts.json`), 
   a switch the previous account's lines are carried (`Pane.carriedLimitLines`): the resumed session can show them
   again from its transcript (also older limits of the conversation), so until Claude Code works on a prompt under the
   new account every limit line on screen is carried too (#315, #329). Carried lines are ignored while they stay on
-  screen.
+  screen. The same holds when a report shows another conversation, or a Claude Code started by hand
+  (`ClaudeAccountLimit.screenIsOld`, #1434); under the same account only the lines on the screen are carried, not those handled before
+  (`SeenLimitLines.carried`).
   `Context limit reached` and other limits of the conversation are not account limits. A zone cut by the wrap
   (`(America/Ne` / `w_York)`) is read with the next row joined without a space.
 - **Switch** (`Pane.accountSwitch`, `AccountSwitch.Phase`): `offered(problem?)` → `waitingForIdle` → `quitting` →

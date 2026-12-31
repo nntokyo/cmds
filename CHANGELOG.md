@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A mail pane (File › New Mail Pane, `cmds mail open`): the folders, conversations and mails of an IMAP account beside the agents.
   Pictures from the internet and scripts in mails are not loaded, and agents cannot read what the pane shows (#1444).
 
+## [0.182.2] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Fixed
+
+- Claude accounts: `claude` started again in a pane under the same account, and refused at a new limit whose message reads the same as an
+  earlier one ("resets 3pm" on another day), was not shown as limited. It is now, once the earlier message has left the screen (#1434).
+
 ## [0.182.1] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
 

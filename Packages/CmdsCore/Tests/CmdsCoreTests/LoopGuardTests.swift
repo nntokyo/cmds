@@ -325,6 +325,19 @@ final class LoopGuardTests: XCTestCase {
         XCTAssertEqual(seen.screenLines(account: nil), [])
     }
 
+    /// `claude` started again under the same account: a limit that reads like one that is over is not taken for the old line (#1434).
+    func testOldLimitLinesOfTheSameAccountAreNotCarried() {
+        var seen = SeenLimitLines()
+        let key = SeenLimitLines.Key(.screen, account: "work", line: "resets 3pm")
+        seen.insert(key, until: at(100))
+        XCTAssertEqual(seen.carried(from: "work", sameAccount: true, onScreen: []), [])
+        XCTAssertEqual(seen.carried(from: "work", sameAccount: true, onScreen: ["resets 3pm"]), ["resets 3pm"], "still there: the old one")
+        XCTAssertEqual(seen.carried(from: "work", sameAccount: false, onScreen: ["b"]), ["b", "resets 3pm"], "another account: it can be painted again")
+        seen.look(at: at(200), counts: [:])
+        seen.look(at: at(203), counts: ["resets 3pm": 1])
+        XCTAssertTrue(seen.isNew(key, at: at(203), workedSince: { _ in true }), "not carried, it counts")
+    }
+
     /// A resumed session's line is about the account's limit also when the status line recorded that limit.
     func testALimitLineShowsTheLimitItIsAbout() {
         let utc = TimeZone(identifier: "UTC")!
