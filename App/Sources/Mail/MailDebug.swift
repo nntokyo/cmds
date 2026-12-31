@@ -87,7 +87,7 @@ extension MailDebug {
         return .object([
             "stage": .string("\(model.stage)"), "state": .string("\(model.snapshot.state)"), "folder": .string(model.snapshot.folder?.name ?? "-"),
             "count": .number(Double(model.shown.count)), "rows": .array(Array(rows)), "hasOlder": .bool(model.snapshot.hasOlder),
-            "opened": model.opened.map { .string($0.entry.subject) } ?? .null, "loaded": .bool(model.opened?.page != nil),
+            "opened": model.opened.map { .string($0.entry.subject) } ?? .null, "loaded": .bool(model.opened?.page != nil), "shown": .string(MailWebView.Coordinator.shown),
             "hidesPictures": .bool(model.opened?.page?.hidesRemotePictures == true),
             "attachments": .array((model.opened?.attachments ?? []).map { .string("\(MailAttachments.safeName($0)) \(MailAttachments.canPreview($0))") }),
             "move": model.move.map { .string($0.target.name) } ?? .null, "problem": model.problem.map(JSONValue.string) ?? .null,

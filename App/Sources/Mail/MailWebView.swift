@@ -77,6 +77,24 @@ struct MailWebView: NSViewRepresentable {
                 ? .allow : .cancel)
         }
 
+        #if DEBUG
+        /// What the page shows, for `debug.mail_pane`: a page that stayed empty reaches nothing either.
+        static var shown = ""
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Task { Self.shown = await (try? webView.evaluateJavaScript("document.body.innerText.slice(0, 200)")) as? String ?? "" }
+        }
+
+        /// Tests in an isolated instance: pictures from a server with the certificate of `scripts/mail-test-server.py`.
+        func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+            guard CmdsEnv.supportDirectoryOverride() != nil, let file = ProcessInfo.processInfo.environment["CMDS_TEST_MAIL_CERTIFICATE"],
+                  ["localhost", "127.0.0.1"].contains(challenge.protectionSpace.host), let trust = challenge.protectionSpace.serverTrust,
+                  let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let first = chain.first,
+                  SecCertificateCopyData(first) as Data == FileManager.default.contents(atPath: file) else { return (.performDefaultHandling, nil) }
+            return (.useCredential, URLCredential(trust: trust))
+        }
+        #endif
+
         func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
             decisionHandler(response.canShowMIMEType ? .allow : .cancel)
         }
