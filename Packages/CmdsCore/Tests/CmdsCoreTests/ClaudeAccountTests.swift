@@ -52,6 +52,13 @@ final class ClaudeAccountTests: XCTestCase {
         XCTAssertEqual(detect("⎿  You’ve hit your session limit · resets 9:30am")?.resetsAt, tokyoDate(11, 3, 9, 30))
         XCTAssertEqual(detect("You've hit your weekly limit · resets Nov 7, 9am (Asia/Tokyo)")?.resetsAt, tokyoDate(11, 7, 9))
         XCTAssertEqual(detect("You've hit your Opus limit · resets Nov 7 at 9pm")?.resetsAt, tokyoDate(11, 7, 21))
+        // The year is there when it is not this one.
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4, 2027 at 5am (Asia/Tokyo)")?.resetsAt, tokyoDate(1, 4, 5, year: 2027))
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4, 2027, 5:30am (Asia/Tokyo)")?.resetsAt, tokyoDate(1, 4, 5, 30, year: 2027))
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4, 2028 at 5am (Asia/Tokyo)")?.resetsAt, tokyoDate(1, 4, 5, year: 2028), "not the next one")
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4 at 5:30am")?.resetsAt, tokyoDate(1, 4, 5, 30, year: 2027))
+        // Over, and still on the screen: neither a guess of five hours nor a year ahead.
+        for line in ["You've hit your weekly limit · resets Jan 4, 2026 at 5am", "You've hit your weekly limit · resets Oct 30 at 11pm"] { XCTAssertNil(detect(line), line) }
         XCTAssertEqual(detect("5-hour limit reached ∙ resets 3pm")?.resetsAt, tokyoDate(11, 2, 15))
         XCTAssertEqual(detect("Opus weekly limit reached ∙ resets Thu 9am")?.resetsAt, tokyoDate(11, 5, 9))
         XCTAssertEqual(detect("Claude usage limit reached. Your limit will reset at 3pm (America/New_York).")?.resetsAt,
@@ -208,13 +215,15 @@ final class ClaudeAccountTests: XCTestCase {
         // Without a reset time an account counts as limited for the session window (usage) or a quarter hour (rate).
         XCTAssertEqual(ClaudeLimitDetector.fallbackDuration(.usageLimit), 5 * 3600)
         XCTAssertEqual(ClaudeLimitDetector.fallbackDuration(.rateLimit), 15 * 60)
-        // A reset time that has passed already is no better than none: estimated from now.
+        // A reset time that has just passed: a moment more, for a clock that differs, not the hours of a message without a time (#1434).
         let past = ClaudeLimitHit(kind: .usageLimit, resetsAt: now.addingTimeInterval(-60), line: "x").limit(now: now)
         XCTAssertTrue(past.estimated)
-        XCTAssertEqual(past.resetsAt, now.addingTimeInterval(5 * 3600))
+        XCTAssertEqual(past.resetsAt, now.addingTimeInterval(300))
         let atNow = ClaudeLimitHit(kind: .rateLimit, resetsAt: now, line: "x").limit(now: now)
         XCTAssertTrue(atNow.estimated)
-        XCTAssertEqual(atNow.resetsAt, now.addingTimeInterval(15 * 60))
+        XCTAssertEqual(atNow.resetsAt, now.addingTimeInterval(300))
+        let unnamed = ClaudeLimitHit(kind: .usageLimit, resetsAt: nil, line: "x").limit(now: now)
+        XCTAssertEqual(unnamed.resetsAt, now.addingTimeInterval(5 * 3600))
         XCTAssertEqual(past.detectedAt, now)
         XCTAssertEqual(past.message, "x")
     }
@@ -954,6 +963,29 @@ extension ClaudeAccountTests {
         // A row the memo has is taken from it, not matched again.
         memo.rows["b limit"] = ClaudeLimitDetector.ScannedLine(row: hit)
         XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: rows.joined(separator: "\n"), memo: memo), [String(hit.dropFirst(3))])
+    }
+
+    func testWhoseMessagesAreOnTheScreen() {
+        typealias Speaker = ClaudeAccountLimit.Speaker
+        let a = Speaker(account: "a", session: "1", pid: 7)
+        func old(_ old: Speaker?, _ new: Speaker, worked: Bool = false) -> Bool { ClaudeAccountLimit.screenIsOld(old: old, new: new, worked: worked) }
+        XCTAssertFalse(old(a, a))
+        XCTAssertTrue(old(a, .init(account: "b", session: "1", pid: 8)), "opened again under another account")
+        XCTAssertTrue(old(a, .init(account: "b", session: "1", pid: 8), worked: true))
+        XCTAssertTrue(old(a, .init(account: "a", session: "2", pid: 8)), "another conversation")
+        XCTAssertFalse(old(a, .init(account: "a", session: "2", pid: 7), worked: true), "/clear, and the first prompt was refused")
+        XCTAssertFalse(old(.init(account: nil, session: "1", pid: 7), a), "its folder was added to the accounts")
+        XCTAssertTrue(old(.init(account: nil, session: "1", pid: 6), a))
+        XCTAssertTrue(old(nil, a), "begun by hand in a new pane")
+        XCTAssertFalse(old(nil, a, worked: true))
+    }
+
+    func testAMessageThatIsOver() {
+        // Just over: a short note. Below a message that is over, an older one says nothing.
+        let hit = ClaudeLimitHit(kind: .usageLimit, resetsAt: now.addingTimeInterval(-600), line: "x")
+        XCTAssertEqual(hit.limit(now: now).resetsAt, now.addingTimeInterval(300))
+        XCTAssertTrue(hit.limit(now: now).estimated)
+        XCTAssertNil(detect("You've hit your limit · resets 3pm\nYou've hit your weekly limit · resets Oct 30 at 11pm"))
     }
 
     func testOnlyAWholeAccountLimitMovesEveryPane() {

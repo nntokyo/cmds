@@ -11,6 +11,13 @@
   them, also from the iPhone. Create a dedicated workspace with `cmds new` and use the ids it returns.
 - Stop what the test started (instances, servers, sshd, simulators) when done.
 
+## Mail
+
+`scripts/mail-test-server.py FOLDER` is a mail server in memory on 127.0.0.1 (IMAP over TLS, SMTP over TLS and with STARTTLS; user and
+password `test`). It sends nothing anywhere. An isolated Debug build talks to it with `debug.mail`: `add` an account (`imap`
+`localhost:14993`, `smtp` `localhost:14587`, `starttls` `true`), then `check`, `read`, `send`, each with `certificate`, the path of
+FOLDER's `certificate.der`. Without it the Mac refuses the server's certificate, which is worth a test of its own.
+
 ## Machine load
 
 Builds and test runs are heavy (Swift compiler, Xcode, the iOS simulator). On a shared Mac:
