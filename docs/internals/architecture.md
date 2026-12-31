@@ -24,7 +24,7 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 | `App/Sources/Files` | Files pane (`FilesPane`: bar, list, footer; `+Table` cells, sorting, rename, drag and drop; `+Actions` commands, copy/move, conflicts; `+Remote` folders on SSH hosts; `+Tree` and `FolderTreePanel` the folder tree; `GitStatusReader`), `RemoteConnections` (one SFTP connection per host), `TransferCenter` (the transfer queue, `transfer.*`) and the Transfers window. Logic in `CmdsCore/Files` (`FileSorting`, `FolderTree`, `FileNames`, `FileSelection`, `ShellQuoting`, `GitStatus`, `FileOperation`, `CommandOutput` for running git; `FileLocation`, `SFTPPacket`/`SFTPClient`, `SSHFileConnection`, `FileTree`, `RemoteTrash`, `TransferJob`/`TransferQueue`; [files-sftp.md](files-sftp.md)). |
 | `App/Sources/Schedule` | Schedules: `ScheduleRunner` (owned by `AppController`; files, timers, runs, the 1-minute notice), the Schedules window and editor sheet, `ScheduleAPI` (`schedule.*`), pane tags, the limit banner's Continue at, UI text. Rules in `CmdsCore` (`Schedule`, `ScheduleStore`, `ScheduleCalendar`, `ScheduleRunTiming`, `ScheduleTarget`). |
 | `Widget/Sources` | The cmds widget (#96, WidgetKit extension `CmdsWidget`, embedded at `cmds.app/Contents/PlugIns/CmdsWidget.appex`). It reads `widget.json` (CmdsCore `WidgetSnapshot`), which `WidgetPublisher` in the app writes to the support folder; the extension is sandboxed with a read-only exception for that one file (`Widget/CmdsWidget.entitlements`, resolved from the real home, not the sandbox container). The menu bar item and the widget share `AgentOverview`. Clicks open `cmds://workspace/<id>`. |
-| `App/Sources/Assistant` | The voice assistant (#243, macOS 26+): `AssistantController` (ties it together), `AssistantListener` (microphone → SpeechAnalyzer), `AssistantVoice` (AVSpeechSynthesizer), `AssistantBrain` (Foundation Models, `claude -p`; the process: `AssistantClaudeProcess`), `AssistantTuning` (timings and caps), `AssistantHUD` / `AssistantOrbView` (the panel), `AssistantIdleOrb` (the orb while waiting), `AssistantHotkeys` (Carbon hot keys), Settings › Assistant, `debug.assistant`. Rules in `CmdsCore/Assistant`. |
+| `App/Sources/Assistant` | The voice assistant (#243, macOS 26+): `AssistantController` (ties it together), `AssistantListener` (microphone → SpeechAnalyzer), `AssistantMicrophone` (its audio engine, on a queue of its own), `AssistantVoice` (AVSpeechSynthesizer), `AssistantBrain` (Foundation Models, `claude -p`; the process: `AssistantClaudeProcess`), `AssistantTuning` (timings and caps), `AssistantHUD` / `AssistantOrbView` (the panel), `AssistantIdleOrb` (the orb while waiting), `AssistantHotkeys` (Carbon hot keys), Settings › Assistant, `debug.assistant`. Rules in `CmdsCore/Assistant`. |
 | `App/Sources/Shortcuts` | Main menu + key equivalents (`MainMenu`), menu actions (`CommandRouter`). |
 | `App/Sources/API` | Unix-socket JSON-lines server dispatching to `AppController`; the bundled CLI and its installer. |
 | `App/Sources/Sync` | Companion server (Bonjour `_cmds._tcp`, WebSocket over TLS, keychain sync identity, pairing window, Bluetooth L2CAP relay, remote access via SSH) for the iOS app. |
@@ -615,7 +615,7 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
   still launches on macOS 14. `PaidFeatures.isUnlocked(.assistant)` gates it: unlocked while the feature is in
   `PaidFeatures.betaFree` (now), in Debug builds (`developmentBuild`, set under `#if DEBUG`) or by the licence
   provider (`NoLicenceProvider` until the subscription, #244). No environment variable or default unlocks anything.
-- **Listening**: `AssistantListener` taps `AVAudioEngine`'s input, converts to
+- **Listening**: `AssistantMicrophone` taps `AVAudioEngine`'s input; `AssistantListener` converts to
   `SpeechAnalyzer.bestAvailableAudioFormat` on the audio thread (`AudioPump`, created outside the main actor) and
   feeds a `SpeechTranscriber` for the app's language (`AssistantLanguage`: ja_JP / en_US), downloading its asset once.
   Only final results leave it, as text. Nothing is written; partial results only drive the level. The end of an
@@ -628,7 +628,8 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
   close by, the level never drops and the recogniser's own end counts, as before. A final of punctuation only
   (finalised noise) is dropped. Its `fastResults` option was tried and rejected: it gives early volatile results but a
   worse final transcript (「APIの」 → 「AP来の」), so partial transcripts are not used to route early. Speech beginning
-  (`onSpeech`) warms the on-device model up (`AssistantBrain.prewarm`, at most every 30 s).
+  (`onSpeech`) warms the on-device model up (`AssistantBrain.prewarm`, at most every 30 s). Asking whether there is a model and making
+  a session each took one to three seconds: never on the main thread (#1155).
 - **Recognition only while someone speaks** (#243 P4, instead of a wake-word model): when listening all the time,
   `AudioPump` holds audio back from the recogniser between utterances, keeping the last 0.6 s
   (`AssistantSpeechGate.preRoll`); it opens when `AssistantEndpoint` hears speech begin and closes 1.6 s after the last
@@ -658,7 +659,12 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
   `AssistantAudioDevices.inputs()` (Core Audio, no permission), set on the input node's unit
   (`kAudioOutputUnitProperty_CurrentDevice`) before the engine starts. Device list and default input changes
   (`AudioObjectAddPropertyListenerBlock`) and `AVAudioEngineConfigurationChange` restart only the engine
-  (`restartInput`): a new pump into the same analyzer, its fed seconds carried on.
+  (`restartInput`): a new pump into the same analyzer, its fed seconds carried on. An engine is set up, started and
+  stopped on the queue of `AssistantMicrophone` (voice processing took 2.9 s, #1155); the listener keeps the one it wants
+  last, and a start that comes back to find another one, or none, gives up. After voice processing was stopped the input
+  is not usable for a moment (no format, an exception from the tap, or an engine that runs and gives nothing), and an
+  engine released while the system still tells it about its devices ends the app: so a start waits for the input's
+  format, and a stopped engine is kept for 5 s.
 - **Calls** (#278): on each tick (0.5 s) `AssistantAudioDevices.processes()` reads Core Audio's process objects
   (`kAudioHardwarePropertyProcessObjectList`: PID, bundle ID, `kAudioProcessPropertyIsRunningInput`; no permission, no
   audio), `AssistantMicrophoneShare.recorders` drops cmds itself and other cmds instances and the system's always-on
@@ -910,7 +916,8 @@ case (a log written by every reload, a context that never falls) and fails when 
 | cmds' own page that answers "Confirm your password" (`StandingSignInPage`, #1342) | an agent's or a script's request that an entry of `StandingSignIns` covers, or the person's Confirm Password Without Asking… (which only looks) | a look every 0.2 s: 12 s for the form, 45 s with what follows the sending (the allowed address is opened anew, 3 times at most, to see that it stopped asking); one per account, a second request is refused | noted as tried before the password is filled in. One try that does not get through, or three in a row of which it is not known, stops the entry until a person resumes it; at most one in 10 minutes per account, in an hour when it is not known whether the last one got through (`StandingSignIn.entry`), and a page that was only looked at is not opened again for 15 s |
 | Looking whether a password an agent's sign-in filled in is gone (`BrowserPasswords.clearPassword`, #1343) | a sign-in a person allowed; one per pane, a second is refused | the page moved on, or the field was gone for 3 s; after 10 s the field is emptied. The script's own watch for a form drawn again ends after 60 s, 20 times, the person's next key or with the page | the next sign-in a person allows |
 | Windows, panes and tabs a page opens, and links it follows to other apps (`PageWindowGuard`) | the page asks for one; the one opened may ask again when it loads | 10 in a row, counted for a page and everything opened from it, then a notice and a console line | a click or key in one of these pages, an address typed, or an agent's `browser.click`, `browser.upload` or `browser.navigate` |
-| Assistant's microphone (`AssistantListening.Restarts`) | the audio engine stopped as its device changed, or another microphone chosen; the start may change it again | 5 in 10 s, 10 in a row less than a minute apart; the assistant then pauses, Settings › Assistant says why | a new start (Resume), or a minute without a stop |
+| Assistant's microphone (`AssistantListening.Restarts`) | the audio engine stopped as its device changed or gave nothing for 4 s, or another microphone chosen; the start may change it again | 5 in 10 s, 10 in a row less than a minute apart; the assistant then pauses, Settings › Assistant says why | a new start (Resume), or a minute without a stop |
+| Waiting for the microphone's input (`AssistantMicrophone.prepare`) | a start of the assistant's microphone, on its own queue | a look every 0.1 s for 2 s (three at least), or until it is stopped; then the start fails and the assistant pauses | the next start |
 | Pages of an S3 listing (`S3Pages`) | the server says there is more | the same continuation token twice, or 1000 empty pages in a row, is an error | the next listing |
 | Automatic compaction (`ContextWatch`) | the context figure at the threshold, agent idle 5 minutes | 3 tries, 30 minutes apart, 2 hours after one that ran | the pane's own agent reports a figure more than 10 points below the threshold |
 | Carry on after API and network errors (`Recovery`) | the error on screen for 3 minutes | 3 lines an hour, 6 in a row | 30 minutes idle with the input box on screen and no error, or a person typing in the pane |

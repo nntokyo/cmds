@@ -56,13 +56,13 @@ final class AssistantAudioDevices {
     }
 
     /// The Core Audio ID of the device with `uid` (nil when it is not connected).
-    private static func deviceID(uid: String) -> AudioDeviceID? {
+    nonisolated private static func deviceID(uid: String) -> AudioDeviceID? {
         allDevices().first { string($0, kAudioDevicePropertyDeviceUID) == uid }
     }
 
     /// Makes the device with `uid` the input of the engine's input node (before it starts); nothing when it is not
-    /// connected.
-    static func select(uid: String, on node: AVAudioInputNode) {
+    /// connected. On the microphone's queue (`AssistantMicrophone`).
+    nonisolated static func select(uid: String, on node: AVAudioInputNode) {
         guard let id = deviceID(uid: uid), let unit = node.audioUnit else { return }
         var device = id
         let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
@@ -100,12 +100,12 @@ final class AssistantAudioDevices {
         return String(cString: buffer)
     }
 
-    private static func address(_ selector: AudioObjectPropertySelector,
+    nonisolated private static func address(_ selector: AudioObjectPropertySelector,
                                 scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    private static func allDevices() -> [AudioDeviceID] {
+    nonisolated private static func allDevices() -> [AudioDeviceID] {
         var address = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
         let system = AudioObjectID(kAudioObjectSystemObject)
@@ -126,7 +126,7 @@ final class AssistantAudioDevices {
         return list.contains { $0.mNumberChannels > 0 }
     }
 
-    private static func string(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
+    nonisolated private static func string(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
         var address = address(selector)
         var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
