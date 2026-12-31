@@ -60,6 +60,46 @@ final class ClientSocketTests: XCTestCase {
         }
     }
 
+    /// A file dialog is the page's own: also that of a page opened from a file, which has no host (#1455).
+    func testTheOriginOfAFileDialog() {
+        func same(_ scheme: String, _ host: String, _ port: Int, _ page: String?) -> Bool {
+            BrowserUpload.isOrigin(scheme: scheme, host: host, port: port, of: page.flatMap(URL.init(string:)))
+        }
+        XCTAssertTrue(same("file", "", 0, "file:///Users/a/page.html"))
+        XCTAssertFalse(same("https", "e.example", 0, "file:///Users/a/page.html"))
+        XCTAssertFalse(same("file", "", 0, "https://a.example/"))
+        XCTAssertTrue(same("https", "a.example", 443, "https://A.example/x"))
+        XCTAssertTrue(same("http", "localhost", 3000, "http://localhost:3000/"))
+        XCTAssertTrue(same("http", "localhost", 0, "http://localhost:80/"))
+        XCTAssertTrue(same("http", "[::1]", 3000, "http://[::1]:3000/"))
+        XCTAssertFalse(same("http", "[::2]", 3000, "http://[::1]:3000/"))
+        XCTAssertFalse(same("http", "localhost", 3001, "http://localhost:3000/"))
+        XCTAssertFalse(same("https", "b.example", 0, "https://a.example/"))
+        XCTAssertFalse(same("about", "", 0, "about:blank"))
+        XCTAssertFalse(same("https", "a.example", 0, nil))
+    }
+
+    /// #1455: the largest upload fits into a request; more is refused with the limit, not by a closed connection.
+    func testTheLargestUploadFits() throws {
+        let limit = JSONLineBuffer.requestLimit(remote: false)
+        XCTAssertLessThan(JSONLineBuffer.requestLimit(remote: true), limit)
+        // 0xFF is "/" in base64: twice as long if it were escaped.
+        let files = (0..<BrowserUpload.maxFiles).map { _ in
+            BrowserUpload.File(name: String(repeating: "n", count: 255), type: "image/png",
+                               data: Data(repeating: 0xFF, count: BrowserUpload.maxBytes / BrowserUpload.maxFiles))
+        }
+        let line = try JSONLineBuffer.encodeLine(RPCRequest(id: 1, method: "browser.upload", params: ["files": BrowserUpload.json(files)]))
+        var buffer = JSONLineBuffer(maxLineLength: limit)
+        XCTAssertEqual(try buffer.append(line).count, 1)
+
+        serve { ["{\"id\":\($0.id),\"result\":{}}"] }
+        let client = try CmdsClient(socketPath: path, timeout: 5)
+        XCTAssertThrowsError(try client.call("x", params: ["text": .string(String(repeating: "a", count: limit))])) {
+            XCTAssertEqual("\($0)", "the request is too large for cmds (at most 27 MB)")
+        }
+        XCTAssertNoThrow(try client.call("system.ping"), "the connection goes on")
+    }
+
     func testCallReturnsResultAndQueuesEvents() throws {
         serve { request in
             [#"{"event":"notification","params":{"body":"hi"}}"#,

@@ -16,7 +16,7 @@ hand. Server: `App/Sources/API/APIServer.swift`; wire types: `Packages/CmdsCore/
 
 ## Wire format
 
-One JSON object per line, in both directions. Lines are capped at 8 MB.
+One JSON object per line, in both directions. A request may be up to 27 MB long: an upload of 20 MB as base64, and room for the rest; from an SSH server, 8 MB. An answer may be up to 64 MB.
 
 ```
 → {"id":1,"method":"workspace.list"}
