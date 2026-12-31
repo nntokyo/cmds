@@ -19,7 +19,8 @@ public struct ClaudeLimitHit: Equatable, Sendable {
         if let resetsAt, resetsAt > now {
             return ClaudeAccountLimit(kind: kind, resetsAt: resetsAt, estimated: false, detectedAt: now, message: line)
         }
-        let reset = now.addingTimeInterval(ClaudeLimitDetector.fallbackDuration(kind))
+        // Just over: a moment, for a clock that differs. Not the hours of a message that names no time.
+        let reset = now.addingTimeInterval(resetsAt == nil ? ClaudeLimitDetector.fallbackDuration(kind) : 300)
         return ClaudeAccountLimit(kind: kind, resetsAt: reset, estimated: true, detectedAt: now, message: line)
     }
 }
@@ -82,6 +83,8 @@ public enum ClaudeLimitDetector {
             }
             // A zone that cannot be read even so: the Mac's zone is the best guess left.
             if reset == nil { reset = resetDate(in: line, now: now, timeZone: timeZone, unreadableZone: .useDefault) }
+            // Over, and still on the screen (an hour: clocks differ). The messages above it are older still.
+            if let reset, reset < now.addingTimeInterval(-3600) { return nil }
             return ClaudeLimitHit(kind: kind, resetsAt: reset, line: line)
         }
         return nil
@@ -222,7 +225,7 @@ public enum ClaudeLimitDetector {
     private static let relativePattern = regex(
         #"\breset(?:s)?\s+in\s+(?:(\d{1,3})\s*(?:h|hr|hrs|hours?)\b)?\s*(?:(\d{1,4})\s*(?:m|min|mins|minutes?)\b)?"#)
     private static let absolutePattern = regex(
-        #"(?:\breset(?:s)?(?:\s+at)?|\bcontinuing automatically at)[\s:]+(?:(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?:\s*\(([A-Za-z_]+(?:/[A-Za-z0-9_+\-]+){0,2})\)|\s*(\([^)]*$))?"#)
+        #"(?:\breset(?:s)?(?:\s+at)?|\bcontinuing automatically at)[\s:]+(?:(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?:\s*\(([A-Za-z_]+(?:/[A-Za-z0-9_+\-]+){0,2})\)|\s*(\([^)]*$))?"#)
 
     /// What `resetDate` does with a time zone it cannot read (cut off at the end of the text, or not known).
     enum UnreadableZone {
@@ -234,7 +237,7 @@ public enum ClaudeLimitDetector {
 
     /// The reset time in a limit message: `…|<epoch>`, `resets in 2h 5m`, or a clock time (after `resets` / `reset at` /
     /// `continuing automatically at`) with an optional weekday or
-    /// month and day and an optional `(Area/City)` time zone (else `timeZone`). Clock times are the next one after `now`.
+    /// month, day and year and an optional `(Area/City)` time zone (else `timeZone`). Clock times are the next one after `now`.
     /// A zone cut off at the end of `text` or not known: nil (`.giveUp`, the caller joins the next row), or read in
     /// `timeZone` (`.useDefault`).
     static func resetDate(in text: String, now: Date, timeZone: TimeZone,
@@ -252,9 +255,9 @@ public enum ClaudeLimitDetector {
             }
         }
         guard let match = absolutePattern.firstMatch(in: text, range: range),
-              var hour = group(match, 4, in: text).flatMap(Int.init) else { return nil }
-        let minute = group(match, 5, in: text).flatMap(Int.init)
-        let meridiem = group(match, 6, in: text)?.lowercased().replacingOccurrences(of: ".", with: "")
+              var hour = group(match, 5, in: text).flatMap(Int.init) else { return nil }
+        let minute = group(match, 6, in: text).flatMap(Int.init)
+        let meridiem = group(match, 7, in: text)?.lowercased().replacingOccurrences(of: ".", with: "")
         // A bare number ("resets 3") is not a time.
         guard meridiem != nil || minute != nil, (0...59).contains(minute ?? 0) else { return nil }
         if let meridiem {
@@ -264,20 +267,19 @@ public enum ClaudeLimitDetector {
             guard (0...23).contains(hour) else { return nil }
         }
         var calendar = Calendar(identifier: .gregorian)
-        let zoneName = group(match, 7, in: text)
+        let zoneName = group(match, 8, in: text)
         let zone = zoneName.flatMap(TimeZone.init(identifier:))
-        if unreadableZone == .giveUp, (zoneName != nil && zone == nil) || group(match, 8, in: text) != nil { return nil }
+        if unreadableZone == .giveUp, (zoneName != nil && zone == nil) || group(match, 9, in: text) != nil { return nil }
         calendar.timeZone = zone ?? timeZone
         let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
         if let monthName = group(match, 2, in: text)?.lowercased().prefix(3), let month = months.firstIndex(of: String(monthName)),
            let day = group(match, 3, in: text).flatMap(Int.init), (1...31).contains(day) {
             let year = calendar.component(.year, from: now)
-            for candidate in [year, year + 1] {
-                let parts = DateComponents(year: candidate, month: month + 1, day: day, hour: hour, minute: minute ?? 0)
-                // A date shown as "Nov 7" a little in the past is this year's (clock skew); a day or more back, next year's.
-                if let date = calendar.date(from: parts), date > now.addingTimeInterval(-86400) { return date }
-            }
-            return nil
+            // Claude Code names the year when it is not this one ("Jan 4, 2027 at 5am"). Without it, the nearest: "Dec 31" still on
+            // the screen on January 2 is over, not a year ahead.
+            let years = group(match, 4, in: text).flatMap(Int.init).map { [$0] } ?? [year - 1, year, year + 1]
+            return years.compactMap { calendar.date(from: DateComponents(year: $0, month: month + 1, day: day, hour: hour, minute: minute ?? 0)) }
+                .min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }
         }
         let time = DateComponents(hour: hour, minute: minute ?? 0, second: 0)
         if let weekdayName = group(match, 1, in: text)?.lowercased().prefix(3) {

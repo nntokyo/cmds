@@ -54,6 +54,18 @@ public enum BrowserUpload {
     /// How long a file dialog may take to open after cmds clicked: the page's own click handler opens it.
     public static let chooserWait: TimeInterval = 3
 
+    /// Whether a frame's origin is that of `page`. A page from a file has no host, and all files are one origin here: only a page from
+    /// a file can hold a frame of another one.
+    public static func isOrigin(scheme: String, host: String, port: Int, of page: URL?) -> Bool {
+        guard let page, let pageScheme = page.scheme?.lowercased(), scheme.lowercased() == pageScheme else { return false }
+        if page.isFileURL { return true }
+        // An IPv6 address: WebKit names it with its brackets, `URL` without.
+        func bare(_ name: String) -> String { name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
+        guard let pageHost = page.host(), bare(host) == bare(pageHost) else { return false }
+        let defaultPort = ["http": 80, "https": 443][pageScheme]
+        return (port == defaultPort ? 0 : port) == (page.port == defaultPort ? 0 : page.port ?? 0)
+    }
+
     public static let maxFiles = 10
     /// All files together sent in the request (base64 makes it about a third larger). Larger ones are copied into a
     /// folder the app hands out instead (`prepare`), up to `maxStagedBytes`.

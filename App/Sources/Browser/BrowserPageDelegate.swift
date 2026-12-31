@@ -680,11 +680,7 @@ final class ArmedFiles {
 
     /// The dialog's frame has the origin of the page cmds clicked in (an embedded frame of another site gets nothing).
     static func sameOrigin(_ frame: WKSecurityOrigin, _ page: URL?) -> Bool {
-        guard let page, let scheme = page.scheme?.lowercased(), let host = page.host()?.lowercased() else { return false }
-        let defaultPort = ["http": 80, "https": 443][scheme]
-        let pagePort = page.port.flatMap { $0 == defaultPort ? nil : $0 } ?? 0
-        let framePort = frame.port == defaultPort ? 0 : frame.port
-        return frame.protocol.lowercased() == scheme && frame.host.lowercased() == host && framePort == pagePort
+        BrowserUpload.isOrigin(scheme: frame.protocol, host: frame.host, port: frame.port, of: page)
     }
 }
 
