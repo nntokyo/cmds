@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.181.1] - 2026-12-31
+Mac only; no iPhone/iPad release.
+
 ### Fixed
 
 - With many skills on, agents see all of them again: the MCP server's instructions had grown past the 4,096 characters Claude Code
