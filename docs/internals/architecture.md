@@ -18,6 +18,7 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 | `App/Sources/Terminal` | `TerminalSurface.swift` (contract) + `Ghostty/` (libghostty implementation, plus a standalone debug harness). |
 | `App/Sources/Workspace` | Workspace/pane model (the split tree itself is `CmdsCore/SplitTree.swift`), `AppController` (single source of truth, main actor), session store, export/import, SSH sessions, metadata/CPU sampling, Codex session watcher. |
 | `App/Sources/Sidebar` | Vertical tabs: title, git branch, cwd, listening ports, coding agent (model, context, cost, 5-hour limit), CPU/memory, latest notification text, attention dot. Footer: account limits per agent (Claude, Codex) and Mac-wide CPU and memory meters. Compact rail variant. |
+| `App/Sources/Mail` | Mail accounts (#1442; no window yet): `MailAccountStore`. Protocols and mails are in `CmdsCore/Mail`, see [Mail](#mail). |
 | `App/Sources/Panes` | Split container views, pane container with notification ring, SSH connect sheet and overlay, agent resume banner. |
 | `App/Sources/Browser` | WKWebView browser pane. |
 | `App/Sources/Preview` | File preview pane (`PreviewPane`: header, Quick Look / image view / rendered HTML, file watcher). Renderers in `CmdsCore/Preview` (`MarkdownHTML`, `DiffHTML`, `PreviewHTML`). |
@@ -821,6 +822,28 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
   bottom right above the Dock (20 pt margins of `visibleFrame`).
 - **Muting in tests**: `debug.assistant` `on {mute}` sets `mutedOverride` (cleared by `turnOff`, gone after a
   relaunch), never `AssistantMuted`; the goodbye after "stop" keeps it (`speakOnly(_:muted:)`).
+
+## Mail
+
+The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#1443). Nothing of it is on screen yet.
+
+- **What comes is a stranger's.** `MailPart`, `MailHeaders`, `MailText` and `IMAPValue` never fail and never trap: what cannot be
+  read stays as bytes or replacement characters. Depth (20 parts, 50 lists), number (1,000 parts), header size (512 KB), line (1 MB)
+  and answer (60 MB) have limits, and no input may need time that grows with the square of its length; the tests time that and
+  feed random bytes. Names of senders and files lose control characters and marks that turn the text's direction.
+- **What goes out cannot carry more than was meant.** `MailMessage` refuses line breaks in header values and addresses with other
+  than plain characters; `IMAPClient.string` sends texts quoted or as counted bytes; `SMTPClient.stuffed` ends every line with
+  CR LF, so that no text can end the mail (SMTP smuggling). Bcc is only in the envelope.
+- **`MailConnection` is encrypted before anyone gets it.** For STARTTLS a framer under TLS (`SMTPStart`) has the short talk before
+  it, and an answer that brings more than its line ends the connection. The Mac checks the certificate; there is no way around it.
+  Network.framework, because a `URLSessionStreamTask` whose certificate is refused after STARTTLS never comes back.
+- **`IMAPClient`** has one command at a time (`MailGate`), names messages by UID, and is of no more use after a lost connection, a
+  time-out or an answer that breaks the protocol. Without `MOVE` it copies and then deletes only the same UIDs (`UIDPLUS`);
+  without both it refuses, because a plain `EXPUNGE` deletes what other programs marked.
+- **`SMTPClient`** sends to all recipients or to none. A connection lost after the text was handed over is `perhapsSent`: it is never
+  sent again unasked.
+- **Accounts** are in `mail-accounts.json` of the support folder, their passwords in the login Keychain (`MailAccountStore`), apart for each
+  support folder. `MailAccountCheck` says which step failed, with one try for each password.
 
 ## Keeping the Mac awake
 

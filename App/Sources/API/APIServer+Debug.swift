@@ -190,6 +190,13 @@ extension APIServer {
                     return state
                 }
             }
+        case "debug.mail":
+            guard CmdsEnv.supportDirectoryOverride() != nil else { throw RPCError.methodNotFound("debug.mail") }
+            let values = try ["action", "name", "address", "user", "password", "imap", "smtp", "starttls", "certificate", "uid", "to", "subject", "text", "file"]
+                .reduce(into: [String: String]()) { $0[$1] = try params.string($1) }
+            Task { @MainActor in
+                await respond(id, to: connection) { try await MailDebug.run(values) }
+            }
         case "debug.standing_sign_in":
             // Tests only (#1342), an isolated instance alone: `allow` (`pane`: the key button's Confirm Password Without Asking…), `add` (`page`, `username`, `password`, `profile`, `workspace`, `outside`, `button`) as if a
             // person had allowed it, for a made-up site on this Mac; `resume`; `remove`; always the entries' states.

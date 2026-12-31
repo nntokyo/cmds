@@ -29,9 +29,24 @@ public final class MailConnection: MailTransport, @unchecked Sendable {
     private var number = 0
 
     /// `connect()` must have come back before it is used.
-    public init(_ server: Server) {
-        host = server.host
+    public convenience init(_ server: Server) { self.init(server, tls: NWProtocolTLS.Options()) }
+
+    #if DEBUG
+    /// Tests: a server on this Mac may show exactly `testCertificate` (DER). Not in a release.
+    public convenience init(_ server: Server, testCertificate: Data?) {
         let tls = NWProtocolTLS.Options()
+        if let testCertificate, ["localhost", "127.0.0.1"].contains(server.host) {
+            sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, trust, done in
+                let chain = SecTrustCopyCertificateChain(sec_trust_copy_ref(trust).takeRetainedValue()) as? [SecCertificate]
+                done(chain?.first.map { SecCertificateCopyData($0) as Data == testCertificate } ?? false)
+            }, .global())
+        }
+        self.init(server, tls: tls)
+    }
+    #endif
+
+    private init(_ server: Server, tls: NWProtocolTLS.Options) {
+        host = server.host
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 30
