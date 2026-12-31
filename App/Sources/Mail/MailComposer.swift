@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// `undoTime` went by; a pane that closes or a cmds that quits before that leaves a draft.
 @MainActor
 final class MailComposer: ObservableObject {
-    enum Phase: Equatable { case writing, waiting, sending }
+    enum Phase: Equatable { case writing, waiting, sending, looking }
 
     static let undoTime: Double = 6
     nonisolated static let drafts = MailDrafts(support: CmdsEnv.supportDirectoryURL())
@@ -162,6 +162,29 @@ final class MailComposer: ObservableObject {
         phase = .writing
     }
 
+    /// Of one that was perhaps sent: what the account's Sent folder says.
+    func look() {
+        guard phase == .writing, draft.state == .perhapsSent else { return }
+        phase = .looking
+        problem = nil
+        Task {
+            var answer: Bool?
+            if let password = try? await MailAccountStore.password(of: account) { answer = await Self.sender.isInSent(draft.id, from: account, password: password) }
+            phase = .writing
+            switch answer {
+            case true?:
+                told = String(localized: "It was sent: it is in the Sent folder.", comment: "mail composer (#1445)")
+            case false?:
+                problem = String(localized: "It is not in the Sent folder. It may have arrived nevertheless: ask the recipient before you send it again.", comment: "mail composer (#1445)")
+            case nil:
+                problem = String(localized: "The Sent folder could not be looked at.", comment: "mail composer (#1445)")
+            }
+        }
+    }
+
+    /// The end of the matter: nothing is left to do but to close.
+    @Published private(set) var told: String?
+
     /// Only the copy in the Sent folder.
     func copyAgain() {
         guard phase == .writing, draft.state == .sent else { return }
@@ -184,6 +207,7 @@ final class MailComposer: ObservableObject {
     /// Kept for later; one that nobody wrote in goes.
     func close() {
         guard phase != .sending else { return }
+        if told != nil { return end() }
         undo()
         if draft == first, draft.state == .writing, !isKept { return delete() }
         save()
@@ -219,11 +243,12 @@ struct MailComposerView: View {
     @State private var showsCopies = false
 
     var body: some View {
-        let isLocked = composer.phase != .writing || composer.draft.state == .sent
+        // One that was perhaps sent goes again as it was, or not at all: the same mail twice, not two different ones.
+        let isLocked = composer.phase != .writing || composer.draft.state != .writing || composer.told != nil
         VStack(spacing: 0) {
             bar(isLocked)
             Divider()
-            if let notice { note(notice) }
+            if let told = composer.told { note(told) } else if let notice { note(notice) }
             if let problem = composer.problem { note(problem) }
             VStack(spacing: 6) {
                 field(String(localized: "To", comment: "mail composer (#1445)"), $composer.draft.to)
@@ -248,7 +273,7 @@ struct MailComposerView: View {
             Button(String(localized: "Send", comment: "mail composer (#1445)")) { composer.send(asked: true) }
         } message: { Text($0.map(\.text).joined(separator: "\n")) }
         .confirmationDialog(String(localized: "Send it again?", comment: "mail composer (#1445)"), isPresented: $composer.asksAgain) {
-            Button(String(localized: "Send Again", comment: "mail composer (#1445)")) { composer.send(asked: true) }
+            Button(String(localized: "Send It a Second Time", comment: "mail composer (#1445)"), role: .destructive) { composer.send(asked: true) }
         } message: { Text(String(localized: "It may have arrived already. Then its recipients get it twice.", comment: "mail composer (#1445)")) }
         .confirmationDialog(String(localized: "Delete this draft?", comment: "mail composer (#1445)"), isPresented: $asksDelete) {
             Button(String(localized: "Delete"), role: .destructive) { composer.delete() }
@@ -257,7 +282,7 @@ struct MailComposerView: View {
 
     private var notice: String? {
         switch composer.draft.state {
-        case .perhapsSent: String(localized: "The connection ended before the server answered: this mail may have been sent. cmds does not send it again by itself.", comment: "mail composer (#1445)")
+        case .perhapsSent: String(localized: "Perhaps sent already: the connection ended before the server answered. Look in the Sent folder before you do anything else. cmds does not send it again by itself.", comment: "mail composer (#1445)")
         case .sent: String(localized: "Sent. Its copy in the Sent folder could not be made.", comment: "mail composer (#1445)")
         case .writing, .sending: nil
         }
@@ -271,6 +296,15 @@ struct MailComposerView: View {
             Text(String(localized: "From: \(composer.account.address)", comment: "mail composer (#1445)")).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             switch composer.phase {
+            case .writing where composer.told != nil:
+                Button(String(localized: "Done")) { composer.close() }
+            case .writing where composer.draft.state == .perhapsSent:
+                Button { asksDelete = true } label: { Image(systemName: "trash") }
+                    .help(String(localized: "Delete the draft", comment: "mail composer (#1445)")).accessibilityLabel(String(localized: "Delete the draft", comment: "mail composer (#1445)"))
+                Button(String(localized: "Send Again…", comment: "mail composer (#1445)")) { composer.send() }
+                // The one that stands out sends nothing.
+                Button(String(localized: "Look in the Sent Folder", comment: "mail composer (#1445)")) { composer.look() }.buttonStyle(.borderedProminent)
+            case .looking: ProgressView().controlSize(.small)
             case .writing where composer.draft.state == .sent:
                 Button(String(localized: "Make the Copy Again", comment: "mail composer (#1445)")) { composer.copyAgain() }
                 Button(String(localized: "Done")) { composer.delete() }

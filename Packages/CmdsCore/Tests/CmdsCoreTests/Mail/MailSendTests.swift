@@ -227,12 +227,79 @@ final class MailSendTests: XCTestCase {
             do { _ = try await sender.send(draft.id, from: account, password: "p"); XCTFail("sent twice") } catch { XCTAssertEqual(error as? MailSender.Refusal, .notADraft) }
             XCTAssertEqual(post.mails.count, 1)
             post.with { post.cut = nil }
+            let isThere = await sender.isInSent(draft.id, from: account, password: "p")
+            XCTAssertEqual(isThere, false)
+            XCTAssertEqual(drafts.draft(draft.id)?.state, .perhapsSent, "looking changes nothing")
+            XCTAssertEqual(post.mails.count, 1)
             let again = try await sender.send(draft.id, from: account, password: "p", again: true)
             XCTAssertEqual(again, .sent(isCopied: true))
             let ids = post.mails.map { $0.components(separatedBy: "\n").first { $0.hasPrefix("Message-ID") } }
             XCTAssertEqual(ids.count, 2)
             XCTAssertEqual(ids[0], ids[1], "the same mail for the one who gets both")
         }
+    }
+
+    /// The server had taken it and made its copy: that ends the doubt, and nothing is sent.
+    func testAPerhapsSentMailInTheSentFolder() async throws {
+        let post = Post()
+        (post.cut, post.copies) = (".", true)
+        let (sender, drafts) = sender(post)
+        let draft = try draft(drafts)
+        let outcome = try await sender.send(draft.id, from: account, password: "p")
+        XCTAssertEqual(outcome, .perhapsSent)
+        post.with { post.cut = nil }
+        let isThere = await sender.isInSent(draft.id, from: account, password: "p")
+        XCTAssertEqual(isThere, true)
+        XCTAssertNil(drafts.draft(draft.id))
+        XCTAssertEqual(post.mails.count, 1)
+    }
+
+    /// Drafts and their files: for the user alone.
+    func testOnlyTheUserReadsDrafts() throws {
+        let drafts = MailDrafts(support: support)
+        var draft = MailDraft(account: account.id)
+        try drafts.add(Data("x".utf8), name: "a.txt", type: "text/plain", to: &draft)
+        let folder = support.appendingPathComponent("mail-drafts")
+        var seen = 0
+        for case let url as URL in try XCTUnwrap(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)) {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            XCTAssertEqual((attributes[.posixPermissions] as? Int ?? 0) & 0o077, 0, url.lastPathComponent)
+            seen += 1
+        }
+        XCTAssertEqual(seen, 3, "the draft's folder, the draft and its file")
+        XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int ?? 0) & 0o077, 0)
+    }
+
+    /// Only a person's press sends. Every file that can reach the sender is named here: another one needs a reason, and a review.
+    func testNothingElseReachesTheSender() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<6 { root.deleteLastPathComponent() }
+        let ways: [String: Set<String>] = [
+            #"\bSMTPClient\("#: ["MailAccount.swift", "MailSender.swift", "MailDebug.swift"],
+            #"\bMailSender\("#: ["MailComposer.swift"],
+            #"\bsender\.send\("#: ["MailComposer.swift"],
+            #"\bMailComposer\b"#: ["MailComposer.swift", "MailModel.swift", "AppDelegate.swift"],
+            #"\bcomposer\??\.send\(|\bmodel\.composer\b"#: ["MailComposer.swift", "MailPaneView.swift", "MailDebug.swift"],
+            #""mail\.[a-z_]+""#: ["APIServer.swift", "FilesCommands.swift"],
+            #""mail_[a-z_]+""#: [],
+        ]
+        var found: [String: Set<String>] = [:], count = 0
+        for folder in ["App/Sources", "Packages/CmdsCore/Sources", "Packages/CmdsSSH/Sources", "iOS/Sources", "Widget/Sources", "Shared"] {
+            for case let url as URL in FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil) ?? .init() where url.pathExtension == "swift" {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                count += 1
+                for way in ways.keys where text.range(of: way, options: .regularExpression) != nil { found[way, default: []].insert(url.lastPathComponent) }
+            }
+        }
+        XCTAssertGreaterThan(count, 500, "the sources are where they were")
+        for (way, files) in ways { XCTAssertEqual(found[way] ?? [], files, way) }
+        // The one method there is opens the pane, and an SSH server has not even that.
+        let api = try String(contentsOf: root.appendingPathComponent("App/Sources/API/APIServer.swift"), encoding: .utf8)
+        XCTAssertEqual(api.components(separatedBy: "\"mail.").count - 1, 1)
+        XCTAssertTrue(api.contains("case \"mail.open\":"))
+        // For tests only: not in a release.
+        let debug = try String(contentsOf: root.appendingPathComponent("App/Sources/Mail/MailDebug.swift"), encoding: .utf8)
+        XCTAssertTrue(debug.hasPrefix("#if DEBUG\n") && debug.hasSuffix("#endif\n"))
     }
 
     func testRefusedAndNotCopied() async throws {

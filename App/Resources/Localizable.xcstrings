@@ -14381,16 +14381,6 @@
         }
       }
     },
-    "Send Again": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "もう一度送信"
-          }
-        }
-      }
-    },
     "It may have arrived already. Then its recipients get it twice.": {
       "localizations": {
         "ja": {
@@ -14407,16 +14397,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "この下書きを削除しますか？"
-          }
-        }
-      }
-    },
-    "The connection ended before the server answered: this mail may have been sent. cmds does not send it again by itself.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サーバーの返事が来る前に接続が切れました。このメールは送信された可能性があります。cmdsが自動で送り直すことはありません。"
           }
         }
       }
@@ -14657,6 +14637,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "その間にフォルダーが変わりました。メールをもう一度選んでください。"
+          }
+        }
+      }
+    },
+    "Perhaps sent already: the connection ended before the server answered. Look in the Sent folder before you do anything else. cmds does not send it again by itself.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでに送信された可能性があります。サーバーの返事が来る前に接続が切れました。まず送信済みフォルダーを確認してください。cmdsが自動で送り直すことはありません。"
+          }
+        }
+      }
+    },
+    "Send Again…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度送信…"
+          }
+        }
+      }
+    },
+    "Send It a Second Time": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2通目として送信"
+          }
+        }
+      }
+    },
+    "Look in the Sent Folder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みフォルダーを確認"
+          }
+        }
+      }
+    },
+    "It was sent: it is in the Sent folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信されていました。送信済みフォルダーにあります。"
+          }
+        }
+      }
+    },
+    "It is not in the Sent folder. It may have arrived nevertheless: ask the recipient before you send it again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みフォルダーにはありません。それでも届いている場合があります。もう一度送る前に、相手に確認してください。"
+          }
+        }
+      }
+    },
+    "The Sent folder could not be looked at.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みフォルダーを確認できませんでした。"
           }
         }
       }

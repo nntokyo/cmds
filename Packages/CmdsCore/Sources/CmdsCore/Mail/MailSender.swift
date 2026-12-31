@@ -74,6 +74,29 @@ public actor MailSender {
         return await copy(draft, bytes, account, password)
     }
 
+    /// Whether one that was perhaps sent is in the account's Sent folder; then it was, and the draft goes. False says nothing: not every
+    /// server puts a copy there. nil: it could not be looked at. It sends nothing.
+    public func isInSent(_ id: UUID, from account: MailAccount, password: String) async -> Bool? {
+        guard !busy.contains(id), let draft = drafts.draft(id), draft.account == account.id, draft.state == .perhapsSent, let messageID = draft.messageID else { return nil }
+        busy.insert(id)
+        defer { busy.remove(id) }
+        let connect = connect
+        let isThere = await Task { () -> Bool? in
+            guard let transport = try? await connect(account.incoming) else { return nil }
+            let client = IMAPClient(transport)
+            defer { Task { await client.signOut() } }
+            do {
+                try await client.signIn(user: account.user, password: password)
+                guard let sent = try await client.folders().first(where: { $0.use == .sent }) else { return false }
+                var query = MailSearch()
+                query.messageID = MailMessage.messageID(messageID, from: account.address)
+                return try await !client.search(query, in: client.open(sent)).isEmpty
+            } catch { return nil }
+        }.value
+        if isThere == true { try? drafts.remove(id) }
+        return isThere
+    }
+
     private static func bytes(_ message: MailMessage, _ draft: MailDraft) throws -> Data {
         let id = draft.messageID ?? draft.id.uuidString
         return try message.data(date: draft.sentAt ?? draft.changed, id: id, boundary: "=_\(id)")
