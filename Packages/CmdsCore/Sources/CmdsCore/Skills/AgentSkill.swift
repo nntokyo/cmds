@@ -12,8 +12,11 @@ public struct AgentSkill: Sendable, Hashable {
     public let name: String
     /// On until the user turns it off.
     public let recommended: Bool
-    /// For agents: what it is for and when to use it (one line in the MCP instructions, the prompt's description).
+    /// What it is for and when to use it (the head of the guide, the prompt's description).
     public let description: String
+    /// The task it is for, in a few words: its line in the MCP instructions, which are in every agent's context and
+    /// have a limit (`MCPServer.instructionsLimit`).
+    public let when: String
     /// The guide (Markdown).
     public let body: String
 
@@ -60,10 +63,9 @@ public enum SkillCatalog {
     /// The paragraph of the MCP instructions that lists the skills that are on (nil when none).
     public static func instructions(for skills: [AgentSkill]) -> String? {
         guard !skills.isEmpty else { return nil }
-        let lines = skills.map { "- \($0.name): \($0.description)" }
+        let lines = skills.map { "- \($0.name): \($0.when)" }
         return """
-            Skills (cmds › Settings › Skills): step-by-step guides for tasks in cmds. Before doing one of these tasks, \
-            read its guide with the skill tool (name) and follow it:
+            Skills: before one of these tasks, read its guide with the skill tool (name) and follow it:
             """ + "\n" + lines.joined(separator: "\n")
     }
 }

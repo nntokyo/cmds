@@ -414,7 +414,8 @@ without being asked, in every project and on every Mac with cmds (nothing to set
 
 How the agent gets them:
 
-- The server's instructions list the skills that are on, one line each; the agent reads a guide with the `skill` tool
+- The server's instructions list the skills that are on, one short line each (all of it within the 4,096 characters Claude Code
+  reads); the agent reads a guide with the `skill` tool
   (`name`) before doing that task.
 - Each skill that is on is also an MCP prompt, so Claude Code offers it as a slash command (`/mcp__cmds__web-check`,
   with an optional task).

@@ -6,6 +6,7 @@ extension SkillCatalog {
     static let webCheck = AgentSkill(
         name: "web-check", recommended: true,
         description: "Check a web page you built or changed in a cmds browser pane before saying it works: it loads, has no console errors or failing requests, and looks right on a phone and a desktop, in light and dark.",
+        when: "a web page you built or changed, before you say it works",
         body: """
             ## Steps
 
@@ -36,6 +37,7 @@ extension SkillCatalog {
     static let devServer = AgentSkill(
         name: "dev-server", recommended: true,
         description: "Run a project's dev server or watcher in a terminal pane beside yours, find its port, reuse one already running, and stop it when done.",
+        when: "run a dev server or watcher in a pane, reuse one, stop it",
         body: """
             ## Steps
 
@@ -60,6 +62,7 @@ extension SkillCatalog {
     static let testRun = AgentSkill(
         name: "test-run", recommended: true,
         description: "Run builds, tests, type checks and linters without overloading the Mac (one heavy job at a time, long ones in a pane beside yours) and report the results as they are.",
+        when: "builds, tests, type checks, linters",
         body: """
             ## Steps
 
@@ -78,6 +81,7 @@ extension SkillCatalog {
     static let showResults = AgentSkill(
         name: "show-results", recommended: true,
         description: "Show the files you made (screenshots, images, PDFs, Markdown reports, diffs, generated folders) to the user in a cmds preview pane instead of only describing them.",
+        when: "show the user files you made (images, PDFs, reports, diffs)",
         body: """
             ## Steps
 
@@ -95,6 +99,7 @@ extension SkillCatalog {
     static let signInSafely = AgentSkill(
         name: "sign-in-safely", recommended: true,
         description: "When a page in a cmds browser pane needs a login: sign in with the user's saved password through browser_sign_in, keep sessions apart with login profiles, and never handle passwords, codes or tokens yourself.",
+        when: "a page needs a login: never handle passwords, codes or tokens yourself",
         body: """
             ## Rules
 
@@ -123,6 +128,7 @@ extension SkillCatalog {
     static let seoCheck = AgentSkill(
         name: "seo-check", recommended: false,
         description: "Check a page for search engines and link previews with browser_seo, fix what the project controls, and report the score before and after.",
+        when: "search engines and link previews of a page",
         body: """
             ## Steps
 
@@ -142,6 +148,7 @@ extension SkillCatalog {
     static let accessibilityCheck = AgentSkill(
         name: "accessibility-check", recommended: false,
         description: "Check a page's accessibility in a cmds browser pane (names and roles, labels, headings, keyboard use, focus, contrast, dark mode, narrow screens) and fix what you can.",
+        when: "accessibility of a page",
         body: """
             ## Steps
 
@@ -161,6 +168,7 @@ extension SkillCatalog {
     static let pointAndFix = AgentSkill(
         name: "point-and-fix", recommended: false,
         description: "When the user means a part of a page (\"this button\", \"that gap\"): let them click it with browser_point, change the right source, and show the result.",
+        when: "the user means a part of a page (\"this button\")",
         body: """
             ## Steps
 
@@ -177,6 +185,7 @@ extension SkillCatalog {
     static let portCleanup = AgentSkill(
         name: "port-cleanup", recommended: false,
         description: "Find what holds a port, or leftover dev servers and test runners using memory, and get them stopped safely.",
+        when: "what holds a port; leftover servers and test runners",
         body: """
             ## Steps
 
@@ -198,6 +207,7 @@ extension SkillCatalog {
     static let issueTracking = AgentSkill(
         name: "issue-tracking", recommended: false,
         description: "Keep the GitHub issues of the repository you work in, without being asked: each request becomes an issue (or a comment on the open one it belongs to), with its status and dates on the linked GitHub Project, and is closed when done.",
+        when: "each request, change of scope or bug: keep its GitHub issue without being asked",
         body: """
             ## Steps
 
@@ -232,6 +242,7 @@ extension SkillCatalog {
     static let basicDesign = AgentSkill(
         name: "basic-design", recommended: false,
         description: "Write or update a basic design document (基本設計書, external design) for the project: system structure, function list, screens, interfaces, data and non-functional policy, with IDs traced to the requirements; before building it or from the existing code.",
+        when: "write or update a basic design document (基本設計書)",
         body: """
             ## Before writing
 
@@ -299,6 +310,7 @@ extension SkillCatalog {
     static let detailedDesign = AgentSkill(
         name: "detailed-design", recommended: false,
         description: "Write or update a detailed design document (詳細設計書, internal design): modules, function and class specs, processing flows, physical data, API details, errors, logging and test points, traced to the basic design's IDs.",
+        when: "write or update a detailed design document (詳細設計書)",
         body: """
             ## Before writing
 
@@ -355,6 +367,7 @@ extension SkillCatalog {
     static let videoEdit = AgentSkill(
         name: "video-edit", recommended: false,
         description: "Edit videos on this Mac with video_edit (cut, join, text, subtitles, size and format, sound, silence cuts) and show the result, without replacing the user's files.",
+        when: "edit videos: cut, join, text, subtitles, sound, silence, format",
         body: """
             ## Steps
 
@@ -388,6 +401,7 @@ extension SkillCatalog {
     static let deviceCheck = AgentSkill(
         name: "device-check", recommended: false,
         description: "Check an iOS or Android app you built on a simulator or emulator before saying it works: install, launch, look at the screen, use it, and read its log.",
+        when: "an iOS or Android app you built, before you say it works",
         body: """
             ## Steps
 
@@ -422,6 +436,7 @@ extension SkillCatalog {
     static let orchestrate = AgentSkill(
         name: "orchestrate", recommended: false,
         description: "Keep several agent panes moving as their manager: read the team board, hand out work with a check time, follow up on notices, get stopped agents going, and answer Claude Code's questions when the task settles them, and leave every permission prompt to the user.",
+        when: "manage several agent panes: hand out work, follow up",
         body: """
             ## Steps
 

@@ -41,27 +41,31 @@ final class MCPServer {
     /// skills.list is asked at initialize: a stuck app must not hold up the agent's start for long.
     static let skillsTimeout: TimeInterval = 5
 
+    /// Claude Code cuts an MCP server's instructions after this many characters (its documentation of MCP limits), so
+    /// the skills at the end were lost. Everything together stays below it: `testInstructionsFitTheLimit`.
+    static let instructionsLimit = 4096
+
     static let instructions = """
         You are running inside cmds, a terminal workspace app; these tools act on the cmds window next to your terminal.
-        To open, check or show a web page (a dev server, docs, a page you changed), use browser_open and the other \
-        browser_* tools instead of Chrome or another browser (no Chrome extension, no `open <url>`), so the user sees the \
-        page beside the terminal; give files to a page with browser_upload. Use Chrome only when the user asks for it, \
-        when the page needs the user's Chrome sign-ins or saved passwords (cmds browser panes do not share them), or for \
-        what the browser_* tools cannot do (native dialogs). To keep this session's sign-ins apart from other sessions' (or share them), set a \
-        login profile with browser_profile; for a check that needs a clean browser, open the page with temporary: true rather than a new profile. For front-end work, browser_console, browser_network, browser_source and browser_seo give the \
-        page's console and errors, its fetch/XHR requests (failing API calls), its HTML and an SEO check. When it is unclear which element of a page the user means, ask them \
-        to click it with browser_point (you get its selector and source line). Show generated files (images, PDFs, Markdown reports, diffs) with open_file, and a folder to browse with the user as a tree with open_file on the folder. Run a dev \
-        server or another long-running command in a terminal pane beside yours with terminal_split, read its output \
-        with terminal_read and type into it with terminal_send (only panes opened from your terminal); after typing a \
-        command (tests, a build), wait for it with terminal_wait rather than reading the pane again and again; list_ports shows \
-        the ports the workspaces listen on. Before a build, test run or other heavy job, check system_stats: at advice \
-        wait the Mac is short of memory, so do not start another one. In your own shell, run commands that print a lot (builds, tests, logs) \
-        with `cmds run -- COMMAND`: it waits, keeps the whole output in a file and prints only the status, the failing and the last lines. Close the panes you opened when you are done (close_pane; it also closes \
-        panes opened from your terminal with the cmds CLI, such as `cmds browser open`, `cmds open` or `cmds split`). \
-        When the user should know something now (a long job finished, a decision is needed), tell them once with notify_user \
-        (progress goes in set_status). list_agents and list_workspaces show the other agents and workspaces (a project's \
-        repositories are usually the workspaces of your sidebar group); create_workspace, set_workspace_group, move_workspace \
-        and rename_workspace open and arrange them. To run something later or regularly, propose_schedule: the user reviews and saves it.
+        Web pages (a dev server, docs, a page you changed): use browser_open and the other browser_* tools instead of \
+        Chrome or another browser (no Chrome extension, no `open <url>`), so the user sees the page beside the terminal. \
+        Use Chrome only when the user asks for it, when the page needs the user's Chrome sign-ins or saved passwords \
+        (cmds browser panes do not share them), or for what the browser_* tools cannot do (native dialogs). browser_profile keeps this session's sign-ins \
+        apart from other sessions' (or shares them); for a check that needs a clean browser, open the page with \
+        temporary: true rather than a new profile. When it is unclear which element of a page the user means, ask them to \
+        click it with browser_point.
+        Files: show generated files, or a folder as a tree, with open_file.
+        Commands: in your own shell, run commands that print a lot (builds, tests, logs) with `cmds run -- COMMAND`: it \
+        waits, keeps the whole output in a file and prints only the status, the failing and the last lines. Run a dev \
+        server or another long-running command in a pane beside yours with terminal_split; terminal_read and \
+        terminal_send work only on panes opened from your terminal; wait for a command there with terminal_wait rather \
+        than reading the pane again and again. Before a build, test run or other heavy job, check system_stats: at \
+        advice wait the Mac is short of memory, so do not start another one.
+        Close the panes you opened when you are done (close_pane; also those opened with the cmds CLI). When the user \
+        should know something now (a long job finished, a decision is needed), tell them once with notify_user; progress \
+        goes in set_status. list_agents and list_workspaces show the other agents and workspaces (a project's \
+        repositories are usually the workspaces of your sidebar group). To run something later or regularly, \
+        propose_schedule: the user reviews and saves it.
         """
 
     /// propose_schedule's answer; `atLimit`: the user already has the most schedules on (#782).
