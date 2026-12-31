@@ -838,11 +838,29 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
 - **A mail's page** (`MailPage`, `MailWebView`): a content policy without scripts and network, and in the web view once more: JavaScript
   off, nothing kept, a rule that blocks each request, no navigation. "Load Pictures" lets pictures through for that mail. A link opens in
   a browser pane, after a question that shows its real address.
-- **Attachments** (`MailAttachments`): Quick Look for pictures, PDF, text, sound, films and office files; the rest is only saved. Each
-  file gets the quarantine mark.
+- **Attachments** (`MailAttachments`): Quick Look for pictures, PDF, text, sound and films; the rest is only saved, office files too: they can
+  name pictures on a server. Each file gets the quarantine mark.
 - **A move** (Trash, Archive, a folder) is told to the server 6 seconds later, so that Undo needs no server. The next move, another
   folder and the pane's end do it at once; a quit does not wait for it, and the mail stays where it was. A move, a mark, a search and an
   opened mail say which folder and which numbering (`MailBox.Place`) they mean: the same number is another mail in another folder.
+- **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
+
+  | Action | What it is given | When the pane shows another place by then |
+  |---|---|---|
+  | Open: the list, the menu of a conversation | the `MailConversation` it was drawn from, which carries its `Place` | refused with a line (`isIn`) |
+  | Read, unread, flag | the same | the same |
+  | Trash, archive, another folder: the menus, the Delete key | the same; one that is on its way is not in the list and is not taken twice | the same |
+  | Load Pictures | the conversation of the opened mail | the same |
+  | A row, and a menu that is open | its identity is place and number (`MailConversation.ID`) | it is another row, so the menu keeps its own mail |
+  | Another folder | a folder of the account shown | nothing |
+
+  | What is seen | Rule |
+  |---|---|
+  | Who sent it | the address has a line of its own, cut in the middle; a name with an at sign is not shown, a long or blank one is shortened (`MailAddress.shownName`) |
+  | The text | only `multipart/alternative` chooses; all other texts stand on the page in their order (`MailPart.content`) |
+  | What is missing | a line above the mail (`isIncomplete`) |
+  | A link | its real address, in the question before it opens |
+  | Marks in the answer of a search | follow the list and what was marked there |
 - **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
   can read the session.
 
@@ -988,7 +1006,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
 | Phone chat waiting for the Mac's answer (`ChatStore.action`) | a message, a pick, an own answer or Stop sent; one wait for each | gives up once after 30 s; later only while pieces of a file come from the Mac (30 s after the last one), or 5 s after the app was suspended. It sends nothing again; ends with the answer, a new connection or the giving up | the person sends again |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
-| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again once the folder was read; after an end, Refresh in the pane |
+| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again after a connection that held for a minute; after an end, Refresh in the pane |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds

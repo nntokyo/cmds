@@ -34,7 +34,16 @@ final class MailPane: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
-    func focus() { window?.makeFirstResponder(self) }
+    /// The list, so that the arrows and Delete work at once; what is being typed in the pane keeps the keys.
+    func focus() {
+        if let now = window?.firstResponder as? NSView, now !== self, now.isDescendant(of: self) { return }
+        window?.makeFirstResponder(Self.list(in: self) ?? self)
+    }
+
+    private static func list(in view: NSView) -> NSTableView? {
+        for child in view.subviews { if let found = child as? NSTableView ?? list(in: child) { return found } }
+        return nil
+    }
 
     func tearDown() {
         if let clicks { NSEvent.removeMonitor(clicks) }

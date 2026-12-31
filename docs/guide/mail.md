@@ -21,14 +21,15 @@ Accounts that only allow a sign-in in the browser (Google, Microsoft 365) do not
   the Trash or a folder. **Undo** at the bottom takes a move back for 6 seconds; cmds that quits before that leaves the mail where it was. The Delete key moves to the Trash.
 - Pictures from the internet are not loaded: they would tell the sender that you read the mail. **Load Pictures** loads those with an `https` address for this mail.
 - A link asks first and shows where it really leads. It opens in a browser pane.
-- Attachments: **Quick Look** for pictures, PDF, text, sound, films and office files, **Save…** for all. cmds never opens one by itself.
+- Attachments: **Quick Look** for pictures, PDF, text, sound and films, **Save…** for all. cmds never opens one by itself.
 
 New mail marks the pane. For a macOS notification too, turn on **macOS Notifications for New Mail** in the account menu (the person at the
 right). Both say only how many mails came.
 
 ## What is kept, and who can read it
 
-- On this Mac: the lists of the folders you opened, and up to 500 MB of the mails you opened. Without a connection you can read those.
+- On this Mac: the lists of the folders you opened, and up to 500 MB of the mails you opened. Without a connection, a pane can still
+  show what is kept of the folder it had open.
   **Remove This Account…** deletes them with the password. The mails at the server stay.
 - Agents, the `cmds` command and the iPhone app cannot read mail: they see that there is a mail pane, its folder's name and how many mails
   came. An agent that can read your files could read what is kept, as with every other file of yours.

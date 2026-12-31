@@ -20,10 +20,9 @@ final class MailAttachments: NSObject, NSWindowDelegate {
         guard let type, attachment.size <= 100 * 1024 * 1024 else { return false }
         let kinds: [UTType] = [.image, .pdf, .plainText, .audio, .movie, .rtf]
         let ending = (name as NSString).pathExtension.lowercased()
-        let office = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "csv", "pages", "numbers", "key"]
-        return !type.conforms(to: .playlist) && !["m3u", "m3u8", "pls"].contains(ending) && !type.conforms(to: .svg) && !type.conforms(to: .html) && !type.conforms(to: .script)
-            && (kinds.contains { type.conforms(to: $0) } || office.contains(ending))
-            && MailPage.isOfficeFile(data, ending: ending)
+        return !type.conforms(to: .playlist) && !MailPage.unpreviewedEndings.contains(ending) && !type.conforms(to: .svg) && !type.conforms(to: .html) && !type.conforms(to: .script)
+            && (kinds.contains { type.conforms(to: $0) } || MailPage.previewedEndings.contains(ending))
+            && MailPage.isWhatItsEndingSays(data, ending: ending)
     }
 
     /// The name a stranger gave: no folders, no leading dot, not longer than a file system takes.

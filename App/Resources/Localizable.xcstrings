@@ -14246,7 +14246,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "その間にフォルダーが変わりました。メールをもう一度選んでください。"
+            "value": "その間にフォルダが変わりました。メールをもう一度選んでください。"
           }
         }
       }
@@ -14387,6 +14387,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "見つかりませんでした。"
+          }
+        }
+      }
+    },
+    "Quick Look: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイックルック：%@"
+          }
+        }
+      }
+    },
+    "Save: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存：%@"
           }
         }
       }
