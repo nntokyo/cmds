@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Agents see every skill that is on again: the MCP server's instructions had grown past the 4,096 characters Claude Code reads, which
-  cut off the end of the list. They are about half as long now (#1434).
+  cut off the end of the list. They are about 40% shorter now (#1434).
 
 ## [0.181.0] - 2026-12-31
 Mac only; no iPhone/iPad release.

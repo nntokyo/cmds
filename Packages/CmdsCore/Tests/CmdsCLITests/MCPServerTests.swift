@@ -83,10 +83,17 @@ final class MCPServerTests: XCTestCase {
 
     /// Claude Code cuts longer instructions: with every skill on and the on-device model there, the last skill is still in.
     func testInstructionsFitTheLimit() throws {
-        let skills = try XCTUnwrap(SkillCatalog.instructions(for: SkillCatalog.all))
-        let longest = MCPServer.instructions + "\n" + MCPServer.onDeviceInstructions + "\n\n" + skills
-        XCTAssertLessThanOrEqual(longest.utf16.count, MCPServer.instructionsLimit)
-        XCTAssertTrue(longest.contains("- \(try XCTUnwrap(SkillCatalog.all.last).name): "))
+        let model = OnDeviceModelAccess(isReady: { true }, countTokens: { _ in 0 }, answer: { _, _ in "" })
+        let names = SkillCatalog.all.map { JSONValue.string($0.name) }
+        let server = MCPServer(environment: ["CMDS_PANE_ID": "p1"], call: { method, _, _ in
+            guard method == "skills.list" else { throw CLIError.failure("unexpected: \(method)") }
+            return .object(["enabled": .array(names)])
+        }, onDeviceModel: model)
+        let initialize = server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)?["result"]
+        let instructions = try XCTUnwrap(initialize?["instructions"]?.stringValue)
+        XCTAssertTrue(instructions.contains("ask_on_device"))
+        XCTAssertTrue(instructions.contains("- \(try XCTUnwrap(SkillCatalog.all.last).name): "))
+        XCTAssertLessThanOrEqual(instructions.utf16.count, MCPServer.instructionsLimit)
     }
 
     func testSkillsThatAreOnAreListedReadAndOfferedAsPrompts() throws {

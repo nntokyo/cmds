@@ -50,7 +50,7 @@ final class MCPServer {
         Web pages (a dev server, docs, a page you changed): use browser_open and the other browser_* tools instead of \
         Chrome or another browser (no Chrome extension, no `open <url>`), so the user sees the page beside the terminal. \
         Use Chrome only when the user asks for it, when the page needs the user's Chrome sign-ins or saved passwords \
-        (cmds browser panes do not share them), or for native dialogs. browser_profile keeps this session's sign-ins \
+        (cmds browser panes do not share them), or for what the browser_* tools cannot do (native dialogs). browser_profile keeps this session's sign-ins \
         apart from other sessions' (or shares them); for a check that needs a clean browser, open the page with \
         temporary: true rather than a new profile. When it is unclear which element of a page the user means, ask them to \
         click it with browser_point.

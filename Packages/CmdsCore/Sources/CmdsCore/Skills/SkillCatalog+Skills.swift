@@ -367,7 +367,7 @@ extension SkillCatalog {
     static let videoEdit = AgentSkill(
         name: "video-edit", recommended: false,
         description: "Edit videos on this Mac with video_edit (cut, join, text, subtitles, size and format, sound, silence cuts) and show the result, without replacing the user's files.",
-        when: "cut, join, subtitle or convert videos",
+        when: "edit videos: cut, join, text, subtitles, sound, silence, format",
         body: """
             ## Steps
 
