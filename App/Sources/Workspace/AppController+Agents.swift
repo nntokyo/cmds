@@ -57,6 +57,9 @@ extension AppController {
         usage.stale = nil
         // A local model's agent (#1121): its figures are not an account's (no limits noted, no cost).
         if let local = pane.localModel { usage = LocalModelLaunch.scrubbed(usage, model: local.launch.model) }
+        // Only the pane's own agent may move it toward an automatic compaction (#865), or say whose the limits on its screen are.
+        pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
+        let account = pane.claudeAccount
         // The account first: the figures belong to the account this report names (#1095).
         // Not for a local model's agent (#1121): Ollama starts it in no account's folder.
         if usage.agent == .claude, pane.localModel == nil { noteClaudeConfigDir(pane, configDir: configDir) }
@@ -70,13 +73,25 @@ extension AppController {
             if case .report(let known?)? = pane.agentSource, known.pid == pid { process = known }
             else { process = AgentProcessRef(pid: pid) }
         }
+        if usage.agent == .claude, pane.ssh == nil, pane.localModel == nil {
+            if peer == nil || pane.agentReportIsOwn {
+                // Of a Claude Code that ended since: as if there was none.
+                let previous = pane.agentUsage == nil ? nil : pane.ownClaudeReport
+                let speaker = ClaudeAccountLimit.Speaker(account: pane.claudeAccount, session: usage.sessionID, pid: pid)
+                // cmds' own resumes and switches know their old lines already.
+                if previous != nil || pane.resumedAt == nil,
+                   ClaudeAccountLimit.screenIsOld(old: previous?.speaker, new: speaker,
+                                                  worked: pane.agentSignals.workedSince(previous?.usage.updatedAt ?? now.addingTimeInterval(-60))) {
+                    carryLimitLines(pane, from: previous?.speaker.account ?? account, now: now)
+                }
+                pane.ownClaudeReport = (speaker, usage)
+            }
+        }
         let appeared = pane.agentUsage?.agent != usage.agent
         if let previous = pane.agentUsage, Self.reportShowsWork(previous, usage) { pane.agentSignals.reportChangedAt = now }
         pane.agentUsage = usage
         pane.agentSource = .report(process: process)
         agentTurnReported(pane, usage: usage, now: now)
-        // Only the pane's own agent may move it toward an automatic compaction (#865).
-        pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
         pane.agentSignals.hasUsage = true
         rememberAgentSession(pane, usage: usage)
         noteStatusLineLimits(pane, usage: usage, now: now)

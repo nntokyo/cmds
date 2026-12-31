@@ -8,6 +8,7 @@ public final class CmdsClient {
         /// use the socket (EPERM / EACCES: a sandbox around an agent's commands, file permissions), or another `code`.
         case notRunning(path: String, reason: String, code: Int32 = 0)
         case connectionClosed
+        case requestTooLarge(limit: Int)
         case timedOut
         case invalidResponse(String)
         case io(String)
@@ -29,6 +30,7 @@ public final class CmdsClient {
                     return "cannot connect to cmds at \(path) (\(reason))"
                 }
             case .connectionClosed: return "connection closed by cmds"
+            case .requestTooLarge(let limit): return "the request is too large for cmds (at most \(BrowserUpload.describe(limit)))"
             case .timedOut: return "timed out waiting for cmds"
             case .invalidResponse(let detail): return "invalid response from cmds: \(detail)"
             case .io(let detail): return detail
@@ -118,8 +120,11 @@ public final class CmdsClient {
 
     private func send(_ request: RPCRequest) throws {
         guard fd >= 0 else { throw ClientError.connectionClosed }
+        let line = try JSONLineBuffer.encodeLine(request)
+        // Said here: the app stops reading such a line and closes the connection, often before its answer is read (#1455).
+        guard line.count <= JSONLineBuffer.maxRequestLength else { throw ClientError.requestTooLarge(limit: JSONLineBuffer.maxRequestLength) }
         do {
-            try UnixSocket.writeAll(fd, try JSONLineBuffer.encodeLine(request))
+            try UnixSocket.writeAll(fd, line)
         } catch let failure as UnixSocket.Failure {
             throw failure.code == EPIPE ? ClientError.connectionClosed : ClientError.io(failure.description)
         }

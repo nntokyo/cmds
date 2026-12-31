@@ -59,6 +59,30 @@ public struct ClaudeAccountLimit: Codable, Equatable, Sendable {
 
     public static let maxMessageLength = 200
 
+    /// What a status-line report says of who runs in a pane.
+    public struct Speaker: Equatable, Sendable {
+        public var account: String?
+        public var session: String?
+        public var pid: Int32?
+
+        public init(account: String?, session: String?, pid: Int32?) {
+            self.account = account
+            self.session = session
+            self.pid = pid
+        }
+    }
+
+    /// Whether the limit messages on a pane's screen are of a conversation from before `new` spoke, opened again, perhaps under
+    /// another account (#1434). `worked`: it worked since the last report, or lately when there was none; then a message can be new.
+    public static func screenIsOld(old: Speaker?, new: Speaker, worked: Bool) -> Bool {
+        guard let old else { return !worked }
+        if old.account != new.account {
+            // The same Claude Code, whose folder was made one of the accounts meanwhile.
+            return !(old.account == nil && old.pid != nil && old.pid == new.pid)
+        }
+        return old.session != nil && old.session != new.session && !worked
+    }
+
     /// A usage limit of the whole account: not an API rate limit (minutes), nor a window of one model ("Opus weekly
     /// limit reached"), which leave the account's other sessions working. Only these move every pane on the account
     /// and hold queued work for them (#858).

@@ -14,11 +14,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Write, answer and forward mail in the mail pane, with drafts on the Mac and a few seconds to undo after Send. Only you can send: no
   command, API method or agent tool can (#1445).
 
+## [0.182.1] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Fixed
 
+- Claude accounts: an account was shown as limited, and its panes' queues waited, although it worked (#1434). A reset time with a
+  year ("resets Jan 4, 2027 at 5am") was not read; and the limit message of a conversation opened again under another account was taken
+  for that account's.
+- `cmds browser upload` and `browser_upload`: files of about 6 to 20 MB failed with "connection closed by cmds" (#1455).
+- The same on a page opened from a file (`file://`) or from an IPv6 address (`http://[::1]`): larger files failed with "opened no file
+  dialog within 3 s", smaller ones took 3 s longer (#1455).
 - Voice assistant: cmds no longer stands still for one to three seconds when someone starts to speak, nor when the microphone starts.
-  The on-device model and the microphone are now made ready beside the window's work (#1155).
-- Voice assistant: changing the noise reduction, the microphone or the way of listening could end cmds or leave the assistant deaf until
+  The on-device model and the microphone are now made ready in the background (#1155).
+- Voice assistant: changing the noise reduction, the microphone or the way of listening could crash cmds or leave the assistant deaf until
   the next change. It now waits until the microphone is ready, and starts it again when it gives no sound (#1155).
 
 ## [0.182.0] - 2026-12-31
