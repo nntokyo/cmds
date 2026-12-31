@@ -144,8 +144,9 @@ def imap(connection, box, options):
                     f'BODY[{"HEADER" if header else ""}]{"" if header else "<0>"} {{{len(part)}}}'.encode() + b"\r\n" + part + b")\r\n")
             done()
         elif name == "UID STORE":
+            named = uids(words[0], box.folders[folder])
             for mail in box.folders[folder]:
-                if mail["uid"] in uids(words[0], box.folders[folder]):
+                if mail["uid"] in named:
                     flags = set(words[2].decode().split())
                     mail["flags"] = mail["flags"] | flags if words[1].startswith(b"+") else mail["flags"] - flags
             done()
