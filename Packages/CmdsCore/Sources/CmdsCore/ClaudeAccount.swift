@@ -59,22 +59,6 @@ public struct ClaudeAccountLimit: Codable, Equatable, Sendable {
 
     public static let maxMessageLength = 200
 
-    /// The account works after all (#1434): between two reports of one session's status line, Claude answered a request that began after
-    /// the limit was seen, and no window is used up. A refused request costs nothing. When the answer's request began is reckoned from the
-    /// time spent at the API: requests side by side add up, so it never looks later than it was.
-    /// Not for the limit of one model: another model's answer says nothing about it. Nor for one that is over.
-    /// A message on a screen can be another account's, or its time unreadable; without this it would hold the account's work until its
-    /// supposed end.
-    public func isDisproved(by new: AgentUsage, after old: AgentUsage) -> Bool {
-        guard coversWholeAccount || kind == .rateLimit, isActive(at: new.updatedAt),
-              new.agent == .claude, old.agent == .claude, let session = new.sessionID, session == old.sessionID,
-              let cost = new.costUSD, let costBefore = old.costUSD, cost > costBefore,
-              let spent = new.apiDurationMs, let spentBefore = old.apiDurationMs, spent > spentBefore,
-              new.updatedAt.addingTimeInterval(-Double(spent - spentBefore) / 1000) > detectedAt else { return false }
-        let windows = new.limits.filter { [UsageLimit.fiveHour, UsageLimit.sevenDay].contains($0.id) }
-        return !windows.isEmpty && windows.allSatisfy { $0.usedPercent < 100 }
-    }
-
     /// What a status-line report says of who runs in a pane.
     public struct Speaker: Equatable, Sendable {
         public var account: String?

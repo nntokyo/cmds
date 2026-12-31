@@ -84,7 +84,6 @@ extension AppController {
                                                   worked: pane.agentSignals.workedSince(previous?.usage.updatedAt ?? now.addingTimeInterval(-60))) {
                     carryLimitLines(pane, from: previous?.speaker.account ?? account, now: now)
                 }
-                if let previous, previous.speaker.account == speaker.account { endDisprovedLimit(pane, usage: usage, after: previous.usage) }
                 pane.ownClaudeReport = (speaker, usage)
             }
         }

@@ -57,12 +57,6 @@ public struct SeenLimitLines: Equatable, Sendable {
         Set(until.keys.filter { $0.source == .screen && $0.account == account }.map(\.line))
     }
 
-    /// What was seen of `account` is over, and so are `lines`, on the screen now: such a message is new only when one more of it comes
-    /// while the agent works. Not forgotten: an old one can go out of sight and come back.
-    public mutating func endScreen(account: String?, lines: Set<String>, at now: Date) {
-        for line in screenLines(account: account).union(lines) { insert(Key(.screen, account: account, line: line), until: now) }
-    }
-
     /// Every look at the screen, before `isNew`: the limit messages on it and how often each is there
     /// (`ClaudeLimitDetector.hitCounts`).
     public mutating func look(at now: Date, counts: [String: Int]) {

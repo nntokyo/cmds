@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Claude accounts: an account was shown as limited, and its panes' queues waited, although it worked (#1434). A reset time with a
-  year ("resets Jan 4, 2027 at 5am") was not read; the limit message of a conversation opened again under another account was taken
-  for that account's; and the note now ends when Claude answers a request that began after it.
+  year ("resets Jan 4, 2027 at 5am") was not read; and the limit message of a conversation opened again under another account was taken
+  for that account's.
 - Voice assistant: cmds no longer stands still for one to three seconds when someone starts to speak, nor when the microphone starts.
   The on-device model and the microphone are now made ready beside the window's work (#1155).
 - Voice assistant: changing the noise reduction, the microphone or the way of listening could end cmds or leave the assistant deaf until

@@ -377,22 +377,6 @@ extension AppController {
                                              line: "\(hit.resetsAt?.timeIntervalSince1970 ?? 0)"), now: now)
     }
 
-    /// Claude answered under an account that was noted as limited: the note ends, for every pane on it.
-    func endDisprovedLimit(_ pane: Pane, usage: AgentUsage, after previous: AgentUsage, now: Date = Date()) {
-        guard let name = pane.claudeAccount,
-              let limit = claudeAccounts.account(named: name)?.limit, limit.isDisproved(by: usage, after: previous) else { return }
-        // Those with the same sign-in were marked with it.
-        let names = [name] + accountsSharingSignIn(with: name).map(\.name)
-        for index in claudeAccounts.accounts.indices where names.contains(claudeAccounts.accounts[index].name) { claudeAccounts.accounts[index].limit = nil }
-        saveClaudeAccounts()
-        for other in workspaces.flatMap(\.orderedPanes) where other.claudeAccount.map(names.contains) == true {
-            let shown = other.terminal.map { ClaudeLimitDetector.hitLines(screen: $0.visibleText()) } ?? []
-            names.forEach { other.seenLimitLines.endScreen(account: $0, lines: shown, at: now) }
-            // Nobody asked for this move, and its reason is gone.
-            if let change = other.accountSwitch, change.isOnlyForLimit { dismissAccountSwitch(other) }
-        }
-    }
-
     /// A local pane whose Claude account is at its limit, with no switch moving it: queued instructions and team orders
     /// wait (`PaneQueueHold.accountLimited`, #858).
     /// Only the account the pane's Claude Code reported (never the default-folder guess), only a limit of the whole

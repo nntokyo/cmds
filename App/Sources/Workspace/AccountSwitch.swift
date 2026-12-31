@@ -77,17 +77,6 @@ struct AccountSwitch {
         return false
     }
 
-    /// Offered or begun by cmds because of the limit, and nothing done yet. Not one that failed: its bar says what to do.
-    var isOnlyForLimit: Bool {
-        guard !byPerson else { return false }
-        switch phase {
-        case .waitingForIdle: return automatic
-        case .offered(.didNotQuit), .offered(.quitUnknown), .offered(.resumeDeclined), .offered(.resumeDidNotComeBack): return false
-        case .offered: return true
-        case .quitting, .resuming: return false
-        }
-    }
-
     /// What a press on the button that names `to` is made on.
     var pressed: ClaudeSessionOwner.Pressed {
         if isInProgress { return .underWay }
