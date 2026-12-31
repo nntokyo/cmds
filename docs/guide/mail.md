@@ -1,7 +1,7 @@
 # Mail
 
-> Read, write and answer the mail of an IMAP account in a pane, beside your agents. Only you press Send: cmds gives
-> agents no way to.
+> Read, write and answer the mail of an IMAP account in a pane, beside your agents. Only you can send: cmds gives
+> agents no way to do it.
 
 ## Add an account
 
@@ -18,15 +18,16 @@ programs read their mail with a password.
 
 - The list shows conversations, the newest first. A dot marks what you did not read. In a narrow pane the list and the mail take
   turns; the arrow leads back.
-- The menu with the folder's name changes the folder. The search field asks the server; Return searches, Esc ends the search.
+- The menu with the folder's name changes the folder. The search field searches the open folder at the server; Return searches, Esc ends the search.
 - The menu of a mail (a right click, or the button with the dots beside the subject) marks it as read or unread, flags it, and moves it to the archive,
-  the Trash or a folder. **Undo** at the bottom takes a move back for 6 seconds. If cmds quits before then, the
+  the Trash or a folder. **Undo** at the bottom takes a move back for 6 seconds, or until you move another mail,
+  change the folder or close the pane. If cmds quits before then, the
   mail stays where it was. In the list, the Delete key moves to the Trash.
 - Pictures from the internet are not loaded: they would tell the sender that you read the mail. **Load Pictures** loads those with an `https` address for this mail.
 - A link asks first and shows where it really leads. It opens in a browser pane.
 - Attachments: **Quick Look** for pictures, PDF, text, sound and films, **Save…** for all. cmds never opens one by itself.
 
-New mail marks the pane. For a macOS notification too, turn on **macOS Notifications for New Mail** in the account menu (the person at the
+New mail in the folder that the pane shows marks the pane; other folders are not watched. For a macOS notification too, turn on **macOS Notifications for New Mail** in the account menu (the person at the
 right). Both say only how many mails came.
 
 ## Write and send
@@ -34,11 +35,11 @@ right). Both say only how many mails came.
 - The pencil begins a new mail. The arrows beside a mail's subject answer it: **Reply**, or in the menu **Reply to All** and **Forward Mail**.
   Mails are plain text, with the mail you answer quoted below. **Signature…** in the account menu adds a signature.
 - Separate addresses with commas. Attach files with the paper clip or by dropping them on the mail, 18 MB together.
-- What you write is saved on this Mac a second after you stop typing. The arrow puts it aside; **Not sent** at the top brings it back, also
+- What you write is saved on this Mac about every second while you type. The arrow puts it aside; **Not sent** at the top brings it back, also
   after a restart. Drafts are not at the server.
 - **Send** asks first when the subject is empty, when the text speaks of an attachment that is not there, or when the address looks like
-  one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When the pane closes, shows another account or
-  another mail, or cmds quits meanwhile, it is not sent and stays a draft. After the 6 seconds it goes on without the pane; if that fails, the
+  one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When the pane closes, you choose another
+  account or open another mail from **Not sent**, or cmds quits meanwhile, it is not sent and stays a draft. After the 6 seconds it goes on without the pane; if that fails, the
   mail is under **Not sent**, also when you open a mail pane later.
 - A file that could not be attached is named above the mail until you press **Done**, and **Send** asks about it.
 - Only the text of an HTML mail is quoted or forwarded: the addresses behind its links are not. When a mail was too long to quote whole, a line says so.
@@ -53,8 +54,8 @@ not, it may have arrived nevertheless; ask the recipient before you press **Send
 ## What is kept, and who can read it
 
 - On this Mac: the lists of the folders you opened, up to 500 MB per account of the mails you opened, drafts with their attachments,
-  and, while Quick Look is open, a copy of that attachment. Without a connection, a pane can still show what is kept of the folder it had open.
-  **Remove This Account…** deletes them with the password. The mails at the server stay.
+  the account's address, names, servers and signature, and, while Quick Look is open, a copy of that attachment. Without a connection, a pane can still show what is kept of the folder it had open.
+  **Remove This Account…** deletes all of this and the password. The mails at the server stay.
 - cmds gives agents, the `cmds` command and the iPhone app no way to read or send mail: they see that there is a mail pane, its folder's name and how many mails
   came. An agent that can read your files could read what is kept, as with every other file of yours.
 - Until you load pictures or open a link, a mail pane connects only to the two servers you entered, always with encryption. The [privacy policy](https://cmds.n-n.tokyo/en/privacy/#mail)

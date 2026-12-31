@@ -84,29 +84,29 @@
   <p>Only where iOS asks for it, for example because of the law where you live, the iPhone/iPad app (0.171.0 and later) asks you to share your age range (such as under 13, 13–15, 16–17, or 18 and over) through Apple's age range sharing. It does not receive your date of birth. The range is not stored, and it is not sent to us, to your paired Mac or to any other third party. Only the time you last shared it, and whether you chose not to, are stored on the device. Nothing in the app changes with your answer.</p>
 
   <h3 id="mail">Mail pane (Mac)</h3>
-  <p>When you use a mail pane, cmds connects directly, with encryption, to the two mail servers you entered (incoming and outgoing). We receive neither your mail nor your password. Loading pictures, or opening a link in a mail (it opens in a browser pane), also connects to that site.</p>
+  <p>A mail pane connects directly, with encryption, to the two mail servers you entered (incoming and outgoing). While the pane is open, also after cmds restored it at a start, it connects to the incoming server by itself to look for new mail. It connects to the outgoing server when you add the account and when a mail is sent. We receive neither your mail nor your password. Loading pictures, or opening a link in a mail (it opens in a browser pane), also connects to that site.</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">What is sent</th><th scope="col">Where to</th><th scope="col">When</th></tr></thead>
     <tbody>
       <tr><td>The user name and password of the account</td><td>The incoming and the outgoing server you entered</td><td>When cmds connects to the server</td></tr>
-      <tr><td>A mail you wrote (sender, recipients, subject, text, attachments)</td><td>The outgoing server you entered, which delivers it to the recipients</td><td>When you press Send. You can undo that for a few seconds</td></tr>
-      <tr><td>A copy of the mail you sent</td><td>The Sent folder of your account</td><td>After sending, if the server does not keep a copy itself</td></tr>
-      <tr><td>Search words, read and flag marks, moves to another folder</td><td>The incoming server you entered</td><td>When you do it. A mail you open is marked as read</td></tr>
-      <tr><td>The identification number of a mail you sent (Message-ID)</td><td>The incoming server you entered</td><td>When cmds looks whether its copy is in the Sent folder: after sending, and when you press Look in the Sent Folder</td></tr>
+      <tr><td>A mail you wrote (sender, recipients, subject, text, attachments, date and similar)</td><td>The outgoing server you entered, which delivers it to the recipients</td><td>When you press Send. You can undo that for a few seconds</td></tr>
+      <tr><td>A copy of the mail you sent</td><td>The Sent folder of your account</td><td>After sending, and when you press Make the Copy Again, if the server does not keep a copy itself</td></tr>
+      <tr><td>Search words, read and flag marks, moves to another folder</td><td>The incoming server you entered</td><td>When you do it (a move after a few seconds, so that you can undo it). A mail you open is marked as read</td></tr>
+      <tr><td>The identification number of a mail you sent (Message-ID)</td><td>The incoming server you entered</td><td>When cmds looks whether its copy is in the Sent folder: after sending, and when you press Make the Copy Again or Look in the Sent Folder</td></tr>
       <tr><td>Requests for pictures (they show your IP address, among other things)</td><td>The servers that hold the pictures in the mail</td><td>Only when you press Load Pictures for that mail</td></tr>
     </tbody>
   </table></div>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">What is kept on the Mac</th><th scope="col">Where</th><th scope="col">When it is deleted</th></tr></thead>
     <tbody>
-      <tr><td>Lists of mails (sender, recipients, subject, date and similar), and mails you opened</td><td>The folder above</td><td>A list is renewed each time the folder is read. A mail you opened is deleted when you move it to another folder in cmds; above 500 MB for an account, those opened longest ago go first (the copy of a mail deleted in another app does not go at once). All of them are deleted when you remove the account</td></tr>
+      <tr><td>Lists of mails (sender, recipients, subject, date and similar), and mails you opened</td><td>The folder above</td><td>A list is renewed each time the folder is read. A mail you opened is deleted when you move it to another folder in cmds; above 500 MB for an account, those you last opened longest ago go first (the copy of a mail deleted in another app does not go at once). All of them are deleted when you remove the account</td></tr>
       <tr><td>A temporary copy of an attachment shown with Quick Look</td><td>The folder above</td><td>When you close Quick Look or the pane; if cmds ended before that, at its next start</td></tr>
       <tr><td>Drafts and copies of their attachments (including mails that may have been sent)</td><td>The folder above</td><td>When the mail is sent and its copy is in the Sent folder (for an account without a Sent folder, when it is sent), when Look in the Sent Folder finds it there, when you delete the draft (also with Done after the copy could not be made), or when you remove the account</td></tr>
       <tr><td>Mail address, display name, user name, server names, ports and connection settings, signature</td><td>The folder above</td><td>When you remove the account</td></tr>
       <tr><td>Password</td><td>The Mac keychain</td><td>When you remove the account</td></tr>
     </tbody>
   </table></div>
-  <p>cmds has no function for AI coding agents to read or send the mail of a mail pane. Senders, recipients, subjects, text and attachments of mail are not part of the sync with iPhone and iPad, of exported workspaces, or of feedback. Agents and a paired iPhone or iPad can see that there is a mail pane, the name of its folder and how many mails came. Other programs that run as you, agents included, can also read the files in the folder above.</p>
+  <p>cmds has no function for AI coding agents to read or send the mail of a mail pane. Senders, recipients, subjects, text and attachments of mail are not part of the sync with iPhone and iPad, of exported workspaces, or of feedback. Agents and a paired iPhone or iPad can see that there is a mail pane, the name of its folder and how many mails came. Mails and drafts in the folder above are stored without encryption, so other programs that run as you, agents included, can also read them.</p>
 
   <h2>3. AI coding agent information</h2>
   <p>On your Mac, the app reads what Claude Code passes to its hooks and status line (event name, notification text, model, context, cost, account limits and similar) and, from Codex's session files, the session id, directory, usage and model, and shows them on screen. Notifications use the first line of Claude's or Codex's last reply, and what Codex asks permission for (its description or the command). For subagents it reads only their type and description, the latest tool name with a short target (for a command, its beginning) and the token count. From Google Antigravity's CLI (agy) it reads only the model, context, cost, plan, quota and conversation id from what agy passes to its status line, never the e-mail address or paths.</p>
@@ -154,7 +154,7 @@
   <p>Changed on December 29, 2026: sections 1, 3 and 6 were corrected to match what the app does (functions that read conversation records, Claude Harness, NVIDIA voices).</p>
   <p>Changed on December 30, 2026: with the release of 0.180.1, section 6 was updated (when cmds connects to NVIDIA, and how to remove the API key).</p>
   <p>Changed on December 30, 2026: sections 1, 2, 4, 5 and 6 now also name connections, stored information and how to delete it, what is synced, and what happens to spoken instructions, which were missing. These additions only complete the description; the app was not changed for them.</p>
-  <p>Changed on January 1, 2027: with the release of mail panes, sections 1 and 2 now say what they send, what they keep and how to delete it.</p>
+  <p>Changed on January 1, 2027: with the release of mail panes in 0.183.0, sections 1 and 2 now say what they send, what they keep and how to delete it. The iPhone/iPad app is now named.</p>
 </main>
 
 <footer class="site-footer">
