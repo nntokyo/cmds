@@ -12,7 +12,7 @@ public struct AgentSkill: Sendable, Hashable {
     public let name: String
     /// On until the user turns it off.
     public let recommended: Bool
-    /// What it is for and when to use it (the head of the guide, the prompt's description, Settings).
+    /// What it is for and when to use it (the head of the guide, the prompt's description).
     public let description: String
     /// The task it is for, in a few words: its line in the MCP instructions, which are in every agent's context and
     /// have a limit (`MCPServer.instructionsLimit`).
