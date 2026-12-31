@@ -3,8 +3,10 @@
 127.0.0.1 only. It sends nothing anywhere: a mail handed to it lands in its own INBOX.
 
   scripts/mail-test-server.py FOLDER [--imap 14993] [--smtp 14465] [--submission 14587] [--user test --password test]
+                              [--mails FOLDER] [--count N]
 
-FOLDER gets `certificate.der` (for `debug.mail`), which the Mac does not trust. Ends with Ctrl-C.
+FOLDER gets `certificate.der` (for `debug.mail`), which the Mac does not trust. `--mails`: its *.eml files
+are in the INBOX too; `--count`: so many small mails besides. Ends with Ctrl-C.
 """
 import argparse
 import base64
@@ -129,8 +131,12 @@ def imap(connection, box, options):
             done()
         elif name == "UID FETCH":
             mails = box.folders[folder]
+            named = uids(words[0], mails)
             for place, mail in enumerate(mails, 1):
-                if mail["uid"] not in uids(words[0], mails):
+                if mail["uid"] not in named:
+                    continue
+                if b"BODY" not in words[1]:
+                    say(f'* {place} FETCH (UID {mail["uid"]} FLAGS ({" ".join(sorted(mail["flags"]))}))')
                     continue
                 header = b"HEADER" in words[1]
                 part = mail["data"].split(b"\r\n\r\n")[0] + b"\r\n\r\n" if header else mail["data"]
@@ -217,6 +223,8 @@ def main():
         parser.add_argument(name, type=int, default=value)
     parser.add_argument("--user", default="test")
     parser.add_argument("--password", default="test")
+    parser.add_argument("--mails", type=Path)
+    parser.add_argument("--count", type=int, default=0)
     options = parser.parse_args()
     options.folder.mkdir(parents=True, exist_ok=True)
     key, certificate = options.folder / "key.pem", options.folder / "certificate.pem"
@@ -226,6 +234,10 @@ def main():
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certificate, key)
     box = Box()
+    for number in range(options.count):
+        box.add("INBOX", f"From: Sender {number} <s{number}@example.com>\r\nTo: test@example.com\r\nSubject: Mail {number}\r\nMessage-ID: <n{number}@example.com>\r\n\r\nText {number}\r\n".encode(), {"\\Seen"})
+    for file in sorted(options.mails.glob("*.eml")) if options.mails else []:
+        box.add("INBOX", file.read_bytes(), set())
 
     def serve(port, talk):
         listener = socket.create_server(("127.0.0.1", port))
