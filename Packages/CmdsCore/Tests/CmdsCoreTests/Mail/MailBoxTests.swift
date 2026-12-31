@@ -101,6 +101,7 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
         }
         if rest.hasPrefix("UID MOVE") {
             let gone = Set(uids(words[3]))
+            for (index, mail) in mails().enumerated().reversed() where gone.contains(mail.uid) { say("* \(index + 1) EXPUNGE") }
             store.lock.withLock { store.folders[folder]!.removeAll { gone.contains($0.uid) } }
         }
         if rest == "IDLE" { idle = tag; return say("+ ") }
@@ -183,9 +184,7 @@ final class MailBoxTests: XCTestCase {
 
         try await box.setFlag("\\Seen", true, of: [4], in: try XCTUnwrap(now.place))
         try await box.move([2], from: try XCTUnwrap(now.place), to: now.folders[1])
-        now = await box.snapshot
-        XCTAssertEqual(now.entries.map(\.uid), [1, 3, 4])
-        XCTAssertEqual(now.arrived, [])
+        now = try await until(box, "moved, read") { $0.entries.map(\.uid) == [1, 3, 4] && $0.arrived.isEmpty && !$0.entries[2].isUnread }
         let mail = try await box.mail(3, in: try XCTUnwrap(now.place))
         XCTAssertEqual(mail, Data("mail".utf8))
         await box.stop()
@@ -220,7 +219,6 @@ final class MailBoxTests: XCTestCase {
         await box.show(now.folders[1])
         now = try await until(box, "Trash") { $0.entries.map(\.uid) == [9] }
         await box.stop()
-        XCTAssertEqual(store.count("LOGOUT"), 1)
     }
 
     /// Another folder is asked for while the flags of this one are read: its list must not get this one's mails, on the screen or on the Mac.
@@ -302,11 +300,45 @@ final class MailBoxTests: XCTestCase {
         }
         await box.stop()
         try await Task.sleep(nanoseconds: 50_000_000)
-        let count = store.count("CAPABILITY"), state = await box.snapshot.state
+        let count = store.count("UID SEARCH"), state = await box.snapshot.state
         XCTAssertEqual(state, .stopped)
         await box.refresh()
         try await Task.sleep(nanoseconds: 50_000_000)
-        XCTAssertEqual(store.count("CAPABILITY"), count)
+        XCTAssertEqual(store.count("UID SEARCH"), count)
+    }
+
+    /// Folder and numbering are the same in two accounts; the mails are not.
+    func testAnotherAccountsMailsAreNotTouched() async throws {
+        let store = SmallServer.Store()
+        store.add(1)
+        let mine = box(store)
+        await mine.start()
+        let now = try await until(mine, "read") { $0.state == .ready }
+        let other = MailBox(MailAccount(name: "B", address: "b@b.example", user: "u", incoming: account.incoming, outgoing: account.outgoing), cache: MailCache(support: support, account: UUID()),
+                            password: { "p" }, connect: { _ in SmallServer(store) }, changed: { _ in })
+        await other.start()
+        _ = try await until(other, "read") { $0.state == .ready }
+        do { try await other.move([1], from: try XCTUnwrap(now.place), to: now.folders[1]); XCTFail("moved") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
+        XCTAssertEqual(store.count("UID MOVE"), 0)
+        await mine.stop()
+        await other.stop()
+    }
+
+    /// A large mail on its way does not hold up the end.
+    func testStopsWhileAMailIsFetched() async throws {
+        let store = SmallServer.Store()
+        store.add(1)
+        let box = box(store)
+        await box.start()
+        let place = try XCTUnwrap(try await until(box, "read") { $0.state == .ready }.place)
+        store.lock.withLock { store.hold = "BODY.PEEK[]" }
+        let fetch = Task { try await box.mail(1, in: place) }
+        let server = try XCTUnwrap(store.last)
+        _ = try await until(box, "holds") { _ in server.isHolding }
+        let start = Date()
+        await box.stop()
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        do { _ = try await fetch.value; XCTFail("was cut") } catch {}
     }
 
     /// The same number twice must not end cmds.

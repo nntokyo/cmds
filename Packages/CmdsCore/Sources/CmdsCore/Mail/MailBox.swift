@@ -23,6 +23,7 @@ public actor MailBox {
     public struct Snapshot: Equatable, Sendable {
         public var state: State = .stopped
         public var folders: [MailFolder] = []
+        var account: UUID?
         public var folder: MailFolder?
         /// What the numbers of `entries` count with.
         public var uidValidity: UInt32?
@@ -35,15 +36,18 @@ public actor MailBox {
         public var arrived: [MailEntry] = []
 
         /// Where the numbers of `entries` hold, for what a person does with them.
-        public var place: Place? { folder.map { Place(folder: $0, uidValidity: uidValidity) } }
+        public var place: Place? { folder.map { Place(account: account, folder: $0, uidValidity: uidValidity) } }
     }
 
     /// A folder as numbered at the time a person saw it. Another one may be open by now, where the same number is another mail.
     public struct Place: Equatable, Sendable {
+        var account: UUID?
         public var folder: MailFolder
         var uidValidity: UInt32?
 
-        public static func == (left: Place, right: Place) -> Bool { left.folder.raw == right.folder.raw && left.uidValidity == right.uidValidity }
+        public static func == (left: Place, right: Place) -> Bool {
+            left.account == right.account && left.folder.raw == right.folder.raw && left.uidValidity == right.uidValidity
+        }
     }
 
     /// Read at first, and with each `showOlder`.
@@ -52,6 +56,7 @@ public actor MailBox {
     static let longestWait: Double = 15 * 60
     /// A server that does not tell by itself is asked this often.
     static let askEvery: Double = 5 * 60
+    static let changeWait: Double = 1
 
     private let account: MailAccount
     private let cache: MailCache
@@ -83,6 +88,7 @@ public actor MailBox {
         self.connect = connect
         self.sleep = sleep
         self.changed = changed
+        now.account = account.id
     }
 
     public var snapshot: Snapshot { now }
@@ -119,6 +125,8 @@ public actor MailBox {
         guard let worker else { return }
         self.worker = nil
         worker.cancel()
+        // A large mail must not hold up the end; a move or a mark goes to its end.
+        fetching?.cancel()
         pause?.cancel()
         await client?.signOut()
         await worker.value
@@ -215,13 +223,17 @@ public actor MailBox {
         while !Task.isCancelled {
             guard let folder = now.folder else { return }
             isWoken = false
+            let began = Date()
             try await read(folder, client)
             guard now.folder?.raw == folder.raw, let open else { continue }
             wasRead()
             now.state = .ready
             guard !isWoken else { continue }
             if await client.canWait {
-                do { _ = try await client.waitForChange(in: open, isWanted: { [weak self] in await self?.isWoken ?? true }) } catch MailProblem.refused { await rest(Self.askEvery) } catch MailProblem.folderNotOpen {}
+                do {
+                    // A server that tells of a change with every answer: once a second at most.
+                    if try await client.waitForChange(in: open, isWanted: { [weak self] in await self?.isWoken ?? true }), -began.timeIntervalSinceNow < 1 { await rest(Self.changeWait) }
+                } catch MailProblem.refused { await rest(Self.askEvery) } catch MailProblem.folderNotOpen {}
             } else {
                 await rest(Self.askEvery)
             }
@@ -282,7 +294,7 @@ public actor MailBox {
 
     private func connected(_ place: Place) throws -> (IMAPClient, IMAPClient.Folder) {
         guard let client, let open else { throw MailProblem.lost }
-        guard now.folder?.raw == place.folder.raw, open.raw == place.folder.raw, open.uidValidity == place.uidValidity else { throw MailProblem.folderNotOpen }
+        guard place.account == account.id, now.folder?.raw == place.folder.raw, open.raw == place.folder.raw, open.uidValidity == place.uidValidity else { throw MailProblem.folderNotOpen }
         return (client, open)
     }
 
@@ -312,6 +324,8 @@ public actor MailBox {
     public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place) async throws {
         let (client, open) = try connected(place)
         try await whole { try await client.setFlag(flag, on, of: uids, in: open) }
+        // A read on its way still has the flags from before.
+        isWoken = true
         guard now.place == place else { return }
         var next = now
         for index in next.entries.indices where uids.contains(next.entries[index].uid) {
@@ -330,6 +344,7 @@ public actor MailBox {
         let (client, open) = try connected(place)
         guard target.raw != place.folder.raw else { return }
         try await whole { try await client.move(uids, in: open, to: target) }
+        isWoken = true
         cache.forget(uids, of: place.folder)
         guard now.place == place else { return }
         var next = now
