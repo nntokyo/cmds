@@ -35,6 +35,8 @@ public actor MailBox {
         /// Mails that came since the folder was first read, not read yet.
         public var arrived: [MailEntry] = []
 
+        public init() {}
+
         /// Where the numbers of `entries` hold, for what a person does with them.
         public var place: Place? { folder.map { Place(account: account, folder: $0, uidValidity: uidValidity) } }
     }

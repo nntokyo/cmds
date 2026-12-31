@@ -277,7 +277,8 @@ final class MailBoxTests: XCTestCase {
         for uid in 1...4 as ClosedRange<UInt32> { store.add(uid) }
         let box = box(store)
         await box.start()
-        let place = try XCTUnwrap(try await until(box, "waits") { $0.state == .ready && store.count("IDLE") > 0 }.place)
+        let ready = try await until(box, "waits") { $0.state == .ready && store.count("IDLE") > 0 }
+        let place = try XCTUnwrap(ready.place)
         store.lock.withLock { store.hold = "BODY.PEEK[]" }
         let tasks = (1...3).map { uid in Task { try await box.mail(UInt32(uid), in: place) } }
         let server = try XCTUnwrap(store.last)
@@ -330,7 +331,8 @@ final class MailBoxTests: XCTestCase {
         store.add(1)
         let box = box(store)
         await box.start()
-        let place = try XCTUnwrap(try await until(box, "read") { $0.state == .ready }.place)
+        let ready = try await until(box, "read") { $0.state == .ready }
+        let place = try XCTUnwrap(ready.place)
         store.lock.withLock { store.hold = "BODY.PEEK[]" }
         let fetch = Task { try await box.mail(1, in: place) }
         let server = try XCTUnwrap(store.last)
