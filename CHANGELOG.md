@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.182.2] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Fixed
 
 - Claude accounts: `claude` started again in a pane under the same account, and refused at a new limit whose message reads the same as an
