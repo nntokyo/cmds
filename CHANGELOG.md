@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Write, answer and forward mail in the mail pane, with drafts on the Mac and a few seconds to undo after Send. Only you can send: no
   command, API method or agent tool can (#1445).
 
+## [0.182.2] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Fixed
+
+- Claude accounts: `claude` started again in a pane under the same account, and refused at a new limit whose message reads the same as an
+  earlier one ("resets 3pm" on another day), was not shown as limited. It is now, once the earlier message has left the screen (#1434).
+
 ## [0.182.1] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
 
