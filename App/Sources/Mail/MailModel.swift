@@ -112,8 +112,8 @@ final class MailModel: ObservableObject {
     var selected: MailConversation? { selection.flatMap { id in shown.first { $0.id == id } } }
 
     var title: String {
-        guard stage == .mailbox, let folder = snapshot.folder else { return TabGroupView.defaultTitle(.mail) }
-        return "\(TabGroupView.defaultTitle(.mail)): \(folder.label)"
+        guard stage == .mailbox, let folder = snapshot.folder else { return TabBarView.defaultTitle(.mail) }
+        return "\(TabBarView.defaultTitle(.mail)): \(folder.label)"
     }
 
     /// For the session file: names no server and no address.

@@ -17,7 +17,7 @@ extension AppController {
 
     /// The pane's mark, and a macOS notification when the person wants one. Only the number: this text is also in `cmds ls` and on the phone.
     func mailArrived(_ pane: Pane, count: Int) {
-        raiseAttention(pane: pane, title: TabGroupView.defaultTitle(.mail), body: String(localized: "New mail: \(count)", comment: "notification (#1444): how many"),
+        raiseAttention(pane: pane, title: TabBarView.defaultTitle(.mail), body: String(localized: "New mail: \(count)", comment: "notification (#1444): how many"),
                        posts: MailSettings.notifies)
     }
 }
