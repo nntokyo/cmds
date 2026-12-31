@@ -99,6 +99,14 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
                 say("* \(index + 1) FETCH (UID \(mail.uid) FLAGS (\(mail.flags.joined(separator: " ")))\(part))")
             }
         }
+        if rest.hasPrefix("UID STORE") {
+            let wanted = Set(uids(words[3])), flags = Set(words[5...].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "()")).components(separatedBy: " "))
+            store.lock.withLock {
+                for index in store.folders[folder]!.indices where wanted.contains(store.folders[folder]![index].uid) {
+                    if words[4].hasPrefix("+") { store.folders[folder]![index].flags.formUnion(flags) } else { store.folders[folder]![index].flags.subtract(flags) }
+                }
+            }
+        }
         if rest.hasPrefix("UID MOVE") {
             let gone = Set(uids(words[3]))
             for (index, mail) in mails().enumerated().reversed() where gone.contains(mail.uid) { say("* \(index + 1) EXPUNGE") }
