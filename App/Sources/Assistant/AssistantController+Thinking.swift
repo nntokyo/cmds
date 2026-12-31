@@ -175,10 +175,11 @@ extension AssistantController {
                 }
                 return AssistantBrevity.first(AssistantTuning.detailedSentences, of: summary)
             }
-            guard AssistantBrain.modelAvailable else { return facts }
+            let request = machine.request
+            guard await AssistantBrain.modelAvailable(), !Task.isCancelled else { return facts }
             // One sentence a session ("api: テストを実行中。").
             let summary = AssistantBrevity.first(1, of: try await AssistantBrain.summarize(facts: facts, screen: screen, language: language,
-                                                                                         progress: progress(for: machine.request)))
+                                                                                         progress: progress(for: request)))
             // A marker or a bracketed word ("[START]") is no summary, nor "waiting for input" for a session that does
             // not wait (made up from a quiet screen).
             let waiting = controller.workspace(id: workspaceID).map(AgentActivityStyle.needsUser) ?? true
@@ -202,7 +203,9 @@ extension AssistantController {
             route(.web)
             return await webAnswer(question)
         }
-        guard AssistantBrain.modelAvailable else { return strings(.modelUnavailable) }
+        let available = await AssistantBrain.modelAvailable()
+        guard !Task.isCancelled else { return nil }
+        guard available else { return strings(.modelUnavailable) }
         let status = AssistantReport.status(world, strings: .english)
         do {
             route(interpreted ? .interpreterThenModel : .model)
@@ -320,9 +323,9 @@ extension AssistantController {
     }
 
     /// The on-device model's answer to `question`, started now (beside the interpreter); nil when it would not be
-    /// asked (no model, or a question for the web).
+    /// asked (a question for the web); without a model it fails.
     private func earlyModelAnswer(_ question: String, world: AssistantWorld) -> Task<String, Error>? {
-        guard AssistantBrain.modelAvailable, !(usesWeb && AssistantWeb.needsWeb(question)) else { return nil }
+        guard !(usesWeb && AssistantWeb.needsWeb(question)) else { return nil }
         let status = AssistantReport.status(world, strings: .english)
         let language = language
         let web = usesWeb

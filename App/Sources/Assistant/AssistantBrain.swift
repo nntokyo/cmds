@@ -15,7 +15,17 @@ private let brainLog = Logger(subsystem: "tokyo.n-n.cmds", category: "assistant"
 enum AssistantBrain {
     typealias Progress = AssistantClaudeProcess.Progress
 
-    static var modelAvailable: Bool {
+    /// Asking for the model, and making a session of it, can take seconds: never on the main thread (#1155).
+    private static let modelQueue = DispatchQueue(label: "tokyo.n-n.cmds.assistant-model", qos: .userInitiated)
+
+    static func modelAvailable() async -> Bool {
+        await withCheckedContinuation { continuation in
+            modelQueue.async { continuation.resume(returning: isModelAvailable) }
+        }
+    }
+
+    /// Only on `modelQueue`.
+    private static var isModelAvailable: Bool {
         if case .available = SystemLanguageModel.default.availability { return true }
         return false
     }
@@ -39,14 +49,18 @@ enum AssistantBrain {
     }
 
     /// A session warmed up while the user speaks (#248): the model's resources are loaded before it is asked.
-    @MainActor private static var warm: LanguageModelSession?
+    /// Only on `modelQueue`.
+    nonisolated(unsafe) private static var warm: LanguageModelSession?
 
-    /// Loads the on-device model ahead of a question (with the instructions of a free answer).
-    @MainActor static func prewarm(language: AssistantLanguage) {
-        let session = LanguageModelSession(model: SystemLanguageModel.default,
-                                           instructions: AssistantClaude.modelInstructions(language: language.name, web: true, actions: true))
-        session.prewarm()
-        warm = session
+    /// Loads the on-device model, if there is one, ahead of a question (with the instructions of a free answer).
+    static func prewarm(language: AssistantLanguage) {
+        let instructions = AssistantClaude.modelInstructions(language: language.name, web: true, actions: true)
+        modelQueue.async {
+            guard isModelAvailable else { return }
+            let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+            session.prewarm()
+            warm = session
+        }
     }
 
     private static func respond(prompt: String, instructions: String, progress: Progress?) async throws -> String {

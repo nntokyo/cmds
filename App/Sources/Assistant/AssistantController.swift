@@ -234,14 +234,18 @@ final class AssistantController {
         } else if !settings.assistantEnabled, isOn, usesMicrophone {
             turnOff()
         }
-        // Another way of listening starts the microphone again; another microphone only its input (#270).
+        followListeningSettings()
+        refresh()
+    }
+
+    /// Another way of listening starts the microphone again; another microphone only its input (#270).
+    private func followListeningSettings() {
         if listener.isRunning, usesMicrophone, listener.mode != listening {
             listener.stop()
             startMicrophone()
         } else {
             microphoneChoiceChanged()
         }
-        refresh()
     }
 
     /// The microphone to listen to (#270): Settings › Assistant › Microphone among the connected ones (nil: the
@@ -350,6 +354,8 @@ final class AssistantController {
         Task { [weak self] in
             do {
                 try await self?.listener.start(locale: locale)
+                // Changed while it was starting (that can take seconds): nothing followed it then.
+                self?.followListeningSettings()
             } catch {
                 self?.microphoneStopped(error)
             }
@@ -359,7 +365,7 @@ final class AssistantController {
     /// Someone started speaking: the on-device model is loaded meanwhile (#248), at most every
     /// `AssistantTuning.prewarmInterval`, so an answer by it does not wait for that after the utterance.
     private func speechBegan() {
-        guard isOn, machine.phase != .paused, AssistantBrain.modelAvailable else { return }
+        guard isOn, machine.phase != .paused else { return }
         let now = Date()
         if let prewarmedAt, now.timeIntervalSince(prewarmedAt) < AssistantTuning.prewarmInterval { return }
         prewarmedAt = now
