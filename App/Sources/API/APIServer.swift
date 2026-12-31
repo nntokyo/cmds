@@ -791,6 +791,9 @@ final class APIServer {
             return try .from(controller.openFile(paneID: try params.string("pane"), path: try params.required("path"),
                                                  direction: direction, focus: try params.bool("focus") ?? true,
                                                  format: format, recordOpener: try params.string("pane") != nil))
+        case "mail.open":
+            return try .from(controller.openMail(paneID: try params.string("pane"), direction: try splitDirection(params),
+                                                 focus: try params.bool("focus") ?? true, recordOpener: try params.string("pane") != nil))
         case "files.open":
             return try .from(controller.openFolder(paneID: try params.string("pane"),
                                                    path: try params.string("path") ?? (try params.string("host") == nil

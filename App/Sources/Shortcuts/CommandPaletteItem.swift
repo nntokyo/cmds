@@ -232,6 +232,7 @@ extension PaneKind {
         case .browser: String(localized: "Browser")
         case .preview: String(localized: "Preview")
         case .files: String(localized: "Files")
+        case .mail: String(localized: "Mail", comment: "a pane that shows mail (#1444)")
         }
     }
 }

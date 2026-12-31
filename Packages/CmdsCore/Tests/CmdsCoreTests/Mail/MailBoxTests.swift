@@ -135,6 +135,23 @@ final class MailBoxTests: XCTestCase {
         return now
     }
 
+    /// A folder known by its name from the last start is the server's own once that answered; one that is gone gives way to the inbox.
+    func testStartsInASavedFolder() async throws {
+        let store = SmallServer.Store()
+        store.add(7, to: "Trash")
+        let box = box(store)
+        await box.start(MailFolder(savedName: "Trash"))
+        var now = try await until(box, "read") { $0.state == .ready }
+        XCTAssertEqual(now.folder?.use, .trash)
+        XCTAssertEqual(now.folder?.savedName, "Trash")
+        XCTAssertEqual(now.entries.map(\.uid), [7])
+
+        await box.start(MailFolder(savedName: "Gone"))
+        now = try await until(box, "inbox") { $0.state == .ready }
+        XCTAssertEqual(now.folder?.use, .inbox)
+        await box.stop()
+    }
+
     func testReadsFollowsAndMoves() async throws {
         let store = SmallServer.Store()
         for uid in 1...3 as ClosedRange<UInt32> { store.add(uid, uid == 1 ? ["\\Seen"] : []) }

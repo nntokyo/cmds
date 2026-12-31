@@ -10,6 +10,8 @@ public enum PaneKind: String, Codable, Sendable {
     case preview
     /// A local folder listed by cmds (docs/guide/files.md). `PaneInfo.workingDirectory` is the folder.
     case files
+    /// A mail account's folder (#1444). What it shows is told to nobody: `PaneInfo.title` names the folder alone.
+    case mail
 }
 
 public enum SplitAxis: String, Codable, Sendable {

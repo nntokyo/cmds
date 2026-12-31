@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A mail pane (File › New Mail Pane, `cmds mail open`): the folders, conversations and mails of an IMAP account beside the agents.
+  Pictures from the internet and scripts in mails are not loaded, and agents cannot read what the pane shows (#1444).
+
 ### Fixed
 
 - Voice assistant: cmds no longer stands still for one to three seconds when someone starts to speak, nor when the microphone starts.

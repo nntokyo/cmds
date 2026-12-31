@@ -355,6 +355,8 @@ extension WorkspaceBundle {
             if let format = pane.format, PreviewFormat(rawValue: format) == nil {
                 throw TransferError("\(label): unknown preview format \"\(format.prefix(20))\"")
             }
+        case .mail:
+            throw TransferError("\(label): mail panes are not carried over")
         case .files:
             guard pane.cwd == nil, pane.remoteCwd == nil, pane.url == nil, pane.format == nil,
                   pane.agentSession == nil else {
@@ -552,6 +554,7 @@ extension WorkspaceBundle {
         case .preview:
             guard let file = object["file"]?.stringValue, file.hasPrefix("/") else { return nil }
             pane = Pane(kind: .preview, path: file)
+        case .mail: return nil
         case .files:
             guard let folder = (try? path(cwd, "", remote: false)) ?? nil else { return nil }
             pane = Pane(kind: .files, path: folder)

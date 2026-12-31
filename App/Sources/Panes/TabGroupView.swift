@@ -319,6 +319,7 @@ final class TabBarView: NSView, NSDraggingSource {
         case .browser: return "globe"
         case .preview: return "doc.text"
         case .files: return "folder"
+        case .mail: return "envelope"
         }
     }
 
@@ -328,6 +329,7 @@ final class TabBarView: NSView, NSDraggingSource {
         case .browser: return String(localized: "New Tab")
         case .preview: return String(localized: "Preview")
         case .files: return String(localized: "Files")
+        case .mail: return String(localized: "Mail", comment: "a pane that shows mail (#1444)")
         }
     }
 

@@ -55,6 +55,9 @@ struct SessionState: Codable {
         /// Login profile of each browser pane that has one, and of the pages each terminal pane opens
         /// (`BrowserPane.profile`, `Pane.browserProfile`). Added later: older sessions lack it, older versions ignore it.
         var paneProfiles: [PaneProfile]? = nil
+        /// Mail panes (#1444). In `layout` each is a browser without a page: an older cmds that reads the session shows that, and
+        /// would lose the whole workspace over a kind it does not know.
+        var paneMails: [PaneMail]? = nil
         /// The workspace's environment variables as `NAME=value` lines (`WorkspaceEnvironment.lines`; a secret only
         /// as its Keychain reference). Added later: older sessions lack it, older versions ignore it.
         var environment: [String]? = nil
@@ -90,6 +93,14 @@ struct SessionState: Codable {
     struct PaneTag: Codable {
         var paneIndex: Int
         var tag: String
+    }
+
+    /// The mail pane at `paneIndex` (reading order of `layout`).
+    struct PaneMail: Codable {
+        var paneIndex: Int
+        /// The id of a `MailAccount`; nil: none yet.
+        var account: String?
+        var folder: String?
     }
 
     /// The login profile of the pane at `paneIndex` (reading order of `layout`).
@@ -220,7 +231,7 @@ enum SessionStore {
 extension SessionState.WorkspaceState {
     private enum CodingKeys: String, CodingKey {
         case title, workingDirectory, layout, focusedPaneIndex, agentSessions, paneAccounts, paneTags, paneOpeners, worktree,
-             tabGroups, paneProfiles, environment, checkCommand, checkPaneTag, browserProfile, separateSignIns, standingSignInID, chosenBrowserProfile, group, chatPanes
+             tabGroups, paneProfiles, paneMails, environment, checkCommand, checkPaneTag, browserProfile, separateSignIns, standingSignInID, chosenBrowserProfile, group, chatPanes
     }
 
     init(from decoder: Decoder) throws {
@@ -244,6 +255,8 @@ extension SessionState.WorkspaceState {
         let profiles = (try? c.decodeIfPresent([Lossy<SessionState.PaneProfile>].self, forKey: .paneProfiles))?
             .compactMap(\.value) ?? []
         paneProfiles = profiles.isEmpty ? nil : profiles
+        let mails = (try? c.decodeIfPresent([Lossy<SessionState.PaneMail>].self, forKey: .paneMails))?.compactMap(\.value) ?? []
+        paneMails = mails.isEmpty ? nil : mails
         environment = try? c.decodeIfPresent([String].self, forKey: .environment)
         checkCommand = (try? c.decodeIfPresent(String.self, forKey: .checkCommand)).flatMap { try? CheckRun.command($0) }
         checkPaneTag = try? c.decodeIfPresent(String.self, forKey: .checkPaneTag)

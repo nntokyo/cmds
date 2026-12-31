@@ -75,6 +75,12 @@ public struct MailFolder: Equatable, Sendable {
     /// Only holds other folders.
     public let holdsMessages: Bool
 
+    /// For a saved session: what the server calls it.
+    public var savedName: String { raw }
+
+    /// Known by its name alone, until the server's list is there.
+    public init(savedName: String) { self.init(raw: savedName, delimiter: nil, flags: []) }
+
     init(raw: String, delimiter: String?, flags: Set<String>) {
         self.raw = raw
         self.delimiter = delimiter

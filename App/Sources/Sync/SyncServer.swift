@@ -892,7 +892,7 @@ final class SyncServer {
     private func sendState() {
         stateScheduled = false
         lastStateSentAt = Date()
-        let state = currentState()
+        let state = currentState().withoutMailPanes
         guard let data = try? codec.encode(.state(state)), data != lastStateData else { return }
         lastStateData = data
         // Phones that predate preview or files panes cannot decode their kind: they get them as browser panes.

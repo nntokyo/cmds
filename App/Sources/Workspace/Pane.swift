@@ -17,6 +17,7 @@ final class Pane {
     let preview: PreviewPane?
     /// Set for files panes (a folder on this Mac or an SSH host); `workingDirectory` is the folder.
     let files: FilesPane?
+    let mail: MailPane?
     /// Set for SSH panes (docs/internals/ssh.md); `workingDirectory` is then a path on the remote host.
     let ssh: SSHSession?
     let container: PaneContainerView
@@ -24,6 +25,8 @@ final class Pane {
     let lastPromptFiles = LastPromptFiles()
 
     var title: String
+    /// The folder of a mail pane as last saved.
+    private var savedMail: String?
     var workingDirectory: String?
     /// When an agent opened this browser tab (`AppController.closeOldAgentTabs` closes the oldest); nil: restored or
     /// not an agent's.
@@ -241,6 +244,7 @@ final class Pane {
         browser = nil
         preview = nil
         files = nil
+        mail = nil
         self.ssh = ssh
         title = ssh.map { $0.launch.label } ?? (terminal.title.isEmpty ? "Terminal" : terminal.title)
         workingDirectory = ssh == nil ? terminal.workingDirectory : ssh?.launch.remoteCwd
@@ -257,6 +261,7 @@ final class Pane {
         browser = nil
         preview = nil
         files = nil
+        mail = nil
         self.ssh = ssh
         title = ssh.launch.label
         workingDirectory = ssh.launch.remoteCwd
@@ -317,6 +322,7 @@ final class Pane {
         ssh = nil
         preview = nil
         files = nil
+        mail = nil
         self.browser = browser
         browser.paneID = id
         title = "Browser"
@@ -383,6 +389,7 @@ final class Pane {
         ssh = nil
         browser = nil
         files = nil
+        mail = nil
         self.preview = preview
         title = preview.displayName
         container = PaneContainerView(paneID: id, content: preview)
@@ -399,6 +406,38 @@ final class Pane {
         preview.onMapOrder = { [weak self] id in self?.controller?.showMapOrder(id) }
     }
 
+    init(id: String, workspaceID: String, mail: MailPane) {
+        self.id = id
+        self.workspaceID = workspaceID
+        kind = .mail
+        terminal = nil
+        ssh = nil
+        browser = nil
+        preview = nil
+        files = nil
+        self.mail = mail
+        title = mail.model.title
+        container = PaneContainerView(paneID: id, content: mail)
+        mail.onStateChange = { [weak self, unowned mail] in
+            guard let self, self.title != mail.model.title || self.savedMail != mail.model.saved?.folder else { return }
+            self.title = mail.model.title
+            self.savedMail = mail.model.saved?.folder
+            self.controller?.paneDidChange(self)
+        }
+        mail.onFocus = { [weak self] in
+            guard let self else { return }
+            self.controller?.paneDidBecomeFocused(self)
+        }
+        mail.model.onArrival = { [weak self] count in
+            guard let self else { return }
+            self.controller?.mailArrived(self, count: count)
+        }
+        mail.model.onOpenPage = { [weak self] url in
+            guard let self else { return }
+            _ = try? self.controller?.openBrowser(paneID: self.id, url: url.absoluteString)
+        }
+    }
+
     init(id: String, workspaceID: String, files: FilesPane) {
         self.id = id
         self.workspaceID = workspaceID
@@ -407,6 +446,7 @@ final class Pane {
         ssh = nil
         browser = nil
         preview = nil
+        mail = nil
         self.files = files
         title = files.title
         workingDirectory = files.folder
@@ -454,6 +494,8 @@ final class Pane {
             preview.focus()
         } else if let files {
             files.focus()
+        } else if let mail {
+            mail.focus()
         } else {
             browser?.focus()
         }
@@ -501,6 +543,7 @@ final class Pane {
         browser?.tearDown()
         preview?.tearDown()
         files?.tearDown()
+        mail?.tearDown()
         ssh?.stopAPI()
     }
 }

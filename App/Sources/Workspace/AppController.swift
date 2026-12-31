@@ -1084,6 +1084,7 @@ final class AppController {
                 return .browser(url: pane?.url, emulation: emulation?.isDefault == false ? emulation : nil,
                                 responsive: pane?.browser?.responsive)
             }
+            if pane?.kind == .mail { return .browser(url: nil, emulation: nil, responsive: nil) }  // `paneMails`
             if let preview = pane?.preview { return .preview(path: preview.path, format: preview.forcedFormat?.rawValue) }
             if let files = pane?.files {
                 return .files(path: files.folder, showHidden: files.showHidden ? true : nil,
@@ -1113,6 +1114,10 @@ final class AppController {
         let paneProfiles = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneProfile? in
             guard let pane = workspace.panes[id], pane.ssh == nil, let profile = pane.profileForOpenedPages else { return nil }
             return SessionState.PaneProfile(paneIndex: index, profile: profile)
+        }
+        let paneMails = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneMail? in
+            guard let mail = workspace.panes[id]?.mail else { return nil }
+            return SessionState.PaneMail(paneIndex: index, account: mail.model.saved?.account, folder: mail.model.saved?.folder)
         }
         let paneTags = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneTag? in
             guard let pane = workspace.panes[id], pane.ssh == nil, let tag = pane.scheduleTag else { return nil }
@@ -1148,6 +1153,7 @@ final class AppController {
             worktree: workspace.worktreePath,
             tabGroups: tabGroups.isEmpty ? nil : tabGroups,
             paneProfiles: paneProfiles.isEmpty ? nil : paneProfiles,
+            paneMails: paneMails.isEmpty ? nil : paneMails,
             environment: workspace.environment.isEmpty ? nil : workspace.environment.lines,
             checkCommand: workspace.checkCommand, checkPaneTag: workspace.checkPaneTag,
             browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns, standingSignInID: workspace.standingSignInID,
@@ -1182,6 +1188,7 @@ final class AppController {
         var leafIndex = 0
         var accounts: [Int: ClaudeAccount] = [:]
         var profiles: [Int: String] = [:]
+        var mails: [Int: SessionState.PaneMail] = [:]
         // Panes that will be background tabs: browsers among them load their page only when first shown.
         var background: Set<Int> = []
         func build(_ node: SessionState.Node, in workspace: Workspace) -> SplitNode {
@@ -1191,6 +1198,9 @@ final class AppController {
                 let account = accounts[leafIndex - 1]
                 return SplitNode(paneID: makePane(kind: .terminal, in: workspace, cwd: existing(cwd), command: nil, url: nil,
                                                   account: account, profile: profiles[leafIndex - 1]).id)
+            case .browser where mails[leafIndex - 1] != nil:
+                let mail = mails[leafIndex - 1]
+                return SplitNode(paneID: makePane(kind: .mail, in: workspace, cwd: nil, command: nil, url: nil, mail: (mail?.account, mail?.folder)).id)
             case .browser(let url, let emulation, let responsive):
                 // Checked again: a hand-edited session.json must not reach WebKit with odd values.
                 let pane = makePane(kind: .browser, in: workspace, cwd: nil, command: nil, url: url,
@@ -1244,6 +1254,7 @@ final class AppController {
             profiles = Dictionary((saved.paneProfiles ?? []).compactMap { entry in
                 ((try? BrowserProfile.validated(entry.profile)) ?? nil).map { (entry.paneIndex, $0) }
             }) { first, _ in first }
+            mails = Dictionary((saved.paneMails ?? []).map { ($0.paneIndex, $0) }) { first, _ in first }
             background = Set((saved.tabGroups ?? []).flatMap { group -> [Int] in
                 group.paneIndices.enumerated().filter { $0.offset != group.selected }.map(\.element)
             })
@@ -1356,7 +1367,8 @@ final class AppController {
     /// `emulation`: a browser's device size, user agent and color scheme, set before its first request.
     private func makePane(kind: PaneKind, in workspace: Workspace, cwd: String?, command: String?, url: String?,
                           file: PreviewTarget? = nil, account: ClaudeAccount? = nil,
-                          emulation: BrowserEmulation? = nil, deferLoad: Bool = false, profile: String? = nil) -> Pane {
+                          emulation: BrowserEmulation? = nil, deferLoad: Bool = false, profile: String? = nil,
+                          mail: (account: String?, folder: String?) = (nil, nil)) -> Pane {
         let id = makePaneID()
         let pane: Pane
         switch kind {
@@ -1388,6 +1400,8 @@ final class AppController {
             pane = Pane(id: id, workspaceID: workspace.id, preview: preview)
         case .files:
             pane = Pane(id: id, workspaceID: workspace.id, files: FilesPane(folder: cwd ?? NSHomeDirectory()))
+        case .mail:
+            pane = Pane(id: id, workspaceID: workspace.id, mail: MailPane(account: mail.account, folder: mail.folder))
         }
         pane.controller = self
         workspace.panes[id] = pane

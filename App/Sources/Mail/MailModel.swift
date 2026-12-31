@@ -1,0 +1,440 @@
+import AppKit
+import CmdsCore
+import SwiftUI
+
+/// What a mail pane shows (#1444): one account's folder through its `MailBox`, the mail that is open, and what the person does with them.
+///
+/// Nothing of a mail leaves this pane by itself: the pane's title, its notifications and the socket's answers hold no names or subjects.
+@MainActor
+final class MailModel: ObservableObject {
+    enum Stage: Equatable { case loading, noAccount, mailbox, failed }
+
+    struct Opened: Equatable {
+        var entry: MailEntry
+        var page: MailPage?
+        var attachments: [Attachment] = []
+        var isIncomplete = false
+        /// Changes with each page to load.
+        var version = 0
+        var showsRemotePictures = false
+
+        static func == (left: Opened, right: Opened) -> Bool {
+            left.entry == right.entry && left.version == right.version && left.attachments.count == right.attachments.count
+        }
+    }
+
+    struct Attachment: Identifiable, Sendable {
+        var id: Int
+        var name: String
+        var type: String
+        var part: MailPart
+        var size: Int
+    }
+
+    /// Mails on their way to another folder: gone from the list, told to the server after `undoTime`, so that Undo needs no server.
+    struct Move: Equatable {
+        var uids: Set<UInt32>
+        var folder: MailFolder
+        var target: MailFolder
+    }
+
+    static let undoTime: Double = 6
+
+    @Published private(set) var stage = Stage.loading
+    @Published private(set) var accounts: [MailAccount] = []
+    @Published private(set) var account: MailAccount?
+    @Published private(set) var snapshot = MailBox.Snapshot()
+    @Published private(set) var conversations: [MailConversation] = []
+    /// The answer of the server's search; nil: the folder is shown.
+    @Published private(set) var found: [MailConversation]?
+    @Published private(set) var isSearching = false
+    @Published private(set) var opened: Opened?
+    @Published private(set) var move: Move?
+    @Published var problem: String?
+    @Published var selection: UInt32? { didSet { if selection != oldValue { openSelection() } } }
+    @Published var search = ""
+    @Published var addsAccount = false
+
+    /// The title or the saved place changed.
+    var onStateChange: (() -> Void)?
+    /// So many mails came.
+    var onArrival: ((Int) -> Void)?
+    var onOpenPage: ((URL) -> Void)?
+
+    private var box: MailBox?
+    private var savedFolder: String?
+    private var updates: Task<Void, Never>?
+    private var opening: Task<Void, Never>?
+    private var searching: Task<Void, Never>?
+    private var moving: Task<Void, Never>?
+    private var finishing: Task<Void, Never>?
+    private var told: Set<UInt32> = []
+
+    init(account: String?, folder: String?) {
+        savedFolder = folder
+        Task { await load(choosing: account.flatMap(UUID.init(uuidString:))) }
+    }
+
+    var shown: [MailConversation] {
+        let all = found ?? conversations
+        guard let move, move.folder == snapshot.folder else { return all }
+        return all.compactMap { conversation in
+            var left = conversation
+            left.entries.removeAll { move.uids.contains($0.uid) }
+            return left.entries.isEmpty ? nil : left
+        }
+    }
+
+    var selected: MailConversation? { selection.flatMap { id in shown.first { $0.id == id } } }
+
+    var title: String {
+        guard stage == .mailbox, let folder = snapshot.folder else { return TabGroupView.defaultTitle(.mail) }
+        return "\(TabGroupView.defaultTitle(.mail)): \(folder.label)"
+    }
+
+    /// For the session file: names no server and no address.
+    var saved: (account: String, folder: String?)? { account.map { ($0.id.uuidString, snapshot.folder?.savedName ?? savedFolder) } }
+
+    func folder(_ use: MailFolder.Use) -> MailFolder? { snapshot.folders.first { $0.use == use } }
+
+    // MARK: Accounts
+
+    private func load(choosing id: MailAccount.ID?) async {
+        do {
+            accounts = try await MailAccountStore.all()
+        } catch {
+            stage = .failed
+            return
+        }
+        guard let account = accounts.first(where: { $0.id == id }) ?? accounts.first else {
+            stage = .noAccount
+            return
+        }
+        await start(account, folder: account.id == id ? savedFolder : nil)
+    }
+
+    func reload() { Task { await load(choosing: account?.id) } }
+
+    func choose(_ account: MailAccount) {
+        guard account.id != self.account?.id else { return }
+        savedFolder = nil
+        Task { await start(account, folder: nil) }
+    }
+
+    /// Saved once the servers took it.
+    func add(_ account: MailAccount, password: String) async throws {
+        _ = try await MailAccountCheck.run(account, password: password, connect: Self.connect)
+        try await MailAccountStore.save(account, password: password)
+        accounts = try await MailAccountStore.all()
+        addsAccount = false
+        await start(account, folder: nil)
+    }
+
+    /// With its password and what is kept of its mails on this Mac; the server keeps them.
+    func removeAccount() {
+        guard let account else { return }
+        Task {
+            await stop()
+            do {
+                try await MailAccountStore.remove(account.id)
+                try await Task.detached { try Self.cache(account).removeAll() }.value
+            } catch {
+                problem = String(localized: "The account could not be removed.", comment: "mail pane (#1444)")
+            }
+            savedFolder = nil
+            await load(choosing: nil)
+        }
+    }
+
+    private nonisolated static func cache(_ account: MailAccount) -> MailCache { MailCache(support: CmdsEnv.supportDirectoryURL(), account: account.id) }
+
+    /// Tests in an isolated instance (DEBUG): the certificate of `scripts/mail-test-server.py`, taken on this Mac's own addresses alone.
+    private static let connect: MailAccountCheck.Connect = { server in
+        #if DEBUG
+        if CmdsEnv.supportDirectoryOverride() != nil, let file = ProcessInfo.processInfo.environment["CMDS_TEST_MAIL_CERTIFICATE"] {
+            let connection = MailConnection(server, testCertificate: FileManager.default.contents(atPath: file))
+            try await connection.connect()
+            return connection
+        }
+        #endif
+        return try await MailAccountCheck.connect(server)
+    }
+
+    private func start(_ account: MailAccount, folder: String?) async {
+        await stop()
+        self.account = account
+        stage = .mailbox
+        // The box tells more often than the screen needs: only the newest state is drawn, and grouped off the main thread.
+        let (states, state) = AsyncStream.makeStream(of: MailBox.Snapshot.self, bufferingPolicy: .bufferingNewest(1))
+        let box = MailBox(account, cache: Self.cache(account), password: { try await MailAccountStore.password(of: account) },
+                          connect: Self.connect, changed: { state.yield($0) })
+        self.box = box
+        updates = Task { [weak self] in
+            for await snapshot in states {
+                let conversations = await Task.detached { MailConversation.group(snapshot.entries) }.value
+                guard let self, !Task.isCancelled else { return }
+                self.take(snapshot, conversations)
+            }
+        }
+        await box.start(folder.map(MailFolder.init(savedName:)))
+    }
+
+    private func take(_ snapshot: MailBox.Snapshot, _ conversations: [MailConversation]) {
+        let folder = self.snapshot.folder
+        self.snapshot = snapshot
+        self.conversations = conversations
+        let new = Set(snapshot.arrived.map(\.uid))
+        if folder == snapshot.folder, !new.subtracting(told).isEmpty { onArrival?(new.count) }
+        told = new
+        if var opened, let entry = snapshot.entries.first(where: { $0.uid == opened.entry.uid }), entry != opened.entry {
+            opened.entry = entry
+            self.opened = opened
+        }
+        onStateChange?()
+    }
+
+    /// Ends the connection, after what is still to be moved.
+    func stop() async {
+        await finishMove()
+        opening?.cancel()
+        searching?.cancel()
+        updates?.cancel()
+        let old = box
+        box = nil
+        (opened, selection, found, search, isSearching) = (nil, nil, nil, "", false)
+        (snapshot, conversations, told) = (.init(), [], [])
+        await old?.stop()
+    }
+
+    // MARK: The folder
+
+    func show(_ folder: MailFolder) {
+        guard let box, folder != snapshot.folder else { return }
+        Task {
+            await finishMove()
+            endSearch()
+            selection = nil
+            await box.show(folder)
+        }
+    }
+
+    func refresh() {
+        guard let box else { return reload() }
+        problem = nil
+        switch snapshot.state {
+        case .needsPerson, .needsPassword, .stopped:
+            let folder = snapshot.folder
+            Task { await box.start(folder) }
+        default: Task { await box.refresh() }
+        }
+    }
+
+    func showOlder() {
+        guard let box else { return }
+        Task { await box.showOlder() }
+    }
+
+    func runSearch() {
+        searching?.cancel()
+        let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let box else { return endSearch() }
+        isSearching = true
+        problem = nil
+        searching = Task {
+            var query = MailSearch()
+            query.text = text
+            do {
+                let entries = try await box.search(query)
+                guard !Task.isCancelled else { return }
+                // One by one: the answer is a list of mails, not of conversations with parts missing.
+                found = entries.map { MailConversation(entries: [$0]) }
+                selection = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                problem = MailProblem.text(of: error)
+            }
+            isSearching = false
+        }
+    }
+
+    func endSearch() {
+        searching?.cancel()
+        isSearching = false
+        search = ""
+        guard found != nil else { return }
+        found = nil
+        selection = nil
+    }
+
+    // MARK: The open mail
+
+    private func openSelection() {
+        guard let selected else {
+            opening?.cancel()
+            opened = nil
+            return
+        }
+        // The first that was not read, else the newest.
+        open(selected.entries.first(where: \.isUnread) ?? selected.last)
+    }
+
+    func open(_ entry: MailEntry) {
+        guard let box else { return }
+        opening?.cancel()
+        opened = Opened(entry: entry)
+        problem = nil
+        opening = Task {
+            do {
+                guard let data = try await box.mail(entry.uid) else {
+                    problem = String(localized: "The mail is no longer at the server.", comment: "mail pane (#1444)")
+                    return
+                }
+                let (page, attachments, isIncomplete) = await Task.detached { () -> (MailPage, [Attachment], Bool) in
+                    let content = MailPart(data).content
+                    let attachments = content.attachments.enumerated().map { index, part in
+                        Attachment(id: index, name: part.fileName ?? "", type: part.type, part: part, size: part.data.count)
+                    }
+                    return (MailPage(content), attachments, content.isIncomplete)
+                }.value
+                guard !Task.isCancelled, opened?.entry.uid == entry.uid else { return }
+                version += 1
+                opened = Opened(entry: entry, page: page, attachments: attachments, isIncomplete: isIncomplete, version: version)
+                if entry.isUnread, !snapshot.isReadOnly { try await box.setFlag("\\Seen", true, of: [entry.uid]) }
+            } catch {
+                guard !Task.isCancelled else { return }
+                problem = MailProblem.text(of: error)
+            }
+        }
+    }
+
+    private var version = 0
+
+    /// For this mail, until another is opened.
+    func showRemotePictures() {
+        guard let box, let entry = opened?.entry else { return }
+        opening?.cancel()
+        opening = Task {
+            guard let data = try? await box.mail(entry.uid) else { return }
+            let page = await Task.detached { MailPage(MailPart(data).content, remotePictures: true) }.value
+            guard !Task.isCancelled, var opened, opened.entry.uid == entry.uid else { return }
+            version += 1
+            (opened.page, opened.version, opened.showsRemotePictures) = (page, version, true)
+            self.opened = opened
+        }
+    }
+
+    // MARK: What a person does with mails
+
+    func setFlag(_ flag: String, _ on: Bool, of conversation: MailConversation) {
+        guard let box, !snapshot.isReadOnly else { return }
+        // "Unread" and "flagged" mark the newest; taking a mark away takes it from all.
+        let marks = (flag == "\\Seen") != on
+        let uids = marks ? [conversation.last.uid] : conversation.entries.map(\.uid)
+        Task {
+            do { try await box.setFlag(flag, on, of: uids) } catch { problem = MailProblem.text(of: error) }
+        }
+    }
+
+    func move(_ conversation: MailConversation, to target: MailFolder) {
+        guard box != nil, !snapshot.isReadOnly, let folder = snapshot.folder, target != folder else { return }
+        let next = Move(uids: Set(conversation.entries.map(\.uid)), folder: folder, target: target)
+        // The next one down takes its place.
+        let list = shown
+        let index = list.firstIndex { $0.id == conversation.id }
+        let wasSelected = selection == conversation.id
+        Task {
+            await finishMove()
+            move = next
+            if wasSelected { selection = index.flatMap { list[safe: $0 + 1]?.id ?? ($0 > 0 ? list[$0 - 1].id : nil) } }
+            moving = Task { [weak self] in
+                // Cancelled by Undo.
+                guard (try? await Task.sleep(nanoseconds: UInt64(Self.undoTime * 1_000_000_000))) != nil else { return }
+                self?.moving = nil  // `finishMove` ends the wait of others, not this one
+                await self?.finishMove()
+            }
+        }
+    }
+
+    func undoMove() {
+        // Already on its way to the server.
+        guard finishing == nil else { return }
+        moving?.cancel()
+        move = nil
+    }
+
+    private func finishMove() async {
+        moving?.cancel()
+        if let finishing { return await finishing.value }
+        guard let move, let box else { return }
+        let task = Task {
+            do {
+                try await box.move(Array(move.uids), to: move.target)
+                found = found?.filter { conversation in !conversation.entries.contains { move.uids.contains($0.uid) } }
+            } catch {
+                problem = MailProblem.text(of: error)
+            }
+            self.move = nil
+            finishing = nil
+        }
+        finishing = task
+        await task.value
+    }
+}
+
+extension MailFolder {
+    /// The usual folders in the person's language; the others as the server names them.
+    var label: String {
+        switch use {
+        case .inbox: String(localized: "Inbox", comment: "mail folder (#1444)")
+        case .sent: String(localized: "Sent", comment: "mail folder (#1444)")
+        case .drafts: String(localized: "Drafts", comment: "mail folder (#1444)")
+        case .archive: String(localized: "Archive", comment: "mail folder (#1444)")
+        case .trash: String(localized: "Trash", comment: "mail folder (#1444)")
+        case .junk: String(localized: "Junk", comment: "mail folder (#1444)")
+        case .all: String(localized: "All Mail", comment: "mail folder (#1444)")
+        case nil: name
+        }
+    }
+
+    var symbol: String {
+        switch use {
+        case .inbox: "tray"
+        case .sent: "paperplane"
+        case .drafts: "doc"
+        case .archive, .all: "archivebox"
+        case .trash: "trash"
+        case .junk: "xmark.bin"
+        case nil: "folder"
+        }
+    }
+}
+
+extension MailProblem {
+    static func text(of error: Error) -> String {
+        if let failure = error as? MailAccountCheck.Failure {
+            let server = [.outgoingConnection, .outgoingSignIn].contains(failure.step)
+                ? String(localized: "Outgoing server (SMTP)", comment: "mail pane (#1444)") : String(localized: "Incoming server (IMAP)", comment: "mail pane (#1444)")
+            return "\(server): \(failure.problem.localized)"
+        }
+        if error is MailAccountStore.Problem {
+            return String(localized: "The password could not be kept in the Keychain, or the accounts could not be saved.", comment: "mail pane (#1444)")
+        }
+        return (error as? MailProblem ?? .protocolError).localized
+    }
+
+    /// The server's own words are quoted: they are a stranger's.
+    var localized: String {
+        func quoted(_ text: String, _ words: String) -> String { words.isEmpty ? text : "\(text) “\(words.prefix(300))”" }
+        switch self {
+        case .cannotConnect: return String(localized: "The server cannot be reached.", comment: "mail pane (#1444)")
+        case .certificate: return String(localized: "The server’s certificate is not valid for its name, so cmds did not sign in.", comment: "mail pane (#1444)")
+        case .lost, .folderNotOpen: return String(localized: "There is no connection to the server.", comment: "mail pane (#1444)")
+        case .timedOut: return String(localized: "The server did not answer in time.", comment: "mail pane (#1444)")
+        case .hungUp(let words): return quoted(String(localized: "The server ended the connection.", comment: "mail pane (#1444)"), words)
+        case .signInRefused(let words): return quoted(String(localized: "The server refused the name or the password.", comment: "mail pane (#1444)"), words)
+        case .notSupported: return String(localized: "The server does not offer what cmds needs.", comment: "mail pane (#1444)")
+        case .refused(let words): return quoted(String(localized: "The server refused.", comment: "mail pane (#1444)"), words)
+        case .protocolError, .perhapsSent, .recipients: return String(localized: "The server gave an answer cmds does not understand.", comment: "mail pane (#1444)")
+        }
+    }
+}

@@ -7,6 +7,18 @@ extension CLI {
     static let filesUsage = "cmds files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH | SHARE-URL]"
 
     static let filesCommands: [Command] = [
+        Command(name: "mail open", usage: "mail open [--pane P] [--down] [--no-focus]",
+                summary: "Open a mail pane, or go to the one the workspace has.",
+                details: """
+                    The account is added in the pane. The command line tool cannot read mail: what the pane shows stays there.
+                    Not available from SSH panes. Prints the mail pane id.
+                    """,
+                options: ["pane"], flags: ["down", "no-focus"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds mail open [--pane P] [--down] [--no-focus]")
+            let result = try ctx.call("mail.open", ["pane": ctx.pane.json, "direction": ctx.args.has("down") ? "down" : nil,
+                                                    "focus": ctx.args.has("no-focus") ? false : nil])
+            ctx.printResult(result, field: "id")
+        },
         Command(name: "files", usage: "files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH | SHARE-URL]",
                 summary: "List a folder (on this Mac or an SSH host) in a files pane split to the right of a pane.",
                 details: """

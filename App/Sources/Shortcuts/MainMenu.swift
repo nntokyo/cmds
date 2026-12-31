@@ -66,6 +66,7 @@ enum MainMenu {
         menu.addItem(item("New Files Pane", #selector(CommandRouter.openFilesPane(_:)), "e", [.command, .shift], target: router))
         menu.addItem(item("New Remote Files Pane…", #selector(CommandRouter.openRemoteFilesPane(_:)), "e", [.command, .shift, .option], target: router))
         menu.addItem(item("New Issues Pane", #selector(CommandRouter.openIssuesPane(_:)), "", target: router))
+        menu.addItem(item("New Mail Pane", #selector(CommandRouter.openMailPane(_:)), "", target: router))
         menu.addItem(item("Open Folder Tree", #selector(CommandRouter.openFolderTree(_:)), "e", [.command, .control], target: router))
         menu.addItem(.separator())
         menu.addItem(submenu(router.recentAgentSessions.makeMenu()))

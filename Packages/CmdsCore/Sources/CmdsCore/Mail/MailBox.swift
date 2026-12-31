@@ -163,6 +163,8 @@ public actor MailBox {
 
     private func follow(_ client: IMAPClient, wasRead: () -> Void) async throws {
         now.folders = try await client.folders().filter(\.holdsMessages)
+        // Known by its name from the last start: now with what the server says of it. One that is gone: the inbox.
+        if let folder = now.folder, !now.folders.contains(folder) { now.folder = now.folders.first { $0.raw == folder.raw } }
         if now.folder == nil { show(kept: now.folders.first { $0.use == .inbox } ?? MailFolder(raw: "INBOX", delimiter: nil, flags: [])) }
         while !Task.isCancelled {
             guard let folder = now.folder else { return }

@@ -293,6 +293,13 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         }
     }
 
+    /// File › New Mail Pane.
+    @objc func openMailPane(_ sender: Any?) {
+        windowController?.showWindow(nil)
+        if controller.focusedPane == nil { controller.createWorkspace() }
+        do { try controller.openMail() } catch { NSSound.beep() }
+    }
+
     /// ⇧⌘E: a files pane split to the right of the focused pane, in its folder (docs/guide/files.md). From an SSH pane
     /// it lists that pane's remote folder on its host.
     @objc func openFilesPane(_ sender: Any?) {

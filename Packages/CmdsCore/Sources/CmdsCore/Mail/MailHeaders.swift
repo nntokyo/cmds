@@ -158,6 +158,9 @@ public struct MailAddress: Equatable, Hashable, Codable, Sendable {
     public var name: String?
     public var address: String
 
+    /// For a list: the name, else the address.
+    public var label: String { name ?? address }
+
     public init(name: String? = nil, address: String) {
         self.name = name
         self.address = address

@@ -18,7 +18,7 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 | `App/Sources/Terminal` | `TerminalSurface.swift` (contract) + `Ghostty/` (libghostty implementation, plus a standalone debug harness). |
 | `App/Sources/Workspace` | Workspace/pane model (the split tree itself is `CmdsCore/SplitTree.swift`), `AppController` (single source of truth, main actor), session store, export/import, SSH sessions, metadata/CPU sampling, Codex session watcher. |
 | `App/Sources/Sidebar` | Vertical tabs: title, git branch, cwd, listening ports, coding agent (model, context, cost, 5-hour limit), CPU/memory, latest notification text, attention dot. Footer: account limits per agent (Claude, Codex) and Mac-wide CPU and memory meters. Compact rail variant. |
-| `App/Sources/Mail` | Mail accounts (#1442; no window yet): `MailAccountStore`. Protocols and mails are in `CmdsCore/Mail`, see [Mail](#mail). |
+| `App/Sources/Mail` | The mail pane (#1442): `MailPane`, its state in `MailModel`, the accounts in `MailAccountStore`. Protocols and mails are in `CmdsCore/Mail`, see [Mail](#mail). |
 | `App/Sources/Panes` | Split container views, pane container with notification ring, SSH connect sheet and overlay, agent resume banner. |
 | `App/Sources/Browser` | WKWebView browser pane. |
 | `App/Sources/Preview` | File preview pane (`PreviewPane`: header, Quick Look / image view / rendered HTML, file watcher). Renderers in `CmdsCore/Preview` (`MarkdownHTML`, `DiffHTML`, `PreviewHTML`). |
@@ -831,7 +831,19 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
 
 ## Mail
 
-The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#1443). Nothing of it is on screen yet.
+The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#1443), the pane is in `App/Sources/Mail` (#1444).
+
+- **What leaves the pane:** nothing by itself. The pane's title names the folder alone; the notification says how many mails came. No
+  method of the socket gives a mail, a sender or a subject, so an agent cannot read them. Phones get the pane as an empty browser pane.
+- **A mail's page** (`MailPage`, `MailWebView`): a content policy without scripts and network, and in the web view once more: JavaScript
+  off, nothing kept, a rule that blocks each request, no navigation. "Load Pictures" lets pictures through for that mail. A link opens in
+  a browser pane, after a question that shows its real address.
+- **Attachments** (`MailAttachments`): Quick Look for pictures, PDF, text, sound, films and office files; the rest is only saved. Each
+  file gets the quarantine mark.
+- **A move** (Trash, Archive, a folder) is told to the server 6 seconds later, so that Undo needs no server. The next move, another
+  folder and the pane's end do it at once.
+- **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
+  can read the session.
 
 - **What comes is a stranger's.** `MailPart`, `MailHeaders`, `MailText` and `IMAPValue` never fail and never trap: what cannot be
   read stays as bytes or replacement characters. Depth (20 parts, 50 lists), number (1,000 parts), header size (512 KB), line (1 MB)
