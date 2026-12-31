@@ -3,6 +3,65 @@ import Foundation
 /// Bytes of a mail to text and back: character sets, base64, quoted-printable (#1443). A mail is a stranger's data: nothing
 /// here fails or traps, what cannot be read becomes replacement characters.
 public enum MailText {
+    // MARK: Text of a page
+
+    /// The text of an HTML part: lines at its blocks, no styles, no addresses of links or pictures.
+    static func plain(html: String) -> String {
+        let blocks: Set = ["br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "ul", "ol", "hr"]
+        var out = "", rest = Substring(html.prefix(1_000_000))
+        func add(_ text: Substring) {
+            // White space of the source is one space; a line begins without one.
+            for character in entities(text) {
+                if character.isWhitespace, character != "\u{A0}" {
+                    if let last = out.last, last != " ", last != "\n" { out.append(" ") }
+                } else { out.append(character == "\u{A0}" ? " " : character) }
+            }
+        }
+        while let open = rest.firstIndex(of: "<") {
+            add(rest[..<open])
+            rest = rest[open...]
+            if rest.hasPrefix("<!--") {
+                guard let end = rest.range(of: "-->") else { return finished(out) }
+                rest = rest[end.upperBound...]
+                continue
+            }
+            let name = rest.dropFirst().drop { $0 == "/" }.prefix(12).prefix { $0.isLetter || $0.isNumber }.lowercased()
+            guard let close = rest.firstIndex(of: ">") else { return finished(out) }
+            let isEnd = rest.dropFirst().first == "/"
+            if name.isEmpty { out.append("<"); rest = rest.dropFirst(); continue }
+            rest = rest[rest.index(after: close)...]
+            if !isEnd, ["style", "script", "head", "title"].contains(name) {
+                guard let end = rest.range(of: "</\(name)", options: .caseInsensitive) else { return finished(out) }
+                rest = rest[end.lowerBound...]
+            } else if blocks.contains(name), name == "br" || (!out.isEmpty && !out.hasSuffix("\n")) {
+                while out.last == " " { out.removeLast() }
+                out.append("\n")
+            }
+        }
+        add(rest)
+        return finished(out)
+    }
+
+    private static func finished(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private static func entities(_ text: Substring) -> String {
+        guard text.contains("&") else { return String(text) }
+        let known: [String: Character] = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{A0}"]
+        var out = "", rest = text
+        while let mark = rest.firstIndex(of: "&") {
+            out += rest[..<mark]
+            rest = rest[rest.index(after: mark)...]
+            let name = rest.prefix(10).prefix { $0 != ";" }
+            guard rest.dropFirst(name.count).first == ";" else { out.append("&"); continue }
+            let number = name.first != "#" ? nil : name.dropFirst().first.map { $0 == "x" || $0 == "X" } == true ? UInt32(name.dropFirst(2), radix: 16) : UInt32(name.dropFirst())
+            if let character = known[String(name)] ?? number.flatMap(Unicode.Scalar.init).map(Character.init) {
+                out.append(character)
+                rest = rest.dropFirst(name.count + 1)
+            } else { out.append("&") }
+        }
+        return out + rest
+    }
+
     /// The text of `data` in the character set `charset` (its IANA name, as mails write it).
     public static func string(_ data: Data, charset: String?) -> String {
         let name = (charset ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'")).lowercased()
