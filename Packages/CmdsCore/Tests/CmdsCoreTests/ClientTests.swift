@@ -60,6 +60,22 @@ final class ClientSocketTests: XCTestCase {
         }
     }
 
+    /// #1455: the largest upload fits into a request; more is refused with the limit, not by a closed connection.
+    func testTheLargestUploadFits() throws {
+        let limit = JSONLineBuffer.maxRequestLength
+        let file = BrowserUpload.File(name: String(repeating: "n", count: 255), type: "image/png", data: Data(count: BrowserUpload.maxBytes))
+        let line = try JSONLineBuffer.encodeLine(RPCRequest(id: 1, method: "browser.upload", params: ["files": BrowserUpload.json([file])]))
+        var buffer = JSONLineBuffer(maxLineLength: limit)
+        XCTAssertEqual(try buffer.append(line).count, 1)
+
+        serve { ["{\"id\":\($0.id),\"result\":{}}"] }
+        let client = try CmdsClient(socketPath: path, timeout: 5)
+        XCTAssertThrowsError(try client.call("x", params: ["text": .string(String(repeating: "a", count: limit))])) {
+            XCTAssertEqual("\($0)", "the request is too large for cmds (at most 27 MB)")
+        }
+        XCTAssertNoThrow(try client.call("system.ping"), "the connection goes on")
+    }
+
     func testCallReturnsResultAndQueuesEvents() throws {
         serve { request in
             [#"{"event":"notification","params":{"body":"hi"}}"#,

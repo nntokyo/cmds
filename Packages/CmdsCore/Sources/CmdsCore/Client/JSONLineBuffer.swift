@@ -4,6 +4,8 @@ import Foundation
 /// Lines longer than `maxLineLength` are rejected so a peer cannot exhaust memory.
 public struct JSONLineBuffer: Sendable {
     public static let defaultMaxLineLength = 8 * 1024 * 1024
+    /// A request to the app: the largest is an upload of `BrowserUpload.maxBytes`, a third longer as base64 (#1455).
+    public static let maxRequestLength = BrowserUpload.maxBytes / 3 * 4 + 1024 * 1024
 
     public struct LineTooLong: Error, CustomStringConvertible, Sendable {
         public let limit: Int

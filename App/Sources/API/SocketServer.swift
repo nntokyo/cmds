@@ -250,7 +250,7 @@ final class SocketConnection: @unchecked Sendable {
 
     /// Reads request lines until EOF, error or an oversized line. Runs on the connection's thread.
     func readLoop(_ handle: (RPCRequest) -> Void) {
-        var buffer = JSONLineBuffer()
+        var buffer = JSONLineBuffer(maxLineLength: JSONLineBuffer.maxRequestLength)
         var dropped = false
         reading: while true {
             let chunk: Data
@@ -265,7 +265,7 @@ final class SocketConnection: @unchecked Sendable {
             do {
                 lines = try buffer.append(chunk)
             } catch {
-                send(RPCResponse(id: 0, error: RPCError(code: Self.invalidRequestCode, message: "request too large (max \(JSONLineBuffer.defaultMaxLineLength) bytes)")))
+                send(RPCResponse(id: 0, error: RPCError(code: Self.invalidRequestCode, message: "request too large (max \(JSONLineBuffer.maxRequestLength) bytes)")))
                 dropped = true
                 break reading
             }

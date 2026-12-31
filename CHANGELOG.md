@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `cmds browser upload` and `browser_upload`: files of about 6 to 20 MB failed with "connection closed by cmds" (#1455).
 - Voice assistant: cmds no longer stands still for one to three seconds when someone starts to speak, nor when the microphone starts.
   The on-device model and the microphone are now made ready beside the window's work (#1155).
 - Voice assistant: changing the noise reduction, the microphone or the way of listening could end cmds or leave the assistant deaf until
