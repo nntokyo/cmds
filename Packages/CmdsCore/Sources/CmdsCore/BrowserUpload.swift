@@ -59,7 +59,9 @@ public enum BrowserUpload {
     public static func isOrigin(scheme: String, host: String, port: Int, of page: URL?) -> Bool {
         guard let page, let pageScheme = page.scheme?.lowercased(), scheme.lowercased() == pageScheme else { return false }
         if page.isFileURL { return true }
-        guard let pageHost = page.host()?.lowercased(), host.lowercased() == pageHost else { return false }
+        // An IPv6 address: WebKit names it with its brackets, `URL` without.
+        func bare(_ name: String) -> String { name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
+        guard let pageHost = page.host(), bare(host) == bare(pageHost) else { return false }
         let defaultPort = ["http": 80, "https": 443][pageScheme]
         return (port == defaultPort ? 0 : port) == (page.port == defaultPort ? 0 : page.port ?? 0)
     }
