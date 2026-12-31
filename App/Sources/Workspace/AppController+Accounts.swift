@@ -361,13 +361,11 @@ extension AppController {
         return false
     }
 
-    /// A switch to another account is done: the limit lines on the screen and the ones the previous account hit are
-    /// carried, and so is every one shown until Claude Code works under the new account (`carriesLimitLines`).
-    /// `onScreenOnly`: the account stays the same, so a line that is gone from the screen is a new limit when it comes back.
-    func carryLimitLines(_ pane: Pane, from account: String?, onScreenOnly: Bool = false, now: Date) {
-        var lines = onScreenOnly ? [] : pane.seenLimitLines.screenLines(account: account)
-        if let terminal = pane.terminal { lines.formUnion(ClaudeLimitDetector.hitLines(screen: terminal.visibleText())) }
-        pane.carriedLimitLines = lines
+    /// A switch is done, or another conversation or Claude Code speaks: the old limit lines are carried (`SeenLimitLines.carried`), and so is
+    /// every one shown until Claude Code works (`carriesLimitLines`).
+    func carryLimitLines(_ pane: Pane, from account: String?, sameAccount: Bool = false, now: Date) {
+        let onScreen = pane.terminal.map { ClaudeLimitDetector.hitLines(screen: $0.visibleText()) } ?? []
+        pane.carriedLimitLines = pane.seenLimitLines.carried(from: account, sameAccount: sameAccount, onScreen: onScreen)
         pane.holdsLimitLinesSince = now
     }
 

@@ -83,7 +83,7 @@ extension AppController {
                    ClaudeAccountLimit.screenIsOld(old: previous?.speaker, new: speaker,
                                                   worked: pane.agentSignals.workedSince(previous?.usage.updatedAt ?? now.addingTimeInterval(-60))) {
                     let before = previous?.speaker.account ?? account
-                    carryLimitLines(pane, from: before, onScreenOnly: before == speaker.account, now: now)
+                    carryLimitLines(pane, from: before, sameAccount: before == speaker.account, now: now)
                 }
                 pane.ownClaudeReport = (speaker, usage)
             }
