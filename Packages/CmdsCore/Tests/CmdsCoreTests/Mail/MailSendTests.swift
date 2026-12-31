@@ -302,6 +302,29 @@ final class MailSendTests: XCTestCase {
         XCTAssertTrue(debug.hasPrefix("#if DEBUG\n") && debug.hasSuffix("#endif\n"))
     }
 
+    /// What a mail or a draft says stays in the mail pane's own files: the code of the sync, exports, feedback, reports and the socket knows
+    /// none of its types. The only line in the log names nothing.
+    func testNothingElseHoldsAMail() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<6 { root.deleteLastPathComponent() }
+        let types = #"\bMail(Drafts?|Entry|Box|Cache|Conversation|Message|Part|Client|Sender|Attachments|Page|WebView|Text|Address|Search|Model|Composer)\b"#
+        let logs = #"NSLog|\bprint\(|os_log|\bmailLog\.|\bLogger\("#
+        var users: Set<String> = [], lines: [String] = [], count = 0
+        for folder in ["App/Sources", "Packages/CmdsCore/Sources", "Packages/CmdsSSH/Sources", "iOS/Sources", "Widget/Sources", "Shared"] {
+            for case let url as URL in FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil) ?? .init() where url.pathExtension == "swift" {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                if url.path.contains("/Mail/") {
+                    count += 1
+                    lines += text.components(separatedBy: "\n").filter { $0.range(of: logs, options: .regularExpression) != nil }.map { $0.trimmingCharacters(in: .whitespaces) }
+                } else if text.range(of: types, options: .regularExpression) != nil { users.insert(url.lastPathComponent) }
+            }
+        }
+        XCTAssertGreaterThan(count, 12, "the sources are where they were")
+        // At a start: drafts are set right, old previews go.
+        XCTAssertEqual(users, ["AppDelegate.swift"])
+        XCTAssertEqual(lines, [#"private let mailLog = Logger(subsystem: "tokyo.n-n.cmds", category: "mail")"#, #"mailLog.error("mail accounts could not be read")"#])
+    }
+
     /// Its account is removed while the server is asked: nothing of it comes back to the disk.
     func testADraftThatWentWhileItWasSent() async throws {
         for cut in [nil, ".", "RCPT"] as [String?] {
