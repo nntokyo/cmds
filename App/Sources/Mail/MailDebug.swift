@@ -82,7 +82,7 @@ extension MailDebug {
             model.runSearch()
         }
         if let text = actions["write"] {
-            if actions["answer"] == "all" { model.answer(.all) } else if actions["answer"] == "forward" { model.answer(.forward) } else if actions["answer"] != nil { model.answer(.sender) } else { model.write() }
+            if let kind = actions["answer"], let opened = model.opened { model.answer(kind == "all" ? .all : kind == "forward" ? .forward : .sender, to: opened) } else { model.write() }
             Task {
                 for _ in 0..<50 where model.composer == nil { try? await Task.sleep(nanoseconds: 50_000_000) }
                 guard let composer = model.composer else { return }

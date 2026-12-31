@@ -110,7 +110,7 @@ private struct MailBar: View {
                     .accessibilityLabel(String(localized: "Back to the list", comment: "mail pane (#1444)"))
             }
             Menu {
-                ForEach(model.snapshot.folders, id: \.name) { folder in
+                ForEach(model.snapshot.folders, id: \.savedName) { folder in
                     Button { model.show(folder) } label: { Label(folder.label, systemImage: folder.symbol) }
                 }
             } label: {
@@ -258,8 +258,9 @@ private struct MailRow: View {
     }
 
     private func spoken(_ mail: MailEntry) -> String {
-        var parts = [who(mail), mail.subject, mail.date.formatted(date: .abbreviated, time: .shortened)]
+        var parts = [who(mail), mail.subject.isEmpty ? String(localized: "(no subject)", comment: "mail pane (#1444)") : mail.subject, mail.date.formatted(date: .abbreviated, time: .shortened)]
         if conversation.isUnread { parts.insert(String(localized: "Unread", comment: "mail pane (#1444)"), at: 0) }
+        if conversation.entries.count > 1 { parts.append(String(localized: "\(conversation.entries.count) mails in this conversation", comment: "mail pane (#1444)")) }
         if conversation.isFlagged { parts.append(String(localized: "Flagged", comment: "mail pane (#1444)")) }
         if conversation.entries.contains(where: \.hasAttachment) { parts.append(String(localized: "Has attachments", comment: "mail pane (#1444)")) }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
@@ -286,7 +287,7 @@ private struct MailActions: View {
             Button(String(localized: "Move to Trash")) { model.move(conversation, to: trash) }.disabled(isLocked)
         }
         Menu(String(localized: "Move to", comment: "mail pane (#1444): a menu of folders")) {
-            ForEach(model.snapshot.folders.filter { $0 != model.snapshot.folder }, id: \.name) { folder in
+            ForEach(model.snapshot.folders.filter { $0 != model.snapshot.folder }, id: \.savedName) { folder in
                 Button(folder.label) { model.move(conversation, to: folder) }
             }
         }.disabled(isLocked)
@@ -306,12 +307,12 @@ private struct MailReader: View {
                         Text(opened.entry.subject.isEmpty ? String(localized: "(no subject)", comment: "mail pane (#1444)") : opened.entry.subject)
                             .font(.headline).textSelection(.enabled).lineLimit(4)
                         Spacer(minLength: 8)
-                        Button { model.answer(.sender) } label: { Image(systemName: "arrowshape.turn.up.left") }
+                        Button { model.answer(.sender, to: opened) } label: { Image(systemName: "arrowshape.turn.up.left") }
                             .buttonStyle(.borderless).help(String(localized: "Reply", comment: "mail composer (#1445)"))
                             .accessibilityLabel(String(localized: "Reply", comment: "mail composer (#1445)")).disabled(opened.part == nil)
                         Menu {
-                            Button(String(localized: "Reply to All", comment: "mail composer (#1445)")) { model.answer(.all) }
-                            Button(String(localized: "Forward Mail", comment: "mail composer (#1445)")) { model.answer(.forward) }
+                            Button(String(localized: "Reply to All", comment: "mail composer (#1445)")) { model.answer(.all, to: opened) }
+                            Button(String(localized: "Forward Mail", comment: "mail composer (#1445)")) { model.answer(.forward, to: opened) }
                         } label: { Image(systemName: "arrowshape.turn.up.left.2") }
                             .menuStyle(.borderlessButton).fixedSize().disabled(opened.part == nil)
                             .accessibilityLabel(String(localized: "Reply to All", comment: "mail composer (#1445)"))
@@ -321,12 +322,14 @@ private struct MailReader: View {
                                 .accessibilityLabel(String(localized: "Actions", comment: "mail pane (#1444)"))
                         }
                     }
-                    // The address too: the name is what the sender wrote.
-                    Text(opened.entry.from.map { from in from.name.map { "\($0) <\(from.address)>" } ?? from.address } ?? "").textSelection(.enabled).lineLimit(2)
+                    // The address in a line of its own, whatever the sender wrote as the name. Its end is what counts: cut in the middle.
+                    if let name = opened.entry.from?.shownName { Text(name).textSelection(.enabled).lineLimit(1) }
+                    Text(opened.entry.from?.address ?? String(localized: "(unknown)", comment: "mail pane (#1444): no sender"))
+                        .textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                     Text(String(localized: "To: \(opened.entry.to.map(\.label).joined(separator: ", "))", comment: "mail pane (#1444)"))
                         .foregroundStyle(.secondary).lineLimit(2)
                     Text(opened.entry.date, format: .dateTime).foregroundStyle(.secondary)
-                    if let entries = model.selected?.entries, entries.count > 1 { others(entries, opened.entry) }
+                    if let conversation = model.selected, conversation.entries.count > 1 { others(conversation, opened.entry) }
                 }
                 .font(.callout).padding(10)
                 Divider()
@@ -374,10 +377,11 @@ private struct MailReader: View {
         }
     }
 
-    private func others(_ entries: [MailEntry], _ opened: MailEntry) -> some View {
-        Menu(String(localized: "\(entries.count) mails in this conversation", comment: "mail pane (#1444)")) {
+    private func others(_ conversation: MailConversation, _ opened: MailEntry) -> some View {
+        let entries = conversation.entries
+        return Menu(String(localized: "\(entries.count) mails in this conversation", comment: "mail pane (#1444)")) {
             ForEach(entries.reversed()) { entry in
-                Button { model.open(entry) } label: {
+                Button { model.open(entry, of: conversation) } label: {
                     let text = "\(entry.from?.label ?? "") — \(entry.date.formatted(date: .abbreviated, time: .shortened))"
                     if entry.uid == opened.uid { Label(text, systemImage: "checkmark") } else { Text(text) }
                 }
@@ -401,10 +405,12 @@ private struct MailReader: View {
                                 Button(String(localized: "Quick Look")) {
                                     MailAttachments.shared.preview(attachment, for: model.previewOwner) { model.problem = $0 }
                                 }
+                                .accessibilityLabel(String(localized: "Quick Look: \(MailAttachments.safeName(attachment))", comment: "mail pane (#1444): spoken name of a button"))
                             }
                             Button(String(localized: "Save…", comment: "mail pane (#1444)")) {
                                 MailAttachments.shared.save(attachment, in: NSApp.keyWindow) { model.problem = $0 }
                             }
+                            .accessibilityLabel(String(localized: "Save: \(MailAttachments.safeName(attachment))", comment: "mail pane (#1444): spoken name of a button"))
                         }
                         .controlSize(.small)
                     }

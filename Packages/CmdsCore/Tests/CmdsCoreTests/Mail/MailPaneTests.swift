@@ -87,12 +87,13 @@ final class MailPaneTests: XCTestCase {
         XCTAssertLessThan(MailPage(.init()).html.count, 2000)
     }
 
-    func testAPageNamedAsAnOfficeFile() {
+    func testWhatQuickLookIsNotGiven() {
         let page = Data("<html><img src=https://e/x></html>".utf8)
-        for ending in ["doc", "XLS", "docx", "rtf"] { XCTAssertFalse(MailPage.isOfficeFile(page, ending: ending), ending) }
-        XCTAssertTrue(MailPage.isOfficeFile(Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0]), ending: "doc"))
-        XCTAssertTrue(MailPage.isOfficeFile(Data("PK\u{3}\u{4}x".utf8), ending: "docx"))
-        XCTAssertTrue(MailPage.isOfficeFile(Data("{\\rtf1 x}".utf8), ending: "rtf"))
+        XCTAssertFalse(MailPage.isWhatItsEndingSays(page, ending: "RTF"))
+        XCTAssertTrue(MailPage.isWhatItsEndingSays(Data("{\\rtf1 x}".utf8), ending: "rtf"))
+        // They can name pictures on a server.
+        for ending in ["docx", "xlsx", "pptx", "doc", "md", "pages", "m3u8"] { XCTAssertTrue(MailPage.unpreviewedEndings.contains(ending), ending) }
+        XCTAssertTrue(MailPage.previewedEndings.isDisjoint(with: MailPage.unpreviewedEndings))
     }
 
     func testWhatALinkOpens() {
@@ -100,6 +101,92 @@ final class MailPaneTests: XCTestCase {
                               ("cmds://x", false), ("javascript:1", false), ("https:///x", false), ("data:text/html,x", false), ("x-apple.systempreferences:", false)] {
             XCTAssertEqual(URL(string: link).map(MailPage.opens) ?? false, opens, link)
         }
+    }
+
+    // MARK: Seen as it is (docs/internals/architecture.md, "What a person sees and does")
+
+    func testANameNeverStandsForTheAddress() {
+        func from(_ value: String) -> MailAddress { MailAddress.list(value)[0] }
+        let long = from("\"Your Bank <service@bank.example>\(String(repeating: "\u{A0}", count: 400)).\" <evil@e.example>")
+        XCTAssertEqual(long.address, "evil@e.example")
+        XCTAssertNil(long.shownName)
+        XCTAssertEqual(long.label, "evil@e.example")
+        for name in ["service@bank.example", "\"service@bank.example\"", "\"service\u{FF20}bank.example\"", "\"service\u{FE6B}bank.example\""] {
+            XCTAssertEqual(from("\(name) <evil@e.example>").label, "evil@e.example", name)
+        }
+        XCTAssertEqual(from("\"Bank\(String(repeating: "\u{3164}\u{2800}\u{A0} ", count: 200))Tokyo\" <evil@e.example>").shownName, "Bank Tokyo")
+        XCTAssertEqual(from("\"\(String(repeating: "x", count: 500))\" <evil@e.example>").shownName?.count, 81)
+        XCTAssertNil(from("\"\u{3164}\u{200B}\" <evil@e.example>").shownName, "a name nobody sees")
+        XCTAssertEqual(from("山田 太郎 <t@e.example>").label, "山田 太郎")
+        XCTAssertEqual(from("t@e.example").label, "t@e.example")
+    }
+
+    /// Whatever the mail is made of, what its sender wrote is on the page.
+    func testTheTextIsShown() {
+        func leaf(_ type: String, _ text: String, _ more: String = "") -> String { "Content-Type: \(type)\r\n\(more)\r\n\(text)" }
+        func multi(_ kind: String, _ parts: String...) -> String {
+            let mark = "b\(kind)\(parts.joined().count)"
+            return "Content-Type: multipart/\(kind); boundary=\(mark)\r\n\r\n" + parts.map { "--\(mark)\r\n\($0)\r\n" }.joined() + "--\(mark)--\r\n"
+        }
+        let text = leaf("text/plain", "THE <REAL> TEXT"), html = leaf("text/html", "<p>THE PAGE</p>"), foot = leaf("text/plain", "FOOTER")
+        let real = "THE &lt;REAL&gt; TEXT"
+        // What is on the page, in this order, and what is not.
+        let table: [(String, String, [String], [String])] = [
+            ("text", text, [real], []),
+            ("page", html, ["<p>THE PAGE</p>"], []),
+            ("the same twice", multi("alternative", text, html), ["<p>THE PAGE</p>"], [real]),
+            ("text, then a page", multi("mixed", text, leaf("text/html", "<p>list footer</p>")), [real, "<p>list footer</p>"], []),
+            ("a page, then text", multi("mixed", html, foot), ["<p>THE PAGE</p>", "FOOTER"], []),
+            ("the same twice, then a footer", multi("mixed", multi("alternative", text, html), foot), ["<p>THE PAGE</p>", "FOOTER"], [real]),
+            ("a page with its pictures", multi("alternative", text, multi("related", html, leaf("image/png", "x", "Content-ID: <a>\r\n"))), ["<p>THE PAGE</p>"], [real]),
+            ("a page around a file", multi("alternative", text, multi("mixed", html, leaf("application/pdf", "x"), leaf("text/html", "<p>AFTER</p>"))), ["<p>THE PAGE</p>", "<p>AFTER</p>"], [real]),
+            ("an empty page", multi("alternative", text, leaf("text/html", " ")), [real], []),
+            ("an empty text", multi("alternative", leaf("text/plain", " "), html), ["<p>THE PAGE</p>"], []),
+            ("two texts", multi("mixed", text, foot), [real, "FOOTER"], []),
+            ("signed", multi("signed", multi("mixed", text, html), leaf("application/pgp-signature", "s")), [real, "<p>THE PAGE</p>"], []),
+        ]
+        for (name, mail, shown, hidden) in table {
+            let content = MailPart(Data(mail.utf8)).content
+            let body = MailPage(content).html.components(separatedBy: "<body>").last ?? ""
+            var from = body.startIndex
+            for piece in shown {
+                guard let place = body.range(of: piece, range: from..<body.endIndex) else { XCTFail("\(name): no \(piece)"); continue }
+                from = place.upperBound
+            }
+            for piece in hidden { XCTAssertFalse(body.contains(piece), "\(name): \(piece)") }
+            // An answer quotes the text: it is not less than the page.
+            if let plain = content.text { for piece in ["REAL", "FOOTER"] where mail.contains(piece) { XCTAssertTrue(plain.contains(piece), "\(name): \(piece) in the text") } }
+        }
+        XCTAssertTrue(MailPage(content(html: String(repeating: "a", count: MailPage.maxHTMLBytes + 1))).isIncomplete)
+        XCTAssertFalse(MailPage(content(html: "a")).isIncomplete)
+    }
+
+    /// A number means a mail only where it was seen: another folder, account or numbering refuses what was chosen before.
+    func testWhatWasChosenCountsWhereItWasSeen() {
+        let account = UUID()
+        func place(_ account: UUID, _ folder: String, _ validity: UInt32?) -> MailBox.Place { .init(account: account, folder: MailFolder(savedName: folder), uidValidity: validity) }
+        let seen = place(account, "INBOX", 7), others = [place(account, "Archive", 7), place(account, "INBOX", 8), place(UUID(), "INBOX", 7), place(account, "INBOX", nil)]
+        let chosen = MailConversation.group([entry(5, "a@x")], in: seen)[0]
+        XCTAssertTrue(chosen.isIn(place(account, "INBOX", 7)))
+        for other in others {
+            XCTAssertFalse(chosen.isIn(other))
+            // Not the same row either: an open menu keeps what it was opened for.
+            XCTAssertNotEqual(chosen.id, MailConversation.group([entry(5, "a@x")], in: other)[0].id)
+        }
+        XCTAssertFalse(chosen.isIn(nil))
+        XCTAssertFalse(MailConversation(entry(5, "a@x"), in: nil).isIn(nil), "without a place it goes nowhere")
+        XCTAssertEqual(chosen.id, MailConversation(entry(5, "a@x"), in: seen).id)
+    }
+
+    func testMarksInAnAnswerToASearch() {
+        var found = MailConversation(entry(5, "a@x"), in: nil)
+        found.mark("\\Seen", true, of: [6])
+        XCTAssertTrue(found.isUnread)
+        found.mark("\\Seen", true, of: [5])
+        found.mark("\\Flagged", true, of: [5])
+        XCTAssertTrue(!found.isUnread && found.isFlagged)
+        found.mark("\\Flagged", false, of: [5])
+        XCTAssertFalse(found.isFlagged)
     }
 
     // MARK: The list

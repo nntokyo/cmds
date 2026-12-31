@@ -3,8 +3,8 @@ import Foundation
 /// An account's folder as a mail pane shows it (#1444): keeps one connection, follows what changes, and works without one from what is
 /// kept on the Mac. It never sends mail.
 ///
-/// Repeats: after a lost connection it tries again after 5 s, then twice as long each time, 15 minutes at most; back at 5 s once the
-/// folder was read. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
+/// Repeats: after a lost connection it tries again after 5 s, then twice as long each time, 15 minutes at most; back at 5 s after a
+/// connection that held for a minute. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
 public actor MailBox {
     public enum State: Equatable, Sendable {
         case stopped
@@ -42,7 +42,7 @@ public actor MailBox {
     }
 
     /// A folder as numbered at the time a person saw it. Another one may be open by now, where the same number is another mail.
-    public struct Place: Equatable, Sendable {
+    public struct Place: Hashable, Sendable {
         var account: UUID?
         public var folder: MailFolder
         var uidValidity: UInt32?
@@ -50,12 +50,21 @@ public actor MailBox {
         public static func == (left: Place, right: Place) -> Bool {
             left.account == right.account && left.folder.raw == right.folder.raw && left.uidValidity == right.uidValidity
         }
+
+        public func hash(into hasher: inout Hasher) {
+            hasher.combine(account)
+            hasher.combine(folder.raw)
+            hasher.combine(uidValidity)
+        }
     }
 
     /// Read at first, and with each `showOlder`.
     static let page = 200
     static let firstWait: Double = 5
     static let longestWait: Double = 15 * 60
+    /// A connection that held so long was a good one: the next wait is the first again. Not once the folder was read: a server that hangs up
+    /// right after it would be signed in to every 5 s, day and night.
+    static let steady: Double = 60
     /// A server that does not tell by itself is asked this often.
     static let askEvery: Double = 5 * 60
     static let changeWait: Double = 1
@@ -65,6 +74,7 @@ public actor MailBox {
     private let password: @Sendable () async throws -> String?
     private let connect: MailAccountCheck.Connect
     private let sleep: @Sendable (Double) async throws -> Void
+    private let clock: @Sendable () -> Date
     private let changed: @Sendable (Snapshot) -> Void
 
     private var now = Snapshot() { didSet { if now != oldValue { changed(now) } } }
@@ -83,7 +93,9 @@ public actor MailBox {
     public init(_ account: MailAccount, cache: MailCache, password: @escaping @Sendable () async throws -> String?,
                 connect: @escaping MailAccountCheck.Connect = MailAccountCheck.connect,
                 sleep: @escaping @Sendable (Double) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
+                clock: @escaping @Sendable () -> Date = { Date() },
                 changed: @escaping @Sendable (Snapshot) -> Void) {
+        self.clock = clock
         self.account = account
         self.cache = cache
         self.password = password
@@ -178,6 +190,7 @@ public actor MailBox {
     private func work() async {
         var wait = Self.firstWait
         while !Task.isCancelled {
+            var signedIn: Date?
             do {
                 now.state = .connecting
                 let saved: String?
@@ -188,7 +201,8 @@ public actor MailBox {
                 defer { self.client = nil; open = nil }
                 do {
                     try await client.signIn(user: account.user, password: password)
-                    try await follow(client) { wait = Self.firstWait }
+                    signedIn = clock()
+                    try await follow(client)
                 } catch {
                     await client.signOut()
                     throw error
@@ -200,6 +214,7 @@ public actor MailBox {
                 case .signInRefused, .certificate: now.state = .needsPerson(problem); return
                 default: now.state = .offline(problem)
                 }
+                if let signedIn, clock().timeIntervalSince(signedIn) >= Self.steady { wait = Self.firstWait }
                 await rest(wait)
                 wait = min(wait * 2, Self.longestWait)
             }
@@ -217,7 +232,7 @@ public actor MailBox {
         if self.pause == pause { self.pause = nil }
     }
 
-    private func follow(_ client: IMAPClient, wasRead: () -> Void) async throws {
+    private func follow(_ client: IMAPClient) async throws {
         now.folders = try await client.folders().filter(\.holdsMessages)
         // Known by its name from the last start: now with what the server says of it. One that is gone: the inbox.
         if let folder = now.folder, !now.folders.contains(folder) { now.folder = now.folders.first { $0.raw == folder.raw } }
@@ -228,7 +243,6 @@ public actor MailBox {
             let began = Date()
             try await read(folder, client)
             guard now.folder?.raw == folder.raw, let open else { continue }
-            wasRead()
             now.state = .ready
             guard !isWoken else { continue }
             if await client.canWait {
@@ -248,6 +262,8 @@ public actor MailBox {
         if let known = self.open, known.raw == folder.raw { open = known } else { open = try await client.open(folder) }
         // Another folder was asked for meanwhile: looked at after each wait below, else its place would get what is here.
         guard now.folder?.raw == folder.raw else { return }
+        // The newest this box itself has shown: the list on the disk may be newer, another pane writes it too.
+        let seen = now.entries.map(\.uid).max()
         let uids = try await client.search(in: open)
         let shown = Array(uids.suffix(wanted))
         guard now.folder?.raw == folder.raw else { return }
@@ -285,7 +301,7 @@ public actor MailBox {
         next.isReadOnly = open.isReadOnly
         // Not at the first look at a folder: those were there before.
         // An empty list that is not complete: noted before the first look came to its end.
-        if isKnown, list?.isComplete == true || list?.entries.isEmpty == false { next.arrived += new.filter { $0.isUnread && $0.uid > (list?.entries.last?.uid ?? 0) } }
+        if isKnown, list?.isComplete == true || list?.entries.isEmpty == false { next.arrived += new.filter { $0.isUnread && $0.uid > (seen ?? list?.entries.last?.uid ?? 0) } }
         let unread = Set(next.entries.filter(\.isUnread).map(\.uid))
         next.arrived.removeAll { !unread.contains($0.uid) }
         now = next

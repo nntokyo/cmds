@@ -7,6 +7,8 @@ public struct MailPage: Equatable, Sendable {
     public var html: String
     /// There are pictures on servers, not shown: loading one tells the sender that the mail was read, when and where.
     public var hidesRemotePictures = false
+    /// The HTML is too large to be shown as a page: its text, or its beginning, stands here instead.
+    public var isIncomplete = false
 
     /// Pictures in the mail itself that are put into the page.
     static let maxPictureBytes = 20 * 1024 * 1024
@@ -15,6 +17,7 @@ public struct MailPage: Equatable, Sendable {
     /// `showsHTML` false: the text, also when there is HTML.
     public init(_ content: MailPart.Content, showsHTML: Bool = true, remotePictures: Bool = false) {
         guard showsHTML || content.text == nil, let mail = content.html, mail.utf8.count <= Self.maxHTMLBytes else {
+            isIncomplete = showsHTML && content.html != nil
             let text = content.text ?? content.html.map { String($0.prefix(Self.maxHTMLBytes)) } ?? ""
             html = Self.page("<pre>\(PreviewHTML.escape(text))</pre>", remotePictures: false)
             return
@@ -92,16 +95,14 @@ public struct MailPage: Equatable, Sendable {
 
     // MARK: Attachments
 
-    /// An office file is one by its first bytes. Quick Look shows a web page named `.doc` or `.xls` as a page, which can ask servers.
-    /// Other endings: true, their readers know nothing of pages.
-    public static func isOfficeFile(_ data: Data, ending: String) -> Bool {
-        switch ending.lowercased() {
-        case "doc", "xls", "ppt", "dot", "xlt", "pot", "pps": data.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
-        case "docx", "xlsx", "pptx", "pages", "numbers", "key": data.starts(with: [0x50, 0x4B, 0x03, 0x04])
-        case "rtf": data.starts(with: Data("{\\rtf".utf8))
-        default: true
-        }
-    }
+    /// Endings Quick Look may be given besides pictures, PDF, text, sound and films. No Word, Excel, PowerPoint, Pages or Markdown file: they can name
+    /// pictures on a server, and whether the reader of the Mac asks for them is not known.
+    public static let previewedEndings: Set<String> = ["csv"]
+    public static let unpreviewedEndings: Set<String> = ["md", "markdown", "mdown", "doc", "docx", "docm", "dot", "dotx", "xls", "xlsx", "xlsm", "ppt", "pptx", "pps", "pages",
+                                                        "numbers", "key", "odt", "ods", "odp", "m3u", "m3u8", "pls"]
+
+    /// Rich text by its first bytes: a web page named `.rtf` would be shown as a page.
+    public static func isWhatItsEndingSays(_ data: Data, ending: String) -> Bool { ending.lowercased() != "rtf" || data.starts(with: Data("{\\rtf".utf8)) }
 
     // MARK: Links
 

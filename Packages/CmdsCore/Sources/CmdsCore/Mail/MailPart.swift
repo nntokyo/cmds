@@ -163,24 +163,38 @@ public struct MailPart: Sendable {
 
     public var content: Content {
         var out = Content()
-        collect(into: &out)
+        let body = collect(into: &out)
+        (out.text, out.html) = (body.text, body.html)
         return out
     }
 
-    private func collect(into out: inout Content) {
+    /// What a person has to see of one part. Attachments and what is missing go into `out`.
+    ///
+    /// Only the parts of `multipart/alternative` say the same thing, of which one is enough. All others follow each other: a text before or
+    /// after an HTML part (a list's footer, a gateway's note, or the message itself) is shown too.
+    private func collect(into out: inout Content) -> (text: String?, html: String?) {
         if isCut { out.isIncomplete = true }
         guard parts.isEmpty else {
-            for part in parts { part.collect(into: &out) }
-            return
+            let bodies = parts.map { $0.collect(into: &out) }.filter { $0.text != nil || $0.html != nil }
+            guard type != "multipart/alternative" else {
+                func says(_ text: String?) -> Bool { text?.contains { !$0.isWhitespace } == true }
+                // The last is the best one.
+                let html = bodies.last { says($0.html) }?.html ?? bodies.last { $0.html != nil && !bodies.contains { says($0.text) } }?.html
+                return (bodies.first { $0.html == nil && says($0.text) }?.text ?? bodies.first { says($0.text) }?.text, html)
+            }
+            let hasText = bodies.contains { $0.text != nil }, hasHTML = bodies.contains { $0.html != nil }
+            return (hasText ? bodies.map { $0.text ?? MailText.plain(html: $0.html ?? "") }.joined(separator: "\n") : nil,
+                    hasHTML ? bodies.map { $0.html ?? "<pre>\(PreviewHTML.escape($0.text ?? ""))</pre>" }.joined(separator: "\n") : nil)
         }
         if type.hasPrefix("multipart/") {
             // No boundary, a wrong one, or too deep: better its raw text than an empty mail.
             out.isIncomplete = true
-            out.text = (out.text.map { $0 + "\n" } ?? "") + MailText.string(Data(raw), charset: nil)
-            return
+            return (MailText.string(Data(raw), charset: nil), nil)
         }
-        if isAttachment { out.attachments.append(self); return }
-        // Texts beside each other (a list's footer) belong together.
-        if type == "text/html" { out.html = (out.html ?? "") + text } else if type == "text/plain" { out.text = (out.text.map { $0 + "\n" } ?? "") + text }
+        if isAttachment {
+            out.attachments.append(self)
+            return (nil, nil)
+        }
+        return type == "text/html" ? (nil, text) : type == "text/plain" ? (text, nil) : (nil, nil)
     }
 }

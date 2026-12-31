@@ -12,6 +12,8 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
         var commands: [String] = []
         weak var last: SmallServer?
         var isDown = false
+        /// Hangs up when it is asked to wait.
+        var hangsUp = false
         /// The answer to a command with this word waits for `release`.
         var hold: String?
         /// Before the numbers of a search.
@@ -112,7 +114,11 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
             for (index, mail) in mails().enumerated().reversed() where gone.contains(mail.uid) { say("* \(index + 1) EXPUNGE") }
             store.lock.withLock { store.folders[folder]!.removeAll { gone.contains($0.uid) } }
         }
-        if rest == "IDLE" { idle = tag; return say("+ ") }
+        if rest == "IDLE" {
+            if store.lock.withLock({ store.hangsUp }) { isClosed = true; return }
+            idle = tag
+            return say("+ ")
+        }
         say("\(tag) OK")
     }
 }
@@ -138,12 +144,53 @@ final class MailBoxTests: XCTestCase {
         }
     }
 
-    private func box(_ store: SmallServer.Store, password: String? = "p", waits: Waits = Waits()) -> MailBox {
+    private func box(_ store: SmallServer.Store, password: String? = "p", waits: Waits = Waits(), clock: @escaping @Sendable () -> Date = { Date() }) -> MailBox {
         MailBox(account, cache: MailCache(support: support, account: account.id), password: { password },
                 connect: { _ in
                     if store.lock.withLock({ store.isDown }) { throw MailProblem.cannotConnect("down") }
                     return SmallServer(store)
-                }, sleep: { try await waits.wait($0) }, changed: { _ in })
+                }, sleep: { try await waits.wait($0) }, clock: clock, changed: { _ in })
+    }
+
+    /// A server that takes the sign-in and hangs up is asked less and less often; one that held for a while at once.
+    func testAServerThatHangsUpAfterEachReading() async throws {
+        let store = SmallServer.Store()
+        store.add(1)
+        store.hangsUp = true
+        let waits = Waits(), soon = box(store, waits: waits)
+        await soon.start()
+        _ = try await until(soon, "tries") { _ in waits.lock.withLock { waits.all.count } > 6 }
+        await soon.stop()
+        XCTAssertEqual(Array(waits.all.prefix(6)), [5, 10, 20, 40, 80, 160])
+
+        final class Clock: @unchecked Sendable {
+            let lock = NSLock()
+            var minutes = 0.0
+            func now() -> Date { lock.withLock { minutes += 1; return Date(timeIntervalSince1970: minutes * 61) } }
+        }
+        let clock = Clock(), later = Waits(), held = box(store, waits: later, clock: { clock.now() })
+        await held.start()
+        _ = try await until(held, "tries") { _ in later.lock.withLock { later.all.count } > 3 }
+        await held.stop()
+        XCTAssertEqual(Array(later.all.prefix(3)), [5, 5, 5])
+    }
+
+    /// Two panes with one account write one list: each tells of the new mail.
+    func testNewMailInTwoPanes() async throws {
+        let store = SmallServer.Store()
+        store.add(1)
+        store.idles = false
+        let one = box(store), two = box(store)
+        for each in [one, two] {
+            await each.start()
+            _ = try await until(each, "read") { $0.state == .ready && $0.entries.map(\.uid) == [1] }
+        }
+        store.add(2)
+        for each in [one, two] {
+            await each.refresh()
+            _ = try await until(each, "new") { $0.arrived.map(\.uid) == [2] }
+            await each.stop()
+        }
     }
 
     private func until(_ box: MailBox, _ what: String, _ test: (MailBox.Snapshot) -> Bool) async throws -> MailBox.Snapshot {

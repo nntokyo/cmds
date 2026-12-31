@@ -24,7 +24,7 @@ programs read their mail with a password.
   mail stays where it was. In the list, the Delete key moves to the Trash.
 - Pictures from the internet are not loaded: they would tell the sender that you read the mail. **Load Pictures** loads those with an `https` address for this mail.
 - A link asks first and shows where it really leads. It opens in a browser pane.
-- Attachments: **Quick Look** for pictures, PDF, text, sound, films and office files, **Save…** for all. cmds never opens one by itself.
+- Attachments: **Quick Look** for pictures, PDF, text, sound and films, **Save…** for all. cmds never opens one by itself.
 
 New mail marks the pane. For a macOS notification too, turn on **macOS Notifications for New Mail** in the account menu (the person at the
 right). Both say only how many mails came.
