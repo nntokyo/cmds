@@ -60,8 +60,6 @@ extension AppController {
         // Only the pane's own agent may move it toward an automatic compaction (#865), or say whose the limits on its screen are.
         pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
         let account = pane.claudeAccount
-        var knownPID: Int32?
-        if case .report(let known?)? = pane.agentSource { knownPID = known.pid }
         // The account first: the figures belong to the account this report names (#1095).
         // Not for a local model's agent (#1121): Ollama starts it in no account's folder.
         if usage.agent == .claude, pane.localModel == nil { noteClaudeConfigDir(pane, configDir: configDir) }
@@ -76,16 +74,18 @@ extension AppController {
             else { process = AgentProcessRef(pid: pid) }
         }
         if usage.agent == .claude, pane.ssh == nil, pane.localModel == nil {
-            let previous = pane.agentUsage?.agent == .claude ? pane.agentUsage : nil
-            // cmds' own resumes and switches know their old lines already.
-            if peer == nil || pane.agentReportIsOwn, previous != nil || pane.resumedAt == nil,
-               ClaudeAccountLimit.screenIsOld(old: previous.map { .init(account: account, session: $0.sessionID, pid: knownPID) },
-                                              new: .init(account: pane.claudeAccount, session: usage.sessionID, pid: pid),
-                                              worked: pane.agentSignals.workedSince(previous?.updatedAt ?? now.addingTimeInterval(-60))) {
-                carryLimitLines(pane, from: account, now: now)
-            }
-            if let previous, account == pane.claudeAccount, peer == nil || pane.agentReportIsOwn {
-                endDisprovedLimit(pane, usage: usage, after: previous)
+            if peer == nil || pane.agentReportIsOwn {
+                // Of a Claude Code that ended since: as if there was none.
+                let previous = pane.agentUsage == nil ? nil : pane.ownClaudeReport
+                let speaker = ClaudeAccountLimit.Speaker(account: pane.claudeAccount, session: usage.sessionID, pid: pid)
+                // cmds' own resumes and switches know their old lines already.
+                if previous != nil || pane.resumedAt == nil,
+                   ClaudeAccountLimit.screenIsOld(old: previous?.speaker, new: speaker,
+                                                  worked: pane.agentSignals.workedSince(previous?.usage.updatedAt ?? now.addingTimeInterval(-60))) {
+                    carryLimitLines(pane, from: previous?.speaker.account ?? account, now: now)
+                }
+                if let previous, previous.speaker.account == speaker.account { endDisprovedLimit(pane, usage: usage, after: previous.usage) }
+                pane.ownClaudeReport = (speaker, usage)
             }
         }
         let appeared = pane.agentUsage?.agent != usage.agent

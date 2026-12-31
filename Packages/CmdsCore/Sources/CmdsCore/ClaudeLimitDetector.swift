@@ -19,7 +19,8 @@ public struct ClaudeLimitHit: Equatable, Sendable {
         if let resetsAt, resetsAt > now {
             return ClaudeAccountLimit(kind: kind, resetsAt: resetsAt, estimated: false, detectedAt: now, message: line)
         }
-        let reset = now.addingTimeInterval(ClaudeLimitDetector.fallbackDuration(kind))
+        // Just over: a moment, for a clock that differs. Not the hours of a message that names no time.
+        let reset = now.addingTimeInterval(resetsAt == nil ? ClaudeLimitDetector.fallbackDuration(kind) : 300)
         return ClaudeAccountLimit(kind: kind, resetsAt: reset, estimated: true, detectedAt: now, message: line)
     }
 }
@@ -82,8 +83,8 @@ public enum ClaudeLimitDetector {
             }
             // A zone that cannot be read even so: the Mac's zone is the best guess left.
             if reset == nil { reset = resetDate(in: line, now: now, timeZone: timeZone, unreadableZone: .useDefault) }
-            // Over, and still on the screen (an hour: clocks differ).
-            if let reset, reset < now.addingTimeInterval(-3600) { continue }
+            // Over, and still on the screen (an hour: clocks differ). The messages above it are older still.
+            if let reset, reset < now.addingTimeInterval(-3600) { return nil }
             return ClaudeLimitHit(kind: kind, resetsAt: reset, line: line)
         }
         return nil

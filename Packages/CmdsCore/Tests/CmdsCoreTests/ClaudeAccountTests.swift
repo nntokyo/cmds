@@ -965,24 +965,29 @@ extension ClaudeAccountTests {
 
     func testALimitEndsWhenClaudeAnswers() {
         let seen = ClaudeAccountLimit(kind: .usageLimit, resetsAt: Date(timeIntervalSince1970: 1_800_000_000), detectedAt: Date(timeIntervalSince1970: 1_799_990_000), message: "You've hit your weekly limit")
-        func report(_ seconds: Double, cost: Double, _ percent: Double = 6, session: String = "a") -> AgentUsage {
+        func report(_ seconds: Double, cost: Double, _ percent: Double = 6, session: String = "a", api: Int = 0) -> AgentUsage {
             var usage = AgentUsage(agent: .claude, limits: [.init(id: UsageLimit.fiveHour, usedPercent: 3), .init(id: UsageLimit.sevenDay, usedPercent: percent)])
             usage.sessionID = session
             usage.costUSD = cost
+            usage.apiDurationMs = api * 1000
             usage.updatedAt = seen.detectedAt.addingTimeInterval(seconds)
             return usage
         }
-        XCTAssertTrue(seen.isDisproved(by: report(70, cost: 2), after: report(61, cost: 1)), "Claude answered")
-        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 1), after: report(61, cost: 1)), "drawn again, or refused")
-        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 2), after: report(59, cost: 1)), "may be a request that was under way")
-        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 2, 100), after: report(61, cost: 1)))
-        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 2, session: "b"), after: report(61, cost: 1)), "another conversation")
-        var none = report(70, cost: 2)
+        let before = report(65, cost: 1)
+        XCTAssertTrue(seen.isDisproved(by: report(120, cost: 2, api: 110), after: before), "Claude answered")
+        XCTAssertTrue(seen.isDisproved(by: report(20, cost: 2, api: 15), after: report(-300, cost: 1)))
+        XCTAssertFalse(seen.isDisproved(by: report(120, cost: 2, api: 130), after: before), "the request was under way at the limit")
+        XCTAssertFalse(seen.isDisproved(by: report(120, cost: 1), after: before), "drawn again, or refused")
+        XCTAssertFalse(seen.isDisproved(by: report(120, cost: 2), after: before), "no time at the API")
+        XCTAssertFalse(seen.isDisproved(by: report(120, cost: 2, 100, api: 10), after: before))
+        XCTAssertFalse(seen.isDisproved(by: report(120, cost: 2, session: "b", api: 10), after: before), "another conversation")
+        XCTAssertFalse(seen.isDisproved(by: report(10_001, cost: 2, api: 10), after: before), "it was over: nothing to end")
+        var none = report(120, cost: 2, api: 10)
         none.limits = [.init(id: UsageLimit.spend, usedPercent: 5)]
-        XCTAssertFalse(seen.isDisproved(by: none, after: report(61, cost: 1)), "says nothing about the windows")
+        XCTAssertFalse(seen.isDisproved(by: none, after: before), "says nothing about the windows")
         var opus = seen
         opus.message = "You've hit your Opus limit"
-        XCTAssertFalse(opus.isDisproved(by: report(70, cost: 2), after: report(61, cost: 1)), "Sonnet may have answered")
+        XCTAssertFalse(opus.isDisproved(by: report(120, cost: 2, api: 10), after: before), "Sonnet may have answered")
     }
 
     func testWhoseMessagesAreOnTheScreen() {
@@ -1000,13 +1005,31 @@ extension ClaudeAccountTests {
         XCTAssertFalse(old(nil, a, worked: true))
     }
 
-    func testAForgottenMessageIsNewAgain() {
+    /// After a note that was wrong: the old message is no limit, however often it comes into sight; one more of it is.
+    func testAnEndedMessageIsNewOnlyWhenOneMoreComes() {
         var seen = SeenLimitLines()
-        let now = Date(), key = SeenLimitLines.Key(.screen, account: "a", line: "x"), other = SeenLimitLines.Key(.screen, account: "b", line: "x")
-        for key in [key, other] { seen.insert(key, until: now.addingTimeInterval(1000)) }
-        seen.forgetScreen(account: "a")
-        XCTAssertTrue(seen.isNew(key, at: now) { _ in false })
-        XCTAssertFalse(seen.isNew(other, at: now) { _ in false })
+        let start = Date(), key = SeenLimitLines.Key(.screen, account: "a", line: "x")
+        func isNew(_ seconds: Double, _ count: Int, worked: Bool) -> Bool {
+            let now = start.addingTimeInterval(seconds)
+            seen.look(at: now, counts: count == 0 ? [:] : ["x": count])
+            return seen.isNew(key, at: now) { _ in worked }
+        }
+        XCTAssertTrue(isNew(0, 1, worked: true))
+        seen.insert(key, until: start.addingTimeInterval(1000))
+        seen.endScreen(account: "a", lines: ["x", "y"], at: start)
+        XCTAssertTrue(seen.contains(.init(.screen, account: "a", line: "y")))
+        XCTAssertFalse(isNew(2, 1, worked: true), "still there")
+        XCTAssertFalse(isNew(4, 0, worked: false))
+        XCTAssertFalse(isNew(6, 1, worked: false), "back in sight")
+        XCTAssertTrue(isNew(8, 2, worked: true), "refused again")
+    }
+
+    func testAMessageThatIsOver() {
+        // Just over: a short note. Below a message that is over, an older one says nothing.
+        let hit = ClaudeLimitHit(kind: .usageLimit, resetsAt: now.addingTimeInterval(-600), line: "x")
+        XCTAssertEqual(hit.limit(now: now).resetsAt, now.addingTimeInterval(300))
+        XCTAssertTrue(hit.limit(now: now).estimated)
+        XCTAssertNil(detect("You've hit your limit · resets 3pm\nYou've hit your weekly limit · resets Oct 30 at 11pm"))
     }
 
     func testOnlyAWholeAccountLimitMovesEveryPane() {

@@ -378,7 +378,7 @@ extension AppController {
     }
 
     /// Claude answered under an account that was noted as limited: the note ends, for every pane on it.
-    func endDisprovedLimit(_ pane: Pane, usage: AgentUsage, after previous: AgentUsage) {
+    func endDisprovedLimit(_ pane: Pane, usage: AgentUsage, after previous: AgentUsage, now: Date = Date()) {
         guard let name = pane.claudeAccount,
               let limit = claudeAccounts.account(named: name)?.limit, limit.isDisproved(by: usage, after: previous) else { return }
         // Those with the same sign-in were marked with it.
@@ -386,11 +386,10 @@ extension AppController {
         for index in claudeAccounts.accounts.indices where names.contains(claudeAccounts.accounts[index].name) { claudeAccounts.accounts[index].limit = nil }
         saveClaudeAccounts()
         for other in workspaces.flatMap(\.orderedPanes) where other.claudeAccount.map(names.contains) == true {
-            // The message taken for this account's: not again, but a later one that reads the same is new.
-            if let terminal = other.terminal { other.carriedLimitLines.formUnion(ClaudeLimitDetector.hitLines(screen: terminal.visibleText())) }
-            names.forEach { other.seenLimitLines.forgetScreen(account: $0) }
+            let shown = other.terminal.map { ClaudeLimitDetector.hitLines(screen: $0.visibleText()) } ?? []
+            names.forEach { other.seenLimitLines.endScreen(account: $0, lines: shown, at: now) }
             // Nobody asked for this move, and its reason is gone.
-            if let change = other.accountSwitch, change.automatic, !change.byPerson, change.phase == .waitingForIdle { dismissAccountSwitch(other) }
+            if let change = other.accountSwitch, change.isOnlyForLimit { dismissAccountSwitch(other) }
         }
     }
 

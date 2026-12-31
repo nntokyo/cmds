@@ -935,7 +935,7 @@ Claude Code's limit messages (a file or diff that only contains the words does n
 A status-line window (5-hour, 7-day, spend) at 100 % counts too. Warnings (`Approaching usage limit`, `You've used 90%
 of …`) and limits of the conversation itself (`Context limit reached · /compact or /clear to continue`), which another
 account would not lift, do not. The account is marked limited until the reset time in the message (in its time zone, else the
-Mac's); without one, for 5 hours (usage limit) or 15 minutes (rate limit). Settings and `cmds accounts` show it;
+Mac's); without one, for 5 hours (usage limit) or 15 minutes (rate limit). The note ends earlier when Claude answers under the account. Settings and `cmds accounts` show it;
 **Clear Limit** / `cmds accounts clear NAME` forgets it.
 
 Then, if you have accounts set up:
