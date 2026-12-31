@@ -147,6 +147,7 @@ class UpdateTest(unittest.TestCase):
         run = self.start(self.change)
         time.sleep(1)
         self.assertIsNone(run.poll())
+        self.assertEqual(self.before, self.read(), "the command ran before the installer was gone")
         installer.kill()
         installer.wait()
         error = run.communicate(timeout=10)[1]

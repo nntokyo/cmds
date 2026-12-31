@@ -90,7 +90,10 @@ def copies(domain):
 def installers(domain):
     """Sparkle's installers for this bundle identifier: `…/Autoupdate <bundle identifier> …`. One runs from the end of a download
     until the app has quit and is replaced."""
-    programs = [pid for pid, path in ps("-Ax", "-o", "pid=,comm=").items() if path.endswith("/Autoupdate")]
+    running = ps("-Ax", "-o", "pid=,comm=")
+    if not running:
+        sys.exit("ps names no process: whether an update waits is not known")
+    programs = [pid for pid, path in running.items() if path.endswith("/Autoupdate")]
     if not programs:
         return []
     return sorted(pid for pid, text in ps("-p", ",".join(map(str, programs)), "-o", "pid=,command=").items()
@@ -163,6 +166,8 @@ def main():
     left = finish(options.domain)
     if left is not None:
         print(f"put back from a test that was cut off: {', '.join(left) or 'nothing had changed'}", file=sys.stderr)
+    if command != ["true"] and installers(options.domain):
+        print(f"an installer of {options.domain} runs: waiting up to {options.installer_limit:g} s for its end", file=sys.stderr)
     end = time.time() + options.installer_limit
     while command != ["true"] and (waiting := installers(options.domain)):
         if time.time() > end:
