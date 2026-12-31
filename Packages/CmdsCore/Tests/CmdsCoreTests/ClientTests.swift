@@ -62,9 +62,14 @@ final class ClientSocketTests: XCTestCase {
 
     /// #1455: the largest upload fits into a request; more is refused with the limit, not by a closed connection.
     func testTheLargestUploadFits() throws {
-        let limit = JSONLineBuffer.maxRequestLength
-        let file = BrowserUpload.File(name: String(repeating: "n", count: 255), type: "image/png", data: Data(count: BrowserUpload.maxBytes))
-        let line = try JSONLineBuffer.encodeLine(RPCRequest(id: 1, method: "browser.upload", params: ["files": BrowserUpload.json([file])]))
+        let limit = JSONLineBuffer.requestLimit(remote: false)
+        XCTAssertLessThan(JSONLineBuffer.requestLimit(remote: true), limit)
+        // 0xFF is "/" in base64: twice as long if it were escaped.
+        let files = (0..<BrowserUpload.maxFiles).map { _ in
+            BrowserUpload.File(name: String(repeating: "n", count: 255), type: "image/png",
+                               data: Data(repeating: 0xFF, count: BrowserUpload.maxBytes / BrowserUpload.maxFiles))
+        }
+        let line = try JSONLineBuffer.encodeLine(RPCRequest(id: 1, method: "browser.upload", params: ["files": BrowserUpload.json(files)]))
         var buffer = JSONLineBuffer(maxLineLength: limit)
         XCTAssertEqual(try buffer.append(line).count, 1)
 

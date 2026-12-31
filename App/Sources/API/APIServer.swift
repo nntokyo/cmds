@@ -21,7 +21,7 @@ final class APIServer {
     init(controller: AppController, path: String? = nil, scope: RemoteScope? = nil) {
         self.controller = controller
         self.scope = scope
-        server = SocketServer(path: path ?? controller.socketPath)
+        server = SocketServer(path: path ?? controller.socketPath, maxRequestLength: JSONLineBuffer.requestLimit(remote: scope != nil))
         server.onRequest = { [weak self] request, connection in
             // A ping while the main thread hangs is answered here (busy), so a script or an agent can tell a hung cmds
             // from one that is not running (HangWatchdog).

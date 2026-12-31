@@ -15,6 +15,8 @@ final class SocketServer: @unchecked Sendable {
     static let maxConnections = 64
     static let listenBacklog: Int32 = 32
     let path: String
+    /// Longest request line (`JSONLineBuffer.requestLimit`).
+    private let maxRequestLength: Int
     var onRequest: (@Sendable (RPCRequest, SocketConnection) -> Void)?
     var onClose: (@Sendable (SocketConnection) -> Void)?
 
@@ -25,7 +27,8 @@ final class SocketServer: @unchecked Sendable {
     private var connections: [Int: SocketConnection] = [:]
     private var nextConnectionID = 1
 
-    init(path: String) {
+    init(path: String, maxRequestLength: Int) {
+        self.maxRequestLength = maxRequestLength
         self.path = path
     }
 
@@ -112,7 +115,7 @@ final class SocketServer: @unchecked Sendable {
             }
             let id = nextConnectionID
             nextConnectionID += 1
-            let connection = SocketConnection(id: id, fd: fd)
+            let connection = SocketConnection(id: id, fd: fd, maxRequestLength: maxRequestLength)
             connections[id] = connection
             lock.unlock()
 
@@ -147,6 +150,7 @@ final class SocketConnection: @unchecked Sendable {
 
     let id: Int
     private let fd: Int32
+    private let maxRequestLength: Int
     private let writeQueue: DispatchQueue
     private let lock = NSLock()
     private var isClosed = false
@@ -163,7 +167,8 @@ final class SocketConnection: @unchecked Sendable {
     /// whether a report comes from a pane's own agent (#865); a pid in the request's parameters proves nothing.
     let peerPID: pid_t?
 
-    init(id: Int, fd: Int32) {
+    init(id: Int, fd: Int32, maxRequestLength: Int) {
+        self.maxRequestLength = maxRequestLength
         self.id = id
         self.fd = fd
         var pid: pid_t = 0
@@ -250,7 +255,7 @@ final class SocketConnection: @unchecked Sendable {
 
     /// Reads request lines until EOF, error or an oversized line. Runs on the connection's thread.
     func readLoop(_ handle: (RPCRequest) -> Void) {
-        var buffer = JSONLineBuffer(maxLineLength: JSONLineBuffer.maxRequestLength)
+        var buffer = JSONLineBuffer(maxLineLength: maxRequestLength)
         var dropped = false
         reading: while true {
             let chunk: Data
@@ -265,7 +270,7 @@ final class SocketConnection: @unchecked Sendable {
             do {
                 lines = try buffer.append(chunk)
             } catch {
-                send(RPCResponse(id: 0, error: RPCError(code: Self.invalidRequestCode, message: "request too large (max \(JSONLineBuffer.maxRequestLength) bytes)")))
+                send(RPCResponse(id: 0, error: RPCError(code: Self.invalidRequestCode, message: "request too large (max \(maxRequestLength) bytes)")))
                 dropped = true
                 break reading
             }
