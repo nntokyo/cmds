@@ -137,8 +137,8 @@ final class MailSendTests: XCTestCase {
         private func say(_ text: String) { out.append(Data((text + "\r\n").utf8)) }
 
         private func answer(_ line: String) {
-            if let cut = post.with({ post.cut }), inData ? line == cut : line.contains(cut) {
-                if line == "." { post.with { post.mails.append(mail) } }
+            if let cut = post.with({ post.cut }), inData ? line == cut : cut != "." && line.contains(cut) {
+                if line == "." { post.with { post.mails.append(mail); if post.copies { post.sent.append(mail) } } }
                 isClosed = true
                 return
             }
