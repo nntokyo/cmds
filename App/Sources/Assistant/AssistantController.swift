@@ -234,14 +234,18 @@ final class AssistantController {
         } else if !settings.assistantEnabled, isOn, usesMicrophone {
             turnOff()
         }
-        // Another way of listening starts the microphone again; another microphone only its input (#270).
+        followListeningSettings()
+        refresh()
+    }
+
+    /// Another way of listening starts the microphone again; another microphone only its input (#270).
+    private func followListeningSettings() {
         if listener.isRunning, usesMicrophone, listener.mode != listening {
             listener.stop()
             startMicrophone()
         } else {
             microphoneChoiceChanged()
         }
-        refresh()
     }
 
     /// The microphone to listen to (#270): Settings › Assistant › Microphone among the connected ones (nil: the
@@ -341,17 +345,21 @@ final class AssistantController {
     }
 
     func startMicrophone() {
-        guard usesMicrophone, !listener.isRunning else { return }
+        guard usesMicrophone, !listener.isRunning, !listener.isStarting else { return }
         updateVocabulary()
         listener.mode = listening
         listener.device = chosenMicrophone
         audioDevices.watch()
         let locale = language.locale
+        let stops = listener.stopNumber
         Task { [weak self] in
+            guard let self, listener.stopNumber == stops else { return }
             do {
-                try await self?.listener.start(locale: locale)
+                try await listener.start(locale: locale)
+                // Changed while it was starting (that can take seconds): nothing followed it then.
+                followListeningSettings()
             } catch {
-                self?.microphoneStopped(error)
+                microphoneStopped(error)
             }
         }
     }
@@ -359,7 +367,7 @@ final class AssistantController {
     /// Someone started speaking: the on-device model is loaded meanwhile (#248), at most every
     /// `AssistantTuning.prewarmInterval`, so an answer by it does not wait for that after the utterance.
     private func speechBegan() {
-        guard isOn, machine.phase != .paused, AssistantBrain.modelAvailable else { return }
+        guard isOn, machine.phase != .paused else { return }
         let now = Date()
         if let prewarmedAt, now.timeIntervalSince(prewarmedAt) < AssistantTuning.prewarmInterval { return }
         prewarmedAt = now
@@ -378,7 +386,7 @@ final class AssistantController {
             problem = String(localized: "cmds may not use speech recognition. Allow it in System Settings › Privacy & Security › Speech Recognition.", comment: "assistant problem")
         case AssistantListener.Failure.languageUnsupported:
             problem = String(localized: "Speech recognition on this Mac does not support the app's language.", comment: "assistant problem")
-        case AssistantListener.Failure.microphoneUnsteady:
+        case AssistantListener.Failure.microphoneUnsteady, is AssistantMicrophone.NoInput:
             problem = String(localized: "The microphone keeps stopping or changing, so cmds no longer starts it by itself. Check the microphone, then resume.", comment: "assistant problem (#1232)")
         default:
             problem = String(localized: "The microphone stopped: \(error.localizedDescription)", comment: "assistant problem")

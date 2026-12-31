@@ -6,7 +6,7 @@ import os
 
 private let listenerLog = Logger(subsystem: "tokyo.n-n.cmds", category: "assistant")
 
-/// The microphone, transcribed on the Mac (#243): `AVAudioEngine` feeds `SpeechAnalyzer` with a `SpeechTranscriber`
+/// The microphone (`AssistantMicrophone`), transcribed on the Mac (#243): it feeds `SpeechAnalyzer` with a `SpeechTranscriber`
 /// for the app's language. Only finished utterances leave this class (`onUtterance`), as text; the caller drops those
 /// not addressed to the assistant right away. Audio is never written anywhere, and partial results are dropped.
 ///
@@ -46,9 +46,11 @@ final class AssistantListener {
     /// The microphone's Core Audio UID; nil: the system's input. Takes effect at the next start or `restartInput()`.
     var device: String?
 
-    private var engine: AVAudioEngine?
-    private var configurationChanges: NSObjectProtocol?
-    /// The engine's restarts (`restartInput`), limited.
+    /// The one that runs, or is being started. Another one here, or none: a start that still waits gives up.
+    private var microphone: AssistantMicrophone?
+    /// It stopped for a change of its devices before `start` was done: `start` then starts it again.
+    private var changedWhileStarting = false
+    /// The microphone's restarts (`restartInput`), limited.
     private var restarts = AssistantListening.Restarts()
     private var analyzer: SpeechAnalyzer?
     /// The analyzer's input and its format.
@@ -60,6 +62,12 @@ final class AssistantListener {
     private(set) var isRunning = false
     /// Cleared by `stop()`: a start still waiting (a privacy prompt, the language download) then gives up.
     private var wanted = false
+    /// The number of the last start: one still waiting when it was stopped and started again gives up too.
+    private var startNumber = 0
+    /// How often it was stopped: a start that was only asked for before the last stop is not made.
+    private(set) var stopNumber = 0
+    /// Under way: `mode` and `device` are what it uses.
+    var isStarting: Bool { wanted && !isRunning }
     /// Where the current utterance ends (#248, #270: relative to the room's noise).
     private var endpoint = AssistantEndpoint()
     /// When the level was last shown.
@@ -177,84 +185,77 @@ final class AssistantListener {
     func start(locale: Locale) async throws {
         guard !isRunning, !wanted else { return }
         wanted = true
+        startNumber += 1
+        let number = startNumber
         restarts = .init()
-        try await Self.authorize()
-        guard wanted, try await startAnalyzer(locale: locale) else { return }
-        try startEngine()
+        do {
+            try await Self.authorize()
+            guard isWanted(number), try await startAnalyzer(locale: locale, number: number) else { return }
+            changedWhileStarting = false
+            guard try await startMicrophone() else { return }
+        } catch {
+            // The start after it goes on.
+            guard number == startNumber else { return }
+            throw error
+        }
         isRunning = true
+        if changedWhileStarting { restartInput() }
     }
+
+    private func isWanted(_ number: Int) -> Bool { wanted && number == startNumber }
 
     /// The microphone changed (another device chosen or connected, the system's input changed, the engine's
     /// configuration changed): its engine starts again with `device`, into the same recognition.
     func restartInput() {
-        guard isRunning, engine != nil else { return }
+        guard isRunning, microphone != nil else { return }
         guard restarts.allow(at: Date()) else {
             listenerLog.error("assistant microphone keeps changing: not restarted")
             return stopped(Failure.microphoneUnsteady)
         }
-        stopEngine()
-        do {
-            try startEngine()
-        } catch {
-            listenerLog.error("assistant microphone restart failed: \(String(describing: error), privacy: .public)")
-            stopped(error)
-        }
-    }
-
-    /// A new engine on `device` (with voice processing for `mode`), its tap feeding a new pump into the analyzer.
-    private func startEngine() throws {
-        guard let input else { return }
-        let engine = AVAudioEngine()
-        let node = engine.inputNode
-        if let device { AssistantAudioDevices.select(uid: device, on: node) }
-        if mode.reducesNoise { Self.reduceNoise(on: node) }
-        let format = node.outputFormat(forBus: 0)
-        if self.pump == nil { readGateSetting() }
-        let pump = startPump(from: format, into: input, fed: pump?.fedSeconds ?? 0, open: flowing)
-        Self.installTap(on: node, format: format, pump: pump)
-        engine.prepare()
-        self.engine = engine
-        observeConfigurationChanges(of: engine)
-        do {
-            try engine.start()
-        } catch {
-            stopEngine()
-            throw error
-        }
-        listenerLog.notice("assistant microphone: \(self.mode.rawValue, privacy: .public), \(self.device == nil ? "system input" : "chosen device", privacy: .public), \(format.channelCount, privacy: .public) ch at \(Int(format.sampleRate), privacy: .public) Hz")
-    }
-
-    /// The system's voice processing on the input (noise suppression, echo cancellation), before the engine starts.
-    private static func reduceNoise(on node: AVAudioInputNode) {
-        do {
-            try node.setVoiceProcessingEnabled(true)
-            // Other apps' sound (music, a call) stays as loud as it was.
-            node.voiceProcessingOtherAudioDuckingConfiguration =
-                AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
-        } catch {
-            listenerLog.error("assistant voice processing not on: \(String(describing: error), privacy: .public)")
-        }
-    }
-
-    /// The engine stops when its devices change (the system's input, a headset connected or gone): it starts again.
-    private func observeConfigurationChanges(of engine: AVAudioEngine) {
-        configurationChanges = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
-                                                                      queue: .main) { _ in
-            MainActor.assumeIsolated {
-                // Only when it did stop (a change it made itself while starting is no reason).
-                guard let listener = AssistantListener.current, listener.engine?.isRunning == false else { return }
-                listener.restartInput()
+        // At once: more changes of the same one are not counted again.
+        stopMicrophone()
+        Task {
+            do {
+                _ = try await startMicrophone()
+            } catch {
+                listenerLog.error("assistant microphone restart failed: \(String(describing: error), privacy: .public)")
+                stopped(error)
             }
         }
     }
 
-    private func stopEngine() {
-        if let configurationChanges { NotificationCenter.default.removeObserver(configurationChanges) }
-        configurationChanges = nil
-        guard let engine else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        self.engine = nil
+    /// The microphone on `device` (with voice processing for `mode`), its tap feeding a new pump into the analyzer. It
+    /// is set up and started off the main thread. False: it was stopped, or started again, meanwhile.
+    private func startMicrophone() async throws -> Bool {
+        guard input != nil else { return false }
+        stopMicrophone()
+        let microphone = AssistantMicrophone()
+        self.microphone = microphone
+        let device = device, mode = mode
+        do {
+            let format = try await microphone.prepare(device: device, reducesNoise: mode.reducesNoise)
+            guard self.microphone === microphone, let input else { return false }
+            if self.pump == nil { readGateSetting() }
+            let pump = startPump(from: format, into: input, fed: pump?.fedSeconds ?? 0, open: flowing)
+            try await microphone.run(format: format, tap: { pump.push($0) }, stoppedByChange: { [weak microphone] in
+                Task { @MainActor in
+                    guard let microphone, let listener = AssistantListener.current, listener.microphone === microphone else { return }
+                    if listener.isRunning { listener.restartInput() } else { listener.changedWhileStarting = true }
+                }
+            })
+            guard self.microphone === microphone else { return false }
+            listenerLog.notice("assistant microphone: \(mode.rawValue, privacy: .public), \(device == nil ? "system input" : "chosen device", privacy: .public), \(format.channelCount, privacy: .public) ch at \(Int(format.sampleRate), privacy: .public) Hz")
+            return true
+        } catch {
+            guard self.microphone === microphone else { return false }
+            stopMicrophone()
+            throw error
+        }
+    }
+
+    private func stopMicrophone() {
+        microphone?.stop()
+        microphone = nil
     }
 
     // MARK: Push to talk
@@ -352,7 +353,8 @@ final class AssistantListener {
             debugRecord?.done = true
         }
         let file = try AVAudioFile(forReading: url)
-        guard try await startAnalyzer(locale: locale), let input else { return }
+        startNumber += 1
+        guard try await startAnalyzer(locale: locale, number: startNumber), let input else { return }
         let format = file.processingFormat
         self.gate.reset()
         let pump = startPump(from: format, into: input, fed: 0, open: flowing)
@@ -389,7 +391,7 @@ final class AssistantListener {
 
     /// The analyzer with its transcriber, started (its input in `input`); false when the listener was stopped
     /// meanwhile.
-    private func startAnalyzer(locale: Locale) async throws -> Bool {
+    private func startAnalyzer(locale: Locale, number: Int) async throws -> Bool {
         guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw Failure.languageUnsupported }
         // The confidence of each word (#270): a name heard in a loud room must be clear.
         let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults],
@@ -401,7 +403,7 @@ final class AssistantListener {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw Failure.noAudioFormat
         }
-        guard wanted else { return false }
+        guard isWanted(number) else { return false }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         do {
             try await analyzer.setContext(Self.context(vocabulary))
@@ -410,13 +412,12 @@ final class AssistantListener {
         }
         let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
         try await analyzer.start(inputSequence: stream)
-        self.analyzer = analyzer
-        guard wanted else {
+        guard isWanted(number) else {
             continuation.finish()
             await analyzer.cancelAndFinishNow()
-            self.analyzer = nil
             return false
         }
+        self.analyzer = analyzer
         endpoint = AssistantEndpoint()
         input = (format, continuation)
 
@@ -495,6 +496,7 @@ final class AssistantListener {
     /// times a second.
     /// In push to talk only while the key is held (the room's level is followed all the time).
     private func heard(level: Float) {
+        guard isRunning else { return }
         let now = Date()
         let began = endpoint.hear(level: level, at: now)
         #if DEBUG
@@ -533,20 +535,15 @@ final class AssistantListener {
     /// The listener the audio thread reports levels to.
     private static weak var current: AssistantListener?
 
-    /// The tap block runs on the audio thread: made outside the main actor, so it is not isolated to it (a block
-    /// formed in a main-actor method would trap when called there).
-    private nonisolated static func installTap(on input: AVAudioInputNode, format: AVAudioFormat, pump: AudioPump) {
-        input.installTap(onBus: 0, bufferSize: AssistantTuning.tapBufferSize, format: format) { buffer, _ in pump.push(buffer) }
-    }
-
     func stop() {
         wanted = false
+        stopNumber += 1
         isHeld = false
         held = nil
         gate.reset()
         guard isRunning || analyzer != nil else { return }
         isRunning = false
-        stopEngine()
+        stopMicrophone()
         input?.continuation.finish()
         input = nil
         pump = nil
