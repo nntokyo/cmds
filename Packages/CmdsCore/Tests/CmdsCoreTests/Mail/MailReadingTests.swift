@@ -166,7 +166,7 @@ final class MailReadingTests: XCTestCase {
         XCTAssertEqual(MailText.string(circled, charset: nil), "①")
         let sjis = Data([0x93, 0xFA, 0x96, 0x7B, 0x0A, 0x41, 0xFF, 0x0A, 0x93, 0xFA])
         XCTAssertEqual(MailText.string(sjis, charset: "shift_jis"), "日本\nA\u{FFFD}\n日")
-        XCTAssertEqual(MailText.string(Data([0x41, 0x81, 0x93]), charset: "windows-1252").first, "A")
+        XCTAssertEqual(MailText.string(Data([0x41, 0x81, 0x0A, 0x93]), charset: "windows-1252"), "A\u{81}\n\u{201C}")
         XCTAssertEqual(MailText.string(Data([0xE9, 0x46]), charset: "gb2312"), String(data: Data([0xE9, 0x46]), encoding: .init(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))))
     }
 

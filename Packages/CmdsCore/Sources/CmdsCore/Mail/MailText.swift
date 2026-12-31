@@ -18,7 +18,9 @@ public enum MailText {
             return read(data) { String(data: $0, encoding: dosJapanese) ?? decode($0, iana: "shift_jis") }
         case "iso-8859-1", "latin1", "windows-1252", "cp1252":
             // As browsers and mail programs do: the quotes and dashes of Windows are in mails that say Latin 1.
-            return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1) ?? ""
+            return data.split(separator: 0x0A, omittingEmptySubsequences: false).map {
+                String(data: Data($0), encoding: .windowsCP1252) ?? String(data: Data($0), encoding: .isoLatin1) ?? ""
+            }.joined(separator: "\n")
         case "gb2312", "gbk", "x-gbk", "cp936":
             // Mails that say GB 2312 use the characters that came later.
             return read(data) { decode($0, iana: "gb18030") }

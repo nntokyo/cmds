@@ -139,6 +139,8 @@ public struct MailFetched: Equatable, Sendable {
     public var received: Date?
     /// By section in capitals: `` (all of it), `HEADER`, `TEXT`, `1.2`.
     public var sections: [String: Data] = [:]
+    /// It answers a question for sections, also when the server has nothing for them.
+    var hasSections = false
 
     init(_ items: [IMAPValue]) {
         var index = 0
@@ -153,7 +155,9 @@ public struct MailFetched: Equatable, Sendable {
             case "INTERNALDATE": received = value.text.flatMap(Self.date)
             default:
                 // `BODY[HEADER]<0>`: from the first byte on, when only a part was asked for.
-                guard name.hasPrefix("BODY["), let end = name.lastIndex(of: "]"), let data = value.data else { continue }
+                guard name.hasPrefix("BODY["), let end = name.lastIndex(of: "]") else { continue }
+                hasSections = true
+                guard let data = value.data else { continue }
                 sections[String(name[name.index(name.startIndex, offsetBy: 5)..<end])] = data
             }
         }

@@ -30,7 +30,7 @@ public actor IMAPClient {
     var maxBytes = 100 * 1024 * 1024
     var maxAnswers = 1_000_000
     var maxSeconds = 30.0 * 60
-    func limit(bytes: Int, answers: Int) { maxBytes = bytes; maxAnswers = answers }
+    func limit(bytes: Int = .max, answers: Int = .max, seconds: Double = 60) { maxBytes = bytes; maxAnswers = answers; maxSeconds = seconds }
     private var bytes = 0
     private var answers = 0
     private var began = Date()
@@ -38,6 +38,7 @@ public actor IMAPClient {
     private var current: Folder?
     /// The server tells of a change once, in the middle of whatever it is asked: kept until `waitForChange` has told it.
     private var hasChanged = false
+    private var isFetching = false
     /// Others that want the connection while it waits for changes.
     private var others = 0
     private var isWaiting = false
@@ -150,10 +151,12 @@ public actor IMAPClient {
     private func fetch(_ uids: [UInt32], in folder: Folder, _ what: String) async throws -> [MailFetched] {
         try await inside(folder) { me in
             var out: [MailFetched] = []
+            me.isFetching = true
+            defer { me.isFetching = false }
             for set in Self.sets(uids) {
                 for case .message(_, let mail) in try await me.run([.text("UID FETCH \(set) \(what)")]) {
                     // A flag that changes meanwhile comes as a FETCH too, without the rest.
-                    if mail.uid != nil, !mail.sections.isEmpty { out.append(mail) } else { me.hasChanged = true }
+                    if mail.uid != nil, mail.hasSections { out.append(mail) } else { me.hasChanged = true }
                 }
             }
             return out
@@ -201,6 +204,7 @@ public actor IMAPClient {
     /// Waits until something changes in the folder, `seconds` at most (a server may end a wait of 30 minutes), or until the
     /// connection is wanted for something else. False: nothing did. A change that was told since the last wait ends it at once.
     /// Throws `refused` when the server will not wait: then it has to be asked from time to time.
+    /// One waits at a time: two would end each other's wait without a pause.
     public func waitForChange(in folder: Folder, seconds: Double = 25 * 60) async throws -> Bool {
         try await inside(folder) { me in
             defer { me.hasChanged = false }
@@ -214,7 +218,6 @@ public actor IMAPClient {
             while !me.hasChanged, me.others == 0, end.timeIntervalSinceNow > 0 {
                 do {
                     switch try await me.next(within: end.timeIntervalSinceNow) {
-                    case .message: me.hasChanged = true
                     case .status(tag, _, _, let text):
                         // Ended by the server, or by `makeRoom`.
                         if me.hasChanged || !me.isWaiting { return me.hasChanged }
@@ -227,7 +230,7 @@ public actor IMAPClient {
                 me.isWaiting = false
                 try await me.transport.send(Data("DONE\r\n".utf8))
             }
-            for case .message in try await me.answers(to: tag) { me.hasChanged = true }
+            _ = try await me.answers(to: tag)
             return me.hasChanged
         }
     }
@@ -236,7 +239,8 @@ public actor IMAPClient {
     private func makeRoom() async {
         guard isWaiting else { return }
         isWaiting = false
-        try? await transport.send(Data("DONE\r\n".utf8))
+        // Not cancelled with the task that asks: that would end the connection.
+        await Task { [transport] in try? await transport.send(Data("DONE\r\n".utf8)) }.value
     }
 
     // MARK: Commands
@@ -346,7 +350,8 @@ public actor IMAPClient {
             read = 0
         }
         answers += 1
-        guard bytes <= maxBytes, answers <= maxAnswers, -began.timeIntervalSinceNow < maxSeconds else { throw MailProblem.protocolError }
+        guard bytes <= maxBytes, answers <= maxAnswers else { throw MailProblem.protocolError }
+        guard -began.timeIntervalSinceNow < maxSeconds else { throw MailProblem.timedOut }
         defer { read += 1 }
         switch arrived[read] {
         case .exists(let count):
@@ -356,6 +361,8 @@ public actor IMAPClient {
         case .expunge:
             hasChanged = true
             current?.count -= 1
+        // Flags that another program changed. What was asked for looks the same: `fetch` tells them apart.
+        case .message where !isFetching: hasChanged = true
         case .status(nil, .bye, _, let text): farewell = text
         default: break
         }
@@ -363,10 +370,13 @@ public actor IMAPClient {
     }
 
     private func exclusively<Value: Sendable>(_ work: @Sendable (isolated IMAPClient) async throws -> Value) async throws -> Value {
+        // A task that is cancelled before its turn has sent nothing: the connection stays good for the others.
+        try Task.checkCancellation()
         others += 1
         await makeRoom()
         await gate.enter()
         others -= 1
+        if Task.isCancelled { await gate.leave(); throw CancellationError() }
         guard !isUseless else { await gate.leave(); throw MailProblem.lost }
         do {
             let value = try await work(self)
@@ -381,7 +391,7 @@ public actor IMAPClient {
             }
             await gate.leave()
             // Why the server hung up, when it said so.
-            if error as? MailProblem == .lost, let farewell, !farewell.isEmpty { throw MailProblem.refused(farewell) }
+            if error as? MailProblem == .lost, let farewell, !farewell.isEmpty { throw MailProblem.hungUp(farewell) }
             throw error
         }
     }

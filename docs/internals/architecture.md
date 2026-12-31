@@ -841,6 +841,7 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   time-out or an answer that breaks the protocol. One command may bring 100 MB and take 30 minutes at most. Work on messages names the
   `Folder` that `open` gave; when another one is open meanwhile, nothing is sent. The server tells of a change once, in the middle of
   whatever it is asked, so it is kept until `waitForChange` tells it; a wait ends at once when someone else wants the connection.
+  A task cancelled before its turn leaves the connection as it is; one cancelled in the middle of a command ends it.
   Without `MOVE` it copies and then deletes only the same UIDs (`UIDPLUS`); without both it refuses, because a plain `EXPUNGE`
   deletes what other programs marked.
 - **`SMTPClient`** sends to all recipients or to none. The end mark goes out by itself: a connection lost before it is `lost`, one

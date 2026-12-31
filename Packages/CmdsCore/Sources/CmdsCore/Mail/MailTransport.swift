@@ -16,6 +16,8 @@ public enum MailProblem: Error, Equatable, Sendable {
     case certificate(String)
     case lost
     case timedOut
+    /// The server ended the connection and said why.
+    case hungUp(String)
     /// The name or password was refused: not tried again by itself.
     case signInRefused(String)
     /// The server offers no sign-in cmds may use, or lacks what a command needs.

@@ -17,6 +17,8 @@ private final class ScriptedServer: MailTransport, @unchecked Sendable {
 
     func send(_ data: Data) async throws {
         try lock.withLock {
+            // As the real connection does.
+            if Task.isCancelled { closed = true; throw MailProblem.lost }
             _sent.append(data)
             let text = String(decoding: data, as: UTF8.self)
             guard let step = steps.first else { throw isLostAtTheEnd ? MailProblem.lost : Unexpected(got: text, wanted: "nothing more") }
@@ -27,6 +29,8 @@ private final class ScriptedServer: MailTransport, @unchecked Sendable {
     }
 
     var isLostAtTheEnd = false
+
+    func say(_ text: String) { lock.withLock { out.append(Data(text.utf8)) } }
 
     /// Waits for what comes, as a real connection does.
     var isPatient = false
@@ -177,6 +181,45 @@ final class MailClientTests: XCTestCase {
         XCTAssertFalse(changed)
     }
 
+    func testATaskCancelledBeforeItsTurnLeavesTheConnection() async throws {
+        let server = ScriptedServer(greeting: ready, signedIn + [("C2 CAPABILITY\r\n", "C2 OK\r\n"), opening, ("C4 IDLE\r\n", "+ idling\r\n"), ("DONE\r\n", ""), ("C5 UID SEARCH ALL", "* SEARCH 1\r\nC5 OK\r\n")])
+        server.isPatient = true
+        let client = IMAPClient(server)
+        try await client.signIn(user: "u", password: "p")
+        let folder = try await client.open(inbox)
+        async let wait = client.waitForChange(in: folder)
+        while !server.sent.contains("IDLE") { try await Task.sleep(nanoseconds: 1_000_000) }
+        let unwanted = Task { try await client.mail(1, in: folder) }
+        while !server.sent.contains("DONE") { try await Task.sleep(nanoseconds: 1_000_000) }
+        unwanted.cancel()
+        async let found = client.search(in: folder)
+        server.say("C4 OK\r\n")
+        let answers = try await (wait, found)
+        XCTAssertEqual(answers.1, [1])
+        do { _ = try await unwanted.value; XCTFail("was cancelled") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertFalse(server.closed)
+    }
+
+    func testWhatCountsAsAChange() async throws {
+        let (client, _, folder) = try await opened([
+            ("C4 UID FETCH 4", "* 1 FETCH (UID 4 BODY[HEADER] NIL)\r\nC4 OK\r\n"), ("C5 IDLE\r\n", "+ idling\r\n"), ("DONE\r\n", "C5 OK\r\n"),
+            ("C6 UID SEARCH", "* 1 FETCH (FLAGS (\\Seen))\r\n* SEARCH 4\r\nC6 OK\r\n"),
+        ])
+        _ = try await client.overview([4], in: folder)
+        let own = try await client.waitForChange(in: folder, seconds: 0.01)
+        XCTAssertFalse(own, "the answer to its own question, even with nothing in it")
+        _ = try await client.search(in: folder)
+        let flags = try await client.waitForChange(in: folder)
+        XCTAssertTrue(flags)
+    }
+
+    func testACommandHasATimeLimit() async throws {
+        let (client, _, folder) = try await opened([("C4 UID SEARCH", "* OK still at it\r\n")])
+        await client.limit(seconds: 0)
+        let problem = await problem { _ = try await client.search(in: folder) }
+        XCTAssertEqual(problem, .timedOut)
+    }
+
     /// `6:*` has the last message in it even when that is 5.
     func testOnlyNewerOnesAreNew() async throws {
         let (client, server, folder) = try await opened([("C4 UID SEARCH UID 6:*\r\n", "* SEARCH 5\r\nC4 OK\r\n")])
@@ -235,7 +278,7 @@ final class MailClientTests: XCTestCase {
     func testTheReasonWhyTheServerHangsUp() async throws {
         let (client, _, folder) = try await opened([("C4 UID SEARCH", "* BYE Too many connections\r\n")])
         let problem = await problem { _ = try await client.search(in: folder) }
-        XCTAssertEqual(problem, .refused("Too many connections"))
+        XCTAssertEqual(problem, .hungUp("Too many connections"))
         let after = await self.problem { _ = try await client.folders() }
         XCTAssertEqual(after, .lost)
     }
