@@ -27,8 +27,10 @@ final class AssistantMicrophone: @unchecked Sendable {
     func prepare(device: String?, reducesNoise: Bool) async throws -> AVAudioFormat {
         try await onQueue { [self] in
             let deadline = ContinuousClock.now + .seconds(2)
+            var looks = 0
             while true {
                 guard !isStopped.withLock({ $0 }) else { throw CancellationError() }
+                looks += 1
                 let engine = AVAudioEngine()
                 let node = engine.inputNode
                 if let device { AssistantAudioDevices.select(uid: device, on: node) }
@@ -38,7 +40,8 @@ final class AssistantMicrophone: @unchecked Sendable {
                     return node.outputFormat(forBus: 0)
                 }
                 Self.retire(engine)
-                guard ContinuousClock.now < deadline else { throw NoInput() }
+                // Three looks at least: voice processing alone can take longer than the 2 s.
+                guard looks < 3 || ContinuousClock.now < deadline else { throw NoInput() }
                 Thread.sleep(forTimeInterval: 0.1)
             }
         }
@@ -50,7 +53,7 @@ final class AssistantMicrophone: @unchecked Sendable {
     func run(format: AVAudioFormat, tap: @escaping @Sendable (AVAudioPCMBuffer) -> Void,
              stoppedByChange: @escaping @Sendable () -> Void) async throws {
         try await onQueue { [self] in
-            guard let engine = self.engine else { throw CancellationError() }
+            guard !isStopped.withLock({ $0 }), let engine = self.engine else { throw CancellationError() }
             // A tap in a format the input no longer has ends the app.
             guard Self.isReady(engine.inputNode), engine.inputNode.outputFormat(forBus: 0) == format else { return stoppedByChange() }
             let heard = self.heard
@@ -69,8 +72,8 @@ final class AssistantMicrophone: @unchecked Sendable {
                 }
             }
             try engine.start()
-            // The first sound comes within 0.2 s, or never.
-            Self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+            // Built-in and virtual inputs gave the first sound within 0.2 s, or never. Bluetooth was not measured.
+            Self.queue.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self, !self.isStopped.withLock({ $0 }), !heard.withLock({ $0 }) else { return }
                 microphoneLog.error("assistant microphone runs but gives nothing")
                 stoppedByChange()
