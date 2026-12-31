@@ -7,15 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.181.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.181.0</link>
-      <sparkle:version>231</sparkle:version>
-      <sparkle:shortVersionString>0.181.0</sparkle:shortVersionString>
+      <title>cmds 0.181.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.181.1</link>
+      <sparkle:version>232</sparkle:version>
+      <sparkle:shortVersionString>0.181.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 30 Dec 2026 18:40:14 GMT</pubDate>
+      <pubDate>Thu, 31 Dec 2026 02:49:24 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.180.2 からの変更</h2>
+<h2>0.181.0 からの変更</h2>
+<h3>修正</h3>
+<ul>
+<li>スキルを多くオンにしていると、一覧の終わりのスキルがエージェントに伝わらない問題を直しました（#1434）。cmds がエージェントに渡す案内が、Claude Code が既定で読む 4,096 文字を超えていたためです。案内を約 4 割短くしました。新しく始めたエージェントから反映されます。</li>
+</ul>
+<h2>0.181.0 で入った変更（0.180.2 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>追加</h3>
 <ul>
 <li><code>cmds run -- コマンド</code>：ビルドやテストなど、出力の多いコマンドを実行します（#1434）。出力はすべてファイルに残し、画面には結果と、失敗した行、最後の数行だけを出すので、エージェントのトークンを節約できます。</li>
@@ -244,7 +249,12 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.180.2</h2>
+<h2>Changes since 0.181.0</h2>
+<h3>Fixed</h3>
+<ul>
+<li>With many skills on, agents did not see the last ones of the list (#1434): the instructions cmds gives them had grown past the 4,096 characters Claude Code reads by default. They are about 40% shorter now. Agents started after the update get the new list.</li>
+</ul>
+<h2>Changes that came with 0.181.0 (if you update from 0.180.2 or earlier, read these too)</h2>
 <h3>Added</h3>
 <ul>
 <li><code>cmds run -- COMMAND</code> (#1434) runs a build, test or other command that prints a lot. It keeps the whole output in a file and prints only the result, the failing lines and the last lines, which saves an agent's tokens.</li>
@@ -474,10 +484,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.181.0/cmds-0.181.0.dmg" length="30443301" type="application/octet-stream" sparkle:edSignature="nOohfTOpC5E3ecva9bS671cikGAidvBlRvgkbadiHTUrimsQ1cD+ekEpZ0cTsFtvsvFEyRnz0JqN/3s9Kbl5BQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.181.1/cmds-0.181.1.dmg" length="30448444" type="application/octet-stream" sparkle:edSignature="3/uA7Pa19LjaZY03L44AaaPhaj9q9x91Fs4uHZ29hrbHSYBFC7k14lij9j13VVuYg8c9B2mf/p3XyAipt/onDQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: jOgqnnIaE7kd3TDMB4TZioiz414QYWiw1lmEyREdufBBPgY7E3mLTHn0nDMBMEgWubJy49HXT5LK4KGuvDbbAg==
-length: 74019
+edSignature: 89DVAF40zBHugXrJ7Lqauu9iUEXsZkFvAw1uBqC98GMBVizjsBFyPR+xFxTd5GRmHf4GuinxsTb290PHoZWFDA==
+length: 74933
 -->
