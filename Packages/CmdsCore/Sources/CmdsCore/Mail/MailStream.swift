@@ -27,6 +27,9 @@ struct MailStream {
     var maxAnswer = 60 * 1024 * 1024
     let hasLiterals: Bool
 
+    /// Nothing is left of an answer that has begun.
+    var isEmpty: Bool { buffer.isEmpty && pieces.isEmpty }
+
     private var buffer = Data()
     /// How far `buffer` was searched for a line end.
     private var searched = 0
