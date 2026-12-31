@@ -42,6 +42,15 @@ public actor SMTPClient {
         try? await transport.send(Data("QUIT\r\n".utf8))
     }
 
+    /// Signs in and leaves again.
+    public func checkSignIn(user: String, password: String, greets: Bool) async throws {
+        defer { transport.close() }
+        if greets { try Self.expect(try await reply(), 220) }
+        try await hello()
+        try await signIn(user, password)
+        try? await transport.send(Data("QUIT\r\n".utf8))
+    }
+
     /// Lines that begin with a dot get another one; then the end mark.
     static func stuffed(_ mail: Data) -> Data {
         var out = Data(capacity: mail.count + 100)

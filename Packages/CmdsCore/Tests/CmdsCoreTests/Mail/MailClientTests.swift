@@ -196,6 +196,43 @@ final class MailClientTests: XCTestCase {
         XCTAssertEqual(problem, .perhapsSent)
     }
 
+    // MARK: Accounts
+
+    private let account = MailAccount(name: "Me", address: "me@example.com", user: "u", incoming: .init(host: "in.example.com", port: 993),
+                                      outgoing: .init(host: "out.example.com", port: 587, startsTLS: true))
+
+    private func check(incoming: [(String, String)], outgoing: [(String, String)] = []) async -> MailAccountCheck.Failure? {
+        let ready = ready
+        do {
+            _ = try await MailAccountCheck.run(account, password: "p") { server in
+                guard server.host != "gone" else { throw MailProblem.cannotConnect(server.host) }
+                return server.port == 993 ? ScriptedServer(greeting: ready, incoming) : ScriptedServer(greeting: "", outgoing)
+            }
+        } catch { return error as? MailAccountCheck.Failure ?? .init(step: .folders, problem: .cannotConnect("\(error)")) }
+        return nil
+    }
+
+    func testAnAccountIsTried() async {
+        let good = signedIn + [("C2 CAPABILITY\r\n", "C2 OK\r\n"), ("C3 LIST", "* LIST () NIL INBOX\r\nC3 OK\r\n"), ("C4 LOGOUT", "* BYE\r\nC4 OK\r\n")]
+        let hello = ("EHLO", "250-x\r\n250 AUTH PLAIN\r\n")
+        let works = await check(incoming: good, outgoing: [hello, ("AUTH PLAIN", "235 ok\r\n"), ("QUIT", "")])
+        XCTAssertNil(works)
+        let refused = await check(incoming: [signedIn[0], ("AHUAcA==\r\n", "C1 NO wrong\r\n"), ("C2 LOGOUT", "C2 OK\r\n")])
+        XCTAssertEqual(refused, .init(step: .incomingSignIn, problem: .signInRefused("wrong")))
+        let sending = await check(incoming: good, outgoing: [hello, ("AUTH PLAIN", "535 no\r\n")])
+        XCTAssertEqual(sending, .init(step: .outgoingSignIn, problem: .signInRefused("no")))
+    }
+
+    func testMistakesInAnAccount() {
+        XCTAssertEqual(account.mistakes, [])
+        var wrong = account
+        wrong.address = "me"
+        wrong.user = "a\0b"
+        wrong.incoming.host = "imap.example.com/x"
+        wrong.outgoing.port = 0
+        XCTAssertEqual(wrong.mistakes, [.address, .user, .incomingServer, .outgoingServer])
+    }
+
     func testAMailCannotEndItself() {
         for text in ["a\n.\nMAIL FROM:<x>", "a\r.\rMAIL", "a\r\n.\r\nMAIL", ".", "a\r"] {
             let sent = String(decoding: SMTPClient.stuffed(Data(text.utf8)), as: UTF8.self)
