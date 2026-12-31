@@ -157,6 +157,9 @@ final class Pane {
     /// After a switch: limit lines that are not the new account's: the previous account's, and every one the resumed
     /// session shows again from its transcript (also older limits of the conversation). Ignored while on screen.
     var carriedLimitLines: Set<String> = []
+    /// The last status-line report of the pane's own Claude Code, and who it came from. Another's (one begun in the background) says
+    /// nothing about the messages on this screen (#1434).
+    var ownClaudeReport: (speaker: ClaudeAccountLimit.Speaker, usage: AgentUsage)?
     /// When a switch finished, until Claude Code works on a prompt under the new account (a hook, the spinner or an API
     /// call after it): every limit line on screen is carried (the resumed session replays its transcript, which can
     /// hold the previous account's limit messages). Nil otherwise.

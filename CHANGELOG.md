@@ -12,6 +12,9 @@ Codename Tani. Mac only; no iPhone/iPad release.
 
 ### Fixed
 
+- Claude accounts: an account was shown as limited, and its panes' queues waited, although it worked (#1434). A reset time with a
+  year ("resets Jan 4, 2027 at 5am") was not read; and the limit message of a conversation opened again under another account was taken
+  for that account's.
 - Voice assistant: cmds no longer stands still for one to three seconds when someone starts to speak, nor when the microphone starts.
   The on-device model and the microphone are now made ready in the background (#1155).
 - Voice assistant: changing the noise reduction, the microphone or the way of listening could crash cmds or leave the assistant deaf until
