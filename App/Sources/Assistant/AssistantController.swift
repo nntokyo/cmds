@@ -384,7 +384,7 @@ final class AssistantController {
             problem = String(localized: "cmds may not use speech recognition. Allow it in System Settings › Privacy & Security › Speech Recognition.", comment: "assistant problem")
         case AssistantListener.Failure.languageUnsupported:
             problem = String(localized: "Speech recognition on this Mac does not support the app's language.", comment: "assistant problem")
-        case AssistantListener.Failure.microphoneUnsteady:
+        case AssistantListener.Failure.microphoneUnsteady, is AssistantMicrophone.NoInput:
             problem = String(localized: "The microphone keeps stopping or changing, so cmds no longer starts it by itself. Check the microphone, then resume.", comment: "assistant problem (#1232)")
         default:
             problem = String(localized: "The microphone stopped: \(error.localizedDescription)", comment: "assistant problem")
