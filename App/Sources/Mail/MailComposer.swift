@@ -52,11 +52,13 @@ final class MailComposer: ObservableObject {
     /// One after the other: an older text must not come last.
     private func save() {
         soon?.cancel()
-        let (draft, before) = (draft, saving)
-        saving = Task { [weak self] in
+        let before = saving
+        // Read once it is its turn: a file that was being attached is in it. It holds the composer until the text is on the disk.
+        saving = Task {
             await before?.value
+            let draft = draft
             do { try await Task.detached { try Self.drafts.save(draft) }.value } catch {
-                self?.problem = String(localized: "The draft could not be saved on this Mac.", comment: "mail composer (#1445)")
+                problem = String(localized: "The draft could not be saved on this Mac.", comment: "mail composer (#1445)")
             }
         }
     }
@@ -91,8 +93,19 @@ final class MailComposer: ObservableObject {
 
     func remove(_ file: MailDraft.File) {
         guard phase == .writing else { return }
-        draft.files.removeAll { $0.id == file.id }
-        save()
+        soon?.cancel()
+        let before = saving
+        saving = Task {
+            await before?.value
+            let draft = draft
+            do {
+                self.draft.files = try await Task.detached {
+                    var draft = draft
+                    try Self.drafts.remove(file, from: &draft)
+                    return draft.files
+                }.value
+            } catch { problem = String(localized: "The draft could not be saved on this Mac.", comment: "mail composer (#1445)") }
+        }
     }
 
     func chooseFiles(in window: NSWindow?) {
@@ -158,7 +171,9 @@ final class MailComposer: ObservableObject {
                 String(localized: "Not sent.", comment: "mail composer (#1445)") + " " + MailProblem.text(of: error)
             }
         }
-        if let saved = await Task.detached(operation: { Self.drafts.draft(id) }).value { draft = saved }
+        // Gone: its account was removed meanwhile.
+        guard let saved = await Task.detached(operation: { Self.drafts.draft(id) }).value else { return end() }
+        draft = saved
         phase = .writing
     }
 
@@ -219,6 +234,9 @@ final class MailComposer: ObservableObject {
         }
         onEnd?()
     }
+
+    /// All that was to be written is on the disk.
+    func settled() async { await saving?.value }
 
     /// It was a draft before it was opened here.
     var isKept = false

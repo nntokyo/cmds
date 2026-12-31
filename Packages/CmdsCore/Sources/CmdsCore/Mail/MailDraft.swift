@@ -205,6 +205,19 @@ public struct MailDrafts: Sendable {
         try PrivateFile.write(JSONEncoder().encode(draft), to: place(draft.id).appendingPathComponent("draft.json"))
     }
 
+    /// A new state of one that is there. Its account may be removed while it is sent: then it must not come back.
+    func update(_ draft: MailDraft) throws {
+        guard FileManager.default.fileExists(atPath: place(draft.id).path) else { throw Problem.gone }
+        try PrivateFile.write(JSONEncoder().encode(draft), to: place(draft.id).appendingPathComponent("draft.json"))
+    }
+
+    /// With its copy. Saves the draft.
+    public func remove(_ file: MailDraft.File, from draft: inout MailDraft) throws {
+        draft.files.removeAll { $0.id == file.id }
+        try save(draft)
+        try FileManager.default.removeItem(at: place(draft.id).appendingPathComponent(file.id.uuidString))
+    }
+
     /// Copied: the file may change or go before the mail is sent. Saves the draft.
     public func add(_ data: Data, name: String, type: String, to draft: inout MailDraft) throws {
         guard draft.files.reduce(data.count, { $0 + $1.size }) <= Self.maxFileBytes else { throw Problem.tooLarge }

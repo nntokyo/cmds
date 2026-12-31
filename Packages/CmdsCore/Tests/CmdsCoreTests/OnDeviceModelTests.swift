@@ -50,6 +50,9 @@ final class OnDeviceModelTests: XCTestCase {
             XCTAssertNotNil(OnDeviceModel.refusal(path: path, folders: folders), path)
         }
         // A worktree below a hidden folder is the agent's own folder.
+        for folder in ["mail-cache", "mail-drafts"] {
+            XCTAssertNotNil(OnDeviceModel.refusal(path: "/u/Library/Application Support/cmds/\(folder)/a/1.eml", folders: ["/u"]), folder)
+        }
         XCTAssertNil(OnDeviceModel.refusal(path: "/u/p/.claude/worktrees/x/a.md", folders: ["/u/p/.claude/worktrees/x"]))
     }
 

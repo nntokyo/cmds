@@ -14711,6 +14711,16 @@
         }
       }
     },
+    "Forward Mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "転送"
+          }
+        }
+      }
+    },
     "Moved to “%@”.": {
       "localizations": {
         "ja": {

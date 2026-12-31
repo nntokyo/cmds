@@ -310,7 +310,7 @@ private struct MailReader: View {
                             .accessibilityLabel(String(localized: "Reply", comment: "mail composer (#1445)")).disabled(opened.part == nil)
                         Menu {
                             Button(String(localized: "Reply to All", comment: "mail composer (#1445)")) { model.answer(.all) }
-                            Button(String(localized: "Forward", comment: "mail composer (#1445)")) { model.answer(.forward) }
+                            Button(String(localized: "Forward Mail", comment: "mail composer (#1445)")) { model.answer(.forward) }
                         } label: { Image(systemName: "arrowshape.turn.up.left.2") }
                             .menuStyle(.borderlessButton).fixedSize().disabled(opened.part == nil)
                             .accessibilityLabel(String(localized: "Reply to All", comment: "mail composer (#1445)"))

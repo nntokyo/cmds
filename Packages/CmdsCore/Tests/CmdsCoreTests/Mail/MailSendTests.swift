@@ -302,6 +302,32 @@ final class MailSendTests: XCTestCase {
         XCTAssertTrue(debug.hasPrefix("#if DEBUG\n") && debug.hasSuffix("#endif\n"))
     }
 
+    /// Its account is removed while the server is asked: nothing of it comes back to the disk.
+    func testADraftThatWentWhileItWasSent() async throws {
+        for cut in [nil, ".", "RCPT"] as [String?] {
+            let (post, drafts) = (Post(), MailDrafts(support: support))
+            post.cut = cut
+            let sender = MailSender(drafts, connect: { server in
+                try? drafts.removeAll(of: self.account.id)
+                return Line(post, server.host == "out")
+            }, sleep: { _ in })
+            _ = try? await sender.send(draft(drafts).id, from: account, password: "p")
+            XCTAssertEqual(drafts.all(), [], cut ?? "sent")
+            XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: support.appendingPathComponent("mail-drafts").path), [])
+        }
+    }
+
+    func testAFileTakenOutGoes() throws {
+        let drafts = MailDrafts(support: support)
+        var draft = MailDraft(account: account.id)
+        try drafts.add(Data("a".utf8), name: "a.txt", type: "text/plain", to: &draft)
+        try drafts.add(Data("b".utf8), name: "b.txt", type: "text/plain", to: &draft)
+        try drafts.remove(draft.files[0], from: &draft)
+        XCTAssertEqual(draft.files.map(\.name), ["b.txt"])
+        XCTAssertEqual(drafts.draft(draft.id), draft)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: support.appendingPathComponent("mail-drafts/\(draft.id.uuidString)").path).count, 2, "the draft and one file")
+    }
+
     func testRefusedAndNotCopied() async throws {
         let post = Post()
         post.refuse = "RCPT TO:<secret"

@@ -45,7 +45,7 @@ public actor MailSender {
         let bytes = try Self.bytes(message, draft)
         draft.state = .sending
         // Not written, not sent: a crash would leave no trace of it.
-        try drafts.save(draft)
+        try drafts.update(draft)
         let (connect, sending) = (connect, message)
         do {
             // Not cancelled with the one who asks: half of a talk leaves open whether it was sent.
@@ -56,12 +56,12 @@ public actor MailSender {
         } catch {
             // One that was perhaps sent before stays so, also when this try did not reach the server.
             draft.state = error as? MailProblem == .perhapsSent ? .perhapsSent : before
-            try drafts.save(draft)
+            try? drafts.update(draft)
             if error as? MailProblem == .perhapsSent { return .perhapsSent }
             throw error
         }
         draft.state = .sent
-        try? drafts.save(draft)
+        try? drafts.update(draft)
         return .sent(isCopied: await copy(draft, bytes, account, password))
     }
 

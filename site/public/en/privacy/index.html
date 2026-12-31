@@ -84,7 +84,7 @@
   <p>Only where iOS asks for it, for example because of the law where you live, the iPhone/iPad app (0.171.0 and later) asks you to share your age range (such as under 13, 13–15, 16–17, or 18 and over) through Apple's age range sharing. It does not receive your date of birth. The range is not stored, and it is not sent to us, to your paired Mac or to any other third party. Only the time you last shared it, and whether you chose not to, are stored on the device. Nothing in the app changes with your answer.</p>
 
   <h3 id="mail">Mail pane (Mac)</h3>
-  <p>When you use a mail pane, cmds connects directly, with encryption, to the two mail servers you entered (incoming and outgoing). We receive neither your mail nor your password.</p>
+  <p>When you use a mail pane, cmds connects directly, with encryption, to the two mail servers you entered (incoming and outgoing). We receive neither your mail nor your password. Loading pictures, or opening a link in a mail (it opens in a browser pane), also connects to that site.</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">What is sent</th><th scope="col">Where to</th><th scope="col">When</th></tr></thead>
     <tbody>
@@ -98,13 +98,14 @@
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">What is kept on the Mac</th><th scope="col">Where</th><th scope="col">When it is deleted</th></tr></thead>
     <tbody>
-      <tr><td>Lists of mails, and mails you opened</td><td>The folder above</td><td>Those not used for the longest time go when the size limit is reached; all of them when you remove the account</td></tr>
-      <tr><td>Drafts and copies of their attachments (including mails that may have been sent)</td><td>The folder above</td><td>When the mail is sent and its copy kept, when you delete the draft, or when you remove the account</td></tr>
-      <tr><td>Mail address, display name, user name, server names, signature</td><td>The folder above</td><td>When you remove the account</td></tr>
+      <tr><td>Lists of mails (sender, recipients, subject, date and similar), and mails you opened</td><td>The folder above</td><td>A list is renewed each time the folder is read. A mail you opened is deleted when you move it to another folder in cmds; above 500 MB for an account, those opened longest ago go first (the copy of a mail deleted in another app does not go at once). All of them are deleted when you remove the account</td></tr>
+      <tr><td>A temporary copy of an attachment shown with Quick Look</td><td>The folder above</td><td>When you close Quick Look or the pane; if cmds ended before that, at its next start</td></tr>
+      <tr><td>Drafts and copies of their attachments (including mails that may have been sent)</td><td>The folder above</td><td>When the mail is sent and its copy is in the Sent folder (for an account without a Sent folder, when it is sent), when Look in the Sent Folder finds it there, when you delete the draft (also with Done after the copy could not be made), or when you remove the account</td></tr>
+      <tr><td>Mail address, display name, user name, server names, ports and connection settings, signature</td><td>The folder above</td><td>When you remove the account</td></tr>
       <tr><td>Password</td><td>The Mac keychain</td><td>When you remove the account</td></tr>
     </tbody>
   </table></div>
-  <p>AI coding agents cannot read or send mail with the functions of cmds. Mail is not part of the sync with iPhone and iPad, of exported workspaces, or of feedback. Other programs that run as you, agents included, can still read the files in the folder above.</p>
+  <p>cmds has no function for AI coding agents to read or send the mail of a mail pane. Senders, recipients, subjects, text and attachments of mail are not part of the sync with iPhone and iPad, of exported workspaces, or of feedback. Agents and a paired iPhone or iPad can see that there is a mail pane, the name of its folder and how many mails came. Other programs that run as you, agents included, can also read the files in the folder above.</p>
 
   <h2>3. AI coding agent information</h2>
   <p>On your Mac, the app reads what Claude Code passes to its hooks and status line (event name, notification text, model, context, cost, account limits and similar) and, from Codex's session files, the session id, directory, usage and model, and shows them on screen. Notifications use the first line of Claude's or Codex's last reply, and what Codex asks permission for (its description or the command). For subagents it reads only their type and description, the latest tool name with a short target (for a command, its beginning) and the token count. From Google Antigravity's CLI (agy) it reads only the model, context, cost, plan, quota and conversation id from what agy passes to its status line, never the e-mail address or paths.</p>

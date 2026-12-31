@@ -263,7 +263,10 @@ final class MailModel: ObservableObject {
     }
 
     private func halt() async {
+        let composer = composer
         composer?.close()
+        // Before its account may be removed: a late save would bring the draft back.
+        await composer?.settled()
         await finishMoves()
         opening?.cancel()
         searching?.cancel()
