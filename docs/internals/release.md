@@ -211,9 +211,9 @@ Info.plist keys are in `project.yml`).
   at once with `-- true`: it puts them back (after 6 hours it only shows the file with the old values). The command must not end before every copy it opened
   has quit and its update is installed. A copy with a test feed that is left behind, for example because the test was stopped, is asked
   to quit, and the keys are put back again after it is gone: a copy writes them also when it quits. Exit 76: it did not quit; quit
-  it, then run the wrapper with `-- true`. One test may update several copies, one
-  after the other. Sparkle
-  finds a waiting installer by the bundle identifier: quit the copy soon after the download, and not around the time
+  it, then run the wrapper with `-- true`. Exit 77: an update waits to be installed, such as that of the cmds in use until it quits. A
+  copy would then download nothing, so the test does not start. One test may update several copies, one after the other.
+  Sparkle finds a waiting installer by the bundle identifier: quit the copy soon after the download, and not around the time
   the cmds in use makes its daily check. A feed edited after signing must be refused (no download).
 
 ### Phased rollout
@@ -248,7 +248,8 @@ the one before it: with frequent releases a fix would otherwise never reach the 
    finds the new version and installs it when it quits. Start it again: its workspaces must come back. First
    put the copy into the first group: `defaults write tokyo.n-n.cmds SUUpdateGroupIdentifier -int 0`. In any other group it
    finds nothing until its turn, and that is not a fault. Run it through `scripts/release/update-test.py`, which puts the
-   defaults back.
+   defaults back. Exit 77: the cmds in use waits to install an update. Do not quit it for this: note the check as not done
+   and go on with 2 and 3.
 2. New GitHub issues, and comments on open ones, about starting, updating, lost data or freezing.
 3. The download count of the DMG (`gh api repos/nntokyo/cmds/releases/tags/vX.Y.Z --jq '.assets[] | [.name, .download_count]'`).
    In the first hours few Macs are due. CI and your test copy add a few downloads themselves. If
