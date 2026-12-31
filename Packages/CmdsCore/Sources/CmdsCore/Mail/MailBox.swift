@@ -1,0 +1,275 @@
+import Foundation
+
+/// An account's folder as a mail pane shows it (#1444): keeps one connection, follows what changes, and works without one from what is
+/// kept on the Mac. It never sends mail.
+///
+/// Repeats: after a lost connection it tries again after 5 s, then twice as long each time, 15 minutes at most; back at 5 s once the
+/// folder was read. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
+public actor MailBox {
+    public enum State: Equatable, Sendable {
+        case stopped
+        case connecting
+        case ready
+        /// Tried again by itself.
+        case offline(MailProblem)
+        /// Not tried again by itself.
+        case needsPerson(MailProblem)
+        /// None is saved for the account.
+        case needsPassword
+    }
+
+    public struct Snapshot: Equatable, Sendable {
+        public var state: State = .stopped
+        public var folders: [MailFolder] = []
+        public var folder: MailFolder?
+        /// Newest last, as in the folder.
+        public var entries: [MailEntry] = []
+        /// Older mails are at the server.
+        public var hasOlder = false
+        public var isReadOnly = false
+        /// Mails that came since the folder was first read, not read yet.
+        public var arrived: [MailEntry] = []
+    }
+
+    /// Read at first, and with each `showOlder`.
+    static let page = 200
+    static let firstWait: Double = 5
+    static let longestWait: Double = 15 * 60
+    /// A server that does not tell by itself is asked this often.
+    static let askEvery: Double = 5 * 60
+
+    private let account: MailAccount
+    private let cache: MailCache
+    private let password: @Sendable () async throws -> String?
+    private let connect: MailAccountCheck.Connect
+    private let sleep: @Sendable (Double) async throws -> Void
+    private let changed: @Sendable (Snapshot) -> Void
+
+    private var now = Snapshot() { didSet { if now != oldValue { changed(now) } } }
+    private var worker: Task<Void, Never>?
+    private var client: IMAPClient?
+    private var open: IMAPClient.Folder?
+    /// How many of the newest mails are wanted.
+    private var wanted = MailBox.page
+    private var pause: Task<Void, Never>?
+
+    public init(_ account: MailAccount, cache: MailCache, password: @escaping @Sendable () async throws -> String?,
+                connect: @escaping MailAccountCheck.Connect = MailAccountCheck.connect,
+                sleep: @escaping @Sendable (Double) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
+                changed: @escaping @Sendable (Snapshot) -> Void) {
+        self.account = account
+        self.cache = cache
+        self.password = password
+        self.connect = connect
+        self.sleep = sleep
+        self.changed = changed
+    }
+
+    public var snapshot: Snapshot { now }
+
+    // MARK: Start and stop
+
+    /// Shows `folder` (nil: the inbox), first from what is kept, and follows it.
+    public func start(_ folder: MailFolder? = nil) async {
+        await stop()
+        if let folder { show(kept: folder) }
+        now.state = .connecting
+        worker = Task { [weak self] in await self?.work() }
+    }
+
+    public func stop() async {
+        guard let worker else { return }
+        self.worker = nil
+        worker.cancel()
+        pause?.cancel()
+        await client?.signOut()
+        await worker.value
+        now.state = .stopped
+    }
+
+    /// Another folder.
+    public func show(_ folder: MailFolder) async {
+        guard folder != now.folder else { return }
+        show(kept: folder)
+        await wake()
+    }
+
+    public func showOlder() async {
+        guard now.hasOlder else { return }
+        wanted = now.entries.count + Self.page
+        await wake()
+    }
+
+    /// Looks now, for a person who does not want to wait.
+    public func refresh() async { await wake() }
+
+    private func show(kept folder: MailFolder) {
+        let kept = cache.list(of: folder)
+        wanted = max(Self.page, min(kept?.entries.count ?? 0, 5000))
+        var next = now
+        next.folder = folder
+        next.entries = kept?.entries ?? []
+        next.hasOlder = kept.map { !$0.isComplete } ?? false
+        next.arrived = []
+        now = next
+        open = nil
+    }
+
+    /// Ends a pause, or a wait for the server: the next round reads.
+    private func wake() async {
+        pause?.cancel()
+        await client?.makeRoom()
+    }
+
+    // MARK: The worker
+
+    private func work() async {
+        var wait = Self.firstWait
+        while !Task.isCancelled {
+            do {
+                now.state = .connecting
+                guard let password = try await password() else { now.state = .needsPassword; return }
+                let client = IMAPClient(try await connect(account.incoming))
+                self.client = client
+                defer { self.client = nil; open = nil }
+                do {
+                    try await client.signIn(user: account.user, password: password)
+                    try await follow(client) { wait = Self.firstWait }
+                } catch {
+                    await client.signOut()
+                    throw error
+                }
+            } catch {
+                if Task.isCancelled { return }
+                let problem = error as? MailProblem ?? .protocolError
+                switch problem {
+                case .signInRefused, .certificate: now.state = .needsPerson(problem); return
+                default: now.state = .offline(problem)
+                }
+                await rest(wait)
+                wait = min(wait * 2, Self.longestWait)
+            }
+        }
+    }
+
+    /// Ends early by `wake`.
+    private func rest(_ seconds: Double) async {
+        let sleep = sleep
+        let pause = Task { _ = try? await sleep(seconds) }
+        self.pause = pause
+        await withTaskCancellationHandler { await pause.value } onCancel: { pause.cancel() }
+        if self.pause == pause { self.pause = nil }
+    }
+
+    private func follow(_ client: IMAPClient, wasRead: () -> Void) async throws {
+        now.folders = try await client.folders().filter(\.holdsMessages)
+        if now.folder == nil { show(kept: now.folders.first { $0.use == .inbox } ?? MailFolder(raw: "INBOX", delimiter: nil, flags: [])) }
+        while !Task.isCancelled {
+            guard let folder = now.folder else { return }
+            try await read(folder, client)
+            wasRead()
+            now.state = .ready
+            guard now.folder == folder, let open else { continue }
+            if await client.canWait {
+                do { _ = try await client.waitForChange(in: open) } catch MailProblem.refused { await rest(Self.askEvery) } catch MailProblem.folderNotOpen {}
+            } else {
+                await rest(Self.askEvery)
+            }
+        }
+    }
+
+    /// What is new, what is gone, and the flags of the rest.
+    private func read(_ folder: MailFolder, _ client: IMAPClient) async throws {
+        let open: IMAPClient.Folder
+        if let known = self.open { open = known } else { open = try await client.open(folder) }
+        let uids = try await client.search(in: open)
+        let shown = Array(uids.suffix(wanted))
+        // Another folder was asked for meanwhile.
+        guard now.folder == folder else { return }
+        var kept: [UInt32: MailEntry] = [:]
+        let list = cache.list(of: folder)
+        let isKnown = open.uidValidity != nil && list?.uidValidity == open.uidValidity
+        if isKnown { for entry in now.entries { kept[entry.uid] = entry } }
+        let known = shown.filter { kept[$0] != nil }
+        for (uid, flags) in try await client.flags(of: known, in: open) { kept[uid]?.take(flags) }
+        var new: [MailEntry] = []
+        // Newest first, so that a slow line shows them first; in parts, so that a large folder does not come as one answer.
+        let missing = Array(shown.filter { kept[$0] == nil }.reversed())
+        for start in stride(from: 0, to: missing.count, by: 100) {
+            let part = Array(missing[start..<min(start + 100, missing.count)])
+            for entry in try await client.overview(part, in: open).compactMap(MailEntry.init) {
+                kept[entry.uid] = entry
+                new.append(entry)
+            }
+            guard now.folder == folder else { return }
+            if missing.count > 100 { now.entries = kept.values.sorted { $0.uid < $1.uid } }
+        }
+        self.open = open
+        var next = now
+        next.entries = shown.compactMap { kept[$0] }
+        next.hasOlder = uids.count > shown.count
+        next.isReadOnly = open.isReadOnly
+        // Not at the first look at a folder: those were there before.
+        if isKnown { next.arrived += new.filter { $0.isUnread && $0.uid > (list?.entries.last?.uid ?? 0) } }
+        let unread = Set(next.entries.filter(\.isUnread).map(\.uid))
+        next.arrived.removeAll { !unread.contains($0.uid) }
+        now = next
+        try? cache.keep(.init(uidValidity: open.uidValidity, entries: next.entries, isComplete: !next.hasOlder), of: folder)
+    }
+
+    // MARK: What a person does
+
+    private func connected() throws -> (IMAPClient, IMAPClient.Folder, MailFolder) {
+        guard let client, let open, let folder = now.folder else { throw MailProblem.lost }
+        return (client, open, folder)
+    }
+
+    /// The whole mail, kept or from the server; nil: it is gone.
+    public func mail(_ uid: UInt32) async throws -> Data? {
+        guard let folder = now.folder else { return nil }
+        if let kept = cache.mail(uid, of: folder) { return kept }
+        let (client, open, _) = try connected()
+        guard let data = try await client.mail(uid, in: open) else { return nil }
+        try? cache.keep(data, uid, of: folder)
+        return data
+    }
+
+    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32]) async throws {
+        let (client, open, folder) = try connected()
+        try await client.setFlag(flag, on, of: uids, in: open)
+        guard now.folder == folder else { return }
+        var next = now
+        for index in next.entries.indices where uids.contains(next.entries[index].uid) {
+            switch flag {
+            case "\\Seen": next.entries[index].isUnread = !on
+            case "\\Flagged": next.entries[index].isFlagged = on
+            case "\\Answered": next.entries[index].isAnswered = on
+            default: break
+            }
+        }
+        if flag == "\\Seen", on { next.arrived.removeAll { uids.contains($0.uid) } }
+        now = next
+    }
+
+    public func move(_ uids: [UInt32], to target: MailFolder) async throws {
+        let (client, open, folder) = try connected()
+        guard target.raw != folder.raw else { return }
+        try await client.move(uids, in: open, to: target)
+        cache.forget(uids, of: folder)
+        guard now.folder == folder else { return }
+        var next = now
+        next.entries.removeAll { uids.contains($0.uid) }
+        next.arrived.removeAll { uids.contains($0.uid) }
+        now = next
+    }
+
+    /// At the server; newest first, `page` of them at most.
+    public func search(_ query: MailSearch) async throws -> [MailEntry] {
+        let (client, open, _) = try connected()
+        let uids = try await client.search(query, in: open).suffix(Self.page)
+        let kept = Dictionary(uniqueKeysWithValues: now.entries.map { ($0.uid, $0) })
+        let missing = try await client.overview(uids.filter { kept[$0] == nil }, in: open).compactMap(MailEntry.init)
+        let found = Dictionary(missing.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
+        return uids.reversed().compactMap { kept[$0] ?? found[$0] }
+    }
+}

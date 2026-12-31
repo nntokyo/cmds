@@ -1,0 +1,230 @@
+import XCTest
+@testable import CmdsCore
+
+/// A mail server in memory: enough of IMAP for one account.
+private final class SmallServer: MailTransport, @unchecked Sendable {
+    /// What stays when a connection ends.
+    final class Store: @unchecked Sendable {
+        let lock = NSLock()
+        var folders: [String: [(uid: UInt32, flags: Set<String>)]] = ["INBOX": [], "Trash": []]
+        var password = "p"
+        var idles = true
+        var commands: [String] = []
+        weak var last: SmallServer?
+        var isDown = false
+
+        func add(_ uid: UInt32, to folder: String = "INBOX", _ flags: Set<String> = []) {
+            lock.withLock { folders[folder, default: []].append((uid, flags)) }
+            last?.tell("* \(lock.withLock { folders[folder]!.count }) EXISTS\r\n")
+        }
+        func count(_ word: String) -> Int { lock.withLock { commands.filter { $0.contains(word) }.count } }
+    }
+
+    private let store: Store
+    private let lock = NSLock()
+    private var out = Data("* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] hi\r\n".utf8)
+    private var folder = "INBOX", idle: String?, signIn: String?, isClosed = false
+
+    init(_ store: Store) { self.store = store; store.last = self }
+
+    /// Only while it waits, as servers do between commands.
+    func tell(_ line: String) { lock.withLock { if idle != nil { out.append(Data(line.utf8)) } } }
+    func close() { lock.withLock { isClosed = true } }
+
+    func receive(within seconds: Double) async throws -> Data {
+        let end = Date().addingTimeInterval(seconds)
+        while true {
+            if let data = try lock.withLock({ () throws -> Data? in
+                if isClosed || Task.isCancelled { throw MailProblem.lost }
+                if out.isEmpty { return nil }
+                defer { out = Data() }
+                return out
+            }) { return data }
+            if end.timeIntervalSinceNow <= 0 { throw MailProblem.timedOut }
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+    }
+
+    func send(_ data: Data) async throws {
+        try lock.withLock {
+            if isClosed || Task.isCancelled { throw MailProblem.lost }
+            for line in String(decoding: data, as: UTF8.self).components(separatedBy: "\r\n") where !line.isEmpty { answer(line) }
+        }
+    }
+
+    private func say(_ text: String) { out.append(Data((text + "\r\n").utf8)) }
+
+    private func answer(_ line: String) {
+        if let tag = signIn {
+            signIn = nil
+            say(Data(base64Encoded: line) == Data("\0u\0\(store.password)".utf8) ? "\(tag) OK" : "\(tag) NO wrong")
+            return
+        }
+        if line == "DONE" { say("\(idle ?? "?") OK"); idle = nil; return }
+        let words = line.components(separatedBy: " "), tag = words[0], rest = words.dropFirst().joined(separator: " ")
+        store.lock.withLock { store.commands.append(rest) }
+        func mails() -> [(uid: UInt32, flags: Set<String>)] { store.lock.withLock { store.folders[folder]! } }
+        func uids(_ set: String) -> [UInt32] {
+            set.components(separatedBy: ",").flatMap { part -> [UInt32] in
+                let ends = part.components(separatedBy: ":").compactMap(UInt32.init)
+                return ends.count == 2 ? Array(ends.min()!...ends.max()!) : ends
+            }
+        }
+        if rest.hasPrefix("AUTHENTICATE") { signIn = tag; return say("+ ") }
+        if rest.hasPrefix("CAPABILITY") { say("* CAPABILITY IMAP4rev1 MOVE\(store.idles ? " IDLE" : "")") }
+        if rest.hasPrefix("LIST") { say("* LIST () \"/\" INBOX"); say("* LIST (\\Trash) \"/\" Trash") }
+        if rest.hasPrefix("SELECT") {
+            folder = rest.contains("Trash") ? "Trash" : "INBOX"
+            say("* \(mails().count) EXISTS"); say("* OK [UIDVALIDITY 7]")
+        }
+        if rest.hasPrefix("UID SEARCH") { say("* SEARCH " + mails().map { "\($0.uid)" }.joined(separator: " ")) }
+        if rest.hasPrefix("UID FETCH") {
+            let wanted = Set(uids(words[3]))
+            for (index, mail) in mails().enumerated() where wanted.contains(mail.uid) {
+                let header = "From: a@a.example\r\nSubject: mail \(mail.uid)\r\n\r\n"
+                let part = rest.contains("HEADER") ? " BODY[HEADER] {\(header.utf8.count)}\r\n\(header)" : rest.contains("BODY.PEEK[]") ? " BODY[]<0> {4}\r\nmail" : ""
+                say("* \(index + 1) FETCH (UID \(mail.uid) FLAGS (\(mail.flags.joined(separator: " ")))\(part))")
+            }
+        }
+        if rest.hasPrefix("UID MOVE") {
+            let gone = Set(uids(words[3]))
+            store.lock.withLock { store.folders[folder]!.removeAll { gone.contains($0.uid) } }
+        }
+        if rest == "IDLE" { idle = tag; return say("+ ") }
+        say("\(tag) OK")
+    }
+}
+
+final class MailBoxTests: XCTestCase {
+    private let account = MailAccount(name: "A", address: "u@a.example", user: "u", incoming: .init(host: "h", port: 993), outgoing: .init(host: "h", port: 465))
+    private var support: URL!
+
+    override func setUpWithError() throws {
+        support = FileManager.default.temporaryDirectory.appendingPathComponent("mailbox-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: support) }
+
+    /// The waits asked for; each ends at once, but those of five minutes.
+    private final class Waits: @unchecked Sendable {
+        let lock = NSLock()
+        var all: [Double] = []
+        func wait(_ seconds: Double) async throws {
+            lock.withLock { all.append(seconds) }
+            if seconds == MailBox.askEvery || lock.withLock({ all.count }) > 12 { try await Task.sleep(nanoseconds: 60_000_000_000) }
+        }
+    }
+
+    private func box(_ store: SmallServer.Store, password: String? = "p", waits: Waits = Waits()) -> MailBox {
+        MailBox(account, cache: MailCache(support: support, account: account.id), password: { password },
+                connect: { _ in
+                    if store.lock.withLock({ store.isDown }) { throw MailProblem.cannotConnect("down") }
+                    return SmallServer(store)
+                }, sleep: { try await waits.wait($0) }, changed: { _ in })
+    }
+
+    private func until(_ box: MailBox, _ what: String, _ test: (MailBox.Snapshot) -> Bool) async throws -> MailBox.Snapshot {
+        for _ in 0..<5000 {
+            let now = await box.snapshot
+            if test(now) { return now }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+        let now = await box.snapshot
+        XCTFail("\(what): \(now)")
+        return now
+    }
+
+    func testReadsFollowsAndMoves() async throws {
+        let store = SmallServer.Store()
+        for uid in 1...3 as ClosedRange<UInt32> { store.add(uid, uid == 1 ? ["\\Seen"] : []) }
+        let box = box(store)
+        await box.start()
+        var now = try await until(box, "read") { $0.state == .ready }
+        XCTAssertEqual(now.entries.map(\.subject), ["mail 1", "mail 2", "mail 3"])
+        XCTAssertEqual(now.arrived, [], "they were there before")
+        XCTAssertEqual(now.folders.map(\.name), ["INBOX", "Trash"])
+
+        // The server tells of a new one.
+        _ = try await until(box, "waits") { _ in store.count("IDLE") > 0 }
+        store.add(4)
+        now = try await until(box, "new mail") { $0.entries.count == 4 }
+        XCTAssertEqual(now.arrived.map(\.uid), [4])
+
+        try await box.setFlag("\\Seen", true, of: [4])
+        try await box.move([2], to: now.folders[1])
+        now = await box.snapshot
+        XCTAssertEqual(now.entries.map(\.uid), [1, 3, 4])
+        XCTAssertEqual(now.arrived, [])
+        let mail = try await box.mail(3)
+        XCTAssertEqual(mail, Data("mail".utf8))
+        await box.stop()
+
+        // Without a server: from what was kept.
+        store.lock.withLock { store.isDown = true }
+        let offline = self.box(store)
+        await offline.start(now.folders[0])
+        now = try await until(offline, "offline") { if case .offline = $0.state { true } else { false } }
+        XCTAssertFalse(now.entries.isEmpty)
+        let kept = try await offline.mail(3)
+        XCTAssertEqual(kept, Data("mail".utf8))
+        do { _ = try await offline.mail(1); XCTFail("not kept") } catch { XCTAssertEqual(error as? MailProblem, .lost) }
+        await offline.stop()
+    }
+
+    func testAnotherFolderAndOlderMails() async throws {
+        let store = SmallServer.Store()
+        for uid in 1...UInt32(MailBox.page + 50) { store.add(uid) }
+        store.add(9, to: "Trash")
+        let box = box(store)
+        await box.start()
+        var now = try await until(box, "read") { $0.state == .ready }
+        XCTAssertEqual(now.entries.count, MailBox.page)
+        XCTAssertEqual(now.entries.last?.uid, UInt32(MailBox.page + 50))
+        XCTAssertTrue(now.hasOlder)
+        _ = try await until(box, "waits") { _ in store.count("IDLE") > 0 }
+        await box.showOlder()
+        now = try await until(box, "older") { !$0.hasOlder }
+        XCTAssertEqual(now.entries.count, MailBox.page + 50)
+        XCTAssertEqual(now.arrived, [], "older ones are not new")
+        await box.show(now.folders[1])
+        now = try await until(box, "Trash") { $0.entries.map(\.uid) == [9] }
+        await box.stop()
+        XCTAssertEqual(store.count("LOGOUT"), 1)
+    }
+
+    /// The end of each repeat.
+    func testWaitsLongerAndStopsWhereAPersonIsNeeded() async throws {
+        let store = SmallServer.Store()
+        store.isDown = true
+        let waits = Waits()
+        let down = box(store, waits: waits)
+        await down.start()
+        _ = try await until(down, "tries") { _ in waits.lock.withLock { waits.all.count } > 12 }
+        XCTAssertEqual(waits.lock.withLock { waits.all }, [5, 10, 20, 40, 80, 160, 320, 640, 900, 900, 900, 900, 900])
+        await down.stop()
+        let state = await down.snapshot.state
+        XCTAssertEqual(state, .stopped)
+
+        store.isDown = false
+        let refused = Waits(), wrong = box(store, password: "wrong", waits: refused)
+        await wrong.start()
+        _ = try await until(wrong, "refused") { if case .needsPerson(.signInRefused) = $0.state { true } else { false } }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(store.count("AUTHENTICATE"), 1, "one try")
+        XCTAssertEqual(refused.all, [])
+        let none = box(store, password: nil)
+        await none.start()
+        _ = try await until(none, "none") { $0.state == .needsPassword }
+
+        // A server that does not tell by itself.
+        store.idles = false
+        let asked = Waits(), asks = box(store, waits: asked)
+        await asks.start()
+        _ = try await until(asks, "asks later") { _ in asked.lock.withLock { asked.all } == [300] }
+        store.add(5)
+        await asks.refresh()
+        _ = try await until(asks, "at once when asked to") { $0.entries.map(\.uid) == [5] }
+        await asks.stop()
+    }
+}

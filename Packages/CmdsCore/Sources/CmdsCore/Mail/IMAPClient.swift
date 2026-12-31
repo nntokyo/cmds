@@ -143,6 +143,22 @@ public actor IMAPClient {
         return try await fetch(uids, in: folder, "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER])")
     }
 
+    /// Only the flags: for mails whose header is known.
+    public func flags(of uids: [UInt32], in folder: Folder) async throws -> [UInt32: Set<String>] {
+        guard !uids.isEmpty else { return [:] }
+        return try await inside(folder) { me in
+            var out: [UInt32: Set<String>] = [:]
+            me.isFetching = true
+            defer { me.isFetching = false }
+            for set in Self.sets(uids) {
+                for case .message(_, let mail) in try await me.run([.text("UID FETCH \(set) (UID FLAGS)")]) {
+                    if let uid = mail.uid, let flags = mail.flags { out[uid] = flags } else { me.hasChanged = true }
+                }
+            }
+            return out
+        }
+    }
+
     /// A whole mail; one of more than `limit` bytes is cut off there. nil: it is gone.
     public func mail(_ uid: UInt32, in folder: Folder, limit: Int = 50 * 1024 * 1024) async throws -> Data? {
         try await fetch([uid], in: folder, "(UID BODY.PEEK[]<0.\(limit)>)").first { $0.uid == uid }?.sections[""]
@@ -236,7 +252,7 @@ public actor IMAPClient {
     }
 
     /// Ends a wait for changes for someone who wants the connection.
-    private func makeRoom() async {
+    func makeRoom() async {
         guard isWaiting else { return }
         isWaiting = false
         // Not cancelled with the task that asks: that would end the connection.
