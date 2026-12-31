@@ -79,11 +79,16 @@ final class MailComposer: ObservableObject {
 
     /// cmds quits: what was typed since the last save.
     static func saveAll() {
+        // cmds may wait for other things before it ends: nothing goes in that time.
+        for composer in open.values { composer.undo() }
         for composer in open.values where composer.draft.state == .writing && (composer.soon != nil || composer.saveFailed) { try? drafts.save(composer.draft) }
     }
 
+    /// Nothing of it may be changed now, by a key or a drop.
+    var isLocked: Bool { !draft.isEditable(isBusy: phase != .writing || isClosing || told != nil) }
+
     func add(_ urls: [URL]) {
-        guard phase == .writing else { return }
+        guard !isLocked else { return }
         for url in urls {
             attach(name: url.lastPathComponent, type: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream") { try MailDrafts.read(url) }
         }
@@ -150,6 +155,7 @@ final class MailComposer: ObservableObject {
             if !warnings.isEmpty { asks = warnings; return }
         }
         knownMissing = draft.missing?.count ?? 0
+        sendWasPressed = true
         phase = .waiting
         save()
         sending = Task { [weak self] in
@@ -261,7 +267,7 @@ final class MailComposer: ObservableObject {
         MailModel.draftsChanged()
     }
 
-    private var isUntouched: Bool { draft == first && draft.state == .writing && !isKept }
+    private var isUntouched: Bool { draft.goesWithItsEditor(first: first, wasKept: isKept, sendWasPressed: sendWasPressed) }
 
     /// The person's own: kept for later, and on the screen until the disk has it. One that nobody wrote in goes.
     func close() {
@@ -314,6 +320,7 @@ final class MailComposer: ObservableObject {
 
     /// It was a draft before it was opened here.
     var isKept = false
+    private var sendWasPressed = false
 
     func delete() {
         guard phase != .sending else { return }
@@ -337,7 +344,7 @@ struct MailComposerView: View {
 
     var body: some View {
         // One that was perhaps sent goes again as it was, or not at all: the same mail twice, not two different ones.
-        let isLocked = composer.phase != .writing || composer.isClosing || composer.draft.state != .writing || composer.told != nil
+        let isLocked = composer.isLocked
         VStack(spacing: 0) {
             bar(isLocked)
             Divider()

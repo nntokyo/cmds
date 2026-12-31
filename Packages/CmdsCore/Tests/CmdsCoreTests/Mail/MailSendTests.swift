@@ -111,7 +111,32 @@ final class MailSendTests: XCTestCase {
         XCTAssertFalse(forward("a").contains("[cut]"))
     }
 
+    /// The name must not push the address out of the field.
+    func testAnAnswerShowsWhereItGoes() {
+        func to(_ replyTo: String) -> String {
+            MailDraft(.sender, to: MailPart(Data("From: a@b.example\r\nReply-To: \(replyTo)\r\n\r\nx".utf8)), account: account, words: words).to
+        }
+        XCTAssertEqual(to("\"Alice <alice@corp.example>\(String(repeating: " ", count: 2000))\" <x@evil.example>"), "x@evil.example")
+        XCTAssertEqual(to("\"Taro\(String(repeating: " ", count: 500))Sato\" <t@b.example>"), "\"Taro Sato\" <t@b.example>")
+    }
+
     // MARK: Drafts
+
+    func testWhatGoesWithItsEditor() {
+        let first = MailDraft(.sender, to: MailPart(Data("From: a@b.example\r\n\r\nx".utf8)), account: account, words: words)
+        func goes(_ draft: MailDraft, wasKept: Bool = false, sent: Bool = false) -> Bool { draft.goesWithItsEditor(first: first, wasKept: wasKept, sendWasPressed: sent) }
+        XCTAssertTrue(goes(first), "nobody wrote in it")
+        XCTAssertFalse(goes(first, sent: true), "an answer sent as it stood")
+        XCTAssertFalse(goes(first, wasKept: true))
+        var other = first
+        other.text += "a"
+        XCTAssertFalse(goes(other))
+        for state in [MailDraft.State.writing, .sending, .perhapsSent, .sent] {
+            other.state = state
+            XCTAssertEqual(other.isEditable(isBusy: false), state == .writing, "\(state)")
+            XCTAssertFalse(other.isEditable(isBusy: true))
+        }
+    }
 
     func testDraftsStay() throws {
         let drafts = MailDrafts(support: support)
@@ -126,7 +151,6 @@ final class MailSendTests: XCTestCase {
         // cmds ended while it was sent.
         draft.state = .sending
         try drafts.save(draft)
-        drafts.recover()
         XCTAssertEqual(drafts.draft(draft.id)?.state, .perhapsSent)
         try drafts.remove(draft.id)
         XCTAssertEqual(drafts.all(), [])
@@ -138,6 +162,8 @@ final class MailSendTests: XCTestCase {
     private final class Post: @unchecked Sendable {
         let lock = NSLock()
         var cut: String?, refuse: String?, mails: [String] = [], sent: [String] = [], connections = 0, hasSent = true, copies = false
+        /// Run when the text of a mail begins to come in.
+        var onData: (@Sendable () -> Void)?
         func with<Value>(_ work: () -> Value) -> Value { lock.withLock(work) }
     }
 
@@ -190,7 +216,7 @@ final class MailSendTests: XCTestCase {
                 }
                 if line.hasPrefix("EHLO") { return say("250-x\r\n250 AUTH PLAIN") }
                 if line.hasPrefix("AUTH") { return say("235 ok") }
-                if line == "DATA" { inData = true; return say("354 go") }
+                if line == "DATA" { inData = true; post.with { post.onData }?(); return say("354 go") }
                 return say(line == "QUIT" ? "221 bye" : "250 ok")
             }
             if let tag = literal {
@@ -244,6 +270,32 @@ final class MailSendTests: XCTestCase {
             XCTAssertEqual(post.sent.count, 1, "copies \(copies)")
             XCTAssertFalse(post.mails[0].contains("secret@"), "Bcc is not in the mail")
             XCTAssertNil(drafts.draft(draft.id), "done")
+        }
+    }
+
+    /// The disk takes nothing any more once the mail is on its way: how it went is not written, and must not look like a draft.
+    func testADiskThatDoesNotTakeHowItWent() async throws {
+        for cut in [".", nil] {
+            let post = Post()
+            (post.cut, post.hasSent) = (cut, true)
+            let (sender, drafts) = sender(post)
+            let draft = try draft(drafts)
+            let folder = support.appendingPathComponent("mail-drafts/\(draft.id.uuidString)").path
+            XCTAssertTrue(FileManager.default.fileExists(atPath: folder))
+            func allow(_ writes: Bool) { try? FileManager.default.setAttributes([.posixPermissions: writes ? 0o700 : 0o500], ofItemAtPath: folder) }
+            post.onData = { try? FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder) }
+            defer { allow(true) }
+            let outcome = try await sender.send(draft.id, from: account, password: "p")
+            if cut != nil { XCTAssertEqual(outcome, .perhapsSent) }
+            XCTAssertEqual(post.mails.count, 1)
+            guard let left = drafts.draft(draft.id) else { XCTAssertNil(cut, "lost"); continue }
+            XCTAssertEqual(left.state, .perhapsSent)
+            XCTAssertEqual(drafts.all().first { $0.id == draft.id }?.state, .perhapsSent)
+            allow(true)
+            do { _ = try await sender.send(draft.id, from: account, password: "p"); XCTFail("sent twice") } catch { XCTAssertEqual(error as? MailSender.Refusal, .notADraft) }
+            post.with { (post.cut, post.onData) = (nil, nil) }
+            let isThere = await sender.isInSent(draft.id, from: account, password: "p")
+            XCTAssertEqual(isThere, cut == nil, "it can be looked for")
         }
     }
 

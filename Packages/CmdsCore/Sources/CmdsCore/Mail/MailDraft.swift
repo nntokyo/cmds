@@ -102,10 +102,22 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    // MARK: Its editor
+
+    /// It may be changed: not while it waits or goes, and not when it was sent, perhaps or surely.
+    public func isEditable(isBusy: Bool) -> Bool { !isBusy && state == .writing }
+
+    /// What becomes of it when its editor goes: nobody wrote in it, so it goes too. A press on Send is the person's own as much as a word.
+    /// `first`: as the editor got it; `wasKept`: it was under "Not sent" before.
+    public func goesWithItsEditor(first: MailDraft, wasKept: Bool, sendWasPressed: Bool) -> Bool {
+        self == first && state == .writing && !wasKept && !sendWasPressed
+    }
+
     private static func list(_ addresses: [MailAddress]) -> String {
         var seen = Set<String>()
         return addresses.filter { seen.insert($0.address.lowercased()).inserted }.map { address in
-            guard let name = address.name, !name.isEmpty else { return address.address }
+            // The name as the reader shows it: a long or spaced one must not push the address out of the field.
+            guard let name = address.shownName else { return address.address }
             return "\"\(name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" <\(address.address)>"
         }.joined(separator: ", ")
     }
@@ -248,8 +260,11 @@ public struct MailDrafts: Sendable {
             .filter { account == nil || $0.account == account }.sorted { ($0.changed, $0.id.uuidString) > ($1.changed, $1.id.uuidString) }
     }
 
+    /// `sending` on the disk: cmds ended meanwhile, or the disk did not take how it went. It may have arrived, whoever reads it.
     public func draft(_ id: UUID) -> MailDraft? {
-        (try? Data(contentsOf: place(id).appendingPathComponent("draft.json"))).flatMap { try? JSONDecoder().decode(MailDraft.self, from: $0) }
+        guard let data = try? Data(contentsOf: place(id).appendingPathComponent("draft.json")), var draft = try? JSONDecoder().decode(MailDraft.self, from: data) else { return nil }
+        if draft.state == .sending { draft.state = .perhapsSent }
+        return draft
     }
 
     public func save(_ draft: MailDraft) throws {
@@ -293,12 +308,4 @@ public struct MailDrafts: Sendable {
 
     /// The account was removed.
     public func removeAll(of account: UUID) throws { for draft in all(of: account) { try remove(draft.id) } }
-
-    /// At a start: what cmds was sending when it ended may have arrived.
-    public func recover() {
-        for var draft in all() where draft.state == .sending {
-            draft.state = .perhapsSent
-            try? save(draft)
-        }
-    }
 }

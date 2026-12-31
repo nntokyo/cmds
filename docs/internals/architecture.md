@@ -850,8 +850,8 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | What happens | While it is written or waits | While it is being sent |
   |---|---|---|
   | The arrow | `close`: saved, then it leaves the screen; not saved, it stays and says so | not possible |
-  | The pane goes, shows another account or another mail | `leave`: saved, not sent; not saved, it stays in `MailComposer.open` and under **Not sent** | goes on; failed or perhaps sent, it is under **Not sent** of every pane, with the reason |
-  | cmds quits | `saveAll` | `perhapsSent` at the next start (`MailDrafts.recover`) |
+  | The pane goes, shows another account or another mail | `leave`: saved, not sent, also an answer sent as it stood (`goesWithItsEditor`); not saved, it stays in `MailComposer.open` and under **Not sent** | goes on; failed or perhaps sent, it is under **Not sent** of every pane, with the reason |
+  | cmds quits | `saveAll`: not sent, saved | `perhapsSent` when it is read again |
   | The account is removed | deleted, `forget` | the end of the sending finds no draft and stops |
 - **Only a person sends.** `MailSender.send` has one caller, `MailComposer`, which only the buttons of its view reach.
   `MailSendTests.testNothingElseReachesTheSender` lists every file that can; a new one needs a review.

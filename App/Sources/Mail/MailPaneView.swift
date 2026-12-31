@@ -315,7 +315,8 @@ private struct MailReader: View {
                             Button(String(localized: "Forward Mail", comment: "mail composer (#1445)")) { model.answer(.forward, to: opened) }
                         } label: { Image(systemName: "arrowshape.turn.up.left.2") }
                             .menuStyle(.borderlessButton).fixedSize().disabled(opened.part == nil)
-                            .accessibilityLabel(String(localized: "Reply to All", comment: "mail composer (#1445)"))
+                            .help(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
+                            .accessibilityLabel(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
                         if let conversation = model.selected {
                             Menu { MailActions(model: model, conversation: conversation) } label: { Image(systemName: "ellipsis.circle") }
                                 .menuStyle(.borderlessButton).fixedSize()

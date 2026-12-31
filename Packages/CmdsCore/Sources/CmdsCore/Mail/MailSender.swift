@@ -87,7 +87,7 @@ public actor MailSender {
             defer { Task { await client.signOut() } }
             do {
                 try await client.signIn(user: account.user, password: password)
-                guard let sent = try await client.folders().first(where: { $0.use == .sent }) else { return false }
+                guard let sent = try await client.folders().first(where: { $0.use == .sent }) else { return nil }
                 var query = MailSearch()
                 query.messageID = MailMessage.messageID(messageID, from: account.address)
                 return try await !client.search(query, in: client.open(sent)).isEmpty

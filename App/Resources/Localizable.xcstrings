@@ -14651,6 +14651,16 @@
         }
       }
     },
+    "Reply to All or Forward": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全員に返信・転送"
+          }
+        }
+      }
+    },
     "The mail was not moved: another account was chosen.": {
       "localizations": {
         "ja": {

@@ -34,7 +34,7 @@ right). Both say only how many mails came.
 
 - The pencil begins a new mail. The arrows beside a mail's subject answer it: **Reply**, or in the menu **Reply to All** and **Forward Mail**.
   Mails are plain text, with the mail you answer quoted below. **Signature…** in the account menu adds a signature.
-- Separate addresses with commas. Attach files with the paper clip or by dropping them on the mail, 18 MB together.
+- Separate addresses with commas. Attach files with the paper clip or by dropping them above the text, 18 MB together.
 - What you write is saved on this Mac about every second while you type. The arrow puts it aside; **Not sent** at the top brings it back, also
   after a restart. Drafts are not at the server.
 - **Send** asks first when the subject is empty, when the text speaks of an attachment that is not there, or when the address looks like

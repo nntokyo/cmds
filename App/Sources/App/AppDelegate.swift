@@ -22,7 +22,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.global(qos: .utility).async {
             VideoRenderer.removeStaleTemporaryFiles()
             MailAttachments.removeLeftovers()
-            MailComposer.drafts.recover()
         }
         // Debug builds and isolated instances are never reopened by macOS at login ("Reopen windows when logging
         // back in", #247): it would start them without the environment they were started with.
