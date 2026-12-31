@@ -170,6 +170,7 @@ final class MailModel: ObservableObject {
                     try Self.cache(account).removeAll()
                     try MailComposer.drafts.removeAll(of: account.id)
                 }.value
+                MailComposer.forget(account.id)
             } catch {
                 problem = String(localized: "The account could not be removed.", comment: "mail pane (#1444)")
             }
@@ -263,10 +264,8 @@ final class MailModel: ObservableObject {
     }
 
     private func halt() async {
-        let composer = composer
-        composer?.close()
-        // Before its account may be removed: a late save would bring the draft back.
-        await composer?.settled()
+        // To its last save, before its account may be removed: a late one would bring the draft back.
+        if let composer { await leave(composer) }
         await finishMoves()
         opening?.cancel()
         searching?.cancel()
@@ -421,15 +420,16 @@ final class MailModel: ObservableObject {
             forwarded: [String(localized: "---------- Forwarded mail ----------", comment: "mail composer (#1445)"),
                         String(localized: "From: \(entry.from.map { "\($0.name.map { $0 + " " } ?? "")<\($0.address)>" } ?? "")", comment: "mail composer (#1445)"),
                         String(localized: "Date: \(date)", comment: "mail composer (#1445)"), String(localized: "Subject: \(entry.subject)", comment: "mail composer (#1445)"),
-                        String(localized: "To: \(entry.to.map(\.label).joined(separator: ", "))", comment: "mail pane (#1444)")].joined(separator: "\n"))
+                        String(localized: "To: \(entry.to.map(\.label).joined(separator: ", "))", comment: "mail pane (#1444)")].joined(separator: "\n"),
+            shortened: String(localized: "[Not all of this mail is here.]", comment: "mail composer (#1445): below a quoted or forwarded mail that was cut"))
         Task {
             // A large mail is read off the main thread.
             var draft = await Task.detached { MailDraft(kind, to: mail, account: account, words: words) }.value
             guard self.opened?.entry.uid == entry.uid, self.account?.id == account.id else { return }
             draft.text = signature(account) + draft.text
-            compose(draft, account)
+            let next = compose(draft, account)
             guard kind == .forward else { return }
-            for attachment in opened.attachments { composer?.attach(name: MailAttachments.safeName(attachment), type: attachment.type) { attachment.part.data } }
+            for attachment in opened.attachments { next?.attach(name: MailAttachments.safeName(attachment), type: attachment.type) { attachment.part.data } }
         }
     }
 
@@ -438,34 +438,56 @@ final class MailModel: ObservableObject {
     }
 
     func resume(_ draft: MailDraft) {
-        guard let account, draft.account == account.id, !MailComposer.open.contains(draft.id) else { return }
+        guard let account, draft.account == account.id else { return }
+        if let left = MailComposer.open[draft.id] {
+            // No pane shows it, and it has something to say, or the disk does not have it.
+            guard left.isLeft, left.phase == .writing, composer?.phase != .sending else { return lookForDrafts() }
+            left.takeBack()
+            show(left)
+            return
+        }
         // As it is on the disk now: the list may be older.
         Task {
-            guard let saved = await Task.detached(operation: { MailComposer.drafts.draft(draft.id) }).value, !MailComposer.open.contains(draft.id) else { return lookForDrafts() }
+            guard let saved = await Task.detached(operation: { MailComposer.drafts.draft(draft.id) }).value, MailComposer.open[draft.id] == nil else { return lookForDrafts() }
             compose(saved, account, isKept: true)
         }
     }
 
-    private func compose(_ draft: MailDraft, _ account: MailAccount, isKept: Bool = false) {
-        guard composer?.phase != .sending else { return }
-        composer?.close()
+    @discardableResult
+    private func compose(_ draft: MailDraft, _ account: MailAccount, isKept: Bool = false) -> MailComposer? {
+        guard composer?.phase != .sending else { return nil }
         let next = MailComposer(draft, from: account)
         next.isKept = isKept
+        return show(next)
+    }
+
+    @discardableResult
+    private func show(_ next: MailComposer) -> MailComposer {
+        if let composer { Task { await leave(composer) } }
         next.onEnd = { [weak self, weak next] in
             guard let self else { return }
             if composer === next { composer = nil }
-            lookForDrafts()
         }
-        next.onFree = { [weak self] in self?.lookForDrafts() }
         composer = next
+        return next
     }
+
+    /// One mail makes room for another, or the pane goes.
+    private func leave(_ composer: MailComposer) async {
+        guard await composer.leave() else { return }
+        problem = String(localized: "The mail was not sent: the pane showed something else before it went. It is under Not sent.", comment: "mail composer (#1445)")
+    }
+
+    /// In every pane: another one may have written it.
+    static func draftsChanged() { for model in all.allObjects { model.lookForDrafts() } }
 
     private func lookForDrafts() {
         guard let id = account?.id else { return drafts = [] }
         Task {
             let list = await Task.detached { MailComposer.drafts.all(of: id) }.value
             guard account?.id == id else { return }
-            drafts = list.filter { !MailComposer.open.contains($0.id) }
+            let left = MailComposer.open.values.filter { $0.isLeft && $0.phase == .writing && $0.draft.account == id }.map(\.draft)
+            drafts = left + list.filter { MailComposer.open[$0.id] == nil }
         }
     }
 

@@ -132,7 +132,8 @@ private struct MailBar: View {
                 Menu {
                     ForEach(model.drafts) { draft in
                         Button { model.resume(draft) } label: {
-                            Text([draft.state == .perhapsSent ? String(localized: "Perhaps sent", comment: "mail composer (#1445)") : nil,
+                            Text([draft.state == .perhapsSent ? String(localized: "Perhaps sent", comment: "mail composer (#1445)")
+                                    : draft.state == .sent ? String(localized: "Sent, without a copy", comment: "mail composer (#1445)") : nil,
                                   draft.subject.isEmpty ? String(localized: "(no subject)", comment: "mail pane (#1444)") : draft.subject, draft.to.isEmpty ? nil : draft.to]
                                 .compactMap { $0 }.joined(separator: " · "))
                         }

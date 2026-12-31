@@ -845,6 +845,14 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   opened mail say which folder and which numbering (`MailBox.Place`) they mean: the same number is another mail in another folder.
 - **Writing** (#1445): `MailDraft` makes answers and says what is wrong or doubtful before a mail goes; `MailDrafts` keeps drafts and copies
   of their files in `mail-drafts` of the support folder. `MailComposer` saves a second after a change and sends 6 seconds after a press.
+  A mail is in one of these hands, and none ends without the disk or the person knowing:
+
+  | What happens | While it is written or waits | While it is being sent |
+  |---|---|---|
+  | The arrow | `close`: saved, then it leaves the screen; not saved, it stays and says so | not possible |
+  | The pane goes, shows another account or another mail | `leave`: saved, not sent; not saved, it stays in `MailComposer.open` and under **Not sent** | goes on; failed or perhaps sent, it is under **Not sent** of every pane, with the reason |
+  | cmds quits | `saveAll` | `perhapsSent` at the next start (`MailDrafts.recover`) |
+  | The account is removed | deleted, `forget` | the end of the sending finds no draft and stops |
 - **Only a person sends.** `MailSender.send` has one caller, `MailComposer`, which only the buttons of its view reach.
   `MailSendTests.testNothingElseReachesTheSender` lists every file that can; a new one needs a review.
 - **Never twice by itself.** Before the server hears of a mail, the draft on the disk says `sending`; found so at a start, or after a

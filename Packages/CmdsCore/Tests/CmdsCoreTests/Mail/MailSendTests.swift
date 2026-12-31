@@ -4,7 +4,7 @@ import XCTest
 /// Writing and sending (#1445).
 final class MailSendTests: XCTestCase {
     private let account = MailAccount(name: "山田", address: "me@a.example", user: "u", incoming: .init(host: "in", port: 993), outgoing: .init(host: "out", port: 465))
-    private let words = MailDraft.Words(wrote: "Taro wrote:", forwarded: "--- Forwarded ---")
+    private let words = MailDraft.Words(wrote: "Taro wrote:", forwarded: "--- Forwarded ---", shortened: "[cut]")
     private var support: URL!
 
     override func setUpWithError() throws {
@@ -71,6 +71,44 @@ final class MailSendTests: XCTestCase {
         draft.subject = "x"
         draft.text = "ok\n> see attached"
         XCTAssertEqual(draft.warnings, [])
+        draft.missing = ["film.mov"]
+        XCTAssertEqual(draft.warnings, [.notAttached(["film.mov"])])
+    }
+
+    /// What the reader of lists would drop is told: nobody is left out in silence.
+    func testNoRecipientIsLeftOut() {
+        for piece in ["Taro <taro@a.example> Jiro <jiro@b.example>", "Taro <taro@a.example>\nJiro <jiro@b.example>", "taro@a.example (note", "\"Taro <taro@a.example>",
+                      "taro@a.example <jiro@b.example>", "Taro <taro@a.example", "taro@a.example: jiro@b.example", "<taro@a.example> jiro@b.example", "taro",
+                      "taro@a.example jiro@b.example"] {
+            var draft = MailDraft(account: account.id)
+            draft.to = piece
+            XCTAssertFalse(draft.mistakes.isEmpty, piece)
+        }
+        for piece in ["Taro <taro@a.example>", "taro@a.example", "\"Sato, Jiro <x@y>\" <jiro@b.example>", "taro@a.example (home)", "taro@a.example <taro@a.example>",
+                      "team: taro@a.example, jiro@b.example;", "taro@a.example, ", "<taro@a.example>"] {
+            var draft = MailDraft(account: account.id)
+            draft.to = piece
+            XCTAssertEqual(draft.mistakes, [], piece)
+        }
+    }
+
+    func testAFileIsMeasuredBeforeItIsRead() throws {
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let large = support.appendingPathComponent("film.mov"), small = support.appendingPathComponent("a.txt")
+        XCTAssertTrue(FileManager.default.createFile(atPath: large.path, contents: nil))
+        // Holes only: it takes no room.
+        try FileHandle(forWritingTo: large).truncate(atOffset: UInt64(MailDrafts.maxFileBytes) + 1)
+        try Data("x".utf8).write(to: small)
+        XCTAssertThrowsError(try MailDrafts.read(large)) { XCTAssertEqual($0 as? MailDrafts.Problem, .tooLarge) }
+        XCTAssertThrowsError(try MailDrafts.read(support)) { XCTAssertEqual($0 as? MailDrafts.Problem, .notAFile) }
+        XCTAssertEqual(try MailDrafts.read(small), Data("x".utf8))
+    }
+
+    func testAQuotedMailSaysThatItWasCut() {
+        let words = MailDraft.Words(wrote: "wrote", forwarded: "forwarded", shortened: "[cut]")
+        func forward(_ text: String) -> String { MailDraft(.forward, to: MailPart(Data("From: a@b.example\r\n\r\n\(text)".utf8)), account: account, words: words).text }
+        XCTAssertTrue(forward(String(repeating: "a", count: MailDraft.maxQuoted + 1)).contains("a\n[cut]"))
+        XCTAssertFalse(forward("a").contains("[cut]"))
     }
 
     // MARK: Drafts
@@ -297,6 +335,14 @@ final class MailSendTests: XCTestCase {
         let api = try String(contentsOf: root.appendingPathComponent("App/Sources/API/APIServer.swift"), encoding: .utf8)
         XCTAssertEqual(api.components(separatedBy: "\"mail.").count - 1, 1)
         XCTAssertTrue(api.contains("case \"mail.open\":"))
+        // From outside its folder nothing asks a mail pane's model but the tests' own method, and the model itself never presses Send.
+        var askers: Set<String> = []
+        for case let url as URL in FileManager.default.enumerator(at: root.appendingPathComponent("App/Sources"), includingPropertiesForKeys: nil) ?? .init()
+        where url.pathExtension == "swift" && !url.path.contains("/Mail/") {
+            if try String(contentsOf: url, encoding: .utf8).range(of: #"\.mail\??\.model\b|\bMailModel\b"#, options: .regularExpression) != nil { askers.insert(url.lastPathComponent) }
+        }
+        XCTAssertEqual(askers, ["APIServer+Debug.swift"])
+        XCTAssertFalse(try String(contentsOf: root.appendingPathComponent("App/Sources/Mail/MailModel.swift"), encoding: .utf8).contains(".send("))
         // For tests only: not in a release.
         let debug = try String(contentsOf: root.appendingPathComponent("App/Sources/Mail/MailDebug.swift"), encoding: .utf8)
         XCTAssertTrue(debug.hasPrefix("#if DEBUG\n") && debug.hasSuffix("#endif\n"))

@@ -29,6 +29,8 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
     public var subject = ""
     public var text = ""
     public var files: [File] = []
+    /// Names of files that were chosen and are not in it, until the person has taken note.
+    public var missing: [String]?
     public var inReplyTo: String?
     public var references: [String] = []
     public var changed = Date()
@@ -43,6 +45,8 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
 
     public enum Answer: Equatable, Sendable { case sender, all, forward }
 
+    static let maxQuoted = 200_000
+
     /// The words around a quoted mail, in the person's language.
     public struct Words: Sendable {
         /// "On … Taro wrote:"
@@ -50,7 +54,11 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         /// The lines above a forwarded mail: "---------- Forwarded message ----------", "From: …".
         public var forwarded: String
 
-        public init(wrote: String, forwarded: String) {
+        /// "[The mail was longer.]"
+        public var shortened: String
+
+        public init(wrote: String, forwarded: String, shortened: String) {
+            self.shortened = shortened
             self.wrote = wrote
             self.forwarded = forwarded
         }
@@ -78,7 +86,9 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         subject = Self.subject(old, forward: answer == .forward)
         let content = mail.content
         let body = content.text ?? content.html.map(MailText.plain(html:)) ?? ""
-        let quoted = String(body.prefix(200_000)).trimmingCharacters(in: .newlines)
+        // Said in the mail itself: the person sees it before it goes, and so does who gets it.
+        let isShort = body.unicodeScalars.count > Self.maxQuoted || content.isIncomplete
+        let quoted = String(String.UnicodeScalarView(body.unicodeScalars.prefix(Self.maxQuoted))).trimmingCharacters(in: .newlines) + (isShort ? "\n\(words.shortened)" : "")
         if answer == .forward {
             text = "\n\n\(words.forwarded)\n\n\(quoted)\n"
         } else {
@@ -123,6 +133,8 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
     /// Asked about, not refused.
     public enum Warning: Equatable, Sendable {
         case noSubject, missingAttachment
+        /// Chosen, and not in the mail: too large, or not readable.
+        case notAttached([String])
         case noReply(String)
     }
 
@@ -148,7 +160,38 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
             }
             pieces[pieces.count - 1].append(character)
         }
-        return pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && MailAddress.list($0).isEmpty }
+        return pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && !isOne($0) }
+    }
+
+    /// Exactly one address, and nothing the reader of lists would drop: `Taro <a@x> Jiro <b@x>` without its comma, or a bracket left open.
+    static func isOne(_ piece: String) -> Bool {
+        let found = MailAddress.list(piece)
+        guard found.count == 1, let address = found.first?.address else { return false }
+        var outside = "", quoted = false, escaped = false, comment = 0, angles = 0, isIn = false
+        for character in piece {
+            if escaped { escaped = false; continue }
+            if character == "\\", quoted || comment > 0 { escaped = true; continue }
+            if quoted { if character == "\"" { quoted = false }; continue }
+            if comment > 0 { comment += character == "(" ? 1 : character == ")" ? -1 : 0; continue }
+            if isIn { if character == ">" { isIn = false } else if character == "<" { return false }; continue }
+            switch character {
+            case "\"": quoted = true
+            case "(": comment = 1
+            case "<":
+                angles += 1
+                isIn = true
+            // A name comes before its address.
+            default:
+                if angles > 0, !character.isWhitespace { return false }
+                outside.append(character)
+            }
+        }
+        guard !quoted, !escaped, comment == 0, !isIn, angles <= 1 else { return false }
+        // Another address as the name, or before a colon, gets nothing.
+        // A group's name (`team: a@x`) is none.
+        if let colon = outside.lastIndex(of: ":"), !outside[..<colon].contains("@") { outside = String(outside[outside.index(after: colon)...]) }
+        let name = outside.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.contains("@") || name.caseInsensitiveCompare(address) == .orderedSame
     }
 
     public var warnings: [Warning] {
@@ -157,6 +200,7 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         // What the person wrote, not what is quoted.
         let own = text.split(separator: "\n").filter { !$0.hasPrefix(">") }.joined(separator: "\n").lowercased()
         if files.isEmpty, own.range(of: #"\b(attached|attachment|enclosed)\b|添付"#, options: .regularExpression) != nil { out.append(.missingAttachment) }
+        if let missing, !missing.isEmpty { out.append(.notAttached(missing)) }
         for address in MailAddress.list(to) + MailAddress.list(cc)
         where address.address.range(of: #"^(no|do[-_.]?not)[-_.]?reply\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
             out.append(.noReply(address.address))
@@ -182,7 +226,15 @@ public struct MailDrafts: Sendable {
     /// All files of a mail together: most servers take 25 MB, and base64 makes it a third larger.
     public static let maxFileBytes = 18 * 1024 * 1024
 
-    public enum Problem: Error, Equatable { case tooLarge, gone }
+    public enum Problem: Error, Equatable { case tooLarge, gone, notAFile }
+
+    /// A file to attach. Its size first: a film of 20 GB is not read to learn that it is too large.
+    public static func read(_ file: URL) throws -> Data {
+        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true else { throw Problem.notAFile }
+        guard let size = values.fileSize, size <= maxFileBytes else { throw Problem.tooLarge }
+        return try Data(contentsOf: file)
+    }
 
     private let folder: URL
 

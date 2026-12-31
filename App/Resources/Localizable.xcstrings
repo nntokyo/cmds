@@ -14241,26 +14241,6 @@
         }
       }
     },
-    "“%@” was not attached: all files together may be 18 MB.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」は添付していません。ファイルは合計18 MBまでです。"
-          }
-        }
-      }
-    },
-    "“%@” could not be attached.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」を添付できませんでした。"
-          }
-        }
-      }
-    },
     "Enter a recipient.": {
       "localizations": {
         "ja": {
@@ -14287,6 +14267,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "送信していません。サーバーが%@を受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "Not attached: %@. All files together may be 18 MB, and cmds must be able to read them.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付していません：%@。添付できるのは合計 18 MB までの、cmds が読めるファイルです。"
+          }
+        }
+      }
+    },
+    "[Not all of this mail is here.]": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "［このメールの一部は入っていません。］"
+          }
+        }
+      }
+    },
+    "The mail was not sent: the pane showed something else before it went. It is under Not sent.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールは送信していません。送信の前に、ペインの表示を切り替えたためです。「未送信」にあります。"
+          }
+        }
+      }
+    },
+    "Sent, without a copy": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済み・控えなし"
+          }
+        }
+      }
+    },
+    "The draft or one of its files could not be read on this Mac.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この Mac にある下書きか添付ファイルを読めませんでした。"
           }
         }
       }

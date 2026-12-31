@@ -199,7 +199,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if SessionCookies.shared.isSaving { return .terminateLater }
         let answer = quitAnswer()
         // The waits below can be cut short (Force Quit, a logout): first the turns whose write was held back (#1279).
-        if answer == .terminateNow { controller.saveAgentTurnsIfNeeded(force: true) }
+        if answer == .terminateNow {
+            controller.saveAgentTurnsIfNeeded(force: true)
+            MailComposer.saveAll()
+        }
         // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown).
         guard answer == .terminateNow,
               SessionCookies.shared.saveBeforeQuit(atLogout: Self.quitIsLogoutOrShutdown, { sender.reply(toApplicationShouldTerminate: true) }) else { return answer }

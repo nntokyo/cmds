@@ -37,8 +37,12 @@ right). Both say only how many mails came.
 - What you write is saved on this Mac a second after you stop typing. The arrow puts it aside; **Not sent** at the top brings it back, also
   after a restart. Drafts are not at the server.
 - **Send** asks first when the subject is empty, when the text speaks of an attachment that is not there, or when the address looks like
-  one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When the pane closes or cmds quits meanwhile, it is not sent and
-  stays a draft.
+  one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When the pane closes, shows another account or
+  another mail, or cmds quits meanwhile, it is not sent and stays a draft. After the 6 seconds it goes on without the pane; if that fails, the
+  mail is under **Not sent**, also when you open a mail pane later.
+- A file that could not be attached is named above the mail until you press **Done**, and **Send** asks about it.
+- Only the text of an HTML mail is quoted or forwarded: the addresses behind its links are not. When a mail was too long to quote whole, a line says so.
+- The copy in the Sent folder does not name those under **Bcc**.
 - A copy goes to the Sent folder of your account. If it cannot be made, the mail stays under **Not sent**: **Make the Copy Again** tries once
   more, **Done** drops it from this Mac. Neither sends the mail again.
 

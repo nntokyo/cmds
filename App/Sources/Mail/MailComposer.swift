@@ -13,8 +13,10 @@ final class MailComposer: ObservableObject {
     nonisolated static let drafts = MailDrafts(support: CmdsEnv.supportDirectoryURL())
     /// One for all panes: it knows what is on its way.
     static let sender = MailSender(drafts, connect: MailModel.connect)
-    /// Open in a pane: two would write over each other.
-    private(set) static var open: Set<UUID> = []
+    /// One for each draft that a pane shows, that is on its way, or that could not be saved: two would write over each other.
+    private(set) static var open: [UUID: MailComposer] = [:]
+    /// No pane shows it any more. It is here until its matter is settled and on the disk, and "Not sent" lists it meanwhile.
+    private(set) var isLeft = false
 
     let account: MailAccount
     @Published var draft: MailDraft { didSet { if draft != oldValue, phase == .writing { changed() } } }
@@ -25,26 +27,31 @@ final class MailComposer: ObservableObject {
     @Published var asksAgain = false
 
     private let first: MailDraft
+    /// The text is only here.
+    private var saveFailed = false
+    /// Put aside, and not yet on the disk.
+    @Published private(set) var isClosing = false
+    /// So many files were missing when the person said that it may go.
+    private var knownMissing = 0
     private var saving: Task<Void, Never>?
     private var soon: Task<Void, Never>?
     private var sending: Task<Void, Never>?
-    /// It is over: sent, deleted, or put aside.
+    /// The pane lets it go: sent, deleted, or put aside.
     var onEnd: (() -> Void)?
-    /// Put aside, and on the disk: the list of drafts can show it.
-    var onFree: (() -> Void)?
 
     init(_ draft: MailDraft, from account: MailAccount) {
         self.draft = draft
         self.account = account
         first = draft
-        Self.open.insert(draft.id)
+        Self.open[draft.id] = self
     }
 
     // MARK: The draft
 
     private func changed() {
         problem = nil
-        soon?.cancel()
+        // From the first change on, not from the last: who types without a pause has it saved too.
+        guard soon == nil else { return }
         soon = Task { [weak self] in
             guard (try? await Task.sleep(nanoseconds: 1_000_000_000)) != nil else { return }
             self?.save()
@@ -54,26 +61,35 @@ final class MailComposer: ObservableObject {
     /// One after the other: an older text must not come last.
     private func save() {
         soon?.cancel()
+        soon = nil
         let before = saving
         // Read once it is its turn: a file that was being attached is in it. It holds the composer until the text is on the disk.
         saving = Task {
             await before?.value
             let draft = draft
-            do { try await Task.detached { try Self.drafts.save(draft) }.value } catch {
+            do {
+                try await Task.detached { try Self.drafts.save(draft) }.value
+                saveFailed = false
+            } catch {
+                saveFailed = true
                 problem = String(localized: "The draft could not be saved on this Mac.", comment: "mail composer (#1445)")
             }
         }
     }
 
+    /// cmds quits: what was typed since the last save.
+    static func saveAll() {
+        for composer in open.values where composer.draft.state == .writing && (composer.soon != nil || composer.saveFailed) { try? drafts.save(composer.draft) }
+    }
+
     func add(_ urls: [URL]) {
         guard phase == .writing else { return }
         for url in urls {
-            attach(name: url.lastPathComponent, type: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream") { try Data(contentsOf: url) }
+            attach(name: url.lastPathComponent, type: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream") { try MailDrafts.read(url) }
         }
     }
 
     func attach(name: String, type: String, _ data: @escaping @Sendable () throws -> Data) {
-        soon?.cancel()
         let before = saving
         saving = Task { [weak self] in
             await before?.value
@@ -85,17 +101,15 @@ final class MailComposer: ObservableObject {
                     return draft.files
                 }.value
                 self?.draft.files = files
-            } catch MailDrafts.Problem.tooLarge {
-                self?.problem = String(localized: "“\(name)” was not attached: all files together may be 18 MB.", comment: "mail composer (#1445)")
             } catch {
-                self?.problem = String(localized: "“\(name)” could not be attached.", comment: "mail composer (#1445)")
+                // Part of the draft: neither the next file nor a typed letter takes it away, and it is asked about before the mail goes.
+                self?.draft.missing = (self?.draft.missing ?? []) + [name]
             }
         }
     }
 
     func remove(_ file: MailDraft.File) {
         guard phase == .writing else { return }
-        soon?.cancel()
         let before = saving
         saving = Task {
             await before?.value
@@ -121,7 +135,7 @@ final class MailComposer: ObservableObject {
 
     /// `asked`: the person saw the warnings, or what is said of one that was perhaps sent.
     func send(asked: Bool = false) {
-        guard phase == .writing else { return }
+        guard phase == .writing, !isClosing else { return }
         problem = nil
         if let mistake = draft.mistakes.first {
             problem = switch mistake {
@@ -135,6 +149,7 @@ final class MailComposer: ObservableObject {
             let warnings = draft.warnings
             if !warnings.isEmpty { asks = warnings; return }
         }
+        knownMissing = draft.missing?.count ?? 0
         phase = .waiting
         save()
         sending = Task { [weak self] in
@@ -155,12 +170,18 @@ final class MailComposer: ObservableObject {
         phase = .sending
         await saving?.value
         // Not saved, not sent: what the server gets is what is on the disk.
-        guard problem == nil else { return phase = .writing }
+        guard problem == nil else { return backToWriting() }
+        // A file that was still being attached when Send was pressed, and is not in it.
+        guard (draft.missing?.count ?? 0) == knownMissing else {
+            backToWriting()
+            save()
+            return asks = draft.warnings
+        }
         let id = draft.id
         do {
             guard let password = try await MailAccountStore.password(of: account) else {
                 problem = String(localized: "No password is saved for this account. Add the account again.", comment: "mail pane (#1444)")
-                return phase = .writing
+                return backToWriting()
             }
             switch try await Self.sender.send(id, from: account, password: password, again: draft.state == .perhapsSent) {
             case .sent(isCopied: true): return end()
@@ -170,14 +191,31 @@ final class MailComposer: ObservableObject {
             problem = if case MailProblem.recipients(let refused) = error {
                 String(localized: "Not sent: the server refused \(refused.joined(separator: ", ")).", comment: "mail composer (#1445)")
             } else {
-                String(localized: "Not sent.", comment: "mail composer (#1445)") + " " + MailProblem.text(of: error)
+                String(localized: "Not sent.", comment: "mail composer (#1445)") + " " + (error is MailProblem || error is MailAccountCheck.Failure || error is MailAccountStore.Problem
+                    ? MailProblem.text(of: error)
+                    : String(localized: "The draft or one of its files could not be read on this Mac.", comment: "mail composer (#1445)"))
             }
         }
         // Gone: its account was removed meanwhile.
         guard let saved = await Task.detached(operation: { Self.drafts.draft(id) }).value else { return end() }
         draft = saved
-        phase = .writing
+        backToWriting()
     }
+
+    /// Not over yet. Nobody may see it: then it is listed under "Not sent", with what happened.
+    private func backToWriting() {
+        phase = .writing
+        if isLeft { settle() }
+    }
+
+    /// The pane let it go: it stays only while the disk does not have it, or while it has something to say.
+    private func settle() {
+        if !saveFailed, problem == nil { Self.open[draft.id] = nil }
+        MailModel.draftsChanged()
+    }
+
+    /// Chosen under "Not sent" while it was still here.
+    func takeBack() { isLeft = false }
 
     /// Of one that was perhaps sent: what the account's Sent folder says.
     func look() {
@@ -209,7 +247,7 @@ final class MailComposer: ObservableObject {
         Task {
             if let password = try? await MailAccountStore.password(of: account), await Self.sender.copyAgain(draft.id, from: account, password: password) { return end() }
             problem = String(localized: "The copy could not be made.", comment: "mail composer (#1445)")
-            phase = .writing
+            backToWriting()
         }
     }
 
@@ -217,29 +255,62 @@ final class MailComposer: ObservableObject {
 
     private func end() {
         soon?.cancel()
-        Self.open.remove(draft.id)
+        soon = nil
+        Self.open[draft.id] = nil
         onEnd?()
+        MailModel.draftsChanged()
     }
 
-    /// Kept for later; one that nobody wrote in goes.
+    private var isUntouched: Bool { draft == first && draft.state == .writing && !isKept }
+
+    /// The person's own: kept for later, and on the screen until the disk has it. One that nobody wrote in goes.
     func close() {
-        guard phase != .sending else { return }
+        guard phase != .sending, !isClosing else { return }
         if told != nil { return end() }
         undo()
-        if draft == first, draft.state == .writing, !isKept { return delete() }
+        if isUntouched { return delete() }
+        isClosing = true
         save()
-        let saving = saving
-        // Free for another pane once it is on the disk.
-        Task { [id = draft.id] in
+        Task {
             await saving?.value
-            Self.open.remove(id)
-            onFree?()
+            isClosing = false
+            // Else it stays, and says so.
+            if !saveFailed, !isLeft { end() }
         }
-        onEnd?()
     }
 
-    /// All that was to be written is on the disk.
-    func settled() async { await saving?.value }
+    /// The pane goes, or shows another. True: it was to be sent and is not.
+    @discardableResult
+    func leave() async -> Bool {
+        if told != nil {
+            end()
+            return false
+        }
+        let stops = phase == .waiting
+        undo()
+        isLeft = true
+        if phase == .sending {
+            onEnd?()
+            return false
+        }
+        if isUntouched {
+            delete()
+            return false
+        }
+        save()
+        await saving?.value
+        onEnd?()
+        settle()
+        return stops
+    }
+
+    /// Its account was removed: nothing of it may come back.
+    static func forget(_ account: UUID) {
+        for (id, composer) in open where composer.draft.account == account && composer.phase != .sending {
+            composer.soon?.cancel()
+            open[id] = nil
+        }
+    }
 
     /// It was a draft before it was opened here.
     var isKept = false
@@ -252,7 +323,8 @@ final class MailComposer: ObservableObject {
         Task {
             await before?.value
             await Task.detached { try? Self.drafts.remove(id) }.value
-            Self.open.remove(id)
+            Self.open[id] = nil
+            MailModel.draftsChanged()
         }
         onEnd?()
     }
@@ -265,12 +337,13 @@ struct MailComposerView: View {
 
     var body: some View {
         // One that was perhaps sent goes again as it was, or not at all: the same mail twice, not two different ones.
-        let isLocked = composer.phase != .writing || composer.draft.state != .writing || composer.told != nil
+        let isLocked = composer.phase != .writing || composer.isClosing || composer.draft.state != .writing || composer.told != nil
         VStack(spacing: 0) {
             bar(isLocked)
             Divider()
             if let told = composer.told { note(told) } else if let notice { note(notice) }
             if let problem = composer.problem { note(problem) }
+            if let missing = composer.draft.missing, !missing.isEmpty { note(MailDraft.Warning.notAttached(missing).text) { composer.draft.missing = nil }.disabled(isLocked) }
             VStack(spacing: 6) {
                 field(String(localized: "To", comment: "mail composer (#1445)"), $composer.draft.to)
                 if showsCopies || !composer.draft.cc.isEmpty || !composer.draft.bcc.isEmpty {
@@ -348,12 +421,13 @@ struct MailComposerView: View {
         .controlSize(.small).padding(.horizontal, 10).padding(.vertical, 6)
     }
 
-    private func note(_ text: String) -> some View {
+    private func note(_ text: String, dismiss: (() -> Void)? = nil) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
                 Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if let dismiss { Button(String(localized: "Done"), action: dismiss).controlSize(.small) }
             }
             .font(.callout).padding(.horizontal, 10).padding(.vertical, 6).background(.quaternary.opacity(0.5))
             Divider()
@@ -394,6 +468,8 @@ extension MailDraft.Warning {
         switch self {
         case .noSubject: String(localized: "It has no subject.", comment: "mail composer (#1445)")
         case .missingAttachment: String(localized: "The text speaks of an attachment, but there is none.", comment: "mail composer (#1445)")
+        case .notAttached(let names):
+            String(localized: "Not attached: \(names.joined(separator: ", ")). All files together may be 18 MB, and cmds must be able to read them.", comment: "mail composer (#1445): file names")
         case .noReply(let address): String(localized: "\(address) looks like an address nobody reads.", comment: "mail composer (#1445)")
         }
     }
