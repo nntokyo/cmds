@@ -176,7 +176,7 @@ extension AssistantController {
                 return AssistantBrevity.first(AssistantTuning.detailedSentences, of: summary)
             }
             let request = machine.request
-            guard await AssistantBrain.modelAvailable(), !Task.isCancelled else { return facts }
+            guard await AssistantBrain.modelAvailable(), stillWanted(request) else { return facts }
             // One sentence a session ("api: テストを実行中。").
             let summary = AssistantBrevity.first(1, of: try await AssistantBrain.summarize(facts: facts, screen: screen, language: language,
                                                                                          progress: progress(for: request)))
@@ -203,8 +203,9 @@ extension AssistantController {
             route(.web)
             return await webAnswer(question)
         }
+        let request = machine.request
         let available = await AssistantBrain.modelAvailable()
-        guard !Task.isCancelled else { return nil }
+        guard stillWanted(request) else { return nil }
         guard available else { return strings(.modelUnavailable) }
         let status = AssistantReport.status(world, strings: .english)
         do {
@@ -214,7 +215,7 @@ extension AssistantController {
                 answer = try await early.value
             } else {
                 answer = try await AssistantBrain.answer(question, status: status, language: language, web: web,
-                                                         progress: progress(for: machine.request))
+                                                         progress: progress(for: request))
             }
             if web, AssistantWeb.answerNeedsWeb(answer) {
                 route(.modelThenWeb)

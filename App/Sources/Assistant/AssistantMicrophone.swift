@@ -6,33 +6,56 @@ private let microphoneLog = Logger(subsystem: "tokyo.n-n.cmds", category: "assis
 /// One run of the assistant's microphone: an `AVAudioEngine` from its setup to its stop, all on a queue of its own.
 /// Setting it up with the system's voice processing alone held the main thread for 2.9 s (#1155). The queue is shared
 /// by all runs: the one before has stopped before the next one is set up.
+///
+/// The system needs a moment after voice processing was stopped: until then the input has no format, a tap ends the
+/// app, or the engine runs and gives nothing. So an engine is only started on an input that is ready, and one that
+/// gives nothing counts as stopped by a change.
 @available(macOS 26.0, *)
 final class AssistantMicrophone: @unchecked Sendable {
     private static let queue = DispatchQueue(label: "tokyo.n-n.cmds.assistant-microphone", qos: .userInitiated)
     /// Only on `queue`.
     private var engine: AVAudioEngine?
     private var configurationChanges: NSObjectProtocol?
+    private var isStopped = false
+    private let heard = OSAllocatedUnfairLock(initialState: false)
+
+    struct NoInput: Error {}
 
     /// An engine on the device with the UID `device` (nil: the system's input), with voice processing for
     /// `reducesNoise`. Gives the format its buffers will have.
     func prepare(device: String?, reducesNoise: Bool) async throws -> AVAudioFormat {
-        try await onQueue {
-            let engine = AVAudioEngine()
-            let node = engine.inputNode
-            if let device { AssistantAudioDevices.select(uid: device, on: node) }
-            if reducesNoise { Self.reduceNoise(on: node) }
-            self.engine = engine
-            return node.outputFormat(forBus: 0)
+        try await onQueue { [self] in
+            guard !isStopped else { throw CancellationError() }
+            for attempt in 1... {
+                let engine = AVAudioEngine()
+                let node = engine.inputNode
+                if let device { AssistantAudioDevices.select(uid: device, on: node) }
+                if reducesNoise { Self.reduceNoise(on: node) }
+                if Self.isReady(node) {
+                    self.engine = engine
+                    return node.outputFormat(forBus: 0)
+                }
+                Self.retire(engine)
+                guard attempt < 20 else { break }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            throw NoInput()
         }
     }
 
     /// Starts it: `tap` gets each buffer on the audio thread. `stoppedByChange` is called on `queue` when its devices
-    /// changed and it stopped for that (the system's input, a headset connected or gone). Not after `stop()`.
+    /// changed since `prepare`, so it was not started, or it stopped for that (the system's input, a headset connected or gone). Not after `stop()`.
     func run(format: AVAudioFormat, tap: @escaping @Sendable (AVAudioPCMBuffer) -> Void,
              stoppedByChange: @escaping @Sendable () -> Void) async throws {
         try await onQueue { [self] in
             guard let engine = self.engine else { throw CancellationError() }
-            engine.inputNode.installTap(onBus: 0, bufferSize: AssistantTuning.tapBufferSize, format: format) { buffer, _ in tap(buffer) }
+            // A tap in a format the input no longer has ends the app.
+            guard Self.isReady(engine.inputNode), engine.inputNode.outputFormat(forBus: 0) == format else { return stoppedByChange() }
+            let heard = self.heard
+            engine.inputNode.installTap(onBus: 0, bufferSize: AssistantTuning.tapBufferSize, format: format) { buffer, _ in
+                heard.withLock { $0 = true }
+                tap(buffer)
+            }
             engine.prepare()
             self.configurationChanges = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
                                                                                queue: nil) { [weak self] _ in
@@ -44,19 +67,39 @@ final class AssistantMicrophone: @unchecked Sendable {
                 }
             }
             try engine.start()
+            Self.queue.asyncAfter(deadline: .now() + 4) { [weak self] in
+                guard let self, !self.isStopped, !heard.withLock({ $0 }) else { return }
+                microphoneLog.error("assistant microphone runs but gives nothing")
+                stoppedByChange()
+            }
         }
     }
 
     /// Ends it, after a setup or start that is still going on. Returns at once.
     func stop() {
         Self.queue.async {
+            self.isStopped = true
             if let changes = self.configurationChanges { NotificationCenter.default.removeObserver(changes) }
             self.configurationChanges = nil
             guard let engine = self.engine else { return }
             self.engine = nil
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
+            Self.retire(engine)
         }
+    }
+
+    /// Lets a stopped engine go. Not at once: the system may still be telling it about its devices, and that ends the
+    /// app when the engine is gone.
+    private static func retire(_ engine: AVAudioEngine) {
+        if engine.inputNode.isVoiceProcessingEnabled { try? engine.inputNode.setVoiceProcessingEnabled(false) }
+        queue.asyncAfter(deadline: .now() + 5) { withExtendedLifetime(engine) {} }
+    }
+
+    /// The device gives sound in the format the engine expects.
+    private static func isReady(_ node: AVAudioInputNode) -> Bool {
+        let device = node.inputFormat(forBus: 0), engine = node.outputFormat(forBus: 0)
+        return device.channelCount > 0 && device.sampleRate > 0 && device.sampleRate == engine.sampleRate
     }
 
     /// The system's voice processing on the input (noise suppression, echo cancellation), before the engine starts.

@@ -345,7 +345,7 @@ final class AssistantController {
     }
 
     func startMicrophone() {
-        guard usesMicrophone, !listener.isRunning else { return }
+        guard usesMicrophone, !listener.isRunning, !listener.isStarting else { return }
         updateVocabulary()
         listener.mode = listening
         listener.device = chosenMicrophone

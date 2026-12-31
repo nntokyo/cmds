@@ -62,6 +62,10 @@ final class AssistantListener {
     private(set) var isRunning = false
     /// Cleared by `stop()`: a start still waiting (a privacy prompt, the language download) then gives up.
     private var wanted = false
+    /// The number of the last start: one still waiting when it was stopped and started again gives up too.
+    private var startNumber = 0
+    /// Under way: `mode` and `device` are what it uses.
+    var isStarting: Bool { wanted && !isRunning }
     /// Where the current utterance ends (#248, #270: relative to the room's noise).
     private var endpoint = AssistantEndpoint()
     /// When the level was last shown.
@@ -179,14 +183,24 @@ final class AssistantListener {
     func start(locale: Locale) async throws {
         guard !isRunning, !wanted else { return }
         wanted = true
+        startNumber += 1
+        let number = startNumber
         restarts = .init()
-        try await Self.authorize()
-        guard wanted, try await startAnalyzer(locale: locale) else { return }
-        changedWhileStarting = false
-        guard try await startMicrophone() else { return }
+        do {
+            try await Self.authorize()
+            guard isWanted(number), try await startAnalyzer(locale: locale, number: number) else { return }
+            changedWhileStarting = false
+            guard try await startMicrophone() else { return }
+        } catch {
+            // The start after it goes on.
+            guard number == startNumber else { return }
+            throw error
+        }
         isRunning = true
         if changedWhileStarting { restartInput() }
     }
+
+    private func isWanted(_ number: Int) -> Bool { wanted && number == startNumber }
 
     /// The microphone changed (another device chosen or connected, the system's input changed, the engine's
     /// configuration changed): its engine starts again with `device`, into the same recognition.
@@ -196,7 +210,6 @@ final class AssistantListener {
             listenerLog.error("assistant microphone keeps changing: not restarted")
             return stopped(Failure.microphoneUnsteady)
         }
-        stopMicrophone()
         Task {
             do {
                 _ = try await startMicrophone()
@@ -211,8 +224,10 @@ final class AssistantListener {
     /// is set up and started off the main thread. False: it was stopped, or started again, meanwhile.
     private func startMicrophone() async throws -> Bool {
         guard input != nil else { return false }
+        stopMicrophone()
         let microphone = AssistantMicrophone()
         self.microphone = microphone
+        let device = device, mode = mode
         do {
             let format = try await microphone.prepare(device: device, reducesNoise: mode.reducesNoise)
             guard self.microphone === microphone, let input else { return false }
@@ -225,7 +240,7 @@ final class AssistantListener {
                 }
             })
             guard self.microphone === microphone else { return false }
-            listenerLog.notice("assistant microphone: \(self.mode.rawValue, privacy: .public), \(self.device == nil ? "system input" : "chosen device", privacy: .public), \(format.channelCount, privacy: .public) ch at \(Int(format.sampleRate), privacy: .public) Hz")
+            listenerLog.notice("assistant microphone: \(mode.rawValue, privacy: .public), \(device == nil ? "system input" : "chosen device", privacy: .public), \(format.channelCount, privacy: .public) ch at \(Int(format.sampleRate), privacy: .public) Hz")
             return true
         } catch {
             guard self.microphone === microphone else { return false }
@@ -334,7 +349,8 @@ final class AssistantListener {
             debugRecord?.done = true
         }
         let file = try AVAudioFile(forReading: url)
-        guard try await startAnalyzer(locale: locale), let input else { return }
+        startNumber += 1
+        guard try await startAnalyzer(locale: locale, number: startNumber), let input else { return }
         let format = file.processingFormat
         self.gate.reset()
         let pump = startPump(from: format, into: input, fed: 0, open: flowing)
@@ -371,7 +387,7 @@ final class AssistantListener {
 
     /// The analyzer with its transcriber, started (its input in `input`); false when the listener was stopped
     /// meanwhile.
-    private func startAnalyzer(locale: Locale) async throws -> Bool {
+    private func startAnalyzer(locale: Locale, number: Int) async throws -> Bool {
         guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { throw Failure.languageUnsupported }
         // The confidence of each word (#270): a name heard in a loud room must be clear.
         let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults],
@@ -383,7 +399,7 @@ final class AssistantListener {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw Failure.noAudioFormat
         }
-        guard wanted else { return false }
+        guard isWanted(number) else { return false }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         do {
             try await analyzer.setContext(Self.context(vocabulary))
@@ -392,13 +408,12 @@ final class AssistantListener {
         }
         let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
         try await analyzer.start(inputSequence: stream)
-        self.analyzer = analyzer
-        guard wanted else {
+        guard isWanted(number) else {
             continuation.finish()
             await analyzer.cancelAndFinishNow()
-            self.analyzer = nil
             return false
         }
+        self.analyzer = analyzer
         endpoint = AssistantEndpoint()
         input = (format, continuation)
 
