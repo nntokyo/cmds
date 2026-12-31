@@ -22,7 +22,7 @@ enum MailAccountStore {
         case file
     }
 
-    static func all() async throws -> [MailAccount] { try await onQueue(load) }
+    static func all() async throws -> [MailAccount] { try await onQueue { try load() } }
 
     /// Saves a new account or a changed one. nil: the password stays, good only for the servers and name it was given for.
     static func save(_ account: MailAccount, password: String?) async throws {
