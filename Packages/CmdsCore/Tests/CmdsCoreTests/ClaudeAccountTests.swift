@@ -52,6 +52,13 @@ final class ClaudeAccountTests: XCTestCase {
         XCTAssertEqual(detect("⎿  You’ve hit your session limit · resets 9:30am")?.resetsAt, tokyoDate(11, 3, 9, 30))
         XCTAssertEqual(detect("You've hit your weekly limit · resets Nov 7, 9am (Asia/Tokyo)")?.resetsAt, tokyoDate(11, 7, 9))
         XCTAssertEqual(detect("You've hit your Opus limit · resets Nov 7 at 9pm")?.resetsAt, tokyoDate(11, 7, 21))
+        // The year is there when it is not this one.
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4, 2027 at 5am (Asia/Tokyo)")?.resetsAt, tokyoDate(1, 4, 5, year: 2027))
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4, 2027, 5:30am (Asia/Tokyo)")?.resetsAt, tokyoDate(1, 4, 5, 30, year: 2027))
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4, 2028 at 5am (Asia/Tokyo)")?.resetsAt, tokyoDate(1, 4, 5, year: 2028), "not the next one")
+        XCTAssertEqual(detect("You've hit your weekly limit · resets Jan 4 at 5:30am")?.resetsAt, tokyoDate(1, 4, 5, 30, year: 2027))
+        // Over, and still on the screen: neither a guess of five hours nor a year ahead.
+        for line in ["You've hit your weekly limit · resets Jan 4, 2026 at 5am", "You've hit your weekly limit · resets Oct 30 at 11pm"] { XCTAssertNil(detect(line), line) }
         XCTAssertEqual(detect("5-hour limit reached ∙ resets 3pm")?.resetsAt, tokyoDate(11, 2, 15))
         XCTAssertEqual(detect("Opus weekly limit reached ∙ resets Thu 9am")?.resetsAt, tokyoDate(11, 5, 9))
         XCTAssertEqual(detect("Claude usage limit reached. Your limit will reset at 3pm (America/New_York).")?.resetsAt,
@@ -954,6 +961,52 @@ extension ClaudeAccountTests {
         // A row the memo has is taken from it, not matched again.
         memo.rows["b limit"] = ClaudeLimitDetector.ScannedLine(row: hit)
         XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: rows.joined(separator: "\n"), memo: memo), [String(hit.dropFirst(3))])
+    }
+
+    func testALimitEndsWhenClaudeAnswers() {
+        let seen = ClaudeAccountLimit(kind: .usageLimit, resetsAt: Date(timeIntervalSince1970: 1_800_000_000), detectedAt: Date(timeIntervalSince1970: 1_799_990_000), message: "You've hit your weekly limit")
+        func report(_ seconds: Double, cost: Double, _ percent: Double = 6, session: String = "a") -> AgentUsage {
+            var usage = AgentUsage(agent: .claude, limits: [.init(id: UsageLimit.fiveHour, usedPercent: 3), .init(id: UsageLimit.sevenDay, usedPercent: percent)])
+            usage.sessionID = session
+            usage.costUSD = cost
+            usage.updatedAt = seen.detectedAt.addingTimeInterval(seconds)
+            return usage
+        }
+        XCTAssertTrue(seen.isDisproved(by: report(70, cost: 2), after: report(61, cost: 1)), "Claude answered")
+        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 1), after: report(61, cost: 1)), "drawn again, or refused")
+        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 2), after: report(59, cost: 1)), "may be a request that was under way")
+        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 2, 100), after: report(61, cost: 1)))
+        XCTAssertFalse(seen.isDisproved(by: report(70, cost: 2, session: "b"), after: report(61, cost: 1)), "another conversation")
+        var none = report(70, cost: 2)
+        none.limits = [.init(id: UsageLimit.spend, usedPercent: 5)]
+        XCTAssertFalse(seen.isDisproved(by: none, after: report(61, cost: 1)), "says nothing about the windows")
+        var opus = seen
+        opus.message = "You've hit your Opus limit"
+        XCTAssertFalse(opus.isDisproved(by: report(70, cost: 2), after: report(61, cost: 1)), "Sonnet may have answered")
+    }
+
+    func testWhoseMessagesAreOnTheScreen() {
+        typealias Speaker = ClaudeAccountLimit.Speaker
+        let a = Speaker(account: "a", session: "1", pid: 7)
+        func old(_ old: Speaker?, _ new: Speaker, worked: Bool = false) -> Bool { ClaudeAccountLimit.screenIsOld(old: old, new: new, worked: worked) }
+        XCTAssertFalse(old(a, a))
+        XCTAssertTrue(old(a, .init(account: "b", session: "1", pid: 8)), "opened again under another account")
+        XCTAssertTrue(old(a, .init(account: "b", session: "1", pid: 8), worked: true))
+        XCTAssertTrue(old(a, .init(account: "a", session: "2", pid: 8)), "another conversation")
+        XCTAssertFalse(old(a, .init(account: "a", session: "2", pid: 7), worked: true), "/clear, and the first prompt was refused")
+        XCTAssertFalse(old(.init(account: nil, session: "1", pid: 7), a), "its folder was added to the accounts")
+        XCTAssertTrue(old(.init(account: nil, session: "1", pid: 6), a))
+        XCTAssertTrue(old(nil, a), "begun by hand in a new pane")
+        XCTAssertFalse(old(nil, a, worked: true))
+    }
+
+    func testAForgottenMessageIsNewAgain() {
+        var seen = SeenLimitLines()
+        let now = Date(), key = SeenLimitLines.Key(.screen, account: "a", line: "x"), other = SeenLimitLines.Key(.screen, account: "b", line: "x")
+        for key in [key, other] { seen.insert(key, until: now.addingTimeInterval(1000)) }
+        seen.forgetScreen(account: "a")
+        XCTAssertTrue(seen.isNew(key, at: now) { _ in false })
+        XCTAssertFalse(seen.isNew(other, at: now) { _ in false })
     }
 
     func testOnlyAWholeAccountLimitMovesEveryPane() {

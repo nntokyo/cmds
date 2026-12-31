@@ -57,6 +57,11 @@ public struct SeenLimitLines: Equatable, Sendable {
         Set(until.keys.filter { $0.source == .screen && $0.account == account }.map(\.line))
     }
 
+    /// What was seen of `account` was not its limit: the same message later is a new one.
+    public mutating func forgetScreen(account: String?) {
+        until = until.filter { $0.key.source != .screen || $0.key.account != account }
+    }
+
     /// Every look at the screen, before `isNew`: the limit messages on it and how often each is there
     /// (`ClaudeLimitDetector.hitCounts`).
     public mutating func look(at now: Date, counts: [String: Int]) {
