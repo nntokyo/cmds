@@ -5,7 +5,7 @@ import Foundation
 public enum MailText {
     // MARK: Text of a page
 
-    /// The text of an HTML mail, for an answer that quotes it: lines at its blocks, no styles, no addresses of links or pictures.
+    /// The text of an HTML part: lines at its blocks, no styles, no addresses of links or pictures.
     static func plain(html: String) -> String {
         let blocks: Set = ["br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "ul", "ol", "hr"]
         var out = "", rest = Substring(html.prefix(1_000_000))
