@@ -30,6 +30,8 @@ final class MailComposer: ObservableObject {
     private var sending: Task<Void, Never>?
     /// It is over: sent, deleted, or put aside.
     var onEnd: (() -> Void)?
+    /// Put aside, and on the disk: the list of drafts can show it.
+    var onFree: (() -> Void)?
 
     init(_ draft: MailDraft, from account: MailAccount) {
         self.draft = draft
@@ -231,6 +233,7 @@ final class MailComposer: ObservableObject {
         Task { [id = draft.id] in
             await saving?.value
             Self.open.remove(id)
+            onFree?()
         }
         onEnd?()
     }

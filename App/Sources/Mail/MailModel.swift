@@ -456,6 +456,7 @@ final class MailModel: ObservableObject {
             if composer === next { composer = nil }
             lookForDrafts()
         }
+        next.onFree = { [weak self] in self?.lookForDrafts() }
         composer = next
     }
 
