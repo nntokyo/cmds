@@ -1,3 +1,6 @@
+#if os(macOS)
+import WebKit
+#endif
 import XCTest
 @testable import CmdsCore
 
@@ -38,6 +41,32 @@ final class MailPaneTests: XCTestCase {
         XCTAssertTrue(MailPage(picture, remotePictures: true).html.contains("img-src data: https:;"))
         XCTAssertFalse(MailPage(content(html: "<a href='https://e/'>a link</a>")).hidesRemotePictures)
     }
+
+    /// Each begins what the search for pictures looks for, again and again, without an end.
+    func testAHostileMailIsQuick() {
+        for piece in ["src=", " ", "src=\"", "url(", "data", "url(   ", "<a ", "cid:"] {
+            let start = Date()
+            _ = MailPage.asksServers(String(repeating: piece, count: 5 * 1024 * 1024 / piece.utf8.count))
+            XCTAssertLessThan(Date().timeIntervalSince(start), 10, piece)
+        }
+        let start = Date()
+        _ = MailPage.asksServers("url(" + String(repeating: " ", count: 5 * 1024 * 1024))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+    }
+
+    #if os(macOS)
+    /// WebKit takes them: without the rules no mail is shown.
+    @MainActor
+    func testTheWebViewsRulesCompile() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mail-rules-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
+        for pictures in [false, true] {
+            let list = try await store.compileContentRuleList(forIdentifier: "t\(pictures)", encodedContentRuleList: MailPage.contentRules(remotePictures: pictures))
+            XCTAssertNotNil(list)
+        }
+    }
+    #endif
 
     func testPicturesOfTheMail() {
         func part(_ id: String, _ type: String) -> String { "--b\r\nContent-Type: \(type)\r\nContent-ID: <\(id)>\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD\r\n" }
@@ -90,14 +119,20 @@ final class MailPaneTests: XCTestCase {
         let list = [
             entry(1, "a"), entry(2, "b"),
             entry(3, "c", answers: "In-Reply-To: <a>\r\n"),
-            // Answers a mail that is not here, as 5 does; and one joins two groups.
+            // Answers a mail that is not here, as 5 does. The last names two, and joins the nearest.
             entry(4, "d", answers: "References: <gone>\r\n"), entry(5, "e", answers: "References: <gone>\r\n"),
             entry(6, "f", answers: "References: <b> <a>\r\n", flags: ["\\Seen"]),
         ]
         let groups = MailConversation.group(list)
-        XCTAssertEqual(groups.map { $0.entries.map(\.uid) }, [[1, 2, 3, 6], [4, 5]])
+        XCTAssertEqual(groups.map { $0.entries.map(\.uid) }, [[1, 3, 6], [4, 5], [2]])
         XCTAssertTrue(groups[0].isUnread)
         XCTAssertEqual(MailConversation.group([]), [])
+    }
+
+    /// A stranger's mail that names all of them does not make them one.
+    func testAMailThatNamesManyJoinsOne() {
+        let list = (1...50).map { entry(UInt32($0), "m\($0)") } + [entry(51, "x", answers: "References: " + (1...50).map { "<m\($0)>" }.joined(separator: " ") + "\r\n")]
+        XCTAssertEqual(MailConversation.group(list).map(\.entries.count).max(), 2)
     }
 
     /// 50,000 mails, each an answer to the one before.

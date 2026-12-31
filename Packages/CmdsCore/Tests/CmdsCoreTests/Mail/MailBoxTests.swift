@@ -12,6 +12,10 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
         var commands: [String] = []
         weak var last: SmallServer?
         var isDown = false
+        /// The answer to a command with this word waits for `release`.
+        var hold: String?
+        /// Before the numbers of a search.
+        var searchPrefix = ""
 
         func add(_ uid: UInt32, to folder: String = "INBOX", _ flags: Set<String> = []) {
             lock.withLock { folders[folder, default: []].append((uid, flags)) }
@@ -30,6 +34,14 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
     /// Only while it waits, as servers do between commands.
     func tell(_ line: String) { lock.withLock { if idle != nil { out.append(Data(line.utf8)) } } }
     func close() { lock.withLock { isClosed = true } }
+    func release() {
+        lock.withLock {
+            store.lock.withLock { store.hold = nil }
+            if let line = held { held = nil; answer(line) }
+        }
+    }
+    var isHolding: Bool { lock.withLock { held != nil } }
+    private var held: String?
 
     func receive(within seconds: Double) async throws -> Data {
         let end = Date().addingTimeInterval(seconds)
@@ -60,6 +72,7 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
             say(Data(base64Encoded: line) == Data("\0u\0\(store.password)".utf8) ? "\(tag) OK" : "\(tag) NO wrong")
             return
         }
+        if let word = store.lock.withLock({ store.hold }), line.contains(word) { held = line; return }
         if line == "DONE" { say("\(idle ?? "?") OK"); idle = nil; return }
         let words = line.components(separatedBy: " "), tag = words[0], rest = words.dropFirst().joined(separator: " ")
         store.lock.withLock { store.commands.append(rest) }
@@ -77,7 +90,7 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
             folder = rest.contains("Trash") ? "Trash" : "INBOX"
             say("* \(mails().count) EXISTS"); say("* OK [UIDVALIDITY 7]")
         }
-        if rest.hasPrefix("UID SEARCH") { say("* SEARCH " + mails().map { "\($0.uid)" }.joined(separator: " ")) }
+        if rest.hasPrefix("UID SEARCH") { say("* SEARCH " + store.lock.withLock { store.searchPrefix } + mails().map { "\($0.uid)" }.joined(separator: " ")) }
         if rest.hasPrefix("UID FETCH") {
             let wanted = Set(uids(words[3]))
             for (index, mail) in mails().enumerated() where wanted.contains(mail.uid) {
@@ -168,12 +181,12 @@ final class MailBoxTests: XCTestCase {
         now = try await until(box, "new mail") { $0.entries.count == 4 }
         XCTAssertEqual(now.arrived.map(\.uid), [4])
 
-        try await box.setFlag("\\Seen", true, of: [4])
-        try await box.move([2], to: now.folders[1])
+        try await box.setFlag("\\Seen", true, of: [4], in: try XCTUnwrap(now.place))
+        try await box.move([2], from: try XCTUnwrap(now.place), to: now.folders[1])
         now = await box.snapshot
         XCTAssertEqual(now.entries.map(\.uid), [1, 3, 4])
         XCTAssertEqual(now.arrived, [])
-        let mail = try await box.mail(3)
+        let mail = try await box.mail(3, in: try XCTUnwrap(now.place))
         XCTAssertEqual(mail, Data("mail".utf8))
         await box.stop()
 
@@ -183,9 +196,9 @@ final class MailBoxTests: XCTestCase {
         await offline.start(now.folders[0])
         now = try await until(offline, "offline") { if case .offline = $0.state { true } else { false } }
         XCTAssertFalse(now.entries.isEmpty)
-        let kept = try await offline.mail(3)
+        let kept = try await offline.mail(3, in: try XCTUnwrap(now.place))
         XCTAssertEqual(kept, Data("mail".utf8))
-        do { _ = try await offline.mail(1); XCTFail("not kept") } catch { XCTAssertEqual(error as? MailProblem, .lost) }
+        do { _ = try await offline.mail(1, in: try XCTUnwrap(now.place)); XCTFail("not kept") } catch { XCTAssertEqual(error as? MailProblem, .lost) }
         await offline.stop()
     }
 
@@ -208,6 +221,106 @@ final class MailBoxTests: XCTestCase {
         now = try await until(box, "Trash") { $0.entries.map(\.uid) == [9] }
         await box.stop()
         XCTAssertEqual(store.count("LOGOUT"), 1)
+    }
+
+    /// Another folder is asked for while the flags of this one are read: its list must not get this one's mails, on the screen or on the Mac.
+    func testAnotherFolderWhileTheFlagsAreRead() async throws {
+        let store = SmallServer.Store()
+        for uid in 1...3 as ClosedRange<UInt32> { store.add(uid) }
+        store.add(3, to: "Trash")
+        let box = box(store)
+        await box.start()
+        var now = try await until(box, "waits") { $0.state == .ready && store.count("IDLE") > 0 }
+        let (inbox, trash) = (try XCTUnwrap(now.folder), now.folders[1]), place = try XCTUnwrap(now.place)
+        store.lock.withLock { store.hold = "(UID FLAGS)" }
+        await box.refresh()
+        let server = try XCTUnwrap(store.last)
+        _ = try await until(box, "holds") { _ in server.isHolding }
+        await box.show(trash)
+        server.release()
+        now = try await until(box, "Trash") { $0.state == .ready }
+        XCTAssertEqual(now.entries.map(\.uid), [3])
+        let cache = MailCache(support: support, account: account.id)
+        XCTAssertEqual(cache.list(of: trash)?.entries.map(\.uid), [3])
+        XCTAssertEqual(cache.list(of: inbox)?.entries.map(\.uid), [1, 2, 3])
+
+        // What a person chose in the inbox does not reach the mail of that number here.
+        for act in [{ try await box.move([3], from: place, to: inbox) }, { try await box.setFlag("\\Seen", true, of: [3], in: place) },
+                    { _ = try await box.mail(3, in: place) }, { try await box.move([3], from: place, to: trash) }] as [() async throws -> Void] {
+            do { try await act(); XCTFail("was done") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
+        }
+        XCTAssertEqual(store.count("UID MOVE") + store.count("UID STORE"), 0)
+        await box.stop()
+    }
+
+    /// A folder asked for just after the last read, before the wait began: it does not wait 25 minutes.
+    func testAFolderAskedForBeforeTheWait() async throws {
+        let store = SmallServer.Store()
+        store.add(9, to: "Trash")
+        store.lock.withLock { store.hold = "IDLE" }
+        let box = box(store)
+        await box.start()
+        let server = try await { () async throws -> SmallServer in
+            while store.last?.isHolding != true { try await Task.sleep(nanoseconds: 1_000_000) }
+            return try XCTUnwrap(store.last)
+        }()
+        let folders = await box.snapshot.folders
+        await box.show(folders[1])
+        let before = await box.snapshot.state
+        XCTAssertEqual(before, .connecting, "not an empty folder")
+        server.release()
+        _ = try await until(box, "Trash") { $0.entries.map(\.uid) == [9] }
+        await box.stop()
+    }
+
+    /// A mail passed over with the arrow keys: the connection stays, and those between are not fetched.
+    func testAMailNoLongerWantedKeepsTheConnection() async throws {
+        let store = SmallServer.Store()
+        for uid in 1...4 as ClosedRange<UInt32> { store.add(uid) }
+        let box = box(store)
+        await box.start()
+        let place = try XCTUnwrap(try await until(box, "waits") { $0.state == .ready && store.count("IDLE") > 0 }.place)
+        store.lock.withLock { store.hold = "BODY.PEEK[]" }
+        let tasks = (1...3).map { uid in Task { try await box.mail(UInt32(uid), in: place) } }
+        let server = try XCTUnwrap(store.last)
+        _ = try await until(box, "holds") { _ in server.isHolding }
+        tasks.forEach { $0.cancel() }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        server.release()
+        let mail = try await box.mail(4, in: place)
+        XCTAssertEqual(mail, Data("mail".utf8))
+        XCTAssertLessThanOrEqual(store.count("BODY.PEEK[]"), 2, "the first and the last")
+        XCTAssertTrue(store.last === server, "one connection")
+        await box.stop()
+    }
+
+    func testStartsAndStopsAtOnceLeaveNoWorker() async throws {
+        let store = SmallServer.Store()
+        let box = box(store)
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0..<20 { group.addTask { if index % 5 == 4 { await box.stop() } else { await box.start() } } }
+        }
+        await box.stop()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let count = store.count("CAPABILITY"), state = await box.snapshot.state
+        XCTAssertEqual(state, .stopped)
+        await box.refresh()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(store.count("CAPABILITY"), count)
+    }
+
+    /// The same number twice must not end cmds.
+    func testAServerThatNamesAMailTwice() async throws {
+        let store = SmallServer.Store()
+        store.add(5)
+        store.lock.withLock { store.searchPrefix = "5 5 " }
+        let box = box(store)
+        await box.start()
+        let now = try await until(box, "read") { $0.state == .ready }
+        XCTAssertEqual(now.entries.map(\.uid), [5])
+        let found = try await box.search(.init(), in: try XCTUnwrap(now.place))
+        XCTAssertEqual(found.map(\.uid), [5])
+        await box.stop()
     }
 
     /// The end of each repeat.

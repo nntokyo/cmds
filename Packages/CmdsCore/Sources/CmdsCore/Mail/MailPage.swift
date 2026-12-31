@@ -40,10 +40,21 @@ public struct MailPage: Equatable, Sendable {
         "default-src 'none'; img-src data:\(remotePictures ? " https:" : ""); style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-src 'none'"
     }
 
+    /// The same once more, for the web view (WebKit's content rules know no `|`): every request is blocked, but for the page itself and,
+    /// once asked for, pictures.
+    public static func contentRules(remotePictures: Bool) -> String {
+        func pass(_ filter: String, _ more: String = "") -> String {
+            #",{"trigger":{"url-filter":"\#(filter)"\#(more)},"action":{"type":"ignore-previous-rules"}}"#
+        }
+        return #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}}"# + pass("^about:") + pass("^data:")
+            + (remotePictures ? pass("^https://", #","resource-type":["image"]"#) : "") + "]"
+    }
+
     /// A tag begins with `<` and its name, wherever it stands: each such place becomes a tag that no browser knows.
     private static let active = regex(
         #"<(/?)(script|link|meta|base|iframe|frame|frameset|object|embed|applet|form|input|button|textarea|select|video|audio|source|track|portal|noscript|template|plaintext|dialog)(?=[\s/>])"#)
-    private static let remote = regex(#"(?:src|srcset|background|poster|data)\s*=\s*["']?[^"'>]*?(?:https?:)?//|(?:url|image-set)\(\s*["']?\s*(?:https?:)?//|@import"#)
+    /// Only for the offer to load them. No repeat runs into the next one: a mail made of `src=` or spaces must not take minutes.
+    private static let remote = regex(#"(?:src|srcset|background|poster|data)\s{0,20}=\s{0,20}["']?[^"'>=]*?//|(?:url|image-set)\(\s{0,20}["']?\s{0,20}(?:https?:)?//|@import"#)
     private static let picture = regex(#"cid:([^"'\s>)]{1,300})"#)
 
     static func withoutActiveTags(_ html: String) -> String {

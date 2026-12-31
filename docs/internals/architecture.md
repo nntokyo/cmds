@@ -841,7 +841,8 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
 - **Attachments** (`MailAttachments`): Quick Look for pictures, PDF, text, sound, films and office files; the rest is only saved. Each
   file gets the quarantine mark.
 - **A move** (Trash, Archive, a folder) is told to the server 6 seconds later, so that Undo needs no server. The next move, another
-  folder and the pane's end do it at once.
+  folder and the pane's end do it at once; a quit does not wait for it, and the mail stays where it was. A move, a mark, a search and an
+  opened mail say which folder and which numbering (`MailBox.Place`) they mean: the same number is another mail in another folder.
 - **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
   can read the session.
 
@@ -987,6 +988,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
 | Phone chat waiting for the Mac's answer (`ChatStore.action`) | a message, a pick, an own answer or Stop sent; one wait for each | gives up once after 30 s; later only while pieces of a file come from the Mac (30 s after the last one), or 5 s after the app was suspended. It sends nothing again; ends with the answer, a new connection or the giving up | the person sends again |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
+| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again once the folder was read; after an end, Refresh in the pane |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds

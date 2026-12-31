@@ -62,6 +62,7 @@ struct MailPaneView: View {
         case .offline(let problem):
             return String(localized: "Offline: what is kept on this Mac is shown.", comment: "mail pane (#1444)") + " " + problem.localized
         case .needsPerson(let problem): return problem.localized
+        case .passwordUnreadable: return String(localized: "The password could not be read from the Keychain. Refresh to try again.", comment: "mail pane (#1444)")
         case .needsPassword: return String(localized: "No password is saved for this account. Add the account again.", comment: "mail pane (#1444)")
         case .stopped, .connecting, .ready: return nil
         }
@@ -71,9 +72,11 @@ struct MailPaneView: View {
         VStack(spacing: 0) {
             Divider()
             HStack {
-                Text(String(localized: "Moved to “\(move.target.label)”.", comment: "mail pane (#1444)")).lineLimit(1)
+                Text(move.uids.count == 1
+                    ? String(localized: "Moved to “\(move.target.label)”.", comment: "mail pane (#1444)")
+                    : String(localized: "\(move.uids.count) mails moved to “\(move.target.label)”.", comment: "mail pane (#1444): more than one, a conversation")).lineLimit(1)
                 Spacer()
-                Button(String(localized: "Undo")) { model.undoMove() }.controlSize(.small)
+                Button(String(localized: "Undo")) { model.undoMove() }.controlSize(.small).disabled(model.finishing != nil)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
         }
@@ -288,12 +291,14 @@ private struct MailReader: View {
                     Divider()
                 }
                 if opened.isIncomplete {
-                    Text(String(localized: "Parts of this mail are not shown: it is damaged or nested too deeply.", comment: "mail pane (#1444)"))
+                    Text(String(localized: "Parts of this mail are not shown: it is damaged, too large or nested too deeply.", comment: "mail pane (#1444)"))
                         .font(.callout).padding(.horizontal, 10).padding(.vertical, 6)
                     Divider()
                 }
                 if let page = opened.page {
-                    MailWebView(page: page, version: opened.version, remotePictures: opened.showsRemotePictures) { link = $0 }
+                    MailWebView(page: page, version: opened.version, remotePictures: opened.showsRemotePictures, onLink: { link = $0 }) {
+                        model.problem = String(localized: "The mail could not be shown.", comment: "mail pane (#1444)")
+                    }
                 } else if model.problem == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -345,7 +350,7 @@ private struct MailReader: View {
                             Spacer(minLength: 8)
                             if MailAttachments.canPreview(attachment) {
                                 Button(String(localized: "Quick Look")) {
-                                    MailAttachments.shared.preview(attachment, for: NSApp.keyWindow?.contentView) { model.problem = $0 }
+                                    MailAttachments.shared.preview(attachment, for: model.previewOwner) { model.problem = $0 }
                                 }
                             }
                             Button(String(localized: "Save…", comment: "mail pane (#1444)")) {

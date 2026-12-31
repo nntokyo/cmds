@@ -66,8 +66,10 @@ public struct MailConversation: Equatable, Identifiable, Sendable {
     public var isFlagged: Bool { entries.contains(where: \.isFlagged) }
 
     /// Newest first. By the ids the mails name, not by their subject: "Invoice" from two people is not one conversation.
+    ///
+    /// Each mail joins one conversation at most, that of the nearest mail it answers: what a stranger names in one mail must not make one
+    /// of many, which then go to the Trash together.
     public static func group(_ entries: [MailEntry]) -> [MailConversation] {
-        // Each id leads to the group of the first entry that has or names it.
         var parent = Array(entries.indices)
         func root(_ index: Int) -> Int {
             var index = index
@@ -77,10 +79,15 @@ public struct MailConversation: Equatable, Identifiable, Sendable {
             }
             return index
         }
-        var owner: [String: Int] = [:]
+        var named: [String: Int] = [:]
+        for (index, entry) in entries.enumerated() { if let id = entry.messageID, named[id] == nil { named[id] = index } }
+        // The mails that answer one that is not here, by the first they name: how the conversation began.
+        var gone: [String: Int] = [:]
         for (index, entry) in entries.enumerated() {
-            for id in [entry.messageID].compactMap({ $0 }) + entry.answers {
-                if let other = owner[id] { parent[root(index)] = root(other) } else { owner[id] = index }
+            if let near = entry.answers.reversed().lazy.compactMap({ named[$0] }).first(where: { $0 != index }) {
+                parent[root(index)] = root(near)
+            } else if let first = entry.answers.first {
+                if let other = gone[first] { parent[root(index)] = root(other) } else { gone[first] = index }
             }
         }
         return Dictionary(grouping: entries.indices, by: root).values.map { group in

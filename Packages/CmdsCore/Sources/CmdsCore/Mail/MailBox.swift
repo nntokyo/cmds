@@ -16,12 +16,16 @@ public actor MailBox {
         case needsPerson(MailProblem)
         /// None is saved for the account.
         case needsPassword
+        /// The Keychain did not give it. Not tried again by itself.
+        case passwordUnreadable
     }
 
     public struct Snapshot: Equatable, Sendable {
         public var state: State = .stopped
         public var folders: [MailFolder] = []
         public var folder: MailFolder?
+        /// What the numbers of `entries` count with.
+        public var uidValidity: UInt32?
         /// Newest last, as in the folder.
         public var entries: [MailEntry] = []
         /// Older mails are at the server.
@@ -29,6 +33,17 @@ public actor MailBox {
         public var isReadOnly = false
         /// Mails that came since the folder was first read, not read yet.
         public var arrived: [MailEntry] = []
+
+        /// Where the numbers of `entries` hold, for what a person does with them.
+        public var place: Place? { folder.map { Place(folder: $0, uidValidity: uidValidity) } }
+    }
+
+    /// A folder as numbered at the time a person saw it. Another one may be open by now, where the same number is another mail.
+    public struct Place: Equatable, Sendable {
+        public var folder: MailFolder
+        var uidValidity: UInt32?
+
+        public static func == (left: Place, right: Place) -> Bool { left.folder.raw == right.folder.raw && left.uidValidity == right.uidValidity }
     }
 
     /// Read at first, and with each `showOlder`.
@@ -52,6 +67,11 @@ public actor MailBox {
     /// How many of the newest mails are wanted.
     private var wanted = MailBox.page
     private var pause: Task<Void, Never>?
+    /// Someone wants a new look: the next wait does not begin.
+    private var isWoken = false
+    /// Starts and stops, one after the other: two at once would leave a worker that nobody ends.
+    private var turn: Task<Void, Never>?
+    private var fetching: Task<Data?, Error>?
 
     public init(_ account: MailAccount, cache: MailCache, password: @escaping @Sendable () async throws -> String?,
                 connect: @escaping MailAccountCheck.Connect = MailAccountCheck.connect,
@@ -71,13 +91,31 @@ public actor MailBox {
 
     /// Shows `folder` (nil: the inbox), first from what is kept, and follows it.
     public func start(_ folder: MailFolder? = nil) async {
-        await stop()
+        await inTurn { me in
+            await me.halt()
+            await me.begin(folder)
+        }
+    }
+
+    public func stop() async { await inTurn { await $0.halt() } }
+
+    private func inTurn(_ work: @escaping @Sendable (MailBox) async -> Void) async {
+        let before = turn
+        let task = Task {
+            await before?.value
+            await work(self)
+        }
+        turn = task
+        await task.value
+    }
+
+    private func begin(_ folder: MailFolder?) {
         if let folder { show(kept: folder) }
         now.state = .connecting
         worker = Task { [weak self] in await self?.work() }
     }
 
-    public func stop() async {
+    private func halt() async {
         guard let worker else { return }
         self.worker = nil
         worker.cancel()
@@ -89,7 +127,7 @@ public actor MailBox {
 
     /// Another folder.
     public func show(_ folder: MailFolder) async {
-        guard folder != now.folder else { return }
+        guard folder.raw != now.folder?.raw else { return }
         show(kept: folder)
         await wake()
     }
@@ -109,6 +147,9 @@ public actor MailBox {
         var next = now
         next.folder = folder
         next.entries = kept?.entries ?? []
+        next.uidValidity = kept?.uidValidity
+        // Not "no mail here" before it was read.
+        if next.state == .ready { next.state = .connecting }
         next.hasOlder = kept.map { !$0.isComplete } ?? false
         next.arrived = []
         now = next
@@ -117,6 +158,7 @@ public actor MailBox {
 
     /// Ends a pause, or a wait for the server: the next round reads.
     private func wake() async {
+        isWoken = true
         pause?.cancel()
         await client?.makeRoom()
     }
@@ -128,7 +170,9 @@ public actor MailBox {
         while !Task.isCancelled {
             do {
                 now.state = .connecting
-                guard let password = try await password() else { now.state = .needsPassword; return }
+                let saved: String?
+                do { saved = try await password() } catch { now.state = .passwordUnreadable; return }
+                guard let password = saved else { now.state = .needsPassword; return }
                 let client = IMAPClient(try await connect(account.incoming))
                 self.client = client
                 defer { self.client = nil; open = nil }
@@ -154,6 +198,8 @@ public actor MailBox {
 
     /// Ends early by `wake`.
     private func rest(_ seconds: Double) async {
+        defer { isWoken = false }
+        guard !isWoken else { return }
         let sleep = sleep
         let pause = Task { _ = try? await sleep(seconds) }
         self.pause = pause
@@ -168,12 +214,14 @@ public actor MailBox {
         if now.folder == nil { show(kept: now.folders.first { $0.use == .inbox } ?? MailFolder(raw: "INBOX", delimiter: nil, flags: [])) }
         while !Task.isCancelled {
             guard let folder = now.folder else { return }
+            isWoken = false
             try await read(folder, client)
+            guard now.folder?.raw == folder.raw, let open else { continue }
             wasRead()
             now.state = .ready
-            guard now.folder == folder, let open else { continue }
+            guard !isWoken else { continue }
             if await client.canWait {
-                do { _ = try await client.waitForChange(in: open) } catch MailProblem.refused { await rest(Self.askEvery) } catch MailProblem.folderNotOpen {}
+                do { _ = try await client.waitForChange(in: open, isWanted: { [weak self] in await self?.isWoken ?? true }) } catch MailProblem.refused { await rest(Self.askEvery) } catch MailProblem.folderNotOpen {}
             } else {
                 await rest(Self.askEvery)
             }
@@ -183,17 +231,28 @@ public actor MailBox {
     /// What is new, what is gone, and the flags of the rest.
     private func read(_ folder: MailFolder, _ client: IMAPClient) async throws {
         let open: IMAPClient.Folder
-        if let known = self.open { open = known } else { open = try await client.open(folder) }
+        if let known = self.open, known.raw == folder.raw { open = known } else { open = try await client.open(folder) }
+        // Another folder was asked for meanwhile: looked at after each wait below, else its place would get what is here.
+        guard now.folder?.raw == folder.raw else { return }
         let uids = try await client.search(in: open)
         let shown = Array(uids.suffix(wanted))
-        // Another folder was asked for meanwhile.
-        guard now.folder == folder else { return }
+        guard now.folder?.raw == folder.raw else { return }
         var kept: [UInt32: MailEntry] = [:]
         let list = cache.list(of: folder)
         let isKnown = open.uidValidity != nil && list?.uidValidity == open.uidValidity
-        if isKnown { for entry in now.entries { kept[entry.uid] = entry } }
+        if isKnown {
+            for entry in now.entries { kept[entry.uid] = entry }
+        } else {
+            // Numbered anew: what is kept under the old numbers goes before anyone can ask for it by a new one.
+            try? cache.keep(.init(uidValidity: open.uidValidity, entries: [], isComplete: false), of: folder)
+            var next = now
+            (next.entries, next.uidValidity) = ([], open.uidValidity)
+            now = next
+        }
+        self.open = open
         let known = shown.filter { kept[$0] != nil }
         for (uid, flags) in try await client.flags(of: known, in: open) { kept[uid]?.take(flags) }
+        guard now.folder?.raw == folder.raw else { return }
         var new: [MailEntry] = []
         // Newest first, so that a slow line shows them first; in parts, so that a large folder does not come as one answer.
         let missing = Array(shown.filter { kept[$0] == nil }.reversed())
@@ -203,16 +262,16 @@ public actor MailBox {
                 kept[entry.uid] = entry
                 new.append(entry)
             }
-            guard now.folder == folder else { return }
+            guard now.folder?.raw == folder.raw else { return }
             if missing.count > 100 { now.entries = kept.values.sorted { $0.uid < $1.uid } }
         }
-        self.open = open
         var next = now
         next.entries = shown.compactMap { kept[$0] }
         next.hasOlder = uids.count > shown.count
         next.isReadOnly = open.isReadOnly
         // Not at the first look at a folder: those were there before.
-        if isKnown { next.arrived += new.filter { $0.isUnread && $0.uid > (list?.entries.last?.uid ?? 0) } }
+        // An empty list that is not complete: noted before the first look came to its end.
+        if isKnown, list?.isComplete == true || list?.entries.isEmpty == false { next.arrived += new.filter { $0.isUnread && $0.uid > (list?.entries.last?.uid ?? 0) } }
         let unread = Set(next.entries.filter(\.isUnread).map(\.uid))
         next.arrived.removeAll { !unread.contains($0.uid) }
         now = next
@@ -221,25 +280,39 @@ public actor MailBox {
 
     // MARK: What a person does
 
-    private func connected() throws -> (IMAPClient, IMAPClient.Folder, MailFolder) {
-        guard let client, let open, let folder = now.folder else { throw MailProblem.lost }
-        return (client, open, folder)
+    private func connected(_ place: Place) throws -> (IMAPClient, IMAPClient.Folder) {
+        guard let client, let open else { throw MailProblem.lost }
+        guard now.folder?.raw == place.folder.raw, open.raw == place.folder.raw, open.uidValidity == place.uidValidity else { throw MailProblem.folderNotOpen }
+        return (client, open)
+    }
+
+    /// To its end, also when the one who asked no longer wants it: half of a talk would end the connection.
+    private nonisolated func whole<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        try Task.checkCancellation()
+        return try await Task { try await work() }.value
     }
 
     /// The whole mail, kept or from the server; nil: it is gone.
-    public func mail(_ uid: UInt32) async throws -> Data? {
-        guard let folder = now.folder else { return nil }
-        if let kept = cache.mail(uid, of: folder) { return kept }
-        let (client, open, _) = try connected()
-        guard let data = try await client.mail(uid, in: open) else { return nil }
-        try? cache.keep(data, uid, of: folder)
+    public func mail(_ uid: UInt32, in place: Place) async throws -> Data? {
+        if place.uidValidity != nil, cache.list(of: place.folder)?.uidValidity == place.uidValidity, let kept = cache.mail(uid, of: place.folder) { return kept }
+        // One at a time: with the arrow keys held down, those passed over are never asked for.
+        while let fetching {
+            _ = await fetching.result
+            try Task.checkCancellation()
+        }
+        let (client, open) = try connected(place)
+        let task = Task { try await client.mail(uid, in: open) }
+        fetching = task
+        defer { fetching = nil }
+        guard let data = try await task.value else { return nil }
+        if place.uidValidity != nil, cache.list(of: place.folder)?.uidValidity == place.uidValidity { try? cache.keep(data, uid, of: place.folder) }
         return data
     }
 
-    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32]) async throws {
-        let (client, open, folder) = try connected()
-        try await client.setFlag(flag, on, of: uids, in: open)
-        guard now.folder == folder else { return }
+    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place) async throws {
+        let (client, open) = try connected(place)
+        try await whole { try await client.setFlag(flag, on, of: uids, in: open) }
+        guard now.place == place else { return }
         var next = now
         for index in next.entries.indices where uids.contains(next.entries[index].uid) {
             switch flag {
@@ -253,12 +326,12 @@ public actor MailBox {
         now = next
     }
 
-    public func move(_ uids: [UInt32], to target: MailFolder) async throws {
-        let (client, open, folder) = try connected()
-        guard target.raw != folder.raw else { return }
-        try await client.move(uids, in: open, to: target)
-        cache.forget(uids, of: folder)
-        guard now.folder == folder else { return }
+    public func move(_ uids: [UInt32], from place: Place, to target: MailFolder) async throws {
+        let (client, open) = try connected(place)
+        guard target.raw != place.folder.raw else { return }
+        try await whole { try await client.move(uids, in: open, to: target) }
+        cache.forget(uids, of: place.folder)
+        guard now.place == place else { return }
         var next = now
         next.entries.removeAll { uids.contains($0.uid) }
         next.arrived.removeAll { uids.contains($0.uid) }
@@ -266,11 +339,13 @@ public actor MailBox {
     }
 
     /// At the server; newest first, `page` of them at most.
-    public func search(_ query: MailSearch) async throws -> [MailEntry] {
-        let (client, open, _) = try connected()
-        let uids = try await client.search(query, in: open).suffix(Self.page)
-        let kept = Dictionary(uniqueKeysWithValues: now.entries.map { ($0.uid, $0) })
-        let missing = try await client.overview(uids.filter { kept[$0] == nil }, in: open).compactMap(MailEntry.init)
+    public func search(_ query: MailSearch, in place: Place) async throws -> [MailEntry] {
+        let (client, open) = try connected(place)
+        let uids = try await whole { try await client.search(query, in: open) }.suffix(Self.page)
+        guard now.place == place else { throw MailProblem.folderNotOpen }
+        let kept = Dictionary(now.entries.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
+        let unknown = uids.filter { kept[$0] == nil }
+        let missing = try await whole { try await client.overview(unknown, in: open) }.compactMap(MailEntry.init)
         let found = Dictionary(missing.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
         return uids.reversed().compactMap { kept[$0] ?? found[$0] }
     }

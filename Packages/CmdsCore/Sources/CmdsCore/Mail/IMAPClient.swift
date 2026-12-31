@@ -133,7 +133,7 @@ public actor IMAPClient {
             var out: [UInt32] = []
             for case .search(let uids) in try await me.run([.text("UID SEARCH ")] + query.pieces) { out += uids }
             // `6:*` always has the last message in it, also when its number is 5.
-            return out.filter { $0 > query.after ?? 0 }.sorted()
+            return Set(out).filter { $0 > query.after ?? 0 }.sorted()
         }
     }
 
@@ -159,8 +159,10 @@ public actor IMAPClient {
         }
     }
 
+    public static let longestMail = 50 * 1024 * 1024
+
     /// A whole mail; one of more than `limit` bytes is cut off there. nil: it is gone.
-    public func mail(_ uid: UInt32, in folder: Folder, limit: Int = 50 * 1024 * 1024) async throws -> Data? {
+    public func mail(_ uid: UInt32, in folder: Folder, limit: Int = IMAPClient.longestMail) async throws -> Data? {
         try await fetch([uid], in: folder, "(UID BODY.PEEK[]<0.\(limit)>)").first { $0.uid == uid }?.sections[""]
     }
 
@@ -220,8 +222,9 @@ public actor IMAPClient {
     /// Waits until something changes in the folder, `seconds` at most (a server may end a wait of 30 minutes), or until the
     /// connection is wanted for something else. False: nothing did. A change that was told since the last wait ends it at once.
     /// Throws `refused` when the server will not wait: then it has to be asked from time to time.
+    /// `isWanted` is asked once a wait could be ended: a `makeRoom` before that is not lost.
     /// One waits at a time: two would end each other's wait without a pause.
-    public func waitForChange(in folder: Folder, seconds: Double = 25 * 60) async throws -> Bool {
+    public func waitForChange(in folder: Folder, seconds: Double = 25 * 60, isWanted: @escaping @Sendable () async -> Bool = { false }) async throws -> Bool {
         try await inside(folder) { me in
             defer { me.hasChanged = false }
             if me.hasChanged { return true }
@@ -231,7 +234,8 @@ public actor IMAPClient {
             me.isWaiting = true
             defer { me.isWaiting = false }
             let end = Date().addingTimeInterval(seconds)
-            while !me.hasChanged, me.others == 0, end.timeIntervalSinceNow > 0 {
+            let isOver = await isWanted()
+            while !isOver || !me.isWaiting, !me.hasChanged, me.others == 0, end.timeIntervalSinceNow > 0 {
                 do {
                     switch try await me.next(within: end.timeIntervalSinceNow) {
                     case .status(tag, _, _, let text):

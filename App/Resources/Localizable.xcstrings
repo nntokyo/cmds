@@ -14201,6 +14201,36 @@
         }
       }
     },
+    "The mail could not be shown.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールを表示できませんでした。"
+          }
+        }
+      }
+    },
+    "The password could not be read from the Keychain. Refresh to try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードをキーチェーンから読み取れませんでした。更新すると、もう一度試します。"
+          }
+        }
+      }
+    },
+    "%lld mails moved to “%@”.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld通を「%2$@」に移動しました。"
+          }
+        }
+      }
+    },
     "Moved to “%@”.": {
       "localizations": {
         "ja": {
@@ -14501,12 +14531,12 @@
         }
       }
     },
-    "Parts of this mail are not shown: it is damaged or nested too deeply.": {
+    "Parts of this mail are not shown: it is damaged, too large or nested too deeply.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このメールの一部は表示していません。壊れているか、入れ子が深すぎます。"
+            "value": "このメールの一部は表示していません。壊れているか、大きすぎるか、入れ子が深すぎます。"
           }
         }
       }

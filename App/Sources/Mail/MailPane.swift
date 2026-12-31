@@ -13,6 +13,7 @@ final class MailPane: NSView {
     init(account: String? = nil, folder: String? = nil) {
         model = MailModel(account: account, folder: folder)
         super.init(frame: .zero)
+        model.previewOwner = self
         let content = NSHostingView(rootView: MailPaneView(model: model))
         content.sizingOptions = []
         content.frame = bounds
@@ -41,6 +42,6 @@ final class MailPane: NSView {
         onFocus = nil
         MailAttachments.shared.close(for: self)
         // Holds the model until the connection ended.
-        Task { [model] in await model.stop() }
+        Task { [model] in await model.close() }
     }
 }

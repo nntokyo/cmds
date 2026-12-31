@@ -10,6 +10,7 @@ struct MailWebView: NSViewRepresentable {
     var version: Int
     var remotePictures: Bool
     var onLink: (URL) -> Void
+    var onFailure: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -28,6 +29,7 @@ struct MailWebView: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onLink = onLink
+        coordinator.onFailure = onFailure
         guard coordinator.version != version else { return }
         coordinator.version = version
         coordinator.load(page, remotePictures: remotePictures, in: view)
@@ -43,13 +45,16 @@ struct MailWebView: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         var version = -1
         var onLink: ((URL) -> Void)?
+        var onFailure: (() -> Void)?
         var loading: Task<Void, Never>?
 
         func load(_ page: MailPage, remotePictures: Bool, in view: WKWebView) {
             loading?.cancel()
             loading = Task {
                 // Without the rule nothing is shown.
-                guard let rule = await Self.rule(remotePictures: remotePictures), !Task.isCancelled else { return }
+                let rule = await Self.rule(remotePictures: remotePictures)
+                guard !Task.isCancelled else { return }
+                guard let rule else { onFailure?(); return }
                 view.configuration.userContentController.removeAllContentRuleLists()
                 view.configuration.userContentController.add(rule)
                 view.loadHTMLString(page.html, baseURL: nil)
@@ -57,11 +62,8 @@ struct MailWebView: NSViewRepresentable {
         }
 
         private static func rule(remotePictures: Bool) async -> WKContentRuleList? {
-            let pictures = #",{"trigger":{"url-filter":"^https?://","resource-type":["image"]},"action":{"type":"ignore-previous-rules"}}"#
-            let rules = #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}},{"trigger":{"url-filter":"^(about|data):"},"action":{"type":"ignore-previous-rules"}}"#
-                + (remotePictures ? pictures : "") + "]"
-            return try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: remotePictures ? "cmds-mail-pictures" : "cmds-mail",
-                                                                                     encodedContentRuleList: rules)
+            try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: remotePictures ? "cmds-mail-pictures" : "cmds-mail",
+                                                                                     encodedContentRuleList: MailPage.contentRules(remotePictures: remotePictures))
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
