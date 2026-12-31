@@ -7,15 +7,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.181.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.181.1</link>
-      <sparkle:version>232</sparkle:version>
-      <sparkle:shortVersionString>0.181.1</sparkle:shortVersionString>
+      <title>cmds 0.182.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.182.0</link>
+      <sparkle:version>233</sparkle:version>
+      <sparkle:shortVersionString>0.182.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 31 Dec 2026 02:49:24 GMT</pubDate>
+      <pubDate>Thu, 31 Dec 2026 07:22:03 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.181.0 からの変更</h2>
+<h2>0.182.0「Tani」：0.181.1 からの変更</h2>
+<h3>追加</h3>
+<ul>
+<li>Claude Code・Codex・agy のアカウントが上限に近づくと、通知で知らせます（#1434）。5 時間と 7 日間の上限の 80% と、7 日間の上限を解除の前に使い切りそうなときは 60% でも知らせます。それぞれ 1 回だけです。設定 › エージェント の「アカウントが上限に近づいたら知らせる」でオフにできます。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>タイトルバーで題名が短く表示されているときも、「ウインドウ」メニューには題名の全体が出るようになりました（#1432）。</li>
+</ul>
+<h2>0.181.1 で入った変更（0.181.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>修正</h3>
 <ul>
 <li>スキルを多くオンにしていると、一覧の終わりのスキルがエージェントに伝わらない問題を直しました（#1434）。cmds がエージェントに渡す案内が、Claude Code が既定で読む 4,096 文字を超えていたためです。案内を約 4 割短くしました。新しく始めたエージェントから反映されます。</li>
@@ -249,7 +258,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <ul>
 <li>ターミナル（#1290）：コマンドの実行中に設定で文字の大きさや書体を変えると、終了したときにペインが閉じて最後の出力が読めない問題を直しました。</li>
 </ul>
-<h2>Changes since 0.181.0</h2>
+<h2>0.182.0 “Tani”: changes since 0.181.1</h2>
+<h3>Added</h3>
+<ul>
+<li>A notification before a Claude Code, Codex or agy account reaches its limit (#1434): at 80% of the 5-hour and the 7-day limit, and at 60% of the 7-day limit when it would run out before it resets. Once each. Settings › Agents › Warn before an account reaches its limit turns it off.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>The Window menu shows the whole name of the window also when the title bar shortens it (#1432).</li>
+</ul>
+<h2>Changes that came with 0.181.1 (if you update from 0.181.0 or earlier, read these too)</h2>
 <h3>Fixed</h3>
 <ul>
 <li>With many skills on, agents did not see the last ones of the list (#1434): the instructions cmds gives them had grown past the 4,096 characters Claude Code reads by default. They are about 40% shorter now. Agents started after the update get the new list.</li>
@@ -484,10 +502,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.181.1/cmds-0.181.1.dmg" length="30448444" type="application/octet-stream" sparkle:edSignature="3/uA7Pa19LjaZY03L44AaaPhaj9q9x91Fs4uHZ29hrbHSYBFC7k14lij9j13VVuYg8c9B2mf/p3XyAipt/onDQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.182.0/cmds-0.182.0.dmg" length="30455193" type="application/octet-stream" sparkle:edSignature="zAsSCUXAwpTVGcqJs2WuVhAE886uRxA/yMaD2RguDMGsRuJdDy/QdVYbYwk9+kSkxZwHWZN0h0nqhwc99JFOBQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 89DVAF40zBHugXrJ7Lqauu9iUEXsZkFvAw1uBqC98GMBVizjsBFyPR+xFxTd5GRmHf4GuinxsTb290PHoZWFDA==
-length: 74933
+edSignature: LaGwWo3W7IE2f9R1Ho6YGmwY2So6sjOoCR9ltksCZfs80yyGliet7scGUZqdRbapsGtfz8H1iP5IRhKEgATIAA==
+length: 76278
 -->
