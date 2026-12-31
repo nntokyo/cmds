@@ -57,6 +57,12 @@ public struct SeenLimitLines: Equatable, Sendable {
         Set(until.keys.filter { $0.source == .screen && $0.account == account }.map(\.line))
     }
 
+    /// The lines that are no news when another conversation or Claude Code speaks: `onScreen`, and those the account `before` hit, which can be
+    /// painted again. Under the `sameAccount` these are left to `isNew`: a new limit may read the same as one that is over (#1434).
+    public func carried(from before: String?, sameAccount: Bool, onScreen: Set<String>) -> Set<String> {
+        sameAccount ? onScreen : onScreen.union(screenLines(account: before))
+    }
+
     /// Every look at the screen, before `isNew`: the limit messages on it and how often each is there
     /// (`ClaudeLimitDetector.hitCounts`).
     public mutating func look(at now: Date, counts: [String: Int]) {
