@@ -363,6 +363,7 @@ extension AppController {
         } else {
             agentLimitsByKind[limits.agent] = limits
         }
+        warnBeforeLimit(limits, now: now)
         // Claude Code's limits are per pane (its screen, its status line: `handleLimitHit`). Codex's per account: one
         // limit for all its windows. Not agy: its quota is per model group, so a used-up group says nothing of a pane.
         guard limits.agent == .codex, let reset = limits.exhaustedReset, reset > now,

@@ -50,6 +50,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let loginProfilesButton = NSButton(title: String(localized: "Login Profiles…", comment: "Settings › Browser › Sign-ins: opens the profile manager"), target: nil, action: nil)
     private let confirmCloseCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask before closing panes that are still running something", comment: "Settings › General › Terminal (#919)"), target: nil, action: nil)
     private let deviceEnergySaverCheckbox = NSButton(checkboxWithTitle: String(localized: "Energy saver for simulators and emulators", comment: "Settings › General › Devices (#1097)"), target: nil, action: nil)
+    private let limitWarningCheckbox = NSButton(checkboxWithTitle: String(localized: "Warn before an account reaches its limit", comment: "Settings › Agents (#1434)"), target: nil, action: nil)
     private let memoryWarningCheckbox = NSButton(checkboxWithTitle: String(localized: "Warn when memory is short"), target: nil, action: nil)
     private let browserTabsCheckbox = NSButton(checkboxWithTitle: String(localized: "Open new pages in tabs", comment: "Settings › Browser"), target: nil, action: nil)
     private let workspaceProfilesCheckbox = NSButton(checkboxWithTitle: String(localized: "Separate sign-ins per workspace", comment: "Settings › Browser: each workspace's own login profile"), target: nil, action: nil)
@@ -267,6 +268,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         contextPopup.action = #selector(contextThresholdChanged)
         autoCompactCheckbox.target = self
         autoCompactCheckbox.action = #selector(autoCompactToggled)
+        limitWarningCheckbox.target = self
+        limitWarningCheckbox.action = #selector(limitWarningToggled)
         fullSnapshotsCheckbox.target = self
         fullSnapshotsCheckbox.action = #selector(fullSnapshotsToggled)
         teamAnswerCheckbox.target = self
@@ -459,6 +462,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "The Ollama server the dashboard shows: its version, the models in memory (with Unload) and the installed ones. A host, host:port or URL; empty: OLLAMA_HOST, else this Mac. cmds only reads its lists and frees a model when you press Unload.", comment: "Settings › Agents › Local models (#1121)"))],
             [Self.label(String(localized: "Claude accounts:")), accountsButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Several of your own Claude Code accounts: when one hits its limit, continue the session with the next."))],
+            [Self.label(String(localized: "Account limits:", comment: "Settings › Agents (#1434)")), limitWarningCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "A notification at 80% of an agent’s 5-hour or 7-day limit, and at 60% of the 7-day limit when it would run out before it resets. Once each.", comment: "Settings › Agents (#1434)"))],
             [Self.label(String(localized: "Antigravity limits:", comment: "Settings › Agents")), agySetupButton],
             [NSGridCell.emptyContentView, agyNote],
             [Self.label(String(localized: "Schedules:")), schedulesButton],
@@ -949,6 +954,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         autoCompactCheckbox.state = ContextWatchRunner.enabled ? .on : .off
         recoveryCheckbox.state = RecoveryRunner.enabled ? .on : .off
         checkpointsCheckbox.state = AppSettings.shared.agentCheckpoints ? .on : .off
+        limitWarningCheckbox.state = settings.limitWarning ? .on : .off
         fullSnapshotsCheckbox.state = AppController.fullResolutionSnapshots ? .on : .off
         teamAnswerCheckbox.state = AppController.teamAnswerEnabled ? .on : .off
         shortRowsCheckbox.state = settings.shortSidebarRows ? .on : .off
@@ -1135,6 +1141,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func deviceEnergySaverToggled() {
         settings.deviceEnergySaver = deviceEnergySaverCheckbox.state == .on
+    }
+
+    @objc private func limitWarningToggled() {
+        settings.limitWarning = limitWarningCheckbox.state == .on
     }
 
     @objc private func memoryWarningToggled() {

@@ -132,9 +132,11 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `debug.device_pointer {pane, x?, y?, x2?, y2?}` (#861) presses a device live view's picture at pixel (x, y) and
   releases at (x2, y2), as window events through the picture's own mouse handling; returns `takesPointer` and the
   `lastGesture` decided (check the emulator with `adb exec-out screencap -p`).
+  `debug.limit_warning` returns the title and body of the last early limit warning (#1434); an isolated instance posts none.
   `debug.title_buttons {width?, press?}` returns the focused pane's title bar buttons as they are now
   (`{"shown": [{title, enabled, on}], "overflow": [titles moved to the … menu], "more": [the … menu's titles, "—" for
-  separators], "png_base64"}`, the row drawn off screen, #953); `width` lays them out as if the window left them that
+  separators], "png_base64", "window_title", "menu_title"}`, the row drawn off screen, #953, and the name in the title bar and in the
+  Window menu, #1432); `width` lays them out as if the window left them that
   many points beside the title, without resizing it; `press` clicks the shown button with that title first
   (`performClick`, the button's own action). It refreshes the row itself, so it does not show whether the coalesced
   refresh after an event (a selection change in a files pane) ran: click in the shown window for that.

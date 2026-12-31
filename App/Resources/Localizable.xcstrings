@@ -45,6 +45,72 @@
         }
       }
     },
+    "%@: the limit is near" : {
+      "comment" : "notification title: account name (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：上限が近づいています"
+          }
+        }
+      }
+    },
+    "%lld%% of the 5-hour limit is used. It resets %@." : {
+      "comment" : "notification: percent, date (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 時間の上限の %1$lld%% を使いました。%2$@ に解除されます。"
+          }
+        }
+      }
+    },
+    "%lld%% of the 7-day limit is used. It resets %@." : {
+      "comment" : "notification: percent, date (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 日間の上限の %1$lld%% を使いました。%2$@ に解除されます。"
+          }
+        }
+      }
+    },
+    "Warn before an account reaches its limit" : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントが上限に近づいたら知らせる"
+          }
+        }
+      }
+    },
+    "Account limits:" : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントの上限："
+          }
+        }
+      }
+    },
+    "A notification at 80% of an agent’s 5-hour or 7-day limit, and at 60% of the 7-day limit when it would run out before it resets. Once each." : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントの 5 時間または 7 日間の上限の 80% で通知します。7 日間の上限は、解除の前に使い切りそうなときは 60% でも通知します。それぞれ 1 回だけです。"
+          }
+        }
+      }
+    },
     "Full-resolution screenshots for agents" : {
       "comment" : "Settings › Agents (#1434)",
       "localizations" : {

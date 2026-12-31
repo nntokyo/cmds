@@ -393,6 +393,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let fitted = titleFit.value(for: TitleFit(text: titleText, room: room)) { titleText.fitted(room: room, width: Self.titleWidth) }
         if window.title != fitted.title { window.title = fitted.title }
         if window.subtitle != fitted.subtitle { window.subtitle = fitted.subtitle }
+        // AppKit gives the Window menu the shortened title each time it is set (#1432).
+        if let item = NSApp.windowsMenu?.items.first(where: { $0.target === window }), item.title != titleText.title {
+            NSApp.changeWindowsItem(window, title: titleText.title, filename: false)
+        }
     }
 
     /// The title starts beside the sidebar, or beside the window's buttons when the sidebar is hidden or a rail (macOS 27).

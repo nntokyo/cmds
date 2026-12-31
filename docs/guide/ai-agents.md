@@ -656,6 +656,10 @@ and the 5-hour limit, details in the tooltip — and in its footer the account l
 Claude's spend limit; orange from 80 %, red from 95 %, reset times in the tooltip). The phone shows the same, and
 `cmds agents` lists everything (`cmds ls` has a short summary per pane, `cmds stats` the limits).
 
+**Before a limit is reached**, a notification says so, once per account, window and level: at 80 % of the 5-hour and the 7-day limit, and
+at 60 % of the 7-day limit when it is being used faster than the days pass. It needs figures with a reset time. Turn it off in
+Settings › Agents › **Warn before an account reaches its limit**.
+
 - **Claude Code**: add `cmds hook claude-status` to the status line ([above](#usage-and-limits-status-line)).
 - **Codex**: nothing to configure. Account limits come from the session files of Codex in panes and, for runs no pane
   shows (`codex exec`, `codex review` started by an agent), from the 4 newest session files of today and yesterday

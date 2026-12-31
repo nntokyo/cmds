@@ -7,6 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.182.0] - 2026-12-31
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Added
+
+- A notification before a Claude Code, Codex or agy account reaches its limit (#1434): at 80% of the 5-hour and the 7-day limit, and at
+  60% of the 7-day limit when it would be used up before it resets. Once each; Settings › Agents › Warn before an account reaches its
+  limit turns it off.
+
+### Fixed
+
+- The Window menu shows the whole name of the window also when the title bar shortens it (#1432).
+
 ## [0.181.1] - 2026-12-31
 Mac only; no iPhone/iPad release.
 

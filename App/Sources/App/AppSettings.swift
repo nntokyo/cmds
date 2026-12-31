@@ -115,6 +115,7 @@ final class AppSettings: NSObject {
     static let showInMenuBarKey = "ShowInMenuBar"
     static let browserInspectableKey = "BrowserInspectable"
     static let memoryWarningKey = "MemoryWarning"
+    static let limitWarningKey = "LimitWarning"
     static let agentCheckpointsKey = "AgentCheckpoints"
     static let browserOpensTabsKey = "BrowserOpensTabs"
     static let workspaceProfilesKey = "BrowserWorkspaceProfiles"
@@ -136,7 +137,7 @@ final class AppSettings: NSObject {
     static let localModelServerKey = "LocalModelServer"
     static let shortSidebarRowsKey = "SidebarShortRows"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey, textEditorKey,
-                               showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey, agentCheckpointsKey,
+                               showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey, limitWarningKey, agentCheckpointsKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
@@ -339,6 +340,12 @@ final class AppSettings: NSObject {
     var memoryWarning: Bool {
         get { defaults.object(forKey: Self.memoryWarningKey) as? Bool ?? true }
         set { set(newValue ? nil : false, forKey: Self.memoryWarningKey) }
+    }
+
+    /// A notification before an account reaches its limit (`LimitWarnings`, #1434).
+    var limitWarning: Bool {
+        get { defaults.object(forKey: Self.limitWarningKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.limitWarningKey) }
     }
 
     /// Pages opened by a link that wants a new window (`target="_blank"`), by `cmds browser open` or an agent's
