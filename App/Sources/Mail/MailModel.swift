@@ -307,7 +307,7 @@ final class MailModel: ObservableObject {
                 let entries = try await box.search(query, in: place)
                 guard !Task.isCancelled else { return }
                 // One by one: the answer is a list of mails, not of conversations with parts missing.
-                found = entries.map { MailConversation(entries: [$0]) }
+                found = entries.map(MailConversation.init)
                 selection = nil
             } catch {
                 guard !Task.isCancelled else { return }

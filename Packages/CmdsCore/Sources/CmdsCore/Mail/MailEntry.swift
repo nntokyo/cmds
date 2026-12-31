@@ -95,3 +95,8 @@ public struct MailConversation: Equatable, Identifiable, Sendable {
         }.sorted { ($0.last.date, $0.last.uid) > ($1.last.date, $1.last.uid) }
     }
 }
+
+extension MailConversation {
+    /// One mail by itself, as in an answer of the server's search.
+    public init(_ mail: MailEntry) { self.init(entries: [mail]) }
+}
