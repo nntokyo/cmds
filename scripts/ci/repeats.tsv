@@ -116,7 +116,7 @@ Packages/CmdsCore/Sources/CmdsCore/BrowserPasswords.swift	1	clearPassword: looks
 Packages/CmdsCore/Sources/CmdsCore/Files/SSHFileConnection.swift	1	bounded: up to 20 looks, 25 ms apart, for the rest of ssh's stderr
 Packages/CmdsCore/Sources/CmdsCore/Files/TransferQueue.swift	1	one shot, one pending: transfer changes told at most every 0.1 s
 Packages/CmdsCore/Sources/CmdsCore/LocalLLM/OllamaClient.swift	1	one shot: the time limit of a request; cancelled when the request ends
-Packages/CmdsCore/Sources/CmdsCore/Mail/MailBox.swift	2	a lost connection is tried again after 5 s, doubled to 15 min at most; a server without IDLE is asked every 5 min; both end with stop, a refused sign-in or an invalid certificate
+Packages/CmdsCore/Sources/CmdsCore/Mail/MailBox.swift	2	a lost connection is tried again after 5 s, doubled to 15 min at most; a server without IDLE is asked every 5 min, one that tells of a change with every answer once a second; both end with stop, a refused sign-in or an invalid certificate
 Packages/CmdsCore/Sources/CmdsCore/Mail/MailConnection.swift	2	one shots: end a wait for the server at its time limit, and a piece that is not taken in 60 s
 Packages/CmdsCore/Sources/CmdsCore/Mail/MailSender.swift	2	one shot: 3 s after a mail was sent, the Sent folder is asked whether the server made its own copy
 Packages/CmdsCore/Sources/CmdsCore/VT/VTScreenRenderer.swift	3	table: VTScreenRenderer (a failed frame, watchPrompt, play)

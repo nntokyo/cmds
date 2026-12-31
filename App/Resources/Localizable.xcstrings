@@ -14641,6 +14641,26 @@
         }
       }
     },
+    "The mail was not moved: another account was chosen.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のアカウントを選んだため、メールを移動しませんでした。"
+          }
+        }
+      }
+    },
+    "The folder changed meanwhile. Choose the mail again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その間にフォルダーが変わりました。メールをもう一度選んでください。"
+          }
+        }
+      }
+    },
     "Moved to “%@”.": {
       "localizations": {
         "ja": {

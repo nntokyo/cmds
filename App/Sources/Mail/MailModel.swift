@@ -40,6 +40,12 @@ final class MailModel: ObservableObject {
         var uids: Set<UInt32>
         var place: MailBox.Place
         var target: MailFolder
+        /// The one it was asked of: another account may be shown by the time it is told.
+        let box: MailBox
+
+        static func == (left: Move, right: Move) -> Bool {
+            left.box === right.box && left.uids == right.uids && left.place == right.place && left.target == right.target
+        }
     }
 
     static let undoTime: Double = 6
@@ -171,6 +177,8 @@ final class MailModel: ObservableObject {
                 (user.savedAccount, user.savedFolder) = (nil, nil)
                 await user.load(choosing: nil)
             }
+            // Those that show another one have it in their menu.
+            if let left = try? await MailAccountStore.all() { for other in Self.all.allObjects { other.accounts = left } }
         }
     }
 
@@ -250,12 +258,13 @@ final class MailModel: ObservableObject {
             opened.entry = entry
             self.opened = opened
         }
+        if waitsToOpen, snapshot.state != .connecting, let opened { open(opened.entry) }
         onStateChange?()
     }
 
     private func halt() async {
         composer?.close()
-        await finishMove()
+        await finishMoves()
         opening?.cancel()
         searching?.cancel()
         updates?.cancel()
@@ -271,7 +280,7 @@ final class MailModel: ObservableObject {
     func show(_ folder: MailFolder) {
         guard let box, folder.isAnother(than: snapshot.folder) else { return }
         Task {
-            await finishMove()
+            await finishMoves()
             endSearch()
             selection = nil
             await box.show(folder)
@@ -284,7 +293,9 @@ final class MailModel: ObservableObject {
         switch snapshot.state {
         case .needsPerson, .needsPassword, .passwordUnreadable, .stopped:
             let folder = snapshot.folder
-            Task { await box.start(folder) }
+            Task {
+                await inTurn { [self] in if self.box === box { await box.start(folder) } }
+            }
         default: Task { await box.refresh() }
         }
     }
@@ -343,6 +354,7 @@ final class MailModel: ObservableObject {
         opening?.cancel()
         opened = Opened(entry: entry)
         problem = nil
+        waitsToOpen = false
         opening = Task {
             do {
                 guard let data = try await box.mail(entry.uid, in: place) else {
@@ -365,11 +377,13 @@ final class MailModel: ObservableObject {
                 if entry.isUnread, !snapshot.isReadOnly { try await box.setFlag("\\Seen", true, of: [entry.uid], in: place) }
             } catch {
                 guard !Task.isCancelled else { return }
-                problem = MailProblem.text(of: error)
+                // Chosen from what is kept, before the connection stands: once it does.
+                if error as? MailProblem == .lost, snapshot.state == .connecting { waitsToOpen = true } else { problem = MailProblem.text(of: error) }
             }
         }
     }
 
+    private var waitsToOpen = false
     private var version = 0
 
     /// For this mail, until another is opened.
@@ -477,15 +491,19 @@ final class MailModel: ObservableObject {
     }
 
     func move(_ conversation: MailConversation, to target: MailFolder) {
-        guard box != nil, !snapshot.isReadOnly, let place = snapshot.place, target.isAnother(than: place.folder) else { return }
-        let next = Move(uids: Set(conversation.entries.map(\.uid)), place: place, target: target)
+        guard let box, !snapshot.isReadOnly, let place = snapshot.place, target.isAnother(than: place.folder) else { return }
+        let next = Move(uids: Set(conversation.entries.map(\.uid)), place: place, target: target, box: box)
         // The next one down takes its place.
         let list = shown
         let index = list.firstIndex { $0.id == conversation.id }
         let wasSelected = selection == conversation.id
         Task {
             // Another may have been asked for while the one before was on its way.
-            while move != nil || finishing != nil { await finishMove() }
+            await finishMoves()
+            guard self.box === box else {
+                problem = String(localized: "The mail was not moved: another account was chosen.", comment: "mail pane (#1444)")
+                return
+            }
             move = next
             if wasSelected { selection = index.flatMap { list[safe: $0 + 1]?.id ?? ($0 > 0 ? list[$0 - 1].id : nil) } }
             moving = Task { [weak self] in
@@ -504,14 +522,16 @@ final class MailModel: ObservableObject {
         move = nil
     }
 
+    /// Also those asked for while one was on its way.
+    private func finishMoves() async { while move != nil || finishing != nil { await finishMove() } }
+
     private func finishMove() async {
         if let finishing { return await finishing.value }
         moving?.cancel()
         guard let move else { return }
-        guard let box else { return self.move = nil }
         let task = Task {
             do {
-                try await box.move(Array(move.uids), from: move.place, to: move.target)
+                try await move.box.move(Array(move.uids), from: move.place, to: move.target)
                 found = found?.filter { conversation in !conversation.entries.contains { move.uids.contains($0.uid) } }
             } catch {
                 problem = MailProblem.text(of: error)
@@ -571,7 +591,8 @@ extension MailProblem {
         switch self {
         case .cannotConnect: return String(localized: "The server cannot be reached.", comment: "mail pane (#1444)")
         case .certificate: return String(localized: "The server’s certificate is not valid for its name, so cmds did not sign in.", comment: "mail pane (#1444)")
-        case .lost, .folderNotOpen: return String(localized: "There is no connection to the server.", comment: "mail pane (#1444)")
+        case .folderNotOpen: return String(localized: "The folder changed meanwhile. Choose the mail again.", comment: "mail pane (#1444)")
+        case .lost: return String(localized: "There is no connection to the server.", comment: "mail pane (#1444)")
         case .timedOut: return String(localized: "The server did not answer in time.", comment: "mail pane (#1444)")
         case .hungUp(let words): return quoted(String(localized: "The server ended the connection.", comment: "mail pane (#1444)"), words)
         case .signInRefused(let words): return quoted(String(localized: "The server refused the name or the password.", comment: "mail pane (#1444)"), words)

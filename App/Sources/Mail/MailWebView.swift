@@ -50,6 +50,9 @@ struct MailWebView: NSViewRepresentable {
 
         func load(_ page: MailPage, remotePictures: Bool, in view: WKWebView) {
             loading?.cancel()
+            #if DEBUG
+            Self.shown = ""
+            #endif
             loading = Task {
                 // Without the rule nothing is shown.
                 let rule = await Self.rule(remotePictures: remotePictures)
