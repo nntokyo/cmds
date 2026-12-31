@@ -1270,7 +1270,15 @@ extension APIServer {
                 "overflow": .array(state.overflow.map { .string($0) }),
                 "more": .array(state.more.map { .string($0) }),
                 "png_base64": state.png.map { .string($0.base64EncodedString()) } ?? .null,
+                // The window's name in the title bar and in the Window menu (#1432).
+                "window_title": .string(controller.window?.title ?? ""),
+                "menu_title": NSApp.windowsMenu?.items.first { $0.target === controller.window }.map { .string($0.title) } ?? .null,
             ]))
+        case "debug.limit_warning":
+            // Tests only (#1434): the text of the last early limit warning; an isolated instance posts no notification for it.
+            connection.reply(id: id, result: controller.lastLimitWarning.map {
+                .object(["title": .string($0.title), "body": .string($0.body)])
+            } ?? .null)
         case "debug.settings_resize":
             // Tests only (#597): Settings resized and every tab laid out, without showing the window.
             let numbers = try params.numbers("size")

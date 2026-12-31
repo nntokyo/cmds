@@ -101,6 +101,10 @@ final class AppController {
     /// The reset of the Codex limit last announced (`noteAgentLimits`, #620): a snapshot below 100 % in between does
     /// not make the same limit new again.
     var codexLimitPosted: Date?
+    /// What the early warnings told already (`warnBeforeLimit`); nil until the first report.
+    var limitWarnings: LimitWarnings?
+    /// The last one's text (`debug.limit_warning`).
+    var lastLimitWarning: (title: String, body: String)?
     /// The last metadata scan's panes running Codex, with the working directory and start of their Codex (sessions
     /// are filled in from the panes' usage when a hook arrives): where Codex hook events may go (`codexHook`).
     var codexPanes: [String: CodexHook.Pane] = [:]

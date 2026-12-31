@@ -454,6 +454,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // an agent that points to another pane (#1385) has no other way there.
         let info = notification.request.content.userInfo
         let shown = info["schedules"] as? Bool == true || info[AppController.pointerKey] as? Bool == true
+            || info[AppController.limitWarningInfoKey] as? Bool == true
         completionHandler(shown ? [.banner, .sound] : [])
     }
 }

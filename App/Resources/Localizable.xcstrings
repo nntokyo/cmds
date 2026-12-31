@@ -45,6 +45,50 @@
         }
       }
     },
+    "%@: the limit is near" : {
+      "comment" : "notification title: account name (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：上限が近づいています"
+          }
+        }
+      }
+    },
+    "%lld%% of the 5-hour limit is used. It resets %@." : {
+      "comment" : "notification: percent, date (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 時間の上限の %1$lld%% を使いました。%2$@ に解除されます。"
+          }
+        }
+      }
+    },
+    "%lld%% of the 7-day limit is used. It resets %@." : {
+      "comment" : "notification: percent, date (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 日間の上限の %1$lld%% を使いました。%2$@ に解除されます。"
+          }
+        }
+      }
+    },
+    "Warn before an account reaches its limit" : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントが上限に近づいたら知らせる"
+          }
+        }
+      }
+    },
     "Full-resolution screenshots for agents" : {
       "comment" : "Settings › Agents (#1434)",
       "localizations" : {
