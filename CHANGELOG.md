@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.182.0] - 2026-12-31
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Added
 
 - A notification before a Claude Code, Codex or agy account reaches its limit (#1434): at 80% of the 5-hour and the 7-day limit, and at

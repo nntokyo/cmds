@@ -38,7 +38,7 @@ extension AppController {
         let used = Int(warning.usedPercent)
         let resets = warning.resetsAt.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute())
         let title = String(localized: "\(warning.displayName): the limit is near", comment: "notification title: account name (#1434)")
-        let body = warning.window == UsageLimit.sevenDay
+        let body = warning.weekly
             ? String(localized: "\(used)% of the 7-day limit is used. It resets \(resets).", comment: "notification: percent, date (#1434)")
             : String(localized: "\(used)% of the 5-hour limit is used. It resets \(resets).", comment: "notification: percent, date (#1434)")
         return (title, body)

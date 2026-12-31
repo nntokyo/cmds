@@ -89,6 +89,28 @@
         }
       }
     },
+    "Account limits:" : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントの上限："
+          }
+        }
+      }
+    },
+    "A notification at 80% of an agent’s 5-hour or 7-day limit, and at 60% of the 7-day limit when it would run out before it resets. Once each." : {
+      "comment" : "Settings › Agents (#1434)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントの 5 時間または 7 日間の上限の 80% で通知します。7 日間の上限は、解除の前に使い切りそうなときは 60% でも通知します。それぞれ 1 回だけです。"
+          }
+        }
+      }
+    },
     "Full-resolution screenshots for agents" : {
       "comment" : "Settings › Agents (#1434)",
       "localizations" : {

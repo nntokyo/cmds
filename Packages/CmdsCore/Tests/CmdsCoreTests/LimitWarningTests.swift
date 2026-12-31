@@ -43,9 +43,6 @@ final class LimitWarningTests: XCTestCase {
         // 6 of 7 days are over: 65% is less than the time that passed.
         XCTAssertEqual(warnings.warnings(for: week(65, daysLeft: 1), now: now), [])
         XCTAssertEqual(warnings.warnings(for: week(80, daysLeft: 1), now: now).count, 1)
-        var unknownLength = week(65, daysLeft: 1, account: "other")
-        unknownLength.limits[0].windowMinutes = nil
-        XCTAssertEqual(warnings.warnings(for: unknownLength, now: now).count, 1)
     }
 
     func testTheShortWindowWarnsOnlyLate() {
@@ -62,6 +59,27 @@ final class LimitWarningTests: XCTestCase {
         XCTAssertEqual(warnings.warnings(for: short(85, resetsIn: 3600 + 5 * 3600), now: now).count, 1)
         XCTAssertEqual(warnings.warnings(for: week(85), now: now).count, 1)
         XCTAssertEqual(warnings.warnings(for: week(85, account: nil), now: now).count, 1)
+    }
+
+    func testAgyWindowsAreKnownByTheirLength() {
+        func agy(_ id: String, _ used: Double, minutes: Int) -> AgentLimits {
+            AgentLimits(agent: .antigravity, limits: [UsageLimit(id: id, usedPercent: used, resetsAt: now.addingTimeInterval(4 * 3600),
+                                                                 windowMinutes: minutes)], updatedAt: now)
+        }
+        var warnings = LimitWarnings()
+        let week = warnings.warnings(for: agy("gemini-weekly", 95, minutes: 10_080), now: now)
+        XCTAssertEqual(week.map(\.weekly), [true])
+        XCTAssertEqual(week.first?.displayName, "\(AgentKind.antigravity.displayName) Gemini")
+        XCTAssertEqual(warnings.warnings(for: agy("3p-5h", 81, minutes: 300), now: now).map(\.weekly), [false])
+        XCTAssertEqual(warnings.warnings(for: agy("gemini-daily", 95, minutes: 1440), now: now), [])
+    }
+
+    func testTwoSignInsUnderOneNameDoNotWarnInTurns() {
+        var warnings = LimitWarnings()
+        XCTAssertEqual(warnings.warnings(for: week(85, daysLeft: 2), now: now).count, 1)
+        XCTAssertEqual(warnings.warnings(for: week(90, daysLeft: 5), now: now).count, 1)
+        XCTAssertEqual(warnings.warnings(for: week(85, daysLeft: 2), now: now), [])
+        XCTAssertEqual(warnings.warnings(for: week(90, daysLeft: 5), now: now), [])
     }
 
     func testNoWarningForAUsedUpUnknownOrPastWindow() {
