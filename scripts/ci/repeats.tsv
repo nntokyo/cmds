@@ -60,6 +60,8 @@ App/Sources/Files/FilesPane.swift	4	folder and .git watched until closed, hidden
 App/Sources/Files/FolderTreePanel.swift	1	FSEvents while the tree is on (hidden pane too); reads only; stopped in watch(nil)
 App/Sources/Files/RemoteConnections.swift	1	30 s timer while an SSH files connection is open; closes idle ones
 App/Sources/Files/RemoteEdits.swift	2	copy watched until the edit ends; upload 1 s after a change, only if content differs
+App/Sources/Mail/MailComposer.swift	2	one shots: a draft is saved 1 s after the last change, and a mail is sent 6 s after Send, for Undo; both cancelled by the end of the composer
+App/Sources/Mail/MailDebug.swift	1	tests only: waits 2.5 s at most for the composer to open
 App/Sources/Mail/MailModel.swift	1	one shot: a moved mail is told to the server 6 s later, for Undo; cancelled by Undo, done at once by the next move, another folder or the pane's end
 App/Sources/Panes/ChatComposerView.swift	1	one shot: Stop shown again after 3 s if the agent still works
 App/Sources/Panes/ChatCopyControls.swift	1	one shot: the copy icon comes back after 1.2 s

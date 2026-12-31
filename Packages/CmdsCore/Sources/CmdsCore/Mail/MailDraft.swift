@@ -215,12 +215,6 @@ public struct MailDrafts: Sendable {
         try save(draft)
     }
 
-    public func take(_ file: MailDraft.File, from draft: inout MailDraft) throws {
-        draft.files.removeAll { $0.id == file.id }
-        try save(draft)
-        try? FileManager.default.removeItem(at: place(draft.id).appendingPathComponent(file.id.uuidString))
-    }
-
     func data(_ file: MailDraft.File, of draft: MailDraft) throws -> Data {
         let data = try Data(contentsOf: place(draft.id).appendingPathComponent(file.id.uuidString))
         guard data.count == file.size else { throw Problem.gone }
@@ -231,6 +225,9 @@ public struct MailDrafts: Sendable {
         guard FileManager.default.fileExists(atPath: place(id).path) else { return }
         try FileManager.default.removeItem(at: place(id))
     }
+
+    /// The account was removed.
+    public func removeAll(of account: UUID) throws { for draft in all(of: account) { try remove(draft.id) } }
 
     /// At a start: what cmds was sending when it ended may have arrived.
     public func recover() {

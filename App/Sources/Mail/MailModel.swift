@@ -11,6 +11,8 @@ final class MailModel: ObservableObject {
 
     struct Opened: Equatable {
         var entry: MailEntry
+        /// The mail itself, for an answer.
+        var part: MailPart?
         var page: MailPage?
         var attachments: [Attachment] = []
         var isIncomplete = false
@@ -56,6 +58,10 @@ final class MailModel: ObservableObject {
     @Published var selection: UInt32? { didSet { if selection != oldValue { openSelection() } } }
     @Published var search = ""
     @Published var addsAccount = false
+    /// A mail being written, in the place of the open one.
+    @Published private(set) var composer: MailComposer?
+    /// What was not sent yet.
+    @Published private(set) var drafts: [MailDraft] = []
 
     /// The title or the saved place changed.
     var onStateChange: (() -> Void)?
@@ -154,7 +160,10 @@ final class MailModel: ObservableObject {
             for user in users { await user.stop() }
             do {
                 try await MailAccountStore.remove(account.id)
-                try await Task.detached { try Self.cache(account).removeAll() }.value
+                try await Task.detached {
+                    try Self.cache(account).removeAll()
+                    try MailComposer.drafts.removeAll(of: account.id)
+                }.value
             } catch {
                 problem = String(localized: "The account could not be removed.", comment: "mail pane (#1444)")
             }
@@ -168,7 +177,7 @@ final class MailModel: ObservableObject {
     private nonisolated static func cache(_ account: MailAccount) -> MailCache { MailCache(support: CmdsEnv.supportDirectoryURL(), account: account.id) }
 
     /// Tests in an isolated instance (DEBUG): the certificate of `scripts/mail-test-server.py`, taken on this Mac's own addresses alone.
-    private static let connect: MailAccountCheck.Connect = { server in
+    static let connect: MailAccountCheck.Connect = { server in
         #if DEBUG
         if CmdsEnv.supportDirectoryOverride() != nil, let file = ProcessInfo.processInfo.environment["CMDS_TEST_MAIL_CERTIFICATE"] {
             let connection = MailConnection(server, testCertificate: FileManager.default.contents(atPath: file))
@@ -221,6 +230,7 @@ final class MailModel: ObservableObject {
                 self.take(snapshot, conversations)
             }
         }
+        lookForDrafts()
         await box.start(folder.map(MailFolder.init(savedName:)))
     }
 
@@ -244,6 +254,7 @@ final class MailModel: ObservableObject {
     }
 
     private func halt() async {
+        composer?.close()
         await finishMove()
         opening?.cancel()
         searching?.cancel()
@@ -338,19 +349,19 @@ final class MailModel: ObservableObject {
                     problem = String(localized: "The mail is no longer at the server.", comment: "mail pane (#1444)")
                     return
                 }
-                let (page, attachments, isIncomplete) = await Task.detached { () -> (MailPage, [Attachment], Bool) in
-                    let content = MailPart(data).content
+                let (part, page, attachments, isIncomplete) = await Task.detached { () -> (MailPart, MailPage, [Attachment], Bool) in
+                    let mail = MailPart(data), content = mail.content
                     let attachments = content.attachments.enumerated().map { index, part -> Attachment in
                         let data = part.data
                         var out = Attachment(id: index, name: part.fileName ?? "", type: part.type, part: part, size: data.count)
                         out.canPreview = MailAttachments.canPreview(out, data)
                         return out
                     }
-                    return (MailPage(content), attachments, content.isIncomplete || data.count >= IMAPClient.longestMail)
+                    return (mail, MailPage(content), attachments, content.isIncomplete || data.count >= IMAPClient.longestMail)
                 }.value
                 guard !Task.isCancelled, opened?.entry.uid == entry.uid else { return }
                 version += 1
-                opened = Opened(entry: entry, page: page, attachments: attachments, isIncomplete: isIncomplete, version: version)
+                opened = Opened(entry: entry, part: part, page: page, attachments: attachments, isIncomplete: isIncomplete, version: version)
                 if entry.isUnread, !snapshot.isReadOnly { try await box.setFlag("\\Seen", true, of: [entry.uid], in: place) }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -372,6 +383,84 @@ final class MailModel: ObservableObject {
             version += 1
             (opened.page, opened.version, opened.showsRemotePictures) = (page, version, true)
             self.opened = opened
+        }
+    }
+
+    // MARK: Writing
+
+    func write() {
+        guard let account else { return }
+        var draft = MailDraft(account: account.id)
+        draft.text = signature(account)
+        compose(draft, account)
+    }
+
+    func answer(_ kind: MailDraft.Answer) {
+        guard let account, let opened, let mail = opened.part else { return }
+        let entry = opened.entry
+        let date = entry.date.formatted(date: .abbreviated, time: .shortened), from = entry.from?.label ?? ""
+        let words = MailDraft.Words(
+            wrote: String(localized: "On \(date), \(from) wrote:", comment: "mail composer (#1445): above the quoted mail; date, sender"),
+            forwarded: [String(localized: "---------- Forwarded mail ----------", comment: "mail composer (#1445)"),
+                        String(localized: "From: \(entry.from.map { "\($0.name.map { $0 + " " } ?? "")<\($0.address)>" } ?? "")", comment: "mail composer (#1445)"),
+                        String(localized: "Date: \(date)", comment: "mail composer (#1445)"), String(localized: "Subject: \(entry.subject)", comment: "mail composer (#1445)"),
+                        String(localized: "To: \(entry.to.map(\.label).joined(separator: ", "))", comment: "mail pane (#1444)")].joined(separator: "\n"))
+        Task {
+            // A large mail is read off the main thread.
+            var draft = await Task.detached { MailDraft(kind, to: mail, account: account, words: words) }.value
+            guard self.opened?.entry.uid == entry.uid, self.account?.id == account.id else { return }
+            draft.text = signature(account) + draft.text
+            compose(draft, account)
+            guard kind == .forward else { return }
+            for attachment in opened.attachments { composer?.attach(name: MailAttachments.safeName(attachment), type: attachment.type) { attachment.part.data } }
+        }
+    }
+
+    private func signature(_ account: MailAccount) -> String {
+        account.signature.flatMap { $0.isEmpty ? nil : "\n\n-- \n\($0)" } ?? ""
+    }
+
+    func resume(_ draft: MailDraft) {
+        guard let account, draft.account == account.id, !MailComposer.open.contains(draft.id) else { return }
+        // As it is on the disk now: the list may be older.
+        Task {
+            guard let saved = await Task.detached(operation: { MailComposer.drafts.draft(draft.id) }).value, !MailComposer.open.contains(draft.id) else { return lookForDrafts() }
+            compose(saved, account, isKept: true)
+        }
+    }
+
+    private func compose(_ draft: MailDraft, _ account: MailAccount, isKept: Bool = false) {
+        guard composer?.phase != .sending else { return }
+        composer?.close()
+        let next = MailComposer(draft, from: account)
+        next.isKept = isKept
+        next.onEnd = { [weak self, weak next] in
+            guard let self else { return }
+            if composer === next { composer = nil }
+            lookForDrafts()
+        }
+        composer = next
+    }
+
+    private func lookForDrafts() {
+        guard let id = account?.id else { return drafts = [] }
+        Task {
+            let list = await Task.detached { MailComposer.drafts.all(of: id) }.value
+            guard account?.id == id else { return }
+            drafts = list.filter { !MailComposer.open.contains($0.id) }
+        }
+    }
+
+    /// Of all mails written from now on.
+    func keepSignature(_ text: String) {
+        guard var account else { return }
+        account.signature = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                try await MailAccountStore.save(account, password: nil)
+                accounts = try await MailAccountStore.all()
+                if self.account?.id == account.id { self.account = account }
+            } catch { problem = MailProblem.text(of: error) }
         }
     }
 
