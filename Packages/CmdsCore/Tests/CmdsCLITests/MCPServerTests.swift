@@ -81,6 +81,14 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(unknown?["result"]?["protocolVersion"]?.stringValue, MCPServer.protocolVersions[0])
     }
 
+    /// Claude Code cuts longer instructions: with every skill on and the on-device model there, the last skill is still in.
+    func testInstructionsFitTheLimit() throws {
+        let skills = try XCTUnwrap(SkillCatalog.instructions(for: SkillCatalog.all))
+        let longest = MCPServer.instructions + "\n" + MCPServer.onDeviceInstructions + "\n\n" + skills
+        XCTAssertLessThanOrEqual(longest.utf16.count, MCPServer.instructionsLimit)
+        XCTAssertTrue(longest.contains("- \(try XCTUnwrap(SkillCatalog.all.last).name): "))
+    }
+
     func testSkillsThatAreOnAreListedReadAndOfferedAsPrompts() throws {
         replies["skills.list"] = .object(["enabled": .array(["web-check", "seo-check", "unknown"])])
         let initialize = server().handle(line: #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)?["result"]
