@@ -351,13 +351,15 @@ final class AssistantController {
         listener.device = chosenMicrophone
         audioDevices.watch()
         let locale = language.locale
+        let stops = listener.stopNumber
         Task { [weak self] in
+            guard let self, listener.stopNumber == stops else { return }
             do {
-                try await self?.listener.start(locale: locale)
+                try await listener.start(locale: locale)
                 // Changed while it was starting (that can take seconds): nothing followed it then.
-                self?.followListeningSettings()
+                followListeningSettings()
             } catch {
-                self?.microphoneStopped(error)
+                microphoneStopped(error)
             }
         }
     }

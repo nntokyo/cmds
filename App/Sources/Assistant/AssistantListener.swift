@@ -64,6 +64,8 @@ final class AssistantListener {
     private var wanted = false
     /// The number of the last start: one still waiting when it was stopped and started again gives up too.
     private var startNumber = 0
+    /// How often it was stopped: a start that was only asked for before the last stop is not made.
+    private(set) var stopNumber = 0
     /// Under way: `mode` and `device` are what it uses.
     var isStarting: Bool { wanted && !isRunning }
     /// Where the current utterance ends (#248, #270: relative to the room's noise).
@@ -210,6 +212,8 @@ final class AssistantListener {
             listenerLog.error("assistant microphone keeps changing: not restarted")
             return stopped(Failure.microphoneUnsteady)
         }
+        // At once: more changes of the same one are not counted again.
+        stopMicrophone()
         Task {
             do {
                 _ = try await startMicrophone()
@@ -492,6 +496,7 @@ final class AssistantListener {
     /// times a second.
     /// In push to talk only while the key is held (the room's level is followed all the time).
     private func heard(level: Float) {
+        guard isRunning else { return }
         let now = Date()
         let began = endpoint.hear(level: level, at: now)
         #if DEBUG
@@ -532,6 +537,7 @@ final class AssistantListener {
 
     func stop() {
         wanted = false
+        stopNumber += 1
         isHeld = false
         held = nil
         gate.reset()

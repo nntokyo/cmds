@@ -16,7 +16,8 @@ final class AssistantMicrophone: @unchecked Sendable {
     /// Only on `queue`.
     private var engine: AVAudioEngine?
     private var configurationChanges: NSObjectProtocol?
-    private var isStopped = false
+    /// Set by `stop()` at once, so that a setup that waits for the input sees it.
+    private let isStopped = OSAllocatedUnfairLock(initialState: false)
     private let heard = OSAllocatedUnfairLock(initialState: false)
 
     struct NoInput: Error {}
@@ -25,8 +26,9 @@ final class AssistantMicrophone: @unchecked Sendable {
     /// `reducesNoise`. Gives the format its buffers will have.
     func prepare(device: String?, reducesNoise: Bool) async throws -> AVAudioFormat {
         try await onQueue { [self] in
-            guard !isStopped else { throw CancellationError() }
-            for attempt in 1... {
+            let deadline = ContinuousClock.now + .seconds(2)
+            while true {
+                guard !isStopped.withLock({ $0 }) else { throw CancellationError() }
                 let engine = AVAudioEngine()
                 let node = engine.inputNode
                 if let device { AssistantAudioDevices.select(uid: device, on: node) }
@@ -36,15 +38,15 @@ final class AssistantMicrophone: @unchecked Sendable {
                     return node.outputFormat(forBus: 0)
                 }
                 Self.retire(engine)
-                guard attempt < 20 else { break }
+                guard ContinuousClock.now < deadline else { throw NoInput() }
                 Thread.sleep(forTimeInterval: 0.1)
             }
-            throw NoInput()
         }
     }
 
     /// Starts it: `tap` gets each buffer on the audio thread. `stoppedByChange` is called on `queue` when its devices
-    /// changed since `prepare`, so it was not started, or it stopped for that (the system's input, a headset connected or gone). Not after `stop()`.
+    /// changed since `prepare`, so it was not started, or it stopped for that (the system's
+    /// input, a headset connected or gone), or when it gives nothing. Not after `stop()`.
     func run(format: AVAudioFormat, tap: @escaping @Sendable (AVAudioPCMBuffer) -> Void,
              stoppedByChange: @escaping @Sendable () -> Void) async throws {
         try await onQueue { [self] in
@@ -67,8 +69,9 @@ final class AssistantMicrophone: @unchecked Sendable {
                 }
             }
             try engine.start()
-            Self.queue.asyncAfter(deadline: .now() + 4) { [weak self] in
-                guard let self, !self.isStopped, !heard.withLock({ $0 }) else { return }
+            // The first sound comes within 0.2 s, or never.
+            Self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, !self.isStopped.withLock({ $0 }), !heard.withLock({ $0 }) else { return }
                 microphoneLog.error("assistant microphone runs but gives nothing")
                 stoppedByChange()
             }
@@ -77,8 +80,8 @@ final class AssistantMicrophone: @unchecked Sendable {
 
     /// Ends it, after a setup or start that is still going on. Returns at once.
     func stop() {
+        isStopped.withLock { $0 = true }
         Self.queue.async {
-            self.isStopped = true
             if let changes = self.configurationChanges { NotificationCenter.default.removeObserver(changes) }
             self.configurationChanges = nil
             guard let engine = self.engine else { return }

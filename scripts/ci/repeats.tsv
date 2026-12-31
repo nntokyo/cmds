@@ -22,7 +22,7 @@ App/Sources/Assistant/AssistantController+Thinking.swift	1	one shot: says "check
 App/Sources/Assistant/AssistantController.swift	1	0.5 s timer while the assistant is on (paused too); one at a time; ends in turnOff
 App/Sources/Assistant/AssistantIdleOrb.swift	4	one shot: hides the orb's panel after its fade; 3 endless animations, drawn while the panel is shown
 App/Sources/Assistant/AssistantListener.swift	3	table: microphone; one shots after key release (0.2 s, 1 s); DEBUG: file fed to its end
-App/Sources/Assistant/AssistantMicrophone.swift	4	table: microphone, its input; one shots: looks 4 s after a start whether it gave sound, lets a stopped engine go after 5 s
+App/Sources/Assistant/AssistantMicrophone.swift	4	table: microphone, its input; one shots: looks 2 s after a start whether it gave sound, lets a stopped engine go after 5 s
 App/Sources/Assistant/AssistantNvidiaVoice.swift	1	keychain call tried again every 0.05 s, 20 times at most, off the main thread
 App/Sources/Assistant/AssistantOrbView.swift	2	endless animations of the assistant's window, drawn while it is shown; none when off
 App/Sources/Browser/BrowserPageDelegate.swift	4	one shots: sign-in and file dialog timeouts; 2 loads of a link that wants a window
