@@ -7,11 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.182.1] - 2026-12-31
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Fixed
 
 - Voice assistant: cmds no longer stands still for one to three seconds when someone starts to speak, nor when the microphone starts.
-  The on-device model and the microphone are now made ready beside the window's work (#1155).
-- Voice assistant: changing the noise reduction, the microphone or the way of listening could end cmds or leave the assistant deaf until
+  The on-device model and the microphone are now made ready in the background (#1155).
+- Voice assistant: changing the noise reduction, the microphone or the way of listening could crash cmds or leave the assistant deaf until
   the next change. It now waits until the microphone is ready, and starts it again when it gives no sound (#1155).
 
 ## [0.182.0] - 2026-12-31
