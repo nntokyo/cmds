@@ -215,13 +215,15 @@ final class ClaudeAccountTests: XCTestCase {
         // Without a reset time an account counts as limited for the session window (usage) or a quarter hour (rate).
         XCTAssertEqual(ClaudeLimitDetector.fallbackDuration(.usageLimit), 5 * 3600)
         XCTAssertEqual(ClaudeLimitDetector.fallbackDuration(.rateLimit), 15 * 60)
-        // A reset time that has passed already is no better than none: estimated from now.
+        // A reset time that has just passed: a moment more, for a clock that differs, not the hours of a message without a time (#1434).
         let past = ClaudeLimitHit(kind: .usageLimit, resetsAt: now.addingTimeInterval(-60), line: "x").limit(now: now)
         XCTAssertTrue(past.estimated)
-        XCTAssertEqual(past.resetsAt, now.addingTimeInterval(5 * 3600))
+        XCTAssertEqual(past.resetsAt, now.addingTimeInterval(300))
         let atNow = ClaudeLimitHit(kind: .rateLimit, resetsAt: now, line: "x").limit(now: now)
         XCTAssertTrue(atNow.estimated)
-        XCTAssertEqual(atNow.resetsAt, now.addingTimeInterval(15 * 60))
+        XCTAssertEqual(atNow.resetsAt, now.addingTimeInterval(300))
+        let unnamed = ClaudeLimitHit(kind: .usageLimit, resetsAt: nil, line: "x").limit(now: now)
+        XCTAssertEqual(unnamed.resetsAt, now.addingTimeInterval(5 * 3600))
         XCTAssertEqual(past.detectedAt, now)
         XCTAssertEqual(past.message, "x")
     }
