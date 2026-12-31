@@ -450,7 +450,7 @@ final class MailModel: ObservableObject {
         let wasSelected = selection == conversation.id
         queued.append(next)
         if wasSelected { selection = index.flatMap { list[safe: $0 + 1]?.id ?? ($0 > 0 ? list[$0 - 1].id : nil) } }
-        Task {
+        Task { [self] in
             defer { queued.removeAll { $0 == next } }
             // Another may have been asked for while the one before was on its way.
             await finishMoves()
