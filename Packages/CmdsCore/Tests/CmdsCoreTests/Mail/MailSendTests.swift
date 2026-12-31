@@ -1,0 +1,259 @@
+import XCTest
+@testable import CmdsCore
+
+/// Writing and sending (#1445).
+final class MailSendTests: XCTestCase {
+    private let account = MailAccount(name: "山田", address: "me@a.example", user: "u", incoming: .init(host: "in", port: 993), outgoing: .init(host: "out", port: 465))
+    private let words = MailDraft.Words(wrote: "Taro wrote:", forwarded: "--- Forwarded ---")
+    private var support: URL!
+
+    override func setUpWithError() throws {
+        support = FileManager.default.temporaryDirectory.appendingPathComponent("mailsend-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: support) }
+
+    private func mail(_ headers: String, _ body: String = "Hello\r\n> older\r\n", type: String = "text/plain; charset=utf-8") -> MailPart {
+        MailPart(Data("\(headers)\r\nContent-Type: \(type)\r\n\r\n\(body)".utf8))
+    }
+
+    // MARK: Answers
+
+    func testAnAnswer() {
+        let old = mail("From: \"Sato, Taro\" <taro@b.example>\r\nTo: me@a.example, c@c.example\r\nCc: Taro@b.example, d@d.example\r\nSubject: RE: Re[2]: plan\r\nMessage-ID: <2@b>\r\nReferences: <1@b>")
+        let one = MailDraft(.sender, to: old, account: account, words: words)
+        XCTAssertEqual(MailAddress.list(one.to), [.init(name: "Sato, Taro", address: "taro@b.example")])
+        XCTAssertEqual(one.cc, "")
+        XCTAssertEqual(one.subject, "Re: plan")
+        XCTAssertEqual(one.text, "\n\nTaro wrote:\n> Hello\n>> older\n")
+        XCTAssertEqual(one.inReplyTo, "<2@b>")
+        XCTAssertEqual(one.references, ["<1@b>", "<2@b>"])
+        XCTAssertEqual(one.mistakes, [])
+
+        let all = MailDraft(.all, to: old, account: account, words: words)
+        XCTAssertEqual(all.cc, "c@c.example, d@d.example", "neither the sender nor oneself")
+        let forward = MailDraft(.forward, to: old, account: account, words: words)
+        XCTAssertEqual([forward.to, forward.subject], ["", "Fwd: RE: Re[2]: plan"])
+        XCTAssertTrue(forward.text.contains("--- Forwarded ---\n\nHello"))
+        XCTAssertNil(forward.inReplyTo)
+        XCTAssertEqual(forward.mistakes, [.noRecipient])
+    }
+
+    func testWhereAnAnswerGoes() {
+        let list = mail("From: taro@b.example\r\nReply-To: list@l.example\r\nTo: me@a.example\r\nMessage-ID: broken id")
+        XCTAssertEqual(MailDraft(.sender, to: list, account: account, words: words).to, "list@l.example")
+        XCTAssertNil(MailDraft(.sender, to: list, account: account, words: words).inReplyTo)
+        // One's own: to those it went to.
+        let own = mail("From: ME@a.example\r\nTo: taro@b.example\r\nCc: c@c.example\r\nSubject: x")
+        let answer = MailDraft(.all, to: own, account: account, words: words)
+        XCTAssertEqual([answer.to, answer.cc], ["taro@b.example", "c@c.example"])
+    }
+
+    func testAnHTMLMailIsQuotedAsText() {
+        let old = mail("From: a@b.example\r\nSubject: x", "<html><head><title>t</title><style>p{}</style></head><body><p>Fish &amp; chips&#33;</p><div>a<br>b &lt;3</div><!-- no --><script>no</script></body>", type: "text/html")
+        XCTAssertEqual(MailDraft(.sender, to: old, account: account, words: words).text, "\n\nTaro wrote:\n> Fish & chips!\n> a\n> b <3\n")
+        for piece in ["<", "<style>", "<!--", "&", "&#", "<p>", "</"] {
+            let start = Date()
+            _ = MailText.plain(html: String(repeating: piece, count: 200_000))
+            XCTAssertLessThan(Date().timeIntervalSince(start), 10, piece)
+        }
+    }
+
+    func testBeforeItIsSent() {
+        var draft = MailDraft(account: account.id)
+        draft.to = "taro, \"Sato, Jiro\" <jiro@b.example>, あ@b.example"
+        XCTAssertEqual(draft.mistakes, [.address("あ@b.example"), .address("taro")])
+        draft.to = "no-reply@b.example"
+        draft.text = "資料を添付します\n> attached"
+        XCTAssertEqual(draft.warnings, [.noSubject, .missingAttachment, .noReply("no-reply@b.example")])
+        draft.to = "noriko@b.example"
+        draft.subject = "x"
+        draft.text = "ok\n> see attached"
+        XCTAssertEqual(draft.warnings, [])
+    }
+
+    // MARK: Drafts
+
+    func testDraftsStay() throws {
+        let drafts = MailDrafts(support: support)
+        var draft = MailDraft(account: account.id)
+        draft.text = "a"
+        try drafts.add(Data("file".utf8), name: "../資料.pdf", type: "application/pdf", to: &draft)
+        XCTAssertEqual(MailDrafts(support: support).all(of: account.id), [draft])
+        XCTAssertEqual(drafts.all(of: UUID()), [])
+        XCTAssertEqual(try drafts.data(draft.files[0], of: draft), Data("file".utf8))
+        XCTAssertFalse(draft.files[0].name.contains("/"))
+        XCTAssertThrowsError(try drafts.add(Data(count: MailDrafts.maxFileBytes), name: "b", type: "x", to: &draft)) { XCTAssertEqual($0 as? MailDrafts.Problem, .tooLarge) }
+        // cmds ended while it was sent.
+        draft.state = .sending
+        try drafts.save(draft)
+        drafts.recover()
+        XCTAssertEqual(drafts.draft(draft.id)?.state, .perhapsSent)
+        try drafts.remove(draft.id)
+        XCTAssertEqual(drafts.all(), [])
+    }
+
+    // MARK: Sending
+
+    /// Both servers in memory. `cut`: the connection ends when this comes in, before an answer.
+    private final class Post: @unchecked Sendable {
+        let lock = NSLock()
+        var cut: String?, refuse: String?, mails: [String] = [], sent: [String] = [], connections = 0, hasSent = true, copies = false
+        func with<Value>(_ work: () -> Value) -> Value { lock.withLock(work) }
+    }
+
+    private final class Line: MailTransport, @unchecked Sendable {
+        let post: Post, isOutgoing: Bool
+        private let lock = NSLock()
+        private var out: Data, inData = false, isClosed = false, literal: String?, mail = ""
+
+        init(_ post: Post, _ isOutgoing: Bool) {
+            self.post = post
+            self.isOutgoing = isOutgoing
+            out = Data((isOutgoing ? "220 hi\r\n" : "* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN SASL-IR] hi\r\n").utf8)
+        }
+
+        func close() { lock.withLock { isClosed = true } }
+        func receive(within seconds: Double) async throws -> Data {
+            for _ in 0..<5000 {
+                if let data = try lock.withLock({ () throws -> Data? in
+                    if out.isEmpty { if isClosed { throw MailProblem.lost }; return nil }
+                    defer { out = Data() }
+                    return out
+                }) { return data }
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+            throw MailProblem.timedOut
+        }
+
+        func send(_ data: Data) async throws {
+            try lock.withLock {
+                if isClosed { throw MailProblem.lost }
+                for line in String(decoding: data, as: UTF8.self).components(separatedBy: "\r\n").dropLast(data.suffix(2) == Data("\r\n".utf8) ? 1 : 0) { answer(line) }
+            }
+        }
+
+        private func say(_ text: String) { out.append(Data((text + "\r\n").utf8)) }
+
+        private func answer(_ line: String) {
+            if let cut = post.with({ post.cut }), inData ? line == cut : line.contains(cut) {
+                if line == "." { post.with { post.mails.append(mail) } }
+                isClosed = true
+                return
+            }
+            if let refuse = post.with({ post.refuse }), !inData, line.contains(refuse) { return say("550 no") }
+            if isOutgoing {
+                if inData {
+                    guard line == "." else { mail += line + "\n"; return }
+                    inData = false
+                    post.with { post.mails.append(mail); if post.copies { post.sent.append(mail) } }
+                    return say("250 taken")
+                }
+                if line.hasPrefix("EHLO") { return say("250-x\r\n250 AUTH PLAIN") }
+                if line.hasPrefix("AUTH") { return say("235 ok") }
+                if line == "DATA" { inData = true; return say("354 go") }
+                return say(line == "QUIT" ? "221 bye" : "250 ok")
+            }
+            if let tag = literal {
+                mail += line + "\n"
+                if mail.contains("the text") { literal = nil; post.with { post.sent.append(mail) }; say("\(tag) OK") }
+                return
+            }
+            let words = line.components(separatedBy: " ")
+            if words.count == 1 { return say("\(lastTag) OK") } // the sign-in's second line
+            lastTag = words[0]
+            let rest = words.dropFirst().joined(separator: " ")
+            if rest.hasPrefix("AUTHENTICATE"), words.count < 4 { return say("+ ") }
+            if rest.hasPrefix("LIST") { say("* LIST () \"/\" INBOX"); if post.with({ post.hasSent }) { say("* LIST (\\Sent) \"/\" Sent") } }
+            if rest.hasPrefix("SELECT") { say("* 0 EXISTS\r\n* OK [UIDVALIDITY 1]") }
+            if rest.hasPrefix("UID SEARCH") {
+                let id = rest.components(separatedBy: "\"").first { $0.hasPrefix("<") } ?? "?"
+                say("* SEARCH" + (post.with { post.sent.contains { $0.contains(id) } } ? " 1" : ""))
+            }
+            if rest.hasPrefix("APPEND") { literal = words[0]; mail = ""; return say("+ go") }
+            say("\(words[0]) OK")
+        }
+        private var lastTag = ""
+    }
+
+    private func sender(_ post: Post) -> (MailSender, MailDrafts) {
+        let drafts = MailDrafts(support: support)
+        return (MailSender(drafts, connect: { server in
+            post.with { post.connections += 1 }
+            return Line(post, server.host == "out")
+        }, sleep: { _ in }), drafts)
+    }
+
+    private func draft(_ drafts: MailDrafts) throws -> MailDraft {
+        var draft = MailDraft(account: account.id)
+        (draft.to, draft.bcc, draft.subject, draft.text) = ("taro@b.example", "secret@b.example", "s", "the text")
+        try drafts.save(draft)
+        return draft
+    }
+
+    func testSentOnceWithOneCopy() async throws {
+        for copies in [false, true] {
+            let post = Post()
+            post.copies = copies
+            let (sender, drafts) = sender(post)
+            let draft = try draft(drafts)
+            async let first = sender.send(draft.id, from: account, password: "p")
+            async let second: MailSender.Outcome? = try? await sender.send(draft.id, from: account, password: "p")
+            let outcomes = [try? await first, await second].compactMap { $0 }
+            XCTAssertEqual(outcomes, [.sent(isCopied: true)], "two presses, one mail")
+            XCTAssertEqual(post.mails.count, 1)
+            XCTAssertEqual(post.sent.count, 1, "copies \(copies)")
+            XCTAssertFalse(post.mails[0].contains("secret@"), "Bcc is not in the mail")
+            XCTAssertNil(drafts.draft(draft.id), "done")
+        }
+    }
+
+    /// The connection ends at each step: before the end mark it is a draft again, after it nobody knows.
+    func testTheConnectionEndsAtEachStep() async throws {
+        for (cut, isOpen) in [("EHLO", false), ("AUTH", false), ("MAIL FROM", false), ("RCPT TO", false), ("DATA", false), (".", true)] {
+            let post = Post()
+            post.cut = cut
+            let (sender, drafts) = sender(post)
+            let draft = try draft(drafts)
+            var outcome: MailSender.Outcome?
+            do { outcome = try await sender.send(draft.id, from: account, password: "p") } catch { XCTAssertFalse(isOpen, "\(cut): \(error)") }
+            XCTAssertEqual(outcome, isOpen ? .perhapsSent : nil, cut)
+            XCTAssertEqual(drafts.draft(draft.id)?.state, isOpen ? .perhapsSent : .writing, cut)
+            XCTAssertEqual(drafts.draft(draft.id)?.text, "the text")
+            XCTAssertEqual(post.mails.count, isOpen ? 1 : 0)
+            guard isOpen else { continue }
+            // Not by itself and not by the usual Send.
+            do { _ = try await sender.send(draft.id, from: account, password: "p"); XCTFail("sent twice") } catch { XCTAssertEqual(error as? MailSender.Refusal, .notADraft) }
+            XCTAssertEqual(post.mails.count, 1)
+            post.with { post.cut = nil }
+            let again = try await sender.send(draft.id, from: account, password: "p", again: true)
+            XCTAssertEqual(again, .sent(isCopied: true))
+            let ids = post.mails.map { $0.components(separatedBy: "\n").first { $0.hasPrefix("Message-ID") } }
+            XCTAssertEqual(ids.count, 2)
+            XCTAssertEqual(ids[0], ids[1], "the same mail for the one who gets both")
+        }
+    }
+
+    func testRefusedAndNotCopied() async throws {
+        let post = Post()
+        post.refuse = "RCPT TO:<secret"
+        let (sender, drafts) = sender(post)
+        let draft = try draft(drafts)
+        do { _ = try await sender.send(draft.id, from: account, password: "p"); XCTFail("refused") } catch { XCTAssertEqual(error as? MailProblem, .recipients(["secret@b.example"])) }
+        XCTAssertEqual(drafts.draft(draft.id)?.state, .writing)
+        XCTAssertEqual(post.mails, [])
+
+        // Sent, but the other server is away: only the copy is made later.
+        post.with { (post.refuse, post.cut) = (nil, "LIST") }
+        let sent = try await sender.send(draft.id, from: account, password: "p")
+        XCTAssertEqual(sent, .sent(isCopied: false))
+        XCTAssertEqual(drafts.draft(draft.id)?.state, .sent)
+        do { _ = try await sender.send(draft.id, from: account, password: "p", again: true); XCTFail("sent twice") } catch { XCTAssertEqual(error as? MailSender.Refusal, .notADraft) }
+        post.with { post.cut = nil }
+        let isCopied = await sender.copyAgain(draft.id, from: account, password: "p")
+        XCTAssertTrue(isCopied)
+        XCTAssertEqual([post.mails.count, post.sent.count], [1, 1])
+        XCTAssertNil(drafts.draft(draft.id))
+    }
+}

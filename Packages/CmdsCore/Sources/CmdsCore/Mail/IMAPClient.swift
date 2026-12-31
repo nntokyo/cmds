@@ -423,6 +423,8 @@ public struct MailSearch: Equatable, Sendable {
     public var text: String?
     public var from: String?
     public var subject: String?
+    /// With its brackets.
+    var messageID: String?
     public var isUnread: Bool?
     public var isFlagged: Bool?
     public var since: Date?
@@ -441,6 +443,7 @@ public struct MailSearch: Equatable, Sendable {
         add("TEXT", text)
         add("FROM", from)
         add("SUBJECT", subject)
+        add("HEADER Message-ID", messageID)
         if let isUnread { add(isUnread ? "UNSEEN" : "SEEN") }
         if let isFlagged { add(isFlagged ? "FLAGGED" : "UNFLAGGED") }
         if let since {

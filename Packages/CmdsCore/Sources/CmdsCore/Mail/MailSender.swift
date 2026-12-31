@@ -1,0 +1,103 @@
+import Foundation
+
+/// Sends drafts (#1445), only when a person said so, one at a time. Never twice by itself: before the server hears of a mail the draft
+/// says "sending" on the disk, and what ends without the server's answer stays as `perhapsSent` for the person to decide.
+public actor MailSender {
+    public enum Outcome: Equatable, Sendable {
+        /// The server took it. `isCopied` false: the copy in the Sent folder is still to be made (`copyAgain`).
+        case sent(isCopied: Bool)
+        case perhapsSent
+    }
+
+    public enum Refusal: Error, Equatable {
+        /// It is being sent, or was.
+        case notADraft
+        case mistakes([MailDraft.Mistake])
+    }
+
+    /// The server may put its own copy into the Sent folder: looked for after this, before cmds makes one.
+    static let copyWait: Double = 3
+
+    private let drafts: MailDrafts
+    private let connect: MailAccountCheck.Connect
+    private let sleep: @Sendable (Double) async throws -> Void
+    private var busy: Set<UUID> = []
+
+    public init(_ drafts: MailDrafts, connect: @escaping MailAccountCheck.Connect = MailAccountCheck.connect,
+                sleep: @escaping @Sendable (Double) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
+        self.drafts = drafts
+        self.connect = connect
+        self.sleep = sleep
+    }
+
+    /// `again`: the person wants one that is `perhapsSent` to go once more. Throws when it was not sent: it is a draft as before.
+    public func send(_ id: UUID, from account: MailAccount, password: String, again: Bool = false) async throws -> Outcome {
+        // Read here and not handed in: two panes can show the same draft.
+        guard !busy.contains(id), var draft = drafts.draft(id), draft.account == account.id,
+              draft.state == .writing || (again && draft.state == .perhapsSent) else { throw Refusal.notADraft }
+        guard draft.mistakes.isEmpty else { throw Refusal.mistakes(draft.mistakes) }
+        busy.insert(id)
+        defer { busy.remove(id) }
+        let before = draft.state
+        let message = try draft.message(from: account) { try drafts.data($0, of: draft) }
+        if draft.messageID == nil { draft.messageID = UUID().uuidString }
+        draft.sentAt = Date()
+        let bytes = try Self.bytes(message, draft)
+        draft.state = .sending
+        // Not written, not sent: a crash would leave no trace of it.
+        try drafts.save(draft)
+        let (connect, sending) = (connect, message)
+        do {
+            // Not cancelled with the one who asks: half of a talk leaves open whether it was sent.
+            try await Task {
+                let client = SMTPClient(try await connect(account.outgoing))
+                try await client.send(sending, user: account.user, password: password, greets: !account.outgoing.startsTLS, data: bytes)
+            }.value
+        } catch {
+            // One that was perhaps sent before stays so, also when this try did not reach the server.
+            draft.state = error as? MailProblem == .perhapsSent ? .perhapsSent : before
+            try drafts.save(draft)
+            if error as? MailProblem == .perhapsSent { return .perhapsSent }
+            throw error
+        }
+        draft.state = .sent
+        try? drafts.save(draft)
+        return .sent(isCopied: await copy(draft, bytes, account, password))
+    }
+
+    /// The copy of a mail that was sent, once more. It sends nothing.
+    public func copyAgain(_ id: UUID, from account: MailAccount, password: String) async -> Bool {
+        guard !busy.contains(id), let draft = drafts.draft(id), draft.account == account.id, draft.state == .sent else { return false }
+        busy.insert(id)
+        defer { busy.remove(id) }
+        guard let message = try? draft.message(from: account, data: { try drafts.data($0, of: draft) }), let bytes = try? Self.bytes(message, draft) else { return false }
+        return await copy(draft, bytes, account, password)
+    }
+
+    private static func bytes(_ message: MailMessage, _ draft: MailDraft) throws -> Data {
+        let id = draft.messageID ?? draft.id.uuidString
+        return try message.data(date: draft.sentAt ?? draft.changed, id: id, boundary: "=_\(id)")
+    }
+
+    /// True: it is in the Sent folder, or the account has none; then the draft goes.
+    private func copy(_ draft: MailDraft, _ bytes: Data, _ account: MailAccount, _ password: String) async -> Bool {
+        let (connect, sleep, id) = (connect, sleep, MailMessage.messageID(draft.messageID ?? draft.id.uuidString, from: account.address))
+        let isThere = await Task { () -> Bool in
+            guard let transport = try? await connect(account.incoming) else { return false }
+            let client = IMAPClient(transport)
+            defer { Task { await client.signOut() } }
+            do {
+                try await client.signIn(user: account.user, password: password)
+                guard let sent = try await client.folders().first(where: { $0.use == .sent }) else { return true }
+                try? await sleep(Self.copyWait)
+                var query = MailSearch()
+                query.messageID = id
+                let folder = try await client.open(sent)
+                if try await client.search(query, in: folder).isEmpty { try await client.append(bytes, to: sent) }
+                return true
+            } catch { return false }
+        }.value
+        if isThere { try? drafts.remove(draft.id) }
+        return isThere
+    }
+}

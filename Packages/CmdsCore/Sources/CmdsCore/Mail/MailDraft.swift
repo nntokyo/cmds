@@ -1,0 +1,242 @@
+import Foundation
+
+/// A mail that is written and not sent yet, or perhaps sent (#1445). It is on the Mac from the first word on.
+public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
+    public enum State: String, Codable, Sendable {
+        case writing
+        /// The server is being told. Found at a start: cmds ended meanwhile, see `perhapsSent`.
+        case sending
+        /// The connection ended before the server's answer. Never sent again by itself.
+        case perhapsSent
+        /// Only the copy in the Sent folder is missing.
+        case sent
+    }
+
+    public struct File: Codable, Equatable, Identifiable, Sendable {
+        /// Its name in the draft's folder.
+        public var id: UUID
+        public var name: String
+        public var type: String
+        public var size: Int
+    }
+
+    public var id = UUID()
+    public var account: UUID
+    /// As typed: `Taro <taro@a.example>, b@b.example`.
+    public var to = ""
+    public var cc = ""
+    public var bcc = ""
+    public var subject = ""
+    public var text = ""
+    public var files: [File] = []
+    public var inReplyTo: String?
+    public var references: [String] = []
+    public var changed = Date()
+    public internal(set) var state = State.writing
+    /// Of the mail itself, given once: sent again by a person after `perhapsSent`, the receiver's server can tell it is the same.
+    public internal(set) var messageID: String?
+    var sentAt: Date?
+
+    public init(account: UUID) { self.account = account }
+
+    // MARK: Answers
+
+    public enum Answer: Equatable, Sendable { case sender, all, forward }
+
+    /// The words around a quoted mail, in the person's language.
+    public struct Words: Sendable {
+        /// "On … Taro wrote:"
+        public var wrote: String
+        /// The lines above a forwarded mail: "---------- Forwarded message ----------", "From: …".
+        public var forwarded: String
+
+        public init(wrote: String, forwarded: String) {
+            self.wrote = wrote
+            self.forwarded = forwarded
+        }
+    }
+
+    /// An answer to `mail`, or `mail` for someone else. `own`: the account's addresses, which get no copy.
+    public init(_ answer: Answer, to mail: MailPart, account: MailAccount, own: Set<String> = [], words: Words) {
+        self.init(account: account.id)
+        let own = Set((own + [account.address]).map { $0.lowercased() })
+        let from = MailAddress.list(mail.headers["From"] ?? "")
+        let answerTo = MailAddress.list(mail.headers["Reply-To"] ?? "")
+        let receivers = MailAddress.list(mail.headers["To"] ?? "")
+        // To a mail of one's own: to those it went to.
+        let isOwn = !from.isEmpty && from.allSatisfy { own.contains($0.address.lowercased()) }
+        let target = isOwn ? receivers : answerTo.isEmpty ? from : answerTo
+        switch answer {
+        case .sender: to = Self.list(target)
+        case .all:
+            to = Self.list(target)
+            let known = Set(target.map { $0.address.lowercased() }).union(own)
+            cc = Self.list(((isOwn ? [] : receivers) + MailAddress.list(mail.headers["Cc"] ?? "")).filter { !known.contains($0.address.lowercased()) })
+        case .forward: break
+        }
+        let old = mail.headers.text("Subject") ?? ""
+        subject = Self.subject(old, forward: answer == .forward)
+        let content = mail.content
+        let body = content.text ?? content.html.map(MailText.plain(html:)) ?? ""
+        let quoted = String(body.prefix(200_000)).trimmingCharacters(in: .newlines)
+        if answer == .forward {
+            text = "\n\n\(words.forwarded)\n\n\(quoted)\n"
+        } else {
+            text = "\n\n\(words.wrote)\n" + quoted.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { $0.hasPrefix(">") ? ">\($0)" : "> \($0)" }.joined(separator: "\n") + "\n"
+            // Ids that are none would make the mail impossible to send.
+            if let id = Self.ids(mail.headers["Message-ID"]).first {
+                inReplyTo = id
+                references = Array((Self.ids(mail.headers["References"]) + [id]).suffix(20))
+            }
+        }
+    }
+
+    private static func list(_ addresses: [MailAddress]) -> String {
+        var seen = Set<String>()
+        return addresses.filter { seen.insert($0.address.lowercased()).inserted }.map { address in
+            guard let name = address.name, !name.isEmpty else { return address.address }
+            return "\"\(name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" <\(address.address)>"
+        }.joined(separator: ", ")
+    }
+
+    /// One "Re:", however many there were.
+    static func subject(_ old: String, forward: Bool) -> String {
+        var rest = Substring(old.trimmingCharacters(in: .whitespaces))
+        guard !forward else { return ["fwd:", "fw:"].contains { rest.lowercased().hasPrefix($0) } ? String(rest) : "Fwd: \(rest)" }
+        while let mark = rest.range(of: #"^(re|aw|sv|返信)(\[\d{1,3}\])?\s{0,3}[:：]\s{0,10}"#, options: [.regularExpression, .caseInsensitive]) { rest = rest[mark.upperBound...] }
+        return "Re: \(rest)"
+    }
+
+    private static func ids(_ value: String?) -> [String] {
+        (value ?? "").split(separator: "<").compactMap { piece in piece.firstIndex(of: ">").map { "<\(piece[..<$0])>" } }.filter(MailMessage.isID)
+    }
+
+    // MARK: Before it is sent
+
+    public enum Mistake: Equatable, Sendable {
+        case noRecipient
+        /// What stands there is not an address.
+        case address(String)
+    }
+
+    /// Asked about, not refused.
+    public enum Warning: Equatable, Sendable {
+        case noSubject, missingAttachment
+        case noReply(String)
+    }
+
+    public var mistakes: [Mistake] {
+        var out: [Mistake] = []
+        for field in [to, cc, bcc] {
+            let list = MailAddress.list(field)
+            for address in list where (try? MailMessage.check(address)) == nil { out.append(.address(address.address)) }
+            // `taro` alone is dropped by the reader of lists: it would silently get nothing.
+            for piece in Self.withoutAddress(field) { out.append(.address(piece)) }
+        }
+        if out.isEmpty, [to, cc, bcc].allSatisfy({ MailAddress.list($0).isEmpty }) { out.append(.noRecipient) }
+        return out
+    }
+
+    /// The pieces between commas (outside quotes and brackets) that hold no address.
+    private static func withoutAddress(_ field: String) -> [String] {
+        var pieces = [""], quoted = false, escaped = false
+        for character in field {
+            if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { quoted.toggle() } else if !quoted, character == "," || character == ";" {
+                pieces.append("")
+                continue
+            }
+            pieces[pieces.count - 1].append(character)
+        }
+        return pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && MailAddress.list($0).isEmpty }
+    }
+
+    public var warnings: [Warning] {
+        var out: [Warning] = []
+        if subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append(.noSubject) }
+        // What the person wrote, not what is quoted.
+        let own = text.split(separator: "\n").filter { !$0.hasPrefix(">") }.joined(separator: "\n").lowercased()
+        if files.isEmpty, own.range(of: #"\b(attached|attachment|enclosed)\b|添付"#, options: .regularExpression) != nil { out.append(.missingAttachment) }
+        for address in MailAddress.list(to) + MailAddress.list(cc)
+        where address.address.range(of: #"^(no|do[-_.]?not)[-_.]?reply\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            out.append(.noReply(address.address))
+        }
+        return out
+    }
+
+    /// `data`: of each file.
+    func message(from account: MailAccount, data: (File) throws -> Data) rethrows -> MailMessage {
+        var out = MailMessage(from: .init(name: account.name.isEmpty ? nil : account.name, address: account.address),
+                              to: MailAddress.list(to), subject: subject.mailWithoutControls, text: text)
+        out.cc = MailAddress.list(cc)
+        out.bcc = MailAddress.list(bcc)
+        out.inReplyTo = inReplyTo
+        out.references = references
+        out.attachments = try files.map { .init(name: $0.name, type: $0.type, data: try data($0)) }
+        return out
+    }
+}
+
+/// The drafts of all accounts, in the support folder (#1445): one folder each, with its files, readable by the user alone.
+public struct MailDrafts: Sendable {
+    /// All files of a mail together: most servers take 25 MB, and base64 makes it a third larger.
+    public static let maxFileBytes = 18 * 1024 * 1024
+
+    public enum Problem: Error, Equatable { case tooLarge, gone }
+
+    private let folder: URL
+
+    public init(support: URL) { folder = support.appendingPathComponent("mail-drafts", isDirectory: true) }
+
+    private func place(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString, isDirectory: true) }
+
+    /// Newest first. One that cannot be read stays where it is and is left out.
+    public func all(of account: UUID? = nil) -> [MailDraft] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap(UUID.init(uuidString:)).compactMap(draft)
+            .filter { account == nil || $0.account == account }.sorted { ($0.changed, $0.id.uuidString) > ($1.changed, $1.id.uuidString) }
+    }
+
+    public func draft(_ id: UUID) -> MailDraft? {
+        (try? Data(contentsOf: place(id).appendingPathComponent("draft.json"))).flatMap { try? JSONDecoder().decode(MailDraft.self, from: $0) }
+    }
+
+    public func save(_ draft: MailDraft) throws {
+        try FileManager.default.createDirectory(at: place(draft.id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try PrivateFile.write(JSONEncoder().encode(draft), to: place(draft.id).appendingPathComponent("draft.json"))
+    }
+
+    /// Copied: the file may change or go before the mail is sent. Saves the draft.
+    public func add(_ data: Data, name: String, type: String, to draft: inout MailDraft) throws {
+        guard draft.files.reduce(data.count, { $0 + $1.size }) <= Self.maxFileBytes else { throw Problem.tooLarge }
+        let file = MailDraft.File(id: UUID(), name: MailPart.safeFileName(name), type: type, size: data.count)
+        try save(draft)
+        try PrivateFile.write(data, to: place(draft.id).appendingPathComponent(file.id.uuidString))
+        draft.files.append(file)
+        try save(draft)
+    }
+
+    public func take(_ file: MailDraft.File, from draft: inout MailDraft) throws {
+        draft.files.removeAll { $0.id == file.id }
+        try save(draft)
+        try? FileManager.default.removeItem(at: place(draft.id).appendingPathComponent(file.id.uuidString))
+    }
+
+    func data(_ file: MailDraft.File, of draft: MailDraft) throws -> Data {
+        let data = try Data(contentsOf: place(draft.id).appendingPathComponent(file.id.uuidString))
+        guard data.count == file.size else { throw Problem.gone }
+        return data
+    }
+
+    public func remove(_ id: UUID) throws {
+        guard FileManager.default.fileExists(atPath: place(id).path) else { return }
+        try FileManager.default.removeItem(at: place(id))
+    }
+
+    /// At a start: what cmds was sending when it ended may have arrived.
+    public func recover() {
+        for var draft in all() where draft.state == .sending {
+            draft.state = .perhapsSent
+            try? save(draft)
+        }
+    }
+}
