@@ -168,13 +168,14 @@ public struct MailAddress: Equatable, Hashable, Codable, Sendable {
         var out: [MailAddress] = []
         var text = ""        // outside < >
         var address: String? // inside < >
-        var quoted = false, escaped = false, angled = false, wasQuoted = false
+        var quoted = false, escaped = false, angled = false
+        var previous: Character = " "
+        var marks = 0 // question marks of the encoded word it is in, `=?utf-8?Q?Doe,_John?=`: its commas are text
         var comment = 0
         func finish() {
             let plain = text.trimmingCharacters(in: .whitespaces)
             if let address, !address.isEmpty {
-                let name = wasQuoted ? plain : MailText.decodeWords(plain)
-                let shown = MailText.decodeWords(name).mailWithoutControls
+                let shown = MailText.decodeWords(plain).mailWithoutControls
                 out.append(.init(name: shown.isEmpty ? nil : shown, address: address.trimmingCharacters(in: .whitespaces).mailWithoutControls))
             } else if plain.contains("@") {
                 out.append(.init(address: plain.mailWithoutControls))
@@ -182,10 +183,10 @@ public struct MailAddress: Equatable, Hashable, Codable, Sendable {
             text = ""
             address = nil
             angled = false
-            wasQuoted = false
         }
         for character in value {
             guard out.count < 5000 else { return out }
+            defer { previous = character }
             if escaped {
                 escaped = false
                 if comment == 0 { text.append(character) }
@@ -212,8 +213,12 @@ public struct MailAddress: Equatable, Hashable, Codable, Sendable {
                 if character == ">" { angled = false } else { address?.append(character) }
                 continue
             }
+            if marks > 0 {
+                if character == " " || (character == "=" && previous == "?" && marks > 3) { marks = 0 } else if character == "?" { marks += 1 }
+                if marks > 0 { text.append(character); continue }
+            } else if character == "?", previous == "=" { marks = 1 }
             switch character {
-            case "\"": quoted = true; wasQuoted = true
+            case "\"" where marks == 0: quoted = true
             case "(": comment = 1
             case "<": angled = true; address = ""
             case ",", ";": finish()
@@ -230,11 +235,15 @@ extension String {
     /// Without control characters and the marks that turn the direction of text around: a sender must not make an address or a
     /// file name look like another.
     var mailWithoutControls: String {
-        String(String.UnicodeScalarView(unicodeScalars.filter { scalar in
+        var out = String.UnicodeScalarView()
+        for scalar in unicodeScalars {
             switch scalar.value {
-            case 0..<0x20, 0x7F..<0xA0, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069, 0xFEFF: false
-            default: true
+            // A folded line may begin with a tab.
+            case 0x09, 0x0A, 0x0D: out.append(" ")
+            case 0..<0x20, 0x7F..<0xA0, 0x061C, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069, 0xFEFF: break
+            default: out.append(scalar)
             }
-        }))
+        }
+        return String(out)
     }
 }

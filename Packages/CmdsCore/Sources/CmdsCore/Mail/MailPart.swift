@@ -14,6 +14,8 @@ public struct MailPart: Sendable {
     /// As they came, still in the transfer encoding.
     let raw: Data
     public private(set) var parts: [MailPart] = []
+    /// It has more parts than are read.
+    private var isCut = false
 
     /// Reads a whole mail.
     public init(_ data: Data) {
@@ -32,7 +34,7 @@ public struct MailPart: Sendable {
         disposition = headers["Content-Disposition"].map(MailParameters.init)
         guard type.hasPrefix("multipart/"), depth < Self.maxDepth, let boundary = typeParameters["boundary"], !boundary.isEmpty, boundary.utf8.count <= 200 else { return }
         for piece in Self.split(raw, boundary: boundary) {
-            guard budget > 0 else { return }
+            guard budget > 0 else { isCut = true; return }
             budget -= 1
             parts.append(MailPart(piece, depth: depth + 1, standard: type == "multipart/digest" ? "message/rfc822" : "text/plain", budget: &budget))
         }
@@ -53,7 +55,7 @@ public struct MailPart: Sendable {
                 if closes || after.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) {
                     if let start { pieces.append(data[start..<endOfPiece(data, from: start, mark: line)]) }
                     start = nil
-                    if closes || pieces.count >= maxParts { return pieces }
+                    if closes || pieces.count > maxParts { return pieces }
                     start = next
                 }
             }
@@ -132,7 +134,7 @@ public struct MailPart: Sendable {
     static func safeFileName(_ name: String) -> String {
         var clean = name.mailWithoutControls.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
             .replacingOccurrences(of: "\\", with: "_").trimmingCharacters(in: .whitespaces)
-        while clean.first == "." { clean.removeFirst() }
+        clean = String(clean.drop { $0 == "." })
         if clean.utf8.count > 200 {
             // The end stays: it says what the file is.
             var ending = clean.lastIndex(of: ".").map { String(clean[$0...]) } ?? ""
@@ -155,6 +157,8 @@ public struct MailPart: Sendable {
         public var html: String?
         /// In the order of the mail; pictures that only the HTML shows (`cid:`) are among them.
         public var attachments: [MailPart] = []
+        /// Parts could not be told apart or were too many: something is missing, or shown as it came.
+        public var isIncomplete = false
     }
 
     public var content: Content {
@@ -164,8 +168,15 @@ public struct MailPart: Sendable {
     }
 
     private func collect(into out: inout Content) {
+        if isCut { out.isIncomplete = true }
         guard parts.isEmpty else {
             for part in parts { part.collect(into: &out) }
+            return
+        }
+        if type.hasPrefix("multipart/") {
+            // No boundary, a wrong one, or too deep: better its raw text than an empty mail.
+            out.isIncomplete = true
+            out.text = (out.text.map { $0 + "\n" } ?? "") + MailText.string(Data(raw), charset: nil)
             return
         }
         if isAttachment { out.attachments.append(self); return }

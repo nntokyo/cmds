@@ -160,10 +160,14 @@ public struct MailFetched: Equatable, Sendable {
     }
 
     /// `17-Jul-1996 02:44:25 -0700`.
-    private static func date(_ text: String) -> Date? {
+    private static let dates: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "d-MMM-yyyy HH:mm:ss Z"
-        return formatter.date(from: text.trimmingCharacters(in: .whitespaces))
+        return formatter
+    }()
+
+    private static func date(_ text: String) -> Date? {
+        dates.date(from: text.trimmingCharacters(in: .whitespaces))
     }
 }

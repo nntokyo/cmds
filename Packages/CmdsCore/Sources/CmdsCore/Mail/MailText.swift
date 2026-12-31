@@ -9,20 +9,43 @@ public enum MailText {
         switch name {
         case "", "us-ascii", "ascii", "utf-8", "utf8", "unknown-8bit", "x-unknown", "default":
             // Old Japanese mail programs name no character set. JIS is ASCII to a reader that does not look for its sequences.
-            if name != "utf-8", name != "utf8", data.range(of: Data([0x1B, 0x24])) != nil, let text = decode(data, iana: "iso-2022-jp") { return text }
-            if let text = String(data: data, encoding: .utf8) { return text }
+            if name != "utf-8", name != "utf8", data.range(of: Data([0x1B, 0x24])) != nil { return japaneseJIS(data) }
             return String(decoding: data, as: UTF8.self)
         case "iso-2022-jp", "iso-2022-jp-1", "iso-2022-jp-2", "iso-2022-jp-3", "iso-2022-jp-ms", "cp50220", "cp50221", "csiso2022jp":
-            return decode(data, iana: "iso-2022-jp-1") ?? decode(data, iana: "iso-2022-jp") ?? String(decoding: data, as: UTF8.self)
+            return japaneseJIS(data)
         case "shift_jis", "shift-jis", "sjis", "x-sjis", "ms_kanji", "windows-31j", "cp932", "ms932":
             // Windows' own Shift_JIS: ① and ㈱ are in mails that say Shift_JIS.
-            return String(data: data, encoding: dosJapanese) ?? decode(data, iana: "shift_jis") ?? String(decoding: data, as: UTF8.self)
-        case "iso-8859-1", "latin1":
+            return read(data) { String(data: $0, encoding: dosJapanese) ?? decode($0, iana: "shift_jis") }
+        case "iso-8859-1", "latin1", "windows-1252", "cp1252":
             // As browsers and mail programs do: the quotes and dashes of Windows are in mails that say Latin 1.
             return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        case "gb2312", "gbk", "x-gbk", "cp936":
+            // Mails that say GB 2312 use the characters that came later.
+            return read(data) { decode($0, iana: "gb18030") }
         default:
-            return decode(data, iana: name) ?? String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+            // Two or four bytes a character: no lines to be found in them.
+            if name.hasPrefix("utf-16") || name.hasPrefix("utf-32") || name.hasPrefix("ucs-") { return decode(data, iana: name) ?? String(decoding: data, as: UTF8.self) }
+            guard CFStringConvertIANACharSetNameToEncoding(name as CFString) != kCFStringEncodingInvalidId else { return String(decoding: data, as: UTF8.self) }
+            return read(data) { decode($0, iana: name) }
         }
+    }
+
+    private static func japaneseJIS(_ data: Data) -> String {
+        read(data) { decode($0, iana: "iso-2022-jp-1") ?? decode($0, iana: "iso-2022-jp") }
+    }
+
+    /// All of it, or line by line: one wrong byte must not take the rest with it. The end of a line may be cut off.
+    private static func read(_ data: Data, _ decode: (Data) -> String?) -> String {
+        if let text = decode(data) { return text }
+        // Whoever sent this in UTF-8 named the wrong character set.
+        if let text = String(data: data, encoding: .utf8), !text.unicodeScalars.contains("\u{1B}") { return text }
+        return data.split(separator: 0x0A, omittingEmptySubsequences: false).map { line -> String in
+            if line.allSatisfy({ $0 < 0x80 && $0 != 0x1B }) { return String(decoding: line, as: UTF8.self) }
+            for cut in 0..<min(4, line.count + 1) {
+                if let text = decode(Data(line.dropLast(cut))) { return cut > 0 ? text + "\u{FFFD}" : text }
+            }
+            return String(String.UnicodeScalarView(line.map { $0 < 0x80 ? Unicode.Scalar($0) : "\u{FFFD}" }))
+        }.joined(separator: "\n")
     }
 
     private static let dosJapanese = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue)))

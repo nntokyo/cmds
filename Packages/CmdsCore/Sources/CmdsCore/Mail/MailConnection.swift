@@ -27,6 +27,8 @@ public final class MailConnection: MailTransport, @unchecked Sendable {
     private var isReady = false
     private var waiting: (number: Int, answer: CheckedContinuation<Data, Error>)?
     private var number = 0
+    private var pieces = 0
+    private var isSending = false
 
     /// `connect()` must have come back before it is used.
     public convenience init(_ server: Server) { self.init(server, tls: NWProtocolTLS.Options()) }
@@ -76,13 +78,32 @@ public final class MailConnection: MailTransport, @unchecked Sendable {
         }
     }
 
+    /// In pieces, each with a time limit: a server that stops reading would hold it for ever, and a large mail may take long.
     public func send(_ data: Data) async throws {
-        try await withCheckedThrowingContinuation { (sent: CheckedContinuation<Void, Error>) in
-            connection.send(content: data, completion: .contentProcessed { [self] error in
-                if let error { sent.resume(throwing: end ?? problem(error)) } else { sent.resume() }
-            })
-        }
+        try await withTaskCancellationHandler {
+            for start in stride(from: data.startIndex, to: data.endIndex, by: 64 * 1024) {
+                let piece = data[start..<min(start + 64 * 1024, data.endIndex)]
+                try await withCheckedThrowingContinuation { (sent: CheckedContinuation<Void, Error>) in
+                    queue.async { [self] in
+                        pieces += 1
+                        let mine = pieces
+                        isSending = true
+                        queue.asyncAfter(deadline: .now() + 60) { [weak self] in
+                            guard let self, isSending, pieces == mine else { return }
+                            finish(.timedOut)
+                        }
+                        connection.send(content: piece, completion: .contentProcessed { [self] error in
+                            isSending = false
+                            if let error { sent.resume(throwing: end ?? problem(error)) } else { sent.resume() }
+                        })
+                    }
+                }
+            }
+        } onCancel: { abandon() }
     }
+
+    /// The task was cancelled: half of a talk is left behind, so the connection ends with it.
+    private func abandon() { queue.async { [weak self] in self?.finish(.lost) } }
 
     public func receive(within seconds: Double) async throws -> Data {
         try await wait(seconds) { [self] in
@@ -121,19 +142,22 @@ public final class MailConnection: MailTransport, @unchecked Sendable {
     // MARK: On the queue
 
     private func wait(_ seconds: Double, _ begin: @escaping @Sendable () -> Void) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async { [self] in
-                guard waiting == nil else { return continuation.resume(throwing: MailProblem.protocolError) } // two at once: a mistake in cmds
-                number += 1
-                let mine = number
-                waiting = (mine, continuation)
-                queue.asyncAfter(deadline: .now() + max(seconds, 0)) { [weak self] in
-                    guard let self, waiting?.number == mine else { return }
-                    answer(.failure(.timedOut))
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async { [self] in
+                    guard waiting == nil else { return continuation.resume(throwing: MailProblem.protocolError) } // two at once: a mistake in cmds
+                    number += 1
+                    let mine = number
+                    waiting = (mine, continuation)
+                    queue.asyncAfter(deadline: .now() + max(seconds, 0)) { [weak self] in
+                        guard let self, waiting?.number == mine else { return }
+                        answer(.failure(.timedOut))
+                    }
+                    // Ended before it began (a task cancelled at once).
+                    if let end, arrived.isEmpty { answer(.failure(end)) } else { begin() }
                 }
-                begin()
             }
-        }
+        } onCancel: { abandon() }
     }
 
     private func answer(_ result: Result<Data, MailProblem>) {
@@ -150,7 +174,12 @@ public final class MailConnection: MailTransport, @unchecked Sendable {
 
     private func problem(_ error: NWError) -> MailProblem {
         switch error {
-        case .tls: return .certificate(host)
+        case .tls(let status):
+            if isReady { return .lost }
+            // Anything else is a server that speaks no TLS there, or an old one.
+            let refused: Set<OSStatus> = [errSSLXCertChainInvalid, errSSLBadCert, errSSLUnknownRootCert, errSSLNoRootCert, errSSLCertExpired,
+                                          errSSLCertNotYetValid, errSSLHostNameMismatch]
+            return refused.contains(status) ? .certificate(host) : .cannotConnect(host)
         case .dns: return .cannotConnect(host)
         case .posix(.ENOTSUP): return .notSupported("STARTTLS")
         case .posix(.EPROTO): return .protocolError

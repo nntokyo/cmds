@@ -40,6 +40,25 @@ public struct MailAccount: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// What the Keychain keeps for an account: the password, and where it may go. Another program can change the file of the accounts;
+/// a password must not follow it to another server.
+public struct MailSecret: Codable, Equatable, Sendable {
+    private var password: String
+    private var user: String
+    private var servers: [MailConnection.Server]
+
+    public init(password: String, for account: MailAccount) {
+        self.password = password
+        user = account.user
+        servers = [account.incoming, account.outgoing]
+    }
+
+    /// nil: it was given for another name or other servers, and has to be asked for again.
+    public func password(for account: MailAccount) -> String? {
+        user == account.user && servers == [account.incoming, account.outgoing] ? password : nil
+    }
+}
+
 /// Tries an account: which step failed, and why. Sends no mail and changes nothing.
 public enum MailAccountCheck {
     public enum Step: String, CaseIterable, Sendable {

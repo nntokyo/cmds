@@ -22,7 +22,9 @@ public enum MailProblem: Error, Equatable, Sendable {
     case notSupported(String)
     /// The server said no to a command.
     case refused(String)
-    /// It does not keep to the protocol.
+    /// The folder a message was named in is not the open one (any more).
+    case folderNotOpen
+    /// It does not keep to the protocol, or never comes to an end.
     case protocolError
     /// The connection ended right when the mail had been handed over: it may have been sent. Never sent again unasked.
     case perhapsSent

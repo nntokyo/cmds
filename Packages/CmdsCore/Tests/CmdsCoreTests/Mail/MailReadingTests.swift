@@ -150,6 +150,38 @@ final class MailReadingTests: XCTestCase {
         }
     }
 
+    func testAFoldedLineKeepsItsSpace() {
+        let headers = MailHeaders(Data("Subject: Quarterly report\r\n\tfor Berlin\r\nFrom: \"Doe,\r\n\tJohn\" <a@b>\r\n\r\n".utf8))
+        XCTAssertEqual(headers.text("Subject"), "Quarterly report for Berlin")
+        XCTAssertEqual(MailAddress.list(headers["From"] ?? ""), [.init(name: "Doe, John", address: "a@b")])
+        XCTAssertEqual(MailAddress.list("=?utf-8?Q?Doe,_John?= <a@b>, =?utf-8?Q?x?= <c@d>, e@f"),
+                       [.init(name: "Doe, John", address: "a@b"), .init(name: "x", address: "c@d"), .init(address: "e@f")])
+    }
+
+    /// One wrong byte must not take the rest with it.
+    func testBrokenAndOldCharacterSets() {
+        let jis = Data([0x1B, 0x24, 0x42, 0x46, 0x7C, 0x4B, 0x5C, 0x1B, 0x28, 0x42]) // 日本
+        XCTAssertEqual(MailText.string(jis + Data("\n".utf8) + jis.prefix(6), charset: "iso-2022-jp").prefix(4), "日本\n日")
+        let circled = Data([0x1B, 0x24, 0x42, 0x2D, 0x21, 0x1B, 0x28, 0x42])
+        XCTAssertEqual(MailText.string(circled, charset: nil), "①")
+        let sjis = Data([0x93, 0xFA, 0x96, 0x7B, 0x0A, 0x41, 0xFF, 0x0A, 0x93, 0xFA])
+        XCTAssertEqual(MailText.string(sjis, charset: "shift_jis"), "日本\nA\u{FFFD}\n日")
+        XCTAssertEqual(MailText.string(Data([0x41, 0x81, 0x93]), charset: "windows-1252").first, "A")
+        XCTAssertEqual(MailText.string(Data([0xE9, 0x46]), charset: "gb2312"), String(data: Data([0xE9, 0x46]), encoding: .init(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))))
+    }
+
+    /// Something is there: it must not look like an empty mail.
+    func testPartsThatCannotBeToldApart() {
+        for header in ["multipart/mixed", "multipart/mixed; boundary=other"] {
+            let content = MailPart(Data("Content-Type: \(header)\r\n\r\n--b\r\n\r\nhello\r\n--b--\r\n".utf8)).content
+            XCTAssertTrue(content.text?.contains("hello") == true, header)
+            XCTAssertTrue(content.isIncomplete)
+        }
+        let many = "Content-Type: multipart/mixed; boundary=b\r\n\r\n" + String(repeating: "--b\r\n\r\nx\r\n", count: 1001) + "--b--"
+        XCTAssertTrue(MailPart(Data(many.utf8)).content.isIncomplete)
+        XCTAssertFalse(MailPart(Data("Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\nx\r\n--b--".utf8)).content.isIncomplete)
+    }
+
     func testLongHostileInputEndsSoon() {
         func timed(_ name: String, _ work: () -> Void) {
             let start = Date()
@@ -162,6 +194,8 @@ final class MailReadingTests: XCTestCase {
         timed("addresses") { _ = MailAddress.list(String(repeating: "<a@b>(", count: 60_000)) }
         timed("parameters") { _ = MailParameters("a/b;" + String(repeating: "x*1*=%41;", count: 40_000)) }
         timed("name") { _ = MailPart.safeFileName(String(repeating: "a", count: 300_000)) }
+        timed("dots") { XCTAssertEqual(MailPart.safeFileName(String(repeating: ".", count: 300_000)), "attachment") }
+        timed("broken lines") { _ = MailText.string(Data(repeating: 0x0A, count: 2_000_000) + [0x81], charset: "shift_jis") }
         timed("header") { _ = MailPart(Data(("A: b\n" + String(repeating: " x\n", count: 150_000)).utf8)).content }
     }
 }

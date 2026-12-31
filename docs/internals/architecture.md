@@ -838,12 +838,16 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   it, and an answer that brings more than its line ends the connection. The Mac checks the certificate; there is no way around it.
   Network.framework, because a `URLSessionStreamTask` whose certificate is refused after STARTTLS never comes back.
 - **`IMAPClient`** has one command at a time (`MailGate`), names messages by UID, and is of no more use after a lost connection, a
-  time-out or an answer that breaks the protocol. Without `MOVE` it copies and then deletes only the same UIDs (`UIDPLUS`);
-  without both it refuses, because a plain `EXPUNGE` deletes what other programs marked.
-- **`SMTPClient`** sends to all recipients or to none. A connection lost after the text was handed over is `perhapsSent`: it is never
-  sent again unasked.
-- **Accounts** are in `mail-accounts.json` of the support folder, their passwords in the login Keychain (`MailAccountStore`), apart for each
-  support folder. `MailAccountCheck` says which step failed, with one try for each password.
+  time-out or an answer that breaks the protocol. One command may bring 100 MB and take 30 minutes at most. Work on messages names the
+  `Folder` that `open` gave; when another one is open meanwhile, nothing is sent. The server tells of a change once, in the middle of
+  whatever it is asked, so it is kept until `waitForChange` tells it; a wait ends at once when someone else wants the connection.
+  Without `MOVE` it copies and then deletes only the same UIDs (`UIDPLUS`); without both it refuses, because a plain `EXPUNGE`
+  deletes what other programs marked.
+- **`SMTPClient`** sends to all recipients or to none. The end mark goes out by itself: a connection lost before it is `lost`, one
+  lost after it `perhapsSent`, which is never sent again unasked.
+- **Accounts** are in `mail-accounts.json` of the support folder, their passwords in the login Keychain (`MailAccountStore`), apart for
+  each support folder. A password is kept with the servers and the name it was given for (`MailSecret`): another program that changes the
+  file cannot send it elsewhere. `MailAccountCheck` says which step failed, with one try for each password.
 
 ## Keeping the Mac awake
 

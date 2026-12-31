@@ -24,12 +24,12 @@ enum MailAccountStore {
 
     static func all() async throws -> [MailAccount] { try await onQueue(load) }
 
-    /// Saves a new account or a changed one. nil: the password stays.
+    /// Saves a new account or a changed one. nil: the password stays, good only for the servers and name it was given for.
     static func save(_ account: MailAccount, password: String?) async throws {
         try await onQueue {
             var accounts = try load()
             // The password first: an account without one would ask for it at every start.
-            if let password { try keep(password, for: account.id) }
+            if let password { try keep(password, for: account) }
             if let index = accounts.firstIndex(where: { $0.id == account.id }) { accounts[index] = account } else { accounts.append(account) }
             try write(accounts)
         }
@@ -45,16 +45,16 @@ enum MailAccountStore {
         }
     }
 
-    /// nil: none is saved.
-    static func password(of id: MailAccount.ID) async throws -> String? {
+    /// nil: none is saved for these servers and this name.
+    static func password(of account: MailAccount) async throws -> String? {
         try await onQueue {
-            var query = query(id)
+            var query = query(account.id)
             query[kSecReturnData as String] = true
             query[kSecMatchLimit as String] = kSecMatchLimitOne
             query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
             var result: CFTypeRef?
             switch QuietKeychain.run({ SecItemCopyMatching(query as CFDictionary, &result) }) {
-            case errSecSuccess: return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
+            case errSecSuccess: return (result as? Data).flatMap { try? JSONDecoder().decode(MailSecret.self, from: $0) }?.password(for: account)
             case errSecItemNotFound: return nil
             default: throw Problem.keychain
             }
@@ -64,13 +64,11 @@ enum MailAccountStore {
     // MARK: On the queue
 
     private static func load() throws -> [MailAccount] {
-        switch StoredFile.load([MailAccount].self, from: file) {
-        case .missing: return []
-        case .loaded(let accounts): return accounts
-        case .unreadable(_, let moved):
-            guard case .success = moved else { throw Problem.file }
-            mailLog.error("mail accounts could not be read: the file was put aside")
-            return []
+        // One that cannot be read (of a newer cmds, for example) stays where it is and is not taken for "no accounts".
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        do { return try JSONDecoder().decode([MailAccount].self, from: Data(contentsOf: file)) } catch {
+            mailLog.error("mail accounts could not be read")
+            throw Problem.file
         }
     }
 
@@ -85,8 +83,9 @@ enum MailAccountStore {
          kSecAttrService as String: service, kSecAttrAccount as String: id.uuidString]
     }
 
-    private static func keep(_ password: String, for id: MailAccount.ID) throws {
-        let data = Data(password.utf8)
+    private static func keep(_ password: String, for account: MailAccount) throws {
+        guard let data = try? JSONEncoder().encode(MailSecret(password: password, for: account)) else { throw Problem.keychain }
+        let id = account.id
         let status = QuietKeychain.run { () -> OSStatus in
             let update = SecItemUpdate(query(id) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
             guard update == errSecItemNotFound else { return update }

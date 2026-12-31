@@ -11,6 +11,7 @@ public actor SMTPClient {
     private let transport: any MailTransport
     private var stream = MailStream(hasLiterals: false)
     private var arrived: [String] = []
+    private var read = 0
     private var offers: [String] = []
     var timeout = 60.0
 
@@ -34,9 +35,13 @@ public actor SMTPClient {
         // All or none: a person who presses Send should not have to find out who got it.
         guard refused.isEmpty else { throw MailProblem.recipients(refused) }
         try Self.expect(try await command("DATA"), 354)
+        // Until the end mark the server cannot have taken it; from there on it may have.
         try await transport.send(Self.stuffed(bytes))
         let last: Reply
-        do { last = try await reply(within: 600) } catch { throw MailProblem.perhapsSent }
+        do {
+            try await transport.send(Data(".\r\n".utf8))
+            last = try await reply(within: 600)
+        } catch { throw MailProblem.perhapsSent }
         try Self.expect(last, 250)
         // Sent. What happens to the farewell does not matter.
         try? await transport.send(Data("QUIT\r\n".utf8))
@@ -51,7 +56,7 @@ public actor SMTPClient {
         try? await transport.send(Data("QUIT\r\n".utf8))
     }
 
-    /// Lines that begin with a dot get another one; then the end mark.
+    /// Lines that begin with a dot get another one, and the last one an end: the end mark comes after it.
     static func stuffed(_ mail: Data) -> Data {
         var out = Data(capacity: mail.count + 100)
         var atStart = true
@@ -66,7 +71,7 @@ public actor SMTPClient {
         }
         if last == 0x0D { out.append(0x0A); atStart = true }
         if !atStart { out.append(Data("\r\n".utf8)) }
-        return out + Data(".\r\n".utf8)
+        return out
     }
 
     // MARK: Conversation
@@ -106,11 +111,13 @@ public actor SMTPClient {
     private func reply(within seconds: Double? = nil) async throws -> Reply {
         var out: Reply?
         while true {
-            while arrived.isEmpty {
+            while read == arrived.count {
                 let data = try await transport.receive(within: seconds ?? timeout)
                 do { arrived = try stream.add(data).map(\.line) } catch { throw MailProblem.protocolError }
+                read = 0
             }
-            let line = arrived.removeFirst()
+            let line = arrived[read]
+            read += 1
             guard let code = Int(line.prefix(3)), (200..<600).contains(code), out == nil || out?.code == code else { throw MailProblem.protocolError }
             out = Reply(code: code, lines: (out?.lines ?? []) + [String(line.dropFirst(4))])
             if line.dropFirst(3).first != "-", let out { return out }

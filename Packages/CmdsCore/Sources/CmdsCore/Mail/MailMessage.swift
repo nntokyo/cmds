@@ -157,6 +157,14 @@ public struct MailMessage: Equatable, Sendable {
         return formatter.string(from: date)
     }
 
+    private static let dateReaders = ["d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm Z", "d MMM yy HH:mm:ss Z"].map { format in
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        formatter.isLenient = false
+        return formatter
+    }
+
     /// The time of a `Date` header; nil when it is none.
     public static func date(from value: String) -> Date? {
         // Without the day's name and a comment, `GMT` and the like as numbers.
@@ -168,12 +176,8 @@ public struct MailMessage: Equatable, Sendable {
                      "MST": "-0700", "MDT": "-0600", "PST": "-0800", "PDT": "-0700", "JST": "+0900"]
         if words.count == 4 { words.append("+0000") }
         words[4] = zones[words[4].uppercased()] ?? words[4]
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        for format in ["d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm Z", "d MMM yy HH:mm:ss Z"] {
-            formatter.dateFormat = format
-            formatter.isLenient = false
-            if words[2].count == 2, !format.contains(" yy ") { continue }
+        for formatter in dateReaders {
+            if words[2].count == 2, formatter.dateFormat?.contains(" yy ") != true { continue }
             if let date = formatter.date(from: words.prefix(5).joined(separator: " ")) { return date }
         }
         return nil

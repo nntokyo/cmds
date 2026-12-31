@@ -32,7 +32,7 @@ enum MailDebug {
         default: break
         }
         guard let account = accounts.first else { return .object(["accounts": .array([])]) }
-        let password = try await MailAccountStore.password(of: account.id)
+        let password = try await MailAccountStore.password(of: account)
         guard values["action"] != "list" else { return .object(["accounts": .array([.string(account.address)]), "password": .bool(password != nil)]) }
         do {
             switch values["action"] {
@@ -43,10 +43,10 @@ enum MailDebug {
                 let client = IMAPClient(try await connect(account.incoming))
                 try await client.signIn(user: account.user, password: password ?? "")
                 guard let inbox = try await client.folders().first(where: { $0.use == .inbox }) else { return .null }
-                _ = try await client.open(inbox)
-                let uids = try await client.search()
-                let list = try await client.overview(uids).map { JSONValue.string("\($0.uid ?? 0) \(($0.flags ?? []).sorted()) \($0.sections["HEADER"].map { MailHeaders($0).text("Subject") ?? "" } ?? "")") }
-                let mail = try await values["uid"].flatMap(UInt32.init).asyncMap { try await client.mail($0) } ?? nil
+                let folder = try await client.open(inbox)
+                let uids = try await client.search(in: folder)
+                let list = try await client.overview(uids, in: folder).map { JSONValue.string("\($0.uid ?? 0) \(($0.flags ?? []).sorted()) \($0.sections["HEADER"].map { MailHeaders($0).text("Subject") ?? "" } ?? "")") }
+                let mail = try await values["uid"].flatMap(UInt32.init).asyncMap { try await client.mail($0, in: folder) } ?? nil
                 await client.signOut()
                 let content = mail.map { MailPart($0).content }
                 return .object(["mails": .array(list), "text": content?.text.map(JSONValue.string) ?? .null, "files": .array((content?.attachments ?? []).map { .string("\($0.fileName ?? "?") \($0.data.count)") })])

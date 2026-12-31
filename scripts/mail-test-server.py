@@ -105,7 +105,8 @@ def imap(connection, box, options):
             say(f"{tag} NO sign in first")
         elif name == "LIST":
             for each in box.folders:
-                say(f'* LIST ({ {"Sent": "\\Sent", "Trash": "\\Trash"}.get(each, "")}) "/" "{each}"'.replace("( ", "("))
+                use = {"Sent": "\\Sent", "Trash": "\\Trash"}.get(each, "")
+                say(f'* LIST ({use}) "/" "{each}"')
             done()
         elif name == "SELECT":
             folder = words[0].decode()
@@ -122,7 +123,9 @@ def imap(connection, box, options):
             say(f"{tag} BAD open a folder first")
         elif name == "UID SEARCH":
             text = words[words.index(b"TEXT") + 1] if b"TEXT" in words else b""
-            say(b"* SEARCH " + b" ".join(str(m["uid"]).encode() for m in box.folders[folder] if text in m["data"]) + b"\r\n")
+            mails = box.folders[folder]
+            named = uids(words[words.index(b"UID") + 1], mails) if b"UID" in words else {m["uid"] for m in mails}
+            say(b"* SEARCH " + b" ".join(str(m["uid"]).encode() for m in mails if text in m["data"] and m["uid"] in named) + b"\r\n")
             done()
         elif name == "UID FETCH":
             mails = box.folders[folder]
@@ -156,7 +159,7 @@ def imap(connection, box, options):
                     if not connection.recv(100):
                         return
                     break
-                except (TimeoutError, ssl.SSLWantReadError):
+                except (socket.timeout, ssl.SSLWantReadError):
                     if len(box.folders[folder]) != before:
                         before = len(box.folders[folder])
                         say(f"* {before} EXISTS")
