@@ -843,6 +843,13 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
 - **A move** (Trash, Archive, a folder) is told to the server 6 seconds later, so that Undo needs no server. The next move, another
   folder and the pane's end do it at once; a quit does not wait for it, and the mail stays where it was. A move, a mark, a search and an
   opened mail say which folder and which numbering (`MailBox.Place`) they mean: the same number is another mail in another folder.
+- **Writing** (#1445): `MailDraft` makes answers and says what is wrong or doubtful before a mail goes; `MailDrafts` keeps drafts and copies
+  of their files in `mail-drafts` of the support folder. `MailComposer` saves a second after a change and sends 6 seconds after a press.
+- **Only a person sends.** `MailSender.send` has one caller, `MailComposer`, which only the buttons of its view reach.
+  `MailSendTests.testNothingElseReachesTheSender` lists every file that can; a new one needs a review.
+- **Never twice by itself.** Before the server hears of a mail, the draft on the disk says `sending`; found so at a start, or after a
+  connection that ended without an answer, it is `perhapsSent`. That one is locked: looked for in the Sent folder, sent once more by a person
+  with the same `Message-ID`, or deleted. After the mail was taken, only the copy in the Sent folder can still fail.
 - **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
   can read the session.
 

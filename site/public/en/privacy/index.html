@@ -54,6 +54,7 @@
     <li>GitHub issues and pull requests: cmds connects to GitHub through the GitHub CLI, with your GitHub account. For showing and changing issues, it connects when you or an agent uses these functions. Pictures in issues are loaded directly from GitHub's storage. For the pull request and its checks in the sidebar, it connects by itself at regular intervals while a GitHub repository is open on a branch other than a main one (such as main). You can turn this display off with Pull request and checks (GitHub CLI) in Settings › Sidebar.</li>
     <li>Making a git worktree (a separate working folder): to bring the branch it starts from up to date, cmds may connect through git to the server set up for that repository.</li>
     <li>SSH servers and S3-compatible storage: when you open one in a terminal or files pane, cmds connects to the one you named and exchanges what you type and what is shown, files and listings with it.</li>
+    <li>Mail panes: they connect to the mail servers you entered. What is sent and what is kept on the Mac is listed in section 2, <a href="#mail">Mail pane (Mac)</a>.</li>
     <li>Local models (AI models that run on your Mac or on a server you choose): your prompts and the conversation so far go to an Ollama server, which is on your Mac unless you change it in the settings or with the <code>OLLAMA_HOST</code> variable. While the dashboard or the console is shown, cmds also connects to that server to read its version and list of models (no prompt or conversation is sent then).</li>
   </ul>
   <p>Help › Send Feedback… in the Mac app (0.174.0 and later) posts the following to the public cmds repository on GitHub, from your own GitHub account and only when you choose to send it (as a new issue, or as a comment on an existing one): the text you wrote, its title and kind, the details you did not leave out (cmds and macOS versions, Mac model, amount and state of memory, display language), a line saying that it was sent with this feature, and a short reference used to check whether it arrived. Everything that will be sent is shown to you first. Anyone can read the post, together with your account name. We read it to fix problems and improve cmds.</p>
@@ -81,6 +82,29 @@
   </ul>
   <p>On your Mac, if you delete the app and <code>~/Library/Application Support/cmds/</code>, the keychain items, the browser's website data, the settings in the standard preferences, copies of files from servers and similar remain. To remove those copies, delete <code>~/Library/Caches/tokyo.n-n.cmds/</code>. Before you delete the app, you can delete saved passwords in Settings › Browser › Saved Passwords…, and website data in Settings › Browser › Login Profiles… › Website Data…. You can delete the other keychain items in Keychain Access.</p>
   <p>Only where iOS asks for it, for example because of the law where you live, the iPhone/iPad app (0.171.0 and later) asks you to share your age range (such as under 13, 13–15, 16–17, or 18 and over) through Apple's age range sharing. It does not receive your date of birth. The range is not stored, and it is not sent to us, to your paired Mac or to any other third party. Only the time you last shared it, and whether you chose not to, are stored on the device. Nothing in the app changes with your answer.</p>
+
+  <h3 id="mail">Mail pane (Mac)</h3>
+  <p>When you use a mail pane, cmds connects directly, with encryption, to the two mail servers you entered (incoming and outgoing). We receive neither your mail nor your password.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">What is sent</th><th scope="col">Where to</th><th scope="col">When</th></tr></thead>
+    <tbody>
+      <tr><td>The user name and password of the account</td><td>The incoming and the outgoing server you entered</td><td>When cmds connects to the server</td></tr>
+      <tr><td>A mail you wrote (sender, recipients, subject, text, attachments)</td><td>The outgoing server you entered, which delivers it to the recipients</td><td>When you press Send. You can undo that for a few seconds</td></tr>
+      <tr><td>A copy of the mail you sent</td><td>The Sent folder of your account</td><td>After sending, if the server does not keep a copy itself</td></tr>
+      <tr><td>Search words, read and flag marks, moves to another folder</td><td>The incoming server you entered</td><td>When you do it. A mail you open is marked as read</td></tr>
+      <tr><td>Requests for pictures (they show your IP address, among other things)</td><td>The servers that hold the pictures in the mail</td><td>Only when you press Load Pictures for that mail</td></tr>
+    </tbody>
+  </table></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">What is kept on the Mac</th><th scope="col">Where</th><th scope="col">When it is deleted</th></tr></thead>
+    <tbody>
+      <tr><td>Lists of mails, and mails you opened</td><td>The folder above</td><td>Those not used for the longest time go when the size limit is reached; all of them when you remove the account</td></tr>
+      <tr><td>Drafts and copies of their attachments (including mails that may have been sent)</td><td>The folder above</td><td>When the mail is sent and its copy kept, when you delete the draft, or when you remove the account</td></tr>
+      <tr><td>Mail address, display name, user name, server names, signature</td><td>The folder above</td><td>When you remove the account</td></tr>
+      <tr><td>Password</td><td>The Mac keychain</td><td>When you remove the account</td></tr>
+    </tbody>
+  </table></div>
+  <p>AI coding agents cannot read or send mail with the functions of cmds. Mail is not part of the sync with iPhone and iPad, of exported workspaces, or of feedback. Other programs that run as you, agents included, can still read the files in the folder above.</p>
 
   <h2>3. AI coding agent information</h2>
   <p>On your Mac, the app reads what Claude Code passes to its hooks and status line (event name, notification text, model, context, cost, account limits and similar) and, from Codex's session files, the session id, directory, usage and model, and shows them on screen. Notifications use the first line of Claude's or Codex's last reply, and what Codex asks permission for (its description or the command). For subagents it reads only their type and description, the latest tool name with a short target (for a command, its beginning) and the token count. From Google Antigravity's CLI (agy) it reads only the model, context, cost, plan, quota and conversation id from what agy passes to its status line, never the e-mail address or paths.</p>
