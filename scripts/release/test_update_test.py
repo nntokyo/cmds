@@ -3,6 +3,7 @@
 import importlib.util
 import os
 import plistlib
+import shutil
 import signal
 import subprocess
 import sys
@@ -119,6 +120,52 @@ class UpdateTest(unittest.TestCase):
         first.send_signal(signal.SIGTERM)
         first.communicate(timeout=10)
         self.assertNotIn("Second", self.read())
+        self.check_put_back()
+
+    def installer(self, domain):
+        """A running program that looks like Sparkle's installer with an update that waits for the app `domain` to quit."""
+        program = Path(self.place.name) / "Sparkle.framework/Versions/B/Autoupdate"
+        program.parent.mkdir(parents=True, exist_ok=True)
+        if not program.exists():
+            shutil.copy(self.program, program)
+        process = subprocess.Popen([str(program), domain, "waits"], start_new_session=True)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        time.sleep(0.3)
+        return process
+
+    def test_does_not_start_while_an_update_waits(self):
+        self.installer(self.domain)
+        run = self.start(self.change, "--installer-limit", "0.5")
+        error = run.communicate()[1]
+        self.assertEqual(77, run.returncode, error)
+        self.assertIn("waits to be installed", error)
+        self.assertEqual(self.before, self.read())
+
+    def test_waits_for_the_installer_of_the_test_before(self):
+        installer = self.installer(self.domain)
+        run = self.start(self.change)
+        time.sleep(1)
+        self.assertIsNone(run.poll())
+        installer.kill()
+        installer.wait()
+        error = run.communicate(timeout=10)[1]
+        self.assertEqual(0, run.returncode, error)
+        self.check_put_back()
+
+    def test_another_apps_installer_does_not_matter(self):
+        self.installer(f"{self.domain}.other")
+        run = self.start(self.change, "--installer-limit", "0.5")
+        error = run.communicate()[1]
+        self.assertEqual(0, run.returncode, error)
+
+    def test_puts_back_also_while_an_update_waits(self):
+        self.installer(self.domain)
+        saved = CACHE / f"{self.domain}.plist"
+        saved.write_bytes(plistlib.dumps({key: value for key, value in self.before.items() if key.startswith("SU")}))
+        subprocess.run(["/bin/sh", "-c", self.change], check=True)
+        run = subprocess.run([sys.executable, "-I", str(SCRIPT), "--domain", self.domain, "--", "true"], capture_output=True, text=True)
+        self.assertEqual(0, run.returncode, run.stderr)
         self.check_put_back()
 
     def test_stopped_halfway(self):

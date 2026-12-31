@@ -11,6 +11,8 @@ included. So:
 - a copy with a test feed that COMMAND leaves behind (`open` starts it apart from COMMAND) is asked to quit: it writes the `SU*`
   keys also later, when it quits. Only when it is gone are they put back for good. When it does not quit, the exit status is 76,
   and the next test does not start before it is gone. A copy that Sparkle has started again has no test feed and is not found.
+- the test does not start while an update waits to be installed (exit 77), such as that of the cmds in use, which installs it when
+  it quits: Sparkle finds its installer by the bundle identifier, and a copy then downloads nothing (#1449). `-- true` runs all the same.
 - after COMMAND, however it ends, every `SU*` key has the value from before: changed ones are put back, new ones removed. The
   values are also in a file meanwhile. When this program itself was killed, run `update-test.py -- true` at once: the next
   start puts them back first. A file older than 6 hours is not used by itself: settings may have been changed on purpose since.
@@ -33,6 +35,7 @@ from pathlib import Path
 DOMAIN = "tokyo.n-n.cmds"
 BUSY = 75
 LEFT = 76
+WAITING = 77
 APP = "/Contents/MacOS/cmds"
 FEED = "CMDS_UPDATE_FEED_URL="
 # As `Updater.testFeed`: an installed cmds ignores a test feed, so it is never the copy of a test.
@@ -84,6 +87,16 @@ def copies(domain):
     return sorted(pid for pid, text in ps("-E", "-p", ",".join(map(str, programs)), "-o", "pid=,command=").items() if mark in text)
 
 
+def installers(domain):
+    """Sparkle's installers for this bundle identifier: `…/Autoupdate <bundle identifier> …`. One runs from the end of a download
+    until the app has quit and is replaced."""
+    programs = [pid for pid, path in ps("-Ax", "-o", "pid=,comm=").items() if path.endswith("/Autoupdate")]
+    if not programs:
+        return []
+    return sorted(pid for pid, text in ps("-p", ",".join(map(str, programs)), "-o", "pid=,command=").items()
+                  if f"/Autoupdate {domain} " in f"{text} ")
+
+
 def end_copies(domain, limit):
     """Asks the copies COMMAND left behind to quit; gives those that still run after `limit` seconds."""
     end = time.time() + limit
@@ -126,6 +139,7 @@ def main():
     parser = argparse.ArgumentParser(description="One updater test at a time; Sparkle's settings are put back.")
     parser.add_argument("--domain", default=DOMAIN)
     parser.add_argument("--quit-limit", type=float, default=60, help="seconds a copy left behind may take to quit")
+    parser.add_argument("--installer-limit", type=float, default=30, help="seconds the installer of the test before may still take")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     options = parser.parse_args()
     command = options.command[1:] if options.command[:1] == ["--"] else options.command
@@ -149,6 +163,13 @@ def main():
     left = finish(options.domain)
     if left is not None:
         print(f"put back from a test that was cut off: {', '.join(left) or 'nothing had changed'}", file=sys.stderr)
+    end = time.time() + options.installer_limit
+    while command != ["true"] and (waiting := installers(options.domain)):
+        if time.time() > end:
+            print(f"an update of {options.domain} waits to be installed (process {', '.join(map(str, waiting))}), probably for the cmds in use "
+                  "to quit: a copy would download nothing. Start this one after that", file=sys.stderr)
+            return WAITING
+        time.sleep(0.2)
     before = settings(options.domain)
     if not before:
         # Never delete by such an answer afterwards.
