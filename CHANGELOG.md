@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.183.0] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Added
 
 - Claude accounts: when the account of a pane is at its limit and the next one cannot take the conversation, **Carry On Anew…** in the
