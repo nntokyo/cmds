@@ -147,7 +147,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
   The dialog that restores lid-close sleep waits for the person, so a quit shows it before the copy is made (#1463): pages go on meanwhile, and a cookie
   that a site renews then is copied too, also one that goes out as the dialog closes (1 s of pause, `SessionCookieCopy.pauseAfterDialog`). A
-  second quit is ignored from then on (`CmdsApplication.terminate`): AppKit would end cmds at once, without the copy. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy, and at a
+  second ⌘Q or `cmds quit` is ignored while the copy is made (`CmdsApplication.terminate`): AppKit would end cmds at once, without it. A quit by Apple event
+  (the Dock, a logout) asks the delegate first and calls `terminate` only after the answer, so the flag is down again by then. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy, and at a
   logout or shutdown, the dialog stays the last step.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.

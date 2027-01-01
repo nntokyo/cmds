@@ -40,6 +40,8 @@ final class SessionCookies {
     /// cmds is ending and waits for the copy.
     private(set) var isSaving = false
     private var quitFinished: (() -> Void)?
+    /// cmds waits for the copy now. False again before AppKit is told: after a quit by Apple event (the Dock, a logout) AppKit calls `terminate` only then.
+    var isAwaitingCopy: Bool { quitFinished != nil }
     /// WebKit has answered; the copy is being written.
     private var isWriting = false
     /// Keeps WebKit awake while cmds waits for its answer (`wakeWebKit`).
@@ -228,7 +230,8 @@ final class SessionCookies {
     /// Two seconds after the pages last did something macOS gives WebKit's network process the lowest priority (seen on macOS
     /// 27.4); on a busy Mac its answer then took up to a minute (#1392). A page with a script at work gives it back its usual
     /// one, for all stores, as they share the process: any page there is, apart from its own scripts. Without one an
-    /// empty page is made, with a store of its own in memory; that can hold the main thread, so WebKit has been asked before.
+    /// empty page is made, with a store of its own in memory; that can hold the main thread, so WebKit has been asked before, but for the
+    /// pause after the dialog (#1463).
     private func wakeWebKit(for seconds: TimeInterval, withOpenPage: Bool = true) {
         let page: WKWebView
         let open = withOpenPage ? pages.allObjects.first(where: { $0.url != nil && !$0.isLoading }) ?? pages.anyObject : nil

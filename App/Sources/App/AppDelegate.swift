@@ -193,9 +193,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var isRestoringSleep = false
     /// The quit is decided, and its last steps run: nothing asks or ends cmds a second time.
-    var isFinishingQuit: Bool { isRestoringSleep || SessionCookies.shared.isSaving }
+    var isFinishingQuit: Bool { isRestoringSleep || SessionCookies.shared.isAwaitingCopy }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // A second quit by Apple event comes here without `terminate`: nothing is asked once more.
+        if isFinishingQuit { return .terminateLater }
         let answer = quitAnswer()
         // The waits below can be cut short (Force Quit, a logout): first the turns whose write was held back (#1279).
         if answer == .terminateNow { controller.saveAgentTurnsIfNeeded(force: true) }
@@ -210,7 +212,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             KeepAwakeManager.shared.stop()
             isRestoringSleep = false
         }
-        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown).
+        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown),
+        // and 1 s more after the dialog.
         guard answer == .terminateNow,
               SessionCookies.shared.saveBeforeQuit(atLogout: Self.quitIsLogoutOrShutdown, afterDialog: asksFirst, { sender.reply(toApplicationShouldTerminate: true) }) else { return answer }
         return .terminateLater
