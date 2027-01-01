@@ -301,6 +301,7 @@ extension AppController {
 
     /// From the metadata scan: the screens of local panes running Claude Code.
     func scanClaudeLimits(now: Date = Date()) {
+        endOffers(now: now)
         // Not a local model's agent (#1121): text on its screen says nothing about an account.
         for pane in workspaces.flatMap(\.orderedPanes) where pane.kind == .terminal && pane.ssh == nil && !pane.isClosing
             && pane.localModel == nil {
@@ -443,6 +444,16 @@ extension AppController {
         offerAccountSwitch(pane, from: from, announceAuto: !together, now: now)
         if together, pane.accountSwitch?.phase == .waitingForIdle, let from {
             moveOtherPanes(on: from, with: pane, now: now)
+        }
+    }
+
+    /// The bars about limits that have ended go (#1434).
+    private func endOffers(now: Date) {
+        for pane in workspaces.flatMap(\.orderedPanes) {
+            guard let change = pane.accountSwitch, change.endsWithLimit,
+                  let limit = change.from.flatMap({ claudeAccounts.account(named: $0)?.limit }),
+                  limit.endsOffer(shownAt: change.madeAt, now: now) else { continue }
+            dismissAccountSwitch(pane)
         }
     }
 

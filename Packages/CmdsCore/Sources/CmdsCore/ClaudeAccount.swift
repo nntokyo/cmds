@@ -102,6 +102,12 @@ public struct ClaudeAccountLimit: Codable, Equatable, Sendable {
 
     public func isActive(at now: Date = Date()) -> Bool { resetsAt > now }
 
+    /// An offer to go on under another account, shown at `offeredAt` for this limit, has no more reason (#1434): a minute after the reset, as
+    /// clocks differ. Not for an offer that came after the reset: it is about something else, a switch the person asked for.
+    public func endsOffer(shownAt offeredAt: Date, now: Date = Date()) -> Bool {
+        offeredAt < resetsAt && now >= resetsAt.addingTimeInterval(60)
+    }
+
     private enum CodingKeys: String, CodingKey { case kind, resetsAt, estimated, detectedAt, message }
 
     /// Dates are epoch seconds (as in `AgentUsage`), also in the API.

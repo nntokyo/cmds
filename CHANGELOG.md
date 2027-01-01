@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Claude accounts: the bar "“work” hit its limit" in a pane goes a minute after the limit has reset, and no longer stays until it is dismissed (#1434).
+
 ## [0.183.0] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
 
