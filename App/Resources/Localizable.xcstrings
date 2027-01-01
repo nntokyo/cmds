@@ -14961,56 +14961,6 @@
         }
       }
     },
-    "Mark as Read": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開封済みにする"
-          }
-        }
-      }
-    },
-    "Mark as Unread": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未開封にする"
-          }
-        }
-      }
-    },
-    "Remove Flag": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フラグを外す"
-          }
-        }
-      }
-    },
-    "Flag": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フラグを付ける"
-          }
-        }
-      }
-    },
-    "Actions": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "操作"
-          }
-        }
-      }
-    },
     "To: %@": {
       "localizations": {
         "ja": {

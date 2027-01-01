@@ -139,7 +139,7 @@ public actor MailBox {
         guard let worker else { return }
         self.worker = nil
         worker.cancel()
-        // A large mail must not hold up the end; a move or a mark goes to its end.
+        // A large mail must not hold up the end; a mark goes to its end.
         fetching?.cancel()
         pause?.cancel()
         await client?.signOut()
