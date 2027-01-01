@@ -36,7 +36,7 @@ private final class ScriptedServer: MailTransport, @unchecked Sendable {
     var isPatient = false
 
     func receive(within seconds: Double) async throws -> Data {
-        while isPatient, lock.withLock({ out.isEmpty }) { try await Task.sleep(nanoseconds: 1_000_000) }
+        while isPatient, lock.withLock({ out.isEmpty && !closed }) { try await Task.sleep(nanoseconds: 1_000_000) }
         return try lock.withLock {
             guard !out.isEmpty else { throw steps.isEmpty ? MailProblem.lost : MailProblem.timedOut }
             defer { out = Data() }
@@ -141,6 +141,23 @@ final class MailClientTests: XCTestCase {
         let problem = await problem { try await client.move([4], in: folder, to: self.trash) }
         XCTAssertEqual(problem, .refused("no such folder"))
         XCTAssertFalse(server.sent.contains("Deleted"))
+    }
+
+    /// A connection that died without a word, as while the Mac slept: what a person asks for does not wait as long as the wait for changes.
+    func testASilentServerEndsTheWaitThatIsInTheWay() async throws {
+        let server = ScriptedServer(greeting: ready, signedIn + [("C2 CAPABILITY", "* CAPABILITY IMAP4rev1 AUTH=PLAIN IDLE\r\nC2 OK\r\n"), opening, ("C4 IDLE\r\n", "+ idling\r\n"), ("DONE\r\n", "")])
+        let client = IMAPClient(server, timeout: 0.2)
+        try await client.signIn(user: "u", password: "p")
+        let folder = try await client.open(inbox)
+        server.isPatient = true
+        let began = Date()
+        async let change = client.waitForChange(in: folder, seconds: 20)
+        while !server.sent.contains("IDLE") { try await Task.sleep(nanoseconds: 1_000_000) }
+        let asked = await problem { _ = try await client.mail(4, in: folder) }
+        let ended = await problem { _ = try await change }
+        XCTAssertEqual(ended, .lost)
+        XCTAssertEqual(asked, .lost)
+        XCTAssertLessThan(-began.timeIntervalSinceNow, 10)
     }
 
     func testWaiting() async throws {
