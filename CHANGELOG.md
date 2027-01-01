@@ -18,7 +18,8 @@ Codename Tani. Mac only; no iPhone/iPad release.
 ### Fixed
 
 - Claude accounts: the bar "“work” hit its limit" in a pane goes a minute after the limit has reset, and no longer stays
-  until it is dismissed. It stays when it is the way back to a session that was quit for a switch (#1434).
+  until it is dismissed. It stays when the reset time is only a guess, or when it is the way back to a session that
+  was quit for a switch (#1434).
 
 ## [0.183.0] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
