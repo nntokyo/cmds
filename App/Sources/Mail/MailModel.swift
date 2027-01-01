@@ -412,7 +412,7 @@ final class MailModel: ObservableObject {
                 marks.ended(uids, in: place)
                 found = found?.map { conversation in
                     var conversation = conversation
-                    if conversation.isIn(place) { conversation.mark("\\Seen", true, of: uids) }
+                    if conversation.isIn(place) { conversation.mark("\\Seen", true, of: Set(uids)) }
                     return conversation
                 }
             } catch {
