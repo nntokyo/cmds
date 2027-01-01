@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.185.0] - 2027-01-02
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Added
 
 - Write, answer and forward mail in the mail pane, with drafts on the Mac and a few seconds to undo after Send. Only you can send: no
