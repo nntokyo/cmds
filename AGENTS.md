@@ -88,7 +88,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 - `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, outside a release.
 - `vendor/ghostty` itself: changes go into `vendor/ghostty-patches`.
 - `Packages/CmdsSSH/Package.resolved` when only a build changed it: `git checkout -- Packages/CmdsSSH/Package.resolved`.
-- `build/dsyms` and `release/*` branches: keep them; reports of old versions are read with the dSYMs.
+- `build/dsyms` and the `v*`, `ios-v*` and `build/*` tags: keep them; reports of old versions are read with the dSYMs of a build and the
+  code at its tag. A `release/*` branch goes once its version is published or given up, and only when a tag on GitHub holds all its
+  commits ([release.md](docs/internals/release.md#releasing), step 11).
 - Secrets: none belong in the repository, in issues or in logs.
 
 ## How it is published
