@@ -35,8 +35,10 @@ public enum SessionCarryOn {
     }
 
     /// Only while the pane's own account is at its limit: a switch a person asked for can stop for the same reasons without one. nil: an account
-    /// that is not set up in cmds, whose limit it does not know.
-    public static func isOffered(from account: ClaudeAccount?, now: Date = Date()) -> Bool { account?.isLimited(at: now) ?? false }
+    /// that is not set up in cmds. And only with a shell that can start the new session (`startShell`).
+    public static func isOffered(from account: ClaudeAccount?, shell: String?, now: Date = Date()) -> Bool {
+        (account?.isLimited(at: now) ?? false) && startShell(shell) != nil
+    }
 
     public static func refusal(_ moment: Moment, now: Date = Date()) -> Refusal? {
         if let problem = problem(ofText: moment.text) { return problem }
@@ -84,7 +86,7 @@ public enum SessionCarryOn {
     public static func prepare(text: String, workingFolder: String, configDir: String, notStarted: String, in parent: URL, shell: String?,
                                home: String = NSHomeDirectory()) -> (command: String, folder: URL)? {
         let files = FileManager.default, folder = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        guard let script = script(workingFolder: workingFolder, configDir: configDir, folder: folder.path, notStarted: notStarted, home: home),
+        guard let shell = startShell(shell), let script = script(workingFolder: workingFolder, configDir: configDir, folder: folder.path, notStarted: notStarted, home: home),
               (try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return nil }
         for (name, content) in [("text", text), ("start", script)] {
             guard files.createFile(atPath: folder.appendingPathComponent(name).path, contents: Data(content.utf8), attributes: [.posixPermissions: 0o600]) else {
@@ -92,7 +94,7 @@ public enum SessionCarryOn {
                 return nil
             }
         }
-        return (command(running: folder.appendingPathComponent("start").path, shell: loginShell(shell)), folder)
+        return (command(running: folder.appendingPathComponent("start").path, shell: shell), folder)
     }
 
     /// Ctrl-Z stops Claude Code and hands the terminal to the shell: it is brought back at once, as the shell that stays is a new one and would not
@@ -102,10 +104,10 @@ public enum SessionCarryOn {
         return "\(shell) -lic \(SSHLaunch.singleQuoted(lines))"
     }
 
-    /// Shells this was tried with; for another one macOS' own. There `claude` may not be found, which is then said.
-    static func loginShell(_ shell: String?) -> String {
-        guard let shell, shell.hasPrefix("/"), shell.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "/._-".contains($0)) }),
-              ["zsh", "bash"].contains((shell as NSString).lastPathComponent) else { return "/bin/zsh" }
+    /// zsh alone, macOS' own: bash 3.2 leaves the loop of `command` at the second Ctrl-Z. With another shell the function is not offered.
+    static func startShell(_ shell: String?) -> String? {
+        guard let shell, shell.hasPrefix("/"), (shell as NSString).lastPathComponent == "zsh",
+              shell.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "/._-".contains($0)) }) else { return nil }
         return shell
     }
 

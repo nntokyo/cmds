@@ -20,11 +20,11 @@ final class SessionCarryOnTests: XCTestCase {
 
     func testOfferedOnlyAtTheLimit() {
         var account = ClaudeAccount(name: "a", configDir: "/h/.claude-a")
-        XCTAssertFalse(SessionCarryOn.isOffered(from: account, now: now))
-        XCTAssertFalse(SessionCarryOn.isOffered(from: nil, now: now))
+        XCTAssertFalse(SessionCarryOn.isOffered(from: account, shell: "/bin/zsh", now: now))
+        XCTAssertFalse(SessionCarryOn.isOffered(from: nil, shell: "/bin/zsh", now: now))
         account.limit = .init(kind: .usageLimit, resetsAt: now + 60, detectedAt: now)
-        XCTAssertTrue(SessionCarryOn.isOffered(from: account, now: now))
-        XCTAssertFalse(SessionCarryOn.isOffered(from: account, now: now + 61))
+        XCTAssertTrue(SessionCarryOn.isOffered(from: account, shell: "/bin/zsh", now: now))
+        XCTAssertFalse(SessionCarryOn.isOffered(from: account, shell: "/bin/zsh", now: now + 61))
     }
 
     func testStartIsRefusedWithAReason() {
@@ -41,7 +41,7 @@ final class SessionCarryOnTests: XCTestCase {
 
     private var starts: URL { root.appendingPathComponent("starts", isDirectory: true) }
 
-    private func command(_ text: String, in folder: String = "it's work", configDir: String = "/h/.claude-b", shell: String = "/bin/bash") throws -> String {
+    private func command(_ text: String, in folder: String = "it's work", configDir: String = "/h/.claude-b", shell: String = "/bin/zsh") throws -> String {
         try XCTUnwrap(SessionCarryOn.prepare(text: text, workingFolder: root.appendingPathComponent(folder).path, configDir: configDir, notStarted: "It's not found.", in: starts, shell: shell, home: "/h")).command
     }
 
@@ -58,7 +58,7 @@ final class SessionCarryOnTests: XCTestCase {
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = ["--noprofile", "--norc", "-c", "exec -l \(command)"]
         process.environment = ["HOME": root.path, "PATH": "\(root.path)/bin:/usr/bin:/bin", "BASH_SILENCE_DEPRECATION_WARNING": "1", "CLAUDE_CONFIG_DIR": "/wrong"]
-        try Data("export PATH=\"$HOME/bin:/usr/bin:/bin\"\n".utf8).write(to: root.appendingPathComponent(".bash_profile"))
+        try Data("export PATH=\"$HOME/bin:/usr/bin:/bin\"\n".utf8).write(to: root.appendingPathComponent(".zshrc"))
         process.standardInput = Pipe().fileHandleForReading
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
@@ -112,35 +112,101 @@ final class SessionCarryOnTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: starts.path), "and nothing was written")
     }
 
-    /// Ctrl-Z as Claude Code takes it: it stops itself. In a terminal, where the shell has jobs. Before, it stayed stopped and `fg` did not know it.
-    func testAStoppedClaudeCodeComesBack() throws {
-        for shell in ["/bin/zsh", "/bin/bash"] {
-            let command = try command("the text", shell: shell), claude = root.appendingPathComponent("bin/claude")
-            try Data("#!/bin/sh\nkill -TSTP $$\nsleep 1\necho back\n".utf8).write(to: claude)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
-            // Also with a start-up file that gives `fg` and `jobs` another meaning.
-            for name in [".zshrc", ".bash_profile"] { try Data("fg() { :; }\njobs() { echo x; }\nexport PATH=\"$HOME/bin:/usr/bin:/bin\"\n".utf8).write(to: root.appendingPathComponent(name)) }
-            let process = Process(), out = Pipe(), keys = Pipe()
+    /// The command in a terminal, where keys make signals and the shell has jobs. The start-up file gives `fg` and `jobs` another meaning.
+    private final class Terminal {
+        let process = Process()
+        private let keys = Pipe(), out = Pipe(), lock = NSLock()
+        private var said = ""
+
+        init(_ command: String, home: URL, claude: String) throws {
+            let path = home.appendingPathComponent("bin/claude")
+            try Data("#!/bin/sh\n\(claude)\n".utf8).write(to: path)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path.path)
+            try Data("fg() { :; }\njobs() { echo x; }\nexport PATH=\"$HOME/bin:/usr/bin:/bin\"\n".utf8).write(to: home.appendingPathComponent(".zshrc"))
             process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
             process.arguments = ["-q", "/dev/null", "/bin/bash", "--noprofile", "--norc", "-c", "exec -l \(command)"]
-            process.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin", "TERM": "xterm", "BASH_SILENCE_DEPRECATION_WARNING": "1"]
+            process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin", "TERM": "xterm"]
             (process.standardInput, process.standardOutput, process.standardError) = (keys, out, FileHandle.nullDevice)
+            out.fileHandleForReading.readabilityHandler = { [weak self] handle in
+                let data = handle.availableData
+                guard !data.isEmpty, let self else { return handle.readabilityHandler = nil }
+                // A terminal ends lines with CR LF, which Swift takes for one character.
+                self.lock.withLock { self.said += String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\r", with: "") }
+            }
             try process.run()
-            let limit = DispatchWorkItem { process.terminate() }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: limit)
-            DispatchQueue.global().asyncAfter(deadline: .now() + 6) { keys.fileHandleForWriting.write(Data("echo st$((40+2)); exit\n".utf8)) }
-            // A terminal ends lines with CR LF, which Swift takes for one character.
-            let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).replacingOccurrences(of: "\r", with: "")
-            process.waitUntilExit()
-            limit.cancel()
-            XCTAssertTrue(said.contains("\nback"), "\(shell): \(said)")
-            XCTAssertTrue(said.contains("\nst42"), "a shell stays, \(shell): \(said)")
+        }
+
+        var text: String { lock.withLock { said } }
+        func type(_ text: String) { if process.isRunning { try? keys.fileHandleForWriting.write(contentsOf: Data(text.utf8)) } }
+        func shows(_ text: String) -> Bool {
+            let end = Date() + 10
+            while !self.text.contains(text) { if Date() > end { return false }; usleep(50_000) }
+            return true
+        }
+        func close() { process.terminate(); process.waitUntilExit() }
+    }
+
+    /// Three times: once alone would not show a loop that ends after the first (bash 3.2).
+    func testCtrlZThreeTimesComesBackEachTime() throws {
+        let terminal = try Terminal(command("the text"), home: root, claude: "n=0; trap 'n=$((n+1)); echo back$n' CONT; echo ready\nwhile [ $n -lt 3 ]; do sleep 0.1; done")
+        defer { terminal.close() }
+        XCTAssertTrue(terminal.shows("ready"), terminal.text)
+        for count in 1...3 {
+            terminal.type("\u{1A}")
+            XCTAssertTrue(terminal.shows("\nback\(count)"), "\(count): \(terminal.text)")
+            usleep(200_000)
+        }
+        terminal.type("echo st$((40+2))\n")
+        XCTAssertTrue(terminal.shows("\nst42"), "a shell stays: \(terminal.text)")
+    }
+
+    /// The first two Claude Code takes, the third ends it.
+    func testCtrlCThreeTimesLeavesAShell() throws {
+        let terminal = try Terminal(command("the text"), home: root, claude: "n=0; trap 'n=$((n+1)); echo int$n' INT; echo ready\nwhile [ $n -lt 3 ]; do sleep 0.1; done\ntrap - INT; kill -INT $$")
+        defer { terminal.close() }
+        XCTAssertTrue(terminal.shows("ready"), terminal.text)
+        for count in 1...3 {
+            terminal.type("\u{3}")
+            XCTAssertTrue(terminal.shows("int\(count)"), "\(count): \(terminal.text)")
+            usleep(200_000)
+        }
+        usleep(500_000)
+        terminal.type("echo st$((40+2))\n")
+        XCTAssertTrue(terminal.shows("\nst42"), "a shell stays: \(terminal.text)")
+    }
+
+    /// Closed while it runs, and after one and two Ctrl-Z.
+    func testThreeClosedPanesLeaveNothingRunning() throws {
+        for stops in 0...2 {
+            let terminal = try Terminal(command("the text"), home: root, claude: "n=0; trap 'n=$((n+1)); echo back$n' CONT; echo pid=$$.\nwhile :; do sleep 0.1; done")
+            XCTAssertTrue(terminal.shows(".\n"), terminal.text)
+            let pid = try XCTUnwrap(terminal.text.components(separatedBy: "pid=").last?.components(separatedBy: ".").first.flatMap { Int32($0) })
+            for count in 0..<stops {
+                terminal.type("\u{1A}")
+                XCTAssertTrue(terminal.shows("\nback\(count + 1)"), terminal.text)
+                usleep(200_000)
+            }
+            XCTAssertEqual(kill(pid, 0), 0)
+            terminal.close()
+            let end = Date() + 5
+            while kill(pid, 0) == 0, Date() < end { usleep(50_000) }
+            XCTAssertNotEqual(kill(pid, 0), 0, "left after \(stops) stops")
         }
     }
 
-    /// Only to a shell known to take the command.
+    /// zsh alone; with another shell there is no button, and no command.
     func testTheShell() {
-        XCTAssertEqual(SessionCarryOn.loginShell("/opt/homebrew/bin/bash"), "/opt/homebrew/bin/bash")
-        for other in [nil, "", "/bin/tcsh", "/opt/homebrew/bin/fish", "zsh", "/bin/zsh -x", "/x y/zsh"] { XCTAssertEqual(SessionCarryOn.loginShell(other), "/bin/zsh") }
+        var limited = ClaudeAccount(name: "a", configDir: "/h/.claude-a")
+        limited.limit = .init(kind: .usageLimit, resetsAt: now + 60, detectedAt: now)
+        for shell in ["/bin/zsh", "/opt/homebrew/bin/zsh"] {
+            XCTAssertEqual(SessionCarryOn.startShell(shell), shell)
+            XCTAssertTrue(SessionCarryOn.isOffered(from: limited, shell: shell, now: now))
+        }
+        for other in [nil, "", "/bin/bash", "/opt/homebrew/bin/bash", "/bin/tcsh", "/opt/homebrew/bin/fish", "zsh", "/bin/zsh -x", "/x y/zsh", "/bin/zsh;id"] {
+            XCTAssertNil(SessionCarryOn.startShell(other), other ?? "nil")
+            XCTAssertFalse(SessionCarryOn.isOffered(from: limited, shell: other, now: now), other ?? "nil")
+        }
+        XCTAssertNil(SessionCarryOn.prepare(text: "x", workingFolder: "/", configDir: "/h/.claude-b", notStarted: "", in: starts, shell: "/bin/bash", home: "/h"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: starts.path), "nothing is written")
     }
 }

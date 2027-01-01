@@ -356,23 +356,26 @@ Claude Code gets the text as its first prompt when it starts, and afterwards the
 
 | State | What the person sees | What may happen | Test |
 |---|---|---|---|
-| A switch stops for the same reasons without a limit, or the limit ended | the bar without the button | nothing | `testOfferedOnlyAtTheLimit`, by hand |
+| A switch stops for the same reasons without a limit, or the limit ended | the bar without the button (one that was there already goes at the press) | nothing | `testOfferedOnlyAtTheLimit`, by hand |
+| The login shell is not zsh | the bar without the button | nothing | `testTheShell`, by hand with bash |
 | The account is at its limit, the next one cannot take the conversation (`ownerQuestion`, `notShared`) | the bar with **Carry On Anew…** | the press reads the record | by hand |
 | The sheet is open | the text, masked | nothing is written or started before Start | `SessionHandoverTests`, by hand |
 | Start, but something is not so any more (`SessionCarryOn.Refusal`, looked at anew) | the reason, and the text | change it, Start, Cancel | `testStartIsRefusedWithAReason` |
 | Start | a new pane to the right, Claude Code with the text | it is given once: its file is gone before Claude Code runs | `testClaudeCodeGetsTheTextAsItsFirstPrompt`, `testTheTextIsGivenOnce` |
 | Claude Code is not found, or the folder went in the last moment | one line and the text in the new pane, then a shell | | `testWithoutClaudeCodeTheTextIsShown`, `testAFolderThatWentInTheLastMoment` |
 | The account has not worked in the folder before | Claude Code's own question whether to trust it | Yes: it goes on with the text. No: it ends, as below | by hand, with Claude Code 2.1.358 |
-| Ctrl-Z in the new pane | Claude Code stops, and is back at once | it goes on | `testAStoppedClaudeCodeComesBack` |
-| Claude Code ends | a shell in the new pane | the button in the old pane starts once more | by hand |
+| Ctrl-Z in the new pane, each time | Claude Code stops, and is back at once | it goes on | `testCtrlZThreeTimesComesBackEachTime`, by hand |
+| Ctrl-C in the new pane | Claude Code takes it; when it ends by it, a shell | the shell stays | `testCtrlCThreeTimesLeavesAShell`, by hand |
+| The new pane is closed | nothing | Claude Code ends with it | `testThreeClosedPanesLeaveNothingRunning`, by hand |
+| Claude Code ends | a shell in the new pane | the button in the old pane starts once more, while the limit lasts | by hand |
 | cmds ends after Start | the new pane like any with a session | the usual resume, without the text; a text not used yet is removed (`removeLeftovers`) | `testWhatIsWrittenIsForThisUserOnly` |
 
 - **The old pane is only read.** Its bar stays too: a second press makes a second session, which the person sees.
 - **Sign-ins** are neither read nor copied: the pane has the account's folder in `CLAUDE_CONFIG_DIR`, as a pane opened with an account.
 - **The text** is in a file of this user only, in `carry-on` of the support folder, until the new pane's script reads it. In the arguments of
   the `claude` process other processes of the same user can see it while it runs; so can they read the record it is made from.
-- **The start command** is run by the person's own shell as an interactive login shell, because that one knows where `claude` is. Shells other
-  than zsh and bash are not used for it: the line that brings a stopped Claude Code back was tried with these.
+- **The start command** is run by the person's own shell as an interactive login shell, because that one knows where `claude` is. Only zsh is
+  used for it: macOS' own bash (3.2) leaves the loop that brings a stopped Claude Code back at the second Ctrl-Z, and others were not tried.
   With job control turned off in a start-up file, Ctrl-Z leaves Claude Code stopped; a stopped job that a start-up file began is brought to the front too.
 - **The options of the earlier session are not repeated**: one that skips the permission questions would do so under the other account, with a
   text nobody has tried yet.

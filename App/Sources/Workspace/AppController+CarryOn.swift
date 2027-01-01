@@ -7,9 +7,11 @@ import CmdsCore
 extension AppController {
     nonisolated static var carryOnFolder: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("carry-on", isDirectory: true) }
 
+    private static var personsShell: String? { ProcessInfo.processInfo.environment["SHELL"] }
+
     func canCarryOn(_ change: AccountSwitch) -> Bool {
         guard case .offered(let problem?) = change.phase, change.session?.host == nil, let to = change.to, claudeAccounts.account(named: to) != nil,
-              SessionCarryOn.isOffered(from: change.from.flatMap { claudeAccounts.account(named: $0) }) else { return false }
+              SessionCarryOn.isOffered(from: change.from.flatMap { claudeAccounts.account(named: $0) }, shell: Self.personsShell) else { return false }
         switch problem {
         case .ownerQuestion, .notShared: return true
         default: return false
@@ -53,7 +55,7 @@ extension AppController {
         let notStarted = String(localized: "Claude Code could not be started here. This is the text for it:",
                                 comment: "new pane (#1434): printed in the terminal, the text follows")
         guard let start = SessionCarryOn.prepare(text: text, workingFolder: folder, configDir: account.configDir, notStarted: notStarted,
-                                                   in: Self.carryOnFolder, shell: ProcessInfo.processInfo.environment["SHELL"]) else {
+                                                   in: Self.carryOnFolder, shell: Self.personsShell) else {
             return String(localized: "The new session could not be prepared on this Mac.", comment: "handover sheet (#1434)")
         }
         do {

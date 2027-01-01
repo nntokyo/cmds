@@ -14,7 +14,7 @@ Codename Tani. Mac only; no iPhone/iPad release.
 
 - Claude accounts: when the account of a pane is at its limit and the next one cannot take the conversation, **Carry On Anew…** in the
   pane's bar starts a new session under that account in a new pane, with a text about the work so far that you read and change first. The
-  earlier pane keeps its conversation, queue and schedules (#1434).
+  earlier pane keeps its conversation, queue and schedules. For zsh, the standard shell of macOS (#1434).
 
 ### Changed
 

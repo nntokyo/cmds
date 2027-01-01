@@ -999,7 +999,7 @@ except when the bar offers to resume again after you left that question (#1385).
 accounts switch` from an agent or a script, **Switch automatically**, a pane moved with another — is not started when
 the transcript's owner is not the target account's login: Claude Code would stop there with nobody to answer. The bar
 and a notification say so; choose the account in the pane's account menu and answer Claude Code in the pane, or
-[carry on in a new session](#carry-on-in-a-new-session) under that account. The check is made again just before Claude Code is quit, as the session may have
+at its limit, [carry on in a new session](#carry-on-in-a-new-session) under that account. The check is made again just before Claude Code is quit, as the session may have
 been given its first prompt meanwhile.
 
 When every other account is limited too, or would stop at the account question, the bar offers **Continue at 15:01**
@@ -1031,8 +1031,9 @@ when its limit resets, it can go on too, so close it or turn its schedules off i
 never does this by itself.
 
 If that account has not worked in the folder before, Claude Code asks first whether you trust it; after Yes it goes on with the text. If
-Claude Code is not found, the new pane shows the text. When Claude Code ends, a shell stays there; press the button in the earlier pane to start
-once more. A shell start-up file that starts another program in its place, such as tmux, keeps Claude Code from starting.
+Claude Code is not found, the new pane shows the text. When Claude Code ends, a shell stays there; while the earlier
+account is still at its limit, press the button in the earlier pane to start once more. A shell start-up file that starts another program in its place, such as tmux, keeps Claude Code from starting.
+The button is there only when zsh, the standard shell of macOS, is your login shell.
 
 ### Sharing sessions between accounts
 
