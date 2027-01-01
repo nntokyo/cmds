@@ -998,8 +998,8 @@ that question (#1044). The bar's **Continue** and the notification name only an 
 except when the bar offers to resume again after you left that question (#1385). A switch nobody watches — `cmds
 accounts switch` from an agent or a script, **Switch automatically**, a pane moved with another — is not started when
 the transcript's owner is not the target account's login: Claude Code would stop there with nobody to answer. The bar
-and a notification say so; choose the account in the pane's account menu and answer Claude Code in the pane, or start
-a new session under that account. The check is made again just before Claude Code is quit, as the session may have
+and a notification say so; choose the account in the pane's account menu and answer Claude Code in the pane, or
+[carry on in a new session](#carry-on-in-a-new-session) under that account. The check is made again just before Claude Code is quit, as the session may have
 been given its first prompt meanwhile.
 
 When every other account is limited too, or would stop at the account question, the bar offers **Continue at 15:01**
@@ -1011,6 +1011,26 @@ account that would be offered; refused when Claude Code would ask the account qu
 `cmds accounts switch --cancel [--pane P | --all]` drops a switch that waits or is offered, as the bar's **Cancel** does (`--all`: in every pane, leaving those already quitting Claude Code or
 resuming). Accounts are for local
 panes; SSH panes are never switched.
+
+#### Carry on in a new session
+
+When the next account cannot take the conversation (Claude Code would ask its account question, or the session is not reachable
+from it), the bar offers **Carry On Anew…**. It shows a text made from the session, which you can change:
+
+- your last three requests and the last answer, shortened;
+- what is left of the agent's to-do list;
+- the folder, the branch and the names of changed files.
+
+The output of commands, the contents of files, pictures and the rest of the conversation are not in it. What looks like a key, a
+password or an e-mail address, and the values in `NAME=value`, are masked; the sheet says how many places. Read it yourself too. The
+text is made on your Mac, without a model.
+
+**Start** opens a new pane beside this one, in the same folder, and starts Claude Code there under that account with the text as its first
+prompt and the options the earlier session was started with. The earlier pane stays as it is, with its conversation, its queue and its schedules:
+when its limit resets, it can go on too, so close it or turn its schedules off if it should not. Until you press Start, nothing is started. cmds
+never does this by itself.
+
+If Claude Code is not found, the new pane shows the text. When Claude Code ends, a shell stays there.
 
 ### Sharing sessions between accounts
 

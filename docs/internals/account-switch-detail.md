@@ -347,7 +347,31 @@ dropped) with one checkbox per key, none ticked; keys only in the target are dis
 first". Copy runs `copy` off the main thread and reports the keys and the backup name. `debug.offscreen_snapshot`
 draws it as `copy_settings`.
 
-## 11. Tests
+## 11. A new session in a pane of its own
+
+#1434. `SessionHandover` (CmdsCore) makes the text from the record, `SessionCarryOn` decides and starts, `AppController+CarryOn` shows
+the sheet. An earlier design started the new session in the same pane, typed the text into it, and went back to the old session when it did
+not arrive. Its faults were all in those states ("has it reported", "did it arrive", "which session does the pane hold"), so there are none:
+Claude Code gets the text as its first prompt when it starts, and afterwards the pane is like any other. Nothing of it is saved.
+
+| State | What the person sees | What may happen | Test |
+|---|---|---|---|
+| The account is at its limit, the next one cannot take the conversation (`ownerQuestion`, `notShared`) | the bar with **Carry On Anew…** | the press reads the record | by hand |
+| The sheet is open | the text, masked | nothing is written or started before Start | `SessionHandoverTests`, by hand |
+| Start, but something is not so any more (`SessionCarryOn.Refusal`, looked at anew) | the reason, and the text | change it, Start, Cancel | `testStartIsRefusedWithAReason` |
+| Start | a new pane to the right, Claude Code with the text | it is given once: its file is gone before Claude Code runs | `testClaudeCodeGetsTheTextAsItsFirstPrompt`, `testTheTextIsGivenOnce` |
+| Claude Code is not found, or the folder went in the last moment | one line and the text in the new pane, then a shell | | `testWithoutClaudeCodeTheTextIsShown`, `testAFolderThatWentInTheLastMoment` |
+| Claude Code ends | a shell in the new pane | | by hand |
+| cmds ends after Start | the new pane like any with a session | the usual resume, without the text; a text not used yet is removed (`removeLeftovers`) | `testWhatIsWrittenIsForThisUserOnly` |
+
+- **The old pane is only read.** Its bar stays too: a second press makes a second session, which the person sees.
+- **Sign-ins** are neither read nor copied: the pane has the account's folder in `CLAUDE_CONFIG_DIR`, as a pane opened with an account.
+- **The text** is in a file of this user only, in `carry-on` of the support folder, until the new pane's script reads it. In the arguments of
+  the `claude` process other processes of the same user can see it while it runs; so can they read the record it is made from.
+- **The start command** is run by the person's own shell as an interactive login shell, because that one knows where `claude` is. Shells other
+  than zsh, bash and fish are not used for it.
+
+## 12. Tests
 
 - **Continue runs (first release):**
   - an `ownPaneOnly` run with a gone pane, a pane holding another session, and a pane holding the session;

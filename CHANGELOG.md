@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Claude accounts: when the account of a pane is at its limit and the next one cannot take the conversation, **Carry On Anew…** in the
+  pane's bar starts a new session under that account in a new pane, with a text about the work so far that you read and change first. The
+  earlier pane keeps its conversation, queue and schedules (#1434).
+
+### Changed
+
+- Keys and tokens that stand right beside Japanese letters, and more forms of passwords, are found too where cmds masks them, such as in Send Feedback
+  and in the suggestions for Claude Code's instructions (#1434).
+
 ## [0.182.2] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
 

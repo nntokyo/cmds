@@ -11,7 +11,7 @@ final class AccountSwitchBannerView: NSVisualEffectView {
         /// Waiting for background commands before quitting Claude Code: "Switch Now" quits without waiting more.
         case waitingForCommands(text: String)
         /// `continueAt`: the time a "continue" schedule would run (every other account is limited too).
-        case problem(text: String, canShare: Bool, continueAt: String? = nil)
+        case problem(text: String, canShare: Bool, carriesOn: Bool = false, continueAt: String? = nil)
     }
 
     var onSwitch: (() -> Void)?
@@ -19,6 +19,7 @@ final class AccountSwitchBannerView: NSVisualEffectView {
     var onDismiss: (() -> Void)?
     var onSettings: (() -> Void)?
     var onContinueLater: (() -> Void)?
+    var onCarryOn: (() -> Void)?
 
     private let label = NSTextField(labelWithString: "")
     private let stack = NSStackView()
@@ -62,10 +63,15 @@ final class AccountSwitchBannerView: NSVisualEffectView {
             now.toolTip = String(localized: "Quit Claude Code now; the background commands stop, and the note after the switch names them")
             stack.addArrangedSubview(now)
             stack.addArrangedSubview(button(String(localized: "Cancel"), #selector(dismissClicked)))
-        case .problem(let text, let canShare, let continueAt):
+        case .problem(let text, let canShare, let carriesOn, let continueAt):
             label.stringValue = text
+            if carriesOn {
+                let anew = button(String(localized: "Carry On Anew…", comment: "account banner (#1434)"), #selector(carryOnClicked), primary: true)
+                anew.toolTip = String(localized: "Start a new session under that account in a new pane, with a summary of this one that you see first", comment: "account banner (#1434)")
+                stack.addArrangedSubview(anew)
+            }
             if let continueAt {
-                let later = button(String(localized: "Continue at \(continueAt)"), #selector(continueLaterClicked), primary: true)
+                let later = button(String(localized: "Continue at \(continueAt)"), #selector(continueLaterClicked), primary: !carriesOn)
                 later.toolTip = String(localized: "Type “continue” into this session when the limit resets (Window › Schedules)")
                 stack.addArrangedSubview(later)
             }
@@ -105,4 +111,5 @@ final class AccountSwitchBannerView: NSVisualEffectView {
     @objc private func switchNowClicked() { onSwitchNow?() }
     @objc private func settingsClicked() { onSettings?() }
     @objc private func continueLaterClicked() { onContinueLater?() }
+    @objc private func carryOnClicked() { onCarryOn?() }
 }
