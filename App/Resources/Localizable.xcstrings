@@ -15323,6 +15323,96 @@
         }
       }
     },
+    "Ask an Agent About This Mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメールについてエージェントに聞く"
+          }
+        }
+      }
+    },
+    "When you send it, %@ passes this text on to %@, or to the service you set up in it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信すると、%1$@ がこの文を %2$@（または %1$@ に設定してあるほかのサービス）に渡します。"
+          }
+        }
+      }
+    },
+    "%@ runs on this Mac: the text does not leave it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ はこの Mac で動いています。この文が外に出ることはありません。"
+          }
+        }
+      }
+    },
+    "The agent gets this, marked as somebody else's words, and no attachments:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントに渡すのは次の文です（ほかの人が書いた文という印を付けます。添付ファイルは渡しません）："
+          }
+        }
+      }
+    },
+    "It is put into the agent's input. Write your question after it, then press Return there.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの入力欄に入れます。続けて質問を書き、入力欄で Return を押すと送信されます。"
+          }
+        }
+      }
+    },
+    "No agent is open in a terminal of this workspace. Start Claude Code, Codex or Antigravity here first. Agents on servers are not offered.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このワークスペースのターミナルで動いているエージェントがありません。先に Claude Code、Codex、Antigravity のどれかを起動してください。サーバー上のエージェントは選べません。"
+          }
+        }
+      }
+    },
+    "Put into the Input": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力欄に入れる"
+          }
+        }
+      }
+    },
+    "Another program runs in that terminal now. Nothing was handed over.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのターミナルでは別のプログラムが動いています。何も渡していません。"
+          }
+        }
+      }
+    },
+    "The agent's input is not empty, or it takes no text now. Nothing was handed over.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの入力欄が空でないか、今は文字を受け付けません。何も渡していません。"
+          }
+        }
+      }
+    },
     "Nothing found.": {
       "localizations": {
         "ja": {

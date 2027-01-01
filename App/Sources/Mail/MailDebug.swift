@@ -108,6 +108,9 @@ extension MailDebug {
         if actions["undosend"] != nil { model.composer?.undo() }
         if actions["close"] != nil { model.composer?.close() }
         if actions["resume"] != nil, let draft = model.drafts.first { model.resume(draft) }
+        if actions["ask"] != nil, let opened = model.opened { model.askAgent(about: opened) }
+        if let target = actions["hand"].flatMap(Int.init).flatMap({ model.handover?.targets[safe: $0] }) { model.handOver(to: target) }
+        if actions["noask"] != nil { model.handover = nil }
         if actions["older"] != nil { model.showOlder() }
         if actions["refresh"] != nil { model.refresh() }
         let rows = model.shown.prefix(50).map { JSONValue.string("\($0.isUnread ? "*" : " ") \($0.entries.count) \($0.last.from?.label ?? "-"): \($0.last.subject)") }
@@ -123,6 +126,8 @@ extension MailDebug {
             "problem": model.problem.map(JSONValue.string) ?? .null,
             "waits": model.moves.waiting.map { .string("\($0.uids.count) \($0.target.name)") } ?? .null, "moving": .bool(model.moves.isGoing),
             "canMove": .bool(model.snapshot.canMove),
+            "asks": model.handover.map { .array($0.targets.map { .string("\($0.id) \($0.name): \($0.service.note)") }) } ?? .null,
+            "given": model.handover.map { .string($0.mail.shown) } ?? .null, "askProblem": model.handoverProblem.map(JSONValue.string) ?? .null,
             "missing": model.opened?.missing.map(JSONValue.string) ?? .null,
         ])
     }

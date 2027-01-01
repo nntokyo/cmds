@@ -572,6 +572,10 @@ final class MailSendTests: XCTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { root.deleteLastPathComponent() }
         let ways: [String: Set<String>] = [
+            // A mail goes to an agent from its sheet alone (#1446).
+            #"\bmodel\.(askAgent|handOver)\("#: ["MailPaneView.swift", "MailHandoverView.swift", "MailDebug.swift"],
+            #"\bhandOver\("#: ["MailHandoverView.swift", "MailModel.swift", "MailDebug.swift", "Pane.swift"],
+            #"\bMailHandover\("#: ["MailModel.swift"],
             #"\bSMTPClient\("#: ["MailAccount.swift", "MailSender.swift", "MailDebug.swift"],
             #"\bMailSender\("#: ["MailComposer.swift"],
             #"\bsender\.send\("#: ["MailComposer.swift"],

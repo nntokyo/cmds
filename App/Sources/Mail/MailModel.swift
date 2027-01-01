@@ -66,6 +66,23 @@ final class MailModel: ObservableObject {
     var onArrival: ((Int) -> Void)?
     var onOpenPage: ((URL) -> Void)?
 
+    // MARK: For an agent (#1446)
+
+    @Published var handover: MailHandoverSheet? { didSet { handoverProblem = nil } }
+    @Published private(set) var handoverProblem: String?
+    var agents: (() -> [MailHandoverSheet.Target])?
+    var onHandOver: ((MailHandover, MailHandoverSheet.Target) -> String?)?
+
+    func askAgent(about opened: Opened) {
+        guard let part = opened.part else { return }
+        handover = MailHandoverSheet(mail: MailHandover(part), targets: agents?() ?? [])
+    }
+
+    func handOver(to target: MailHandoverSheet.Target) {
+        guard let mail = handover?.mail, let onHandOver else { return }
+        if let problem = onHandOver(mail, target) { handoverProblem = problem } else { handover = nil }
+    }
+
     /// Quick Look closes with it.
     weak var previewOwner: NSView?
 
