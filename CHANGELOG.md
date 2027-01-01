@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.187.0] - 2027-01-02
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Added
 
 - Mark mails as read, unread or flagged, archive them, and move them to the Trash or another folder in the mail pane, with a few seconds to
