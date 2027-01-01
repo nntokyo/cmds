@@ -148,7 +148,6 @@ private struct MailList: View {
             ForEach(shown) { conversation in
                 MailRow(conversation: conversation, isSent: [.sent, .drafts].contains(model.snapshot.folder?.use))
                     .tag(conversation.id)
-                    .contextMenu { MailActions(model: model, conversation: conversation) }
             }
             if model.found != nil, model.isSearchCut {
                 Text(String(localized: "Only the newest \(shown.count) are shown.", comment: "mail pane (#1444): the answer of a search")).foregroundStyle(.secondary).frame(maxWidth: .infinity).selectionDisabled()
@@ -185,7 +184,8 @@ private struct MailRow: View {
                     Spacer(minLength: 4)
                     if conversation.isFlagged { Image(systemName: "flag.fill").foregroundStyle(.orange).font(.caption) }
                     if conversation.entries.contains(where: \.hasAttachment) { Image(systemName: "paperclip").foregroundStyle(.secondary).font(.caption) }
-                    Text(mail.date, format: Calendar.current.isDateInToday(mail.date) ? .dateTime.hour().minute() : .dateTime.month().day())
+                    Text(mail.date, format: Calendar.current.isDateInToday(mail.date) ? .dateTime.hour().minute()
+                        : Calendar.current.isDate(mail.date, equalTo: Date(), toGranularity: .year) ? .dateTime.month().day() : .dateTime.year().month().day())
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Text(mail.subject.isEmpty ? String(localized: "(no subject)", comment: "mail pane (#1444)") : mail.subject)
@@ -212,21 +212,6 @@ private struct MailRow: View {
     }
 }
 
-private struct MailActions: View {
-    @ObservedObject var model: MailModel
-    var conversation: MailConversation
-
-    var body: some View {
-        let isLocked = model.snapshot.isReadOnly
-        Button(conversation.isUnread ? String(localized: "Mark as Read", comment: "mail pane (#1444)") : String(localized: "Mark as Unread", comment: "mail pane (#1444)")) {
-            model.setFlag("\\Seen", conversation.isUnread, of: conversation)
-        }.disabled(isLocked)
-        Button(conversation.isFlagged ? String(localized: "Remove Flag", comment: "mail pane (#1444)") : String(localized: "Flag", comment: "mail pane (#1444)")) {
-            model.setFlag("\\Flagged", !conversation.isFlagged, of: conversation)
-        }.disabled(isLocked)
-    }
-}
-
 /// The open mail, with the others of its conversation above it.
 private struct MailReader: View {
     @ObservedObject var model: MailModel
@@ -245,12 +230,6 @@ private struct MailReader: View {
                     HStack(alignment: .top) {
                         Text(opened.entry.subject.isEmpty ? String(localized: "(no subject)", comment: "mail pane (#1444)") : opened.entry.subject)
                             .font(.headline).textSelection(.enabled).lineLimit(4)
-                        Spacer(minLength: 8)
-                        if let conversation = model.selected {
-                            Menu { MailActions(model: model, conversation: conversation) } label: { Image(systemName: "ellipsis.circle") }
-                                .menuStyle(.borderlessButton).fixedSize()
-                                .accessibilityLabel(String(localized: "Actions", comment: "mail pane (#1444)"))
-                        }
                     }
                     // The address in a line of its own, whatever the sender wrote as the name. Its end is what counts: cut in the middle.
                     if let name = opened.entry.from?.shownName { Text(name).textSelection(.enabled).lineLimit(1) }

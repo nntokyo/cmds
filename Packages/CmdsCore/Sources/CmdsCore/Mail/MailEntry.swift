@@ -100,7 +100,7 @@ public struct MailConversation: Equatable, Identifiable, Sendable {
     /// Newest first. By the ids the mails name, not by their subject: "Invoice" from two people is not one conversation.
     ///
     /// Each mail joins one conversation at most, that of the nearest mail it answers: what a stranger names in one mail must not make one
-    /// of many, which then go to the Trash together.
+    /// of many.
     public static func group(_ entries: [MailEntry], in place: MailBox.Place? = nil) -> [MailConversation] {
         var parent = Array(entries.indices)
         func root(_ index: Int) -> Int {

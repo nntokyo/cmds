@@ -34,7 +34,7 @@ final class MailPane: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
-    /// The list, so that the arrows and Delete work at once; what is being typed in the pane keeps the keys.
+    /// The list, so that the arrows work at once; what is being typed in the pane keeps the keys.
     func focus() {
         if let now = window?.firstResponder as? NSView, now !== self, now.isDescendant(of: self) { return }
         window?.makeFirstResponder(Self.list(in: self) ?? self)

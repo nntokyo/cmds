@@ -198,11 +198,11 @@ extension APIServer {
                 await respond(id, to: connection) { try await MailDebug.run(values) }
             }
         case "debug.mail_pane":
-            // Tests only (#1444), an isolated instance alone: what the pane `pane` shows, after one action of a person: `open`, `trash` (a row's number), `undo`,
+            // Tests only (#1444), an isolated instance alone: what the pane `pane` shows, after one action of a person: `open` (a row's number),
             // `pictures`, `folder` (its name), `search`, `older`, `refresh`.
             guard CmdsEnv.supportDirectoryOverride() != nil else { throw RPCError.methodNotFound("debug.mail_pane") }
             guard let model = try controller.resolvePane(try params.required("pane")).mail?.model else { throw RPCError.invalidParams("not a mail pane") }
-            let actions = try ["open", "trash", "undo", "pictures", "folder", "search", "older", "refresh"].reduce(into: [String: String]()) { $0[$1] = try params.string($1) }
+            let actions = try ["open", "pictures", "folder", "search", "older", "refresh"].reduce(into: [String: String]()) { $0[$1] = try params.string($1) }
             connection.reply(id: id, result: MailDebug.pane(model, actions))
         case "debug.standing_sign_in":
             // Tests only (#1342), an isolated instance alone: `allow` (`pane`: the key button's Confirm Password Without Asking…), `add` (`page`, `username`, `password`, `profile`, `workspace`, `outside`, `button`) as if a

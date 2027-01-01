@@ -842,17 +842,16 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   a browser pane, after a question that shows its real address.
 - **Attachments** (`MailAttachments`): Quick Look for pictures, PDF, text, sound and films; the rest is only saved, office files too: they can
   name pictures on a server. Each file gets the quarantine mark.
-- **The pane reads and marks, it moves and deletes nothing.** A mark, a search and an opened mail say which folder and which numbering
+- **The pane reads.** A mail that is opened is marked as read, nothing else is marked, moved or deleted. That mark, a search and an opened mail say which folder and which numbering
   (`MailBox.Place`) they mean: the same number is another mail in another folder. When the server numbers a folder anew, a box throws away
   what it holds itself; the list on the disk says nothing about that, another pane may have written it already.
 - **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
 
   | Action | What it is given | When the pane shows another place by then |
   |---|---|---|
-  | Open: the list, the menu of a conversation | the `MailConversation` it was drawn from, which carries its `Place` | refused with a line (`isIn`) |
-  | Read, unread, flag | the same | the same |
+  | Open: the list, the mails of a conversation | the `MailConversation` it was drawn from, which carries its `Place` | refused with a line (`isIn`) |
   | Load Pictures | the conversation of the opened mail | the same |
-  | A row, and a menu that is open | its identity is place and number (`MailConversation.ID`) | it is another row, so the menu keeps its own mail |
+  | A row | its identity is place and number (`MailConversation.ID`) | it is another row |
   | Another folder | a folder of the account shown | nothing |
 
   | What is seen | Rule |
@@ -863,7 +862,7 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | Who else got it | To and Cc, 20 of each; the rest is counted |
   | The answer of a search | the newest 200; a line says so when there are more |
   | A link | its real address, in the question before it opens |
-  | Marks in the answer of a search | follow the list and what was marked there |
+  | Marks in the answer of a search | follow the list and what was opened there |
 - **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
   can read the session.
 

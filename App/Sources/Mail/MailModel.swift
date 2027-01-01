@@ -93,7 +93,6 @@ final class MailModel: ObservableObject {
         (account?.id.uuidString ?? savedAccount).map { ($0, snapshot.folder?.savedName ?? savedFolder) }
     }
 
-    func folder(_ use: MailFolder.Use) -> MailFolder? { snapshot.folders.first { $0.use == use } }
 
     // MARK: Accounts
 
@@ -222,7 +221,7 @@ final class MailModel: ObservableObject {
             selection = nil
         }
         // "There is no connection" is not true any more.
-        if self.snapshot.state != .ready, snapshot.state == .ready, problem == MailProblem.lost.localized { problem = nil }
+        if self.snapshot.state != .ready, snapshot.state == .ready, [MailProblem.lost, .timedOut].contains(where: { problem == $0.localized }) { problem = nil }
         self.snapshot = snapshot
         self.conversations = conversations
         if found != nil, place == snapshot.place {
@@ -263,7 +262,7 @@ final class MailModel: ObservableObject {
         guard let box, snapshot.folders.contains(folder), folder.isAnother(than: snapshot.folder) else { return }
         Task {
             endSearch()
-            selection = nil
+            (selection, problem) = (nil, nil)
             await box.show(folder)
         }
     }
@@ -349,6 +348,8 @@ final class MailModel: ObservableObject {
         opening = Task {
             do {
                 guard let data = try await box.mail(entry.uid, in: place) else {
+                    // Another was chosen: the line would stand above that one.
+                    guard !Task.isCancelled else { return }
                     problem = String(localized: "The mail is no longer at the server.", comment: "mail pane (#1444)")
                     return
                 }
@@ -366,7 +367,7 @@ final class MailModel: ObservableObject {
                 guard !Task.isCancelled, opened?.entry.uid == entry.uid else { return }
                 version += 1
                 opened = Opened(entry: entry, conversation: conversation, page: page, attachments: attachments, isIncomplete: isIncomplete, version: version)
-                if entry.isUnread, !snapshot.isReadOnly { try await mark("\\Seen", true, of: [entry.uid], in: place, box) }
+                if entry.isUnread, !snapshot.isReadOnly { try await markRead(entry.uid, in: place, box) }
             } catch {
                 guard !Task.isCancelled else { return }
                 // Chosen from what is kept, before the connection stands: once it does.
@@ -400,24 +401,12 @@ final class MailModel: ObservableObject {
         }
     }
 
-    // MARK: What a person does with mails
-
-    func setFlag(_ flag: String, _ on: Bool, of conversation: MailConversation) {
-        guard let box, !snapshot.isReadOnly, let place = place(of: conversation) else { return }
-        // "Unread" and "flagged" mark the newest; taking a mark away takes it from all.
-        let marks = (flag == "\\Seen") != on
-        let uids = marks ? [conversation.last.uid] : conversation.entries.map(\.uid)
-        Task {
-            do { try await mark(flag, on, of: uids, in: place, box) } catch { problem = MailProblem.text(of: error) }
-        }
-    }
-
-    private func mark(_ flag: String, _ on: Bool, of uids: [UInt32], in place: MailBox.Place, _ box: MailBox) async throws {
-        try await box.setFlag(flag, on, of: uids, in: place)
-        // Also those a search found that the list does not hold.
+    /// A mail that was opened is read; the pane marks nothing else. Also one that a search found and the list does not hold.
+    private func markRead(_ uid: UInt32, in place: MailBox.Place, _ box: MailBox) async throws {
+        try await box.setFlag("\\Seen", true, of: [uid], in: place)
         found = found?.map { conversation in
             var conversation = conversation
-            if conversation.isIn(place) { conversation.mark(flag, on, of: Set(uids)) }
+            if conversation.isIn(place) { conversation.mark("\\Seen", true, of: [uid]) }
             return conversation
         }
     }
