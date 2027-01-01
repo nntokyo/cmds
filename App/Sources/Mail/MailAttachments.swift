@@ -96,7 +96,7 @@ final class MailAttachments: NSObject, NSWindowDelegate {
 
     func close(for owner: NSView) { if self.owner === owner { close() } }
 
-    private func close() {
+    func close() {
         window?.delegate = nil
         (window?.contentView as? QLPreviewView)?.close()
         window?.close()

@@ -8782,6 +8782,16 @@
         }
       }
     },
+    "Cc: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cc：%@"
+          }
+        }
+      }
+    },
     "Changed since the folders were compared, so it was left as it is. Compare again to sync it.": {
       "localizations": {
         "ja": {
@@ -14221,16 +14231,6 @@
         }
       }
     },
-    "%lld mails moved to “%@”.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld通を「%2$@」に移動しました。"
-          }
-        }
-      }
-    },
     "The draft could not be saved on this Mac.": {
       "localizations": {
         "ja": {
@@ -14661,16 +14661,6 @@
         }
       }
     },
-    "The mail was not moved: another account was chosen.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "別のアカウントを選んだため、メールを移動しませんでした。"
-          }
-        }
-      }
-    },
     "The folder changed meanwhile. Choose the mail again.": {
       "localizations": {
         "ja": {
@@ -14757,16 +14747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "転送"
-          }
-        }
-      }
-    },
-    "Moved to “%@”.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」に移動しました。"
           }
         }
       }
@@ -15017,26 +14997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "フラグを付ける"
-          }
-        }
-      }
-    },
-    "Move to Archive": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アーカイブに移動"
-          }
-        }
-      }
-    },
-    "Move to": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移動先"
           }
         }
       }
@@ -16814,6 +16774,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "右のみ"
+          }
+        }
+      }
+    },
+    "Only the newest %lld are shown.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい順に %lld 件だけを表示しています。"
           }
         }
       }

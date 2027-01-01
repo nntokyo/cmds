@@ -73,8 +73,6 @@ extension MailDebug {
     static func pane(_ model: MailModel, _ actions: [String: String]) -> JSONValue {
         func row(_ name: String) -> MailConversation? { actions[name].flatMap(Int.init).flatMap { model.shown[safe: $0] } }
         if let row = row("open") { model.selection = row.id }
-        if let row = row("trash"), let trash = model.folder(.trash) { model.move(row, to: trash) }
-        if actions["undo"] != nil { model.undoMove() }
         if actions["pictures"] != nil { model.showRemotePictures() }
         if let name = actions["folder"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.show(folder) }
         if let text = actions["search"] {
@@ -107,7 +105,7 @@ extension MailDebug {
             "composer": model.composer.map { .string("\($0.phase) \($0.draft.state.rawValue) to:\($0.draft.to) subject:\($0.draft.subject) files:\($0.draft.files.count) ask:\($0.asks?.count ?? 0)") } ?? .null,
             "text": model.composer.map { .string($0.draft.text) } ?? .null, "composerProblem": model.composer?.problem.map(JSONValue.string) ?? .null,
             "drafts": .number(Double(model.drafts.count)),
-            "move": model.move.map { .string($0.target.name) } ?? .null, "problem": model.problem.map(JSONValue.string) ?? .null,
+            "problem": model.problem.map(JSONValue.string) ?? .null,
         ])
     }
 }

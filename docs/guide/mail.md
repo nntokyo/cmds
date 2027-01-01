@@ -19,10 +19,8 @@ programs read their mail with a password.
 - The list shows conversations, the newest first. A dot marks what you did not read. In a narrow pane the list and the mail take
   turns; the arrow leads back.
 - The menu with the folder's name changes the folder. The search field searches the open folder at the server; Return searches, Esc ends the search.
-- The menu of a mail (a right click, or the button with the dots beside the subject) marks it as read or unread, flags it, and moves it to the archive,
-  the Trash or a folder. **Undo** at the bottom takes a move back for 6 seconds, or until you move another mail,
-  change the folder or close the pane. If cmds quits before then, the
-  mail stays where it was. In the list, the Delete key moves to the Trash.
+- The menu of a mail (a right click, or the button with the dots beside the subject) marks it as read or unread and flags it. A mail you open is
+  marked as read. cmds does not move or delete mails: use your usual mail program for that.
 - Pictures from the internet are not loaded: they would tell the sender that you read the mail. **Load Pictures** loads those with an `https` address for this mail.
 - A link asks first and shows where it really leads. It opens in a browser pane.
 - Attachments: **Quick Look** for pictures, PDF, text, sound and films, **Save…** for all. cmds never opens one by itself.

@@ -18,6 +18,10 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
         var hold: String?
         /// Before the numbers of a search.
         var searchPrefix = ""
+        var validity = 7
+        var all: [SmallServer] = []
+        /// What the subjects begin with.
+        var words = ""
 
         func add(_ uid: UInt32, to folder: String = "INBOX", _ flags: Set<String> = []) {
             lock.withLock { folders[folder, default: []].append((uid, flags)) }
@@ -31,7 +35,7 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
     private var out = Data("* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] hi\r\n".utf8)
     private var folder = "INBOX", idle: String?, signIn: String?, isClosed = false
 
-    init(_ store: Store) { self.store = store; store.last = self }
+    init(_ store: Store) { self.store = store; store.last = self; store.lock.withLock { store.all.append(self) } }
 
     /// Only while it waits, as servers do between commands.
     func tell(_ line: String) { lock.withLock { if idle != nil { out.append(Data(line.utf8)) } } }
@@ -90,13 +94,13 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
         if rest.hasPrefix("LIST") { say("* LIST () \"/\" INBOX"); say("* LIST (\\Trash) \"/\" Trash") }
         if rest.hasPrefix("SELECT") {
             folder = rest.contains("Trash") ? "Trash" : "INBOX"
-            say("* \(mails().count) EXISTS"); say("* OK [UIDVALIDITY 7]")
+            say("* \(mails().count) EXISTS"); say("* OK [UIDVALIDITY \(store.lock.withLock { store.validity })]")
         }
         if rest.hasPrefix("UID SEARCH") { say("* SEARCH " + store.lock.withLock { store.searchPrefix } + mails().map { "\($0.uid)" }.joined(separator: " ")) }
         if rest.hasPrefix("UID FETCH") {
             let wanted = Set(uids(words[3]))
             for (index, mail) in mails().enumerated() where wanted.contains(mail.uid) {
-                let header = "From: a@a.example\r\nSubject: mail \(mail.uid)\r\n\r\n"
+                let header = "From: a@a.example\r\nSubject: \(store.lock.withLock { store.words })mail \(mail.uid)\r\n\r\n"
                 let part = rest.contains("HEADER") ? " BODY[HEADER] {\(header.utf8.count)}\r\n\(header)" : rest.contains("BODY.PEEK[]") ? " BODY[]<0> {4}\r\nmail" : ""
                 say("* \(index + 1) FETCH (UID \(mail.uid) FLAGS (\(mail.flags.joined(separator: " ")))\(part))")
             }
@@ -108,11 +112,6 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
                     if words[4].hasPrefix("+") { store.folders[folder]![index].flags.formUnion(flags) } else { store.folders[folder]![index].flags.subtract(flags) }
                 }
             }
-        }
-        if rest.hasPrefix("UID MOVE") {
-            let gone = Set(uids(words[3]))
-            for (index, mail) in mails().enumerated().reversed() where gone.contains(mail.uid) { say("* \(index + 1) EXPUNGE") }
-            store.lock.withLock { store.folders[folder]!.removeAll { gone.contains($0.uid) } }
         }
         if rest == "IDLE" {
             if store.lock.withLock({ store.hangsUp }) { isClosed = true; return }
@@ -238,8 +237,7 @@ final class MailBoxTests: XCTestCase {
         XCTAssertEqual(now.arrived.map(\.uid), [4])
 
         try await box.setFlag("\\Seen", true, of: [4], in: try XCTUnwrap(now.place))
-        try await box.move([2], from: try XCTUnwrap(now.place), to: now.folders[1])
-        now = try await until(box, "moved, read") { $0.entries.map(\.uid) == [1, 3, 4] && $0.arrived.isEmpty && !$0.entries[2].isUnread }
+        now = try await until(box, "read") { $0.entries.map(\.uid) == [1, 2, 3, 4] && $0.arrived.isEmpty && !$0.entries[3].isUnread }
         let mail = try await box.mail(3, in: try XCTUnwrap(now.place))
         XCTAssertEqual(mail, Data("mail".utf8))
         await box.stop()
@@ -298,11 +296,11 @@ final class MailBoxTests: XCTestCase {
         XCTAssertEqual(cache.list(of: inbox)?.entries.map(\.uid), [1, 2, 3])
 
         // What a person chose in the inbox does not reach the mail of that number here.
-        for act in [{ try await box.move([3], from: place, to: inbox) }, { try await box.setFlag("\\Seen", true, of: [3], in: place) },
-                    { _ = try await box.mail(3, in: place) }, { try await box.move([3], from: place, to: trash) }] as [() async throws -> Void] {
+        for act in [{ try await box.setFlag("\\Seen", true, of: [3], in: place) },
+                    { _ = try await box.mail(3, in: place) }, { _ = try await box.search(.init(), in: place) }] as [() async throws -> Void] {
             do { try await act(); XCTFail("was done") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
         }
-        XCTAssertEqual(store.count("UID MOVE") + store.count("UID STORE"), 0)
+        XCTAssertEqual(store.count("UID STORE"), 0)
         await box.stop()
     }
 
@@ -374,8 +372,8 @@ final class MailBoxTests: XCTestCase {
                             password: { "p" }, connect: { _ in SmallServer(store) }, changed: { _ in })
         await other.start()
         _ = try await until(other, "read") { $0.state == .ready }
-        do { try await other.move([1], from: try XCTUnwrap(now.place), to: now.folders[1]); XCTFail("moved") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
-        XCTAssertEqual(store.count("UID MOVE"), 0)
+        do { try await other.setFlag("\\Seen", true, of: [1], in: try XCTUnwrap(now.place)); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
+        XCTAssertEqual(store.count("UID STORE"), 0)
         await mine.stop()
         await other.stop()
     }
@@ -398,6 +396,31 @@ final class MailBoxTests: XCTestCase {
         do { _ = try await fetch.value; XCTFail("was cut") } catch {}
     }
 
+    /// The server numbers the folder anew while two panes show it. The second one finds the new numbering on the disk, and must not take its own
+    /// old mails for it: a row would open, and mark, another mail.
+    func testNumberedAnewInTwoPanes() async throws {
+        let store = SmallServer.Store()
+        for uid in 1...3 { store.add(UInt32(uid)) }
+        store.idles = false
+        let one = box(store), two = box(store)
+        for each in [one, two] {
+            await each.start()
+            _ = try await until(each, "read") { $0.state == .ready && $0.entries.map(\.subject) == ["mail 1", "mail 2", "mail 3"] }
+        }
+        store.lock.withLock { (store.validity, store.words) = (8, "new ") }
+        for server in store.lock.withLock({ store.all }) { server.close() }
+        for each in [two, one] {
+            // The connection is found to be lost, and then made again.
+            for _ in 0..<200 where await each.snapshot.uidValidity != 8 { await each.refresh(); try await Task.sleep(nanoseconds: 20_000_000) }
+            let now = try await until(each, "anew") { $0.state == .ready && $0.uidValidity == 8 }
+            XCTAssertEqual(now.entries.map(\.subject), ["new mail 1", "new mail 2", "new mail 3"])
+        }
+        let folder = await two.snapshot.folder
+        let list = try XCTUnwrap(MailCache(support: support, account: account.id).list(of: try XCTUnwrap(folder)))
+        XCTAssertEqual(list.entries.map(\.subject), ["new mail 1", "new mail 2", "new mail 3"])
+        for each in [one, two] { await each.stop() }
+    }
+
     /// The same number twice must not end cmds.
     func testAServerThatNamesAMailTwice() async throws {
         let store = SmallServer.Store()
@@ -408,7 +431,8 @@ final class MailBoxTests: XCTestCase {
         let now = try await until(box, "read") { $0.state == .ready }
         XCTAssertEqual(now.entries.map(\.uid), [5])
         let found = try await box.search(.init(), in: try XCTUnwrap(now.place))
-        XCTAssertEqual(found.map(\.uid), [5])
+        XCTAssertEqual(found.entries.map(\.uid), [5])
+        XCTAssertFalse(found.isCut)
         await box.stop()
     }
 

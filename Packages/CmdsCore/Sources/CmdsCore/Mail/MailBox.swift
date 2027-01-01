@@ -269,12 +269,14 @@ public actor MailBox {
         guard now.folder?.raw == folder.raw else { return }
         var kept: [UInt32: MailEntry] = [:]
         let list = cache.list(of: folder)
-        let isKnown = open.uidValidity != nil && list?.uidValidity == open.uidValidity
+        // By what this box itself holds: another pane may have written the new numbering to the disk already, and the mails here still have
+        // their old numbers.
+        let isKnown = open.uidValidity != nil && now.uidValidity == open.uidValidity
         if isKnown {
             for entry in now.entries { kept[entry.uid] = entry }
         } else {
             // Numbered anew: what is kept under the old numbers goes before anyone can ask for it by a new one.
-            try? cache.keep(.init(uidValidity: open.uidValidity, entries: [], isComplete: false), of: folder)
+            if open.uidValidity == nil || list?.uidValidity != open.uidValidity { try? cache.keep(.init(uidValidity: open.uidValidity, entries: [], isComplete: false), of: folder) }
             var next = now
             (next.entries, next.uidValidity) = ([], open.uidValidity)
             now = next
@@ -358,28 +360,15 @@ public actor MailBox {
         now = next
     }
 
-    public func move(_ uids: [UInt32], from place: Place, to target: MailFolder) async throws {
-        let (client, open) = try connected(place)
-        guard target.raw != place.folder.raw else { return }
-        try await whole { try await client.move(uids, in: open, to: target) }
-        isWoken = true
-        cache.forget(uids, of: place.folder)
-        guard now.place == place else { return }
-        var next = now
-        next.entries.removeAll { uids.contains($0.uid) }
-        next.arrived.removeAll { uids.contains($0.uid) }
-        now = next
-    }
-
     /// At the server; newest first, `page` of them at most.
-    public func search(_ query: MailSearch, in place: Place) async throws -> [MailEntry] {
+    public func search(_ query: MailSearch, in place: Place) async throws -> (entries: [MailEntry], isCut: Bool) {
         let (client, open) = try connected(place)
-        let uids = try await whole { try await client.search(query, in: open) }.suffix(Self.page)
+        let all = try await whole { try await client.search(query, in: open) }, uids = all.suffix(Self.page)
         guard now.place == place else { throw MailProblem.folderNotOpen }
         let kept = Dictionary(now.entries.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
         let unknown = uids.filter { kept[$0] == nil }
         let missing = try await whole { try await client.overview(unknown, in: open) }.compactMap(MailEntry.init)
         let found = Dictionary(missing.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
-        return uids.reversed().compactMap { kept[$0] ?? found[$0] }
+        return (uids.reversed().compactMap { kept[$0] ?? found[$0] }, all.count > uids.count)
     }
 }

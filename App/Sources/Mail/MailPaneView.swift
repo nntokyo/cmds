@@ -53,7 +53,6 @@ struct MailPaneView: View {
                 } else {
                     MailList(model: model)
                 }
-                if let move = model.move { undo(move) }
             }
         }
     }
@@ -67,20 +66,6 @@ struct MailPaneView: View {
         case .passwordUnreadable: return String(localized: "The password could not be read from the Keychain. Refresh to try again.", comment: "mail pane (#1444)")
         case .needsPassword: return String(localized: "No password is saved for this account. Add the account again.", comment: "mail pane (#1444)")
         case .stopped, .connecting, .ready: return nil
-        }
-    }
-
-    private func undo(_ move: MailModel.Move) -> some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack {
-                Text(move.uids.count == 1
-                    ? String(localized: "Moved to “\(move.target.label)”.", comment: "mail pane (#1444)")
-                    : String(localized: "\(move.uids.count) mails moved to “\(move.target.label)”.", comment: "mail pane (#1444): more than one, a conversation")).lineLimit(1)
-                Spacer()
-                Button(String(localized: "Undo")) { model.undoMove() }.controlSize(.small).disabled(model.finishing != nil)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 6)
         }
     }
 
@@ -205,15 +190,15 @@ private struct MailList: View {
                     .tag(conversation.id)
                     .contextMenu { MailActions(model: model, conversation: conversation) }
             }
+            if model.found != nil, model.isSearchCut {
+                Text(String(localized: "Only the newest \(MailBox.page) are shown.", comment: "mail pane (#1444): the answer of a search")).foregroundStyle(.secondary).frame(maxWidth: .infinity).selectionDisabled()
+            }
             if model.found == nil, model.snapshot.hasOlder {
                 Button(String(localized: "Show Older Mail", comment: "mail pane (#1444)")) { model.showOlder() }
                     .buttonStyle(.link).frame(maxWidth: .infinity).selectionDisabled()
             }
         }
         .listStyle(.inset)
-        .onDeleteCommand {
-            if let selected = model.selected, let trash = model.folder(.trash) { model.move(selected, to: trash) }
-        }
         .overlay {
             if shown.isEmpty, model.found != nil {
                 Text(String(localized: "Nothing found.", comment: "mail pane (#1444)")).foregroundStyle(.secondary)
@@ -279,18 +264,6 @@ private struct MailActions: View {
         Button(conversation.isFlagged ? String(localized: "Remove Flag", comment: "mail pane (#1444)") : String(localized: "Flag", comment: "mail pane (#1444)")) {
             model.setFlag("\\Flagged", !conversation.isFlagged, of: conversation)
         }.disabled(isLocked)
-        Divider()
-        if let archive = model.folder(.archive), archive != model.snapshot.folder {
-            Button(String(localized: "Move to Archive", comment: "mail pane (#1444)")) { model.move(conversation, to: archive) }.disabled(isLocked)
-        }
-        if let trash = model.folder(.trash), trash != model.snapshot.folder {
-            Button(String(localized: "Move to Trash")) { model.move(conversation, to: trash) }.disabled(isLocked)
-        }
-        Menu(String(localized: "Move to", comment: "mail pane (#1444): a menu of folders")) {
-            ForEach(model.snapshot.folders.filter { $0 != model.snapshot.folder }, id: \.savedName) { folder in
-                Button(folder.label) { model.move(conversation, to: folder) }
-            }
-        }.disabled(isLocked)
     }
 }
 
@@ -298,6 +271,12 @@ private struct MailActions: View {
 private struct MailReader: View {
     @ObservedObject var model: MailModel
     @State private var link: URL?
+
+    /// Whoever is left out is counted.
+    private func people(_ list: [MailAddress], _ more: Int) -> String {
+        let names = list.map(\.label).joined(separator: ", ")
+        return more == 0 ? names : String(localized: "\(names) and \(more) more", comment: "mail pane (#1444): recipients")
+    }
 
     var body: some View {
         if let opened = model.opened {
@@ -327,8 +306,11 @@ private struct MailReader: View {
                     if let name = opened.entry.from?.shownName { Text(name).textSelection(.enabled).lineLimit(1) }
                     Text(opened.entry.from?.address ?? String(localized: "(unknown)", comment: "mail pane (#1444): no sender"))
                         .textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                    Text(String(localized: "To: \(opened.entry.to.map(\.label).joined(separator: ", "))", comment: "mail pane (#1444)"))
+                    Text(String(localized: "To: \(people(opened.entry.to, opened.entry.moreTo))", comment: "mail pane (#1444)"))
                         .foregroundStyle(.secondary).lineLimit(2)
+                    if !opened.entry.cc.isEmpty {
+                        Text(String(localized: "Cc: \(people(opened.entry.cc, opened.entry.moreCc))", comment: "mail pane (#1444)")).foregroundStyle(.secondary).lineLimit(2)
+                    }
                     Text(opened.entry.date, format: .dateTime).foregroundStyle(.secondary)
                     if let conversation = model.selected, conversation.entries.count > 1 { others(conversation, opened.entry) }
                 }
@@ -466,6 +448,8 @@ private struct MailAccountForm: View {
                 }
             }
             .formStyle(.grouped).disabled(trying != nil)
+            // Not a key of the window: a Return typed in the terminal beside it is the terminal's.
+            .onSubmit { if canSignIn { signIn() } }
             HStack {
                 if let problem { Text(problem).foregroundStyle(.red).font(.callout).textSelection(.enabled).lineLimit(5) }
                 Spacer()
@@ -473,16 +457,18 @@ private struct MailAccountForm: View {
                 if cancels || trying != nil {
                     Button(String(localized: "Cancel"), role: .cancel) {
                         if let trying { trying.cancel(); self.trying = nil } else { model.addsAccount = false }
-                    }.keyboardShortcut(.cancelAction)
+                    }
                 }
                 Button(String(localized: "Sign In", comment: "mail account (#1444)")) { signIn() }
-                    .keyboardShortcut(.defaultAction).disabled(trying != nil || address.isEmpty || password.isEmpty || incoming.isEmpty || outgoing.isEmpty)
+                    .disabled(!canSignIn)
             }
             .padding(12)
         }
         .frame(maxWidth: 560)
         .onDisappear { trying?.cancel() }
     }
+
+    private var canSignIn: Bool { trying == nil && !address.isEmpty && !password.isEmpty && !incoming.isEmpty && !outgoing.isEmpty }
 
     private func signIn() {
         func plain(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
