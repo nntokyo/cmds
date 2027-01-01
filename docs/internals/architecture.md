@@ -865,6 +865,18 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
 - **Never twice by itself.** Before the server hears of a mail, the draft on the disk says `sending`; found so at a start, or after a
   connection that ended without an answer, it is `perhapsSent`. That one is locked: looked for in the Sent folder, sent once more by a person
   with the same `Message-ID`, or deleted. After the mail was taken, only the copy in the Sent folder can still fail.
+- **A draft goes to the server** only when the person presses **Move to Drafts at the Server** (`MailSender.moveToServer`, #1445). Nothing is kept in
+  step, and nothing is deleted there. A test per row, in `MailSendTests`.
+
+  | What happens | The draft |
+  |---|---|
+  | The server took it | it goes from this Mac. Those under Bcc are named in it, which a mail that is sent never does |
+  | The server says no, or has no Drafts folder (then it is not offered either) | stays |
+  | The connection ends before the mail is handed over | stays |
+  | It ends after that | looked for once by its `Message-ID`, over a new connection: found, it goes; else it stays and "perhaps moved" is said |
+  | An address cmds cannot read, or a file that is not attached | stays: both would be lost without a word |
+  | It is being sent, or was perhaps sent | not possible |
+  | The pane goes meanwhile | goes on; what fails is under **Not sent** |
 - **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
 
   | Action | What it is given | When the pane shows another place by then |

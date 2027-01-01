@@ -611,7 +611,7 @@ final class MailModel: ObservableObject {
         guard let account, draft.account == account.id, !Self.leaving.contains(account.id) else { return }
         if let left = MailComposer.open[draft.id] {
             // No pane shows it, and it has something to say, or the disk does not have it.
-            guard left.isLeft, left.phase == .writing, composer?.phase != .sending else { return lookForDrafts() }
+            guard left.isLeft, left.phase == .writing, composer?.isAtServer != true else { return lookForDrafts() }
             left.takeBack()
             show(left)
             return
@@ -625,7 +625,7 @@ final class MailModel: ObservableObject {
 
     @discardableResult
     private func compose(_ draft: MailDraft, _ account: MailAccount, isKept: Bool = false) -> MailComposer? {
-        guard composer?.phase != .sending, !Self.leaving.contains(account.id) else { return nil }
+        guard composer?.isAtServer != true, !Self.leaving.contains(account.id) else { return nil }
         let next = MailComposer(draft, from: account)
         next.isKept = isKept
         return show(next)

@@ -13,6 +13,9 @@ public actor MailSender {
         /// It is being sent, or was.
         case notADraft
         case mistakes([MailDraft.Mistake])
+        /// Chosen and not attached: the draft at the server would not say so.
+        case missingFiles
+        case noDraftsFolder
     }
 
     /// The server may put its own copy into the Sent folder: looked for after this, before cmds makes one.
@@ -74,6 +77,48 @@ public actor MailSender {
         return await copy(draft, bytes, account, password)
     }
 
+    /// Puts the draft into the account's Drafts folder, to be finished in another program, and takes it off this Mac (#1445). It sends nothing
+    /// and deletes nothing at the server. False: nobody knows whether it is there; the draft stays. Throws when it is not there.
+    public func moveToServer(_ id: UUID, from account: MailAccount, password: String) async throws -> Bool {
+        guard !busy.contains(id), let draft = drafts.draft(id), draft.account == account.id, draft.state == .writing else { throw Refusal.notADraft }
+        // What is no address is left out of a mail: it would be lost.
+        let mistakes = draft.mistakes.filter { $0 != .noRecipient }
+        guard mistakes.isEmpty else { throw Refusal.mistakes(mistakes) }
+        guard draft.missing?.isEmpty ?? true else { throw Refusal.missingFiles }
+        busy.insert(id)
+        defer { busy.remove(id) }
+        // A new one each time: the last try may be there with an older text.
+        let (connect, number) = (connect, UUID().uuidString)
+        let bytes = try draft.message(from: account) { try drafts.data($0, of: draft) }.data(id: number, boundary: "=_\(number)", isDraft: true)
+        let isThere = try await Task { () throws -> Bool in
+            let client = IMAPClient(try await connect(account.incoming))
+            defer { Task { await client.signOut() } }
+            try await client.signIn(user: account.user, password: password)
+            guard let folder = try await client.folders().first(where: { $0.use == .drafts }) else { throw Refusal.noDraftsFolder }
+            do { try await client.append(bytes, to: folder, flags: ["\\Seen", "\\Draft"]) } catch {
+                if case MailProblem.refused = error { throw error }
+                return await Self.isThere(MailMessage.messageID(number, from: account.address), in: .drafts, account, password, connect) == true
+            }
+            return true
+        }.value
+        if isThere { try? drafts.remove(id) }
+        return isThere
+    }
+
+    /// Over a connection of its own. nil: it could not be looked at.
+    private static func isThere(_ messageID: String, in use: MailFolder.Use, _ account: MailAccount, _ password: String, _ connect: MailAccountCheck.Connect) async -> Bool? {
+        guard let transport = try? await connect(account.incoming) else { return nil }
+        let client = IMAPClient(transport)
+        defer { Task { await client.signOut() } }
+        do {
+            try await client.signIn(user: account.user, password: password)
+            guard let folder = try await client.folders().first(where: { $0.use == use }) else { return nil }
+            var query = MailSearch()
+            query.messageID = messageID
+            return try await !client.search(query, in: client.open(folder)).isEmpty
+        } catch { return nil }
+    }
+
     /// Whether one that was perhaps sent is in the account's Sent folder; then it was, and the draft goes. False says nothing: not every
     /// server puts a copy there. nil: it could not be looked at. It sends nothing.
     public func isInSent(_ id: UUID, from account: MailAccount, password: String) async -> Bool? {
@@ -81,18 +126,7 @@ public actor MailSender {
         busy.insert(id)
         defer { busy.remove(id) }
         let connect = connect
-        let isThere = await Task { () -> Bool? in
-            guard let transport = try? await connect(account.incoming) else { return nil }
-            let client = IMAPClient(transport)
-            defer { Task { await client.signOut() } }
-            do {
-                try await client.signIn(user: account.user, password: password)
-                guard let sent = try await client.folders().first(where: { $0.use == .sent }) else { return nil }
-                var query = MailSearch()
-                query.messageID = MailMessage.messageID(messageID, from: account.address)
-                return try await !client.search(query, in: client.open(sent)).isEmpty
-            } catch { return nil }
-        }.value
+        let isThere = await Task { await Self.isThere(MailMessage.messageID(messageID, from: account.address), in: .sent, account, password, connect) }.value
         if isThere == true { try? drafts.remove(id) }
         return isThere
     }

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// `undoTime` went by; a pane that closes or a cmds that quits before that leaves a draft.
 @MainActor
 final class MailComposer: ObservableObject {
-    enum Phase: Equatable { case writing, waiting, sending, looking }
+    enum Phase: Equatable { case writing, waiting, sending, looking, moving }
 
     static let undoTime: Double = 6
     nonisolated static let drafts = MailDrafts(support: CmdsEnv.supportDirectoryURL())
@@ -97,7 +97,10 @@ final class MailComposer: ObservableObject {
     }
 
     /// Only these can lose something: of the others the disk has all there is.
-    private var isToBeSaved: Bool { draft.state == .writing && !isWithSender && !isDeleting && !isUntouched }
+    private var isToBeSaved: Bool { draft.state == .writing && told == nil && !isWithSender && !isDeleting && !isUntouched }
+
+    /// The server has it: what comes of it is not known yet.
+    var isAtServer: Bool { phase == .sending || phase == .moving }
 
     /// How many mails the disk does not take now.
     static func unsavedCount() -> Int { open.values.filter { $0.isToBeSaved && (try? drafts.save($0.draft)) == nil }.count }
@@ -165,10 +168,7 @@ final class MailComposer: ObservableObject {
         guard phase == .writing, !isClosing, !Self.isQuitting else { return }
         problem = nil
         if let mistake = draft.mistakes.first {
-            problem = switch mistake {
-            case .noRecipient: String(localized: "Enter a recipient.", comment: "mail composer (#1445)")
-            case .address(let text): String(localized: "“\(text)” is not an address cmds can send to.", comment: "mail composer (#1445)")
-            }
+            problem = Self.text(of: mistake)
             return
         }
         if !asked {
@@ -185,6 +185,13 @@ final class MailComposer: ObservableObject {
             // Cancelled by Undo, or the pane's end.
             guard (try? await Task.sleep(nanoseconds: UInt64(Self.undoTime * 1_000_000_000))) != nil else { return }
             await self?.sendNow()
+        }
+    }
+
+    private static func text(of mistake: MailDraft.Mistake) -> String {
+        switch mistake {
+        case .noRecipient: String(localized: "Enter a recipient.", comment: "mail composer (#1445)")
+        case .address(let text): String(localized: "“\(text)” is not an address cmds can send to.", comment: "mail composer (#1445)")
         }
     }
 
@@ -250,6 +257,53 @@ final class MailComposer: ObservableObject {
     /// Chosen under "Not sent" while it was still here.
     func takeBack() { isLeft = false }
 
+    /// To the account's Drafts folder, to be finished on the phone or in another program. Only when the person presses it: a draft is not kept in
+    /// step with the server, and nothing is deleted there.
+    func moveToServer() {
+        guard phase == .writing, !isClosing, !Self.isQuitting, told == nil, draft.state == .writing else { return }
+        problem = nil
+        phase = .moving
+        save()
+        Task {
+            await saving?.value
+            // Else what goes there is not what is on the screen.
+            guard !saveFailed else { return backToWriting() }
+            let id = draft.id
+            do {
+                guard let password = try await MailAccountStore.password(of: account) else {
+                    problem = String(localized: "No password is saved for this account. Add the account again.", comment: "mail pane (#1444)")
+                    return backToWriting()
+                }
+                guard !Self.isQuitting else { return backToWriting() }
+                isWithSender = true
+                defer { isWithSender = false }
+                if try await Self.sender.moveToServer(id, from: account, password: password) {
+                    phase = .writing
+                    guard await Task.detached(operation: { Self.drafts.draft(id) }).value == nil else {
+                        problem = String(localized: "It is in the Drafts folder of your account now, but the draft on this Mac could not be deleted.", comment: "mail composer (#1445)")
+                        return backToWriting()
+                    }
+                    told = String(localized: "It is in the Drafts folder of your account now, and no longer on this Mac.", comment: "mail composer (#1445)")
+                    if isLeft { end() } else { MailModel.draftsChanged() }
+                    return
+                }
+                problem = String(localized: "Perhaps moved: the server gave no clear answer. Look in the Drafts folder of your account. The draft is still on this Mac too.", comment: "mail composer (#1445)")
+            } catch MailSender.Refusal.mistakes(let mistakes) {
+                problem = mistakes.first.map(Self.text)
+            } catch MailSender.Refusal.missingFiles {
+                problem = String(localized: "Some files are not attached. Attach them again, or press Done beside their names, before you move the draft.", comment: "mail composer (#1445)")
+            } catch {
+                problem = String(localized: "Not moved.", comment: "mail composer (#1445)") + " " + (error as? MailSender.Refusal == .noDraftsFolder
+                    ? String(localized: "The account has no Drafts folder.", comment: "mail composer (#1445)")
+                    : error is MailProblem || error is MailAccountCheck.Failure || error is MailAccountStore.Problem ? MailProblem.text(of: error)
+                    : String(localized: "The draft or one of its files could not be read on this Mac.", comment: "mail composer (#1445)"))
+            }
+            // Gone: its account was removed meanwhile.
+            guard await Task.detached(operation: { Self.drafts.draft(id) }).value != nil else { return end() }
+            backToWriting()
+        }
+    }
+
     /// Of one that was perhaps sent: what the account's Sent folder says.
     func look() {
         guard phase == .writing, draft.state == .perhapsSent else { return }
@@ -298,7 +352,7 @@ final class MailComposer: ObservableObject {
 
     /// The person's own: kept for later, and on the screen until the disk has it. One that nobody wrote in goes.
     func close() {
-        guard phase != .sending, !isClosing else { return }
+        guard !isAtServer, !isClosing else { return }
         if told != nil { return end() }
         let waited = phase == .waiting
         undo()
@@ -326,7 +380,7 @@ final class MailComposer: ObservableObject {
         let stops = phase == .waiting
         undo()
         isLeft = true
-        if phase == .sending {
+        if isAtServer {
             onEnd?()
             return false
         }
@@ -343,7 +397,7 @@ final class MailComposer: ObservableObject {
 
     /// Its account was removed: nothing of it may come back.
     static func forget(_ account: UUID) {
-        for (id, composer) in open where composer.draft.account == account && composer.phase != .sending {
+        for (id, composer) in open where composer.draft.account == account && !composer.isAtServer {
             composer.soon?.cancel()
             open[id] = nil
         }
@@ -354,7 +408,7 @@ final class MailComposer: ObservableObject {
     private var sendWasPressed = false
 
     func delete() {
-        guard phase != .sending else { return }
+        guard !isAtServer else { return }
         undo()
         soon?.cancel()
         isDeleting = true
@@ -371,6 +425,8 @@ final class MailComposer: ObservableObject {
 
 struct MailComposerView: View {
     @ObservedObject var composer: MailComposer
+    /// The account has a folder for drafts.
+    var hasServerDrafts: Bool
     @State private var asksDelete = false
     @State private var showsCopies = false
 
@@ -425,7 +481,7 @@ struct MailComposerView: View {
         HStack(spacing: 8) {
             Button { composer.close() } label: { Image(systemName: "chevron.left") }
                 .help(String(localized: "Keep as a draft and close", comment: "mail composer (#1445)"))
-                .accessibilityLabel(String(localized: "Keep as a draft and close", comment: "mail composer (#1445)")).disabled(composer.phase == .sending)
+                .accessibilityLabel(String(localized: "Keep as a draft and close", comment: "mail composer (#1445)")).disabled(composer.isAtServer)
             Text(String(localized: "From: \(composer.account.address)", comment: "mail composer (#1445)")).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             switch composer.phase {
@@ -445,6 +501,10 @@ struct MailComposerView: View {
                 Toggle(String(localized: "Cc/Bcc", comment: "mail composer (#1445)"), isOn: $showsCopies).toggleStyle(.button)
                 Button { composer.chooseFiles(in: NSApp.keyWindow) } label: { Image(systemName: "paperclip") }
                     .help(String(localized: "Attach files", comment: "mail composer (#1445)")).accessibilityLabel(String(localized: "Attach files", comment: "mail composer (#1445)"))
+                if hasServerDrafts {
+                    Button { composer.moveToServer() } label: { Image(systemName: "tray.and.arrow.up") }
+                        .help(String(localized: "Move to Drafts at the Server", comment: "mail composer (#1445)")).accessibilityLabel(String(localized: "Move to Drafts at the Server", comment: "mail composer (#1445)"))
+                }
                 Button { asksDelete = true } label: { Image(systemName: "trash") }
                     .help(String(localized: "Delete the draft", comment: "mail composer (#1445)")).accessibilityLabel(String(localized: "Delete the draft", comment: "mail composer (#1445)"))
                 // No key for it: it would also work while the person types in the terminal beside it.
@@ -455,6 +515,9 @@ struct MailComposerView: View {
             case .sending:
                 ProgressView().controlSize(.small)
                 Text(String(localized: "Sending…", comment: "mail composer (#1445)"))
+            case .moving:
+                ProgressView().controlSize(.small)
+                Text(String(localized: "Moving to Drafts…", comment: "mail composer (#1445)"))
             }
         }
         .controlSize(.small).padding(.horizontal, 10).padding(.vertical, 6)

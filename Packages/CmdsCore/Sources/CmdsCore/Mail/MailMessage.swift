@@ -49,9 +49,10 @@ public struct MailMessage: Equatable, Sendable {
     }
 
     /// The mail as bytes, lines ended by CR LF. `id` and `boundary` are made by the caller's random numbers: without spaces.
+    /// `isDraft`: for the person's own Drafts folder. It may have no recipient yet, and names those under Bcc, who would be lost.
     public func data(date: Date = Date(), id: String = UUID().uuidString, boundary: String = "=_\(UUID().uuidString)",
-                     timeZone: TimeZone = .current) throws -> Data {
-        guard !recipients.isEmpty else { throw Problem.noRecipient }
+                     timeZone: TimeZone = .current, isDraft: Bool = false) throws -> Data {
+        guard isDraft || !recipients.isEmpty else { throw Problem.noRecipient }
         for address in [from] + to + cc + bcc { try Self.check(address) }
         var head = ""
         func add(_ name: String, _ value: String) { head += "\(name): \(value)\r\n" }
@@ -59,6 +60,7 @@ public struct MailMessage: Equatable, Sendable {
         add("From", try Self.header([from]))
         if !to.isEmpty { add("To", try Self.header(to)) }
         if !cc.isEmpty { add("Cc", try Self.header(cc)) }
+        if isDraft, !bcc.isEmpty { add("Bcc", try Self.header(bcc)) }
         guard Self.isPlain(subject) else { throw Problem.header("Subject") }
         add("Subject", MailText.encodeWords(subject))
         add("Message-ID", Self.messageID(id, from: from.address))

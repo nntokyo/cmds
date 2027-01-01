@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Move a draft to the Drafts folder of your mail account, to finish it on your phone or in another mail program. Only when you press the button (#1445).
+
 ## [0.187.0] - 2027-01-02
 Codename Tani. Mac only; no iPhone/iPad release.
 
