@@ -161,10 +161,10 @@ final class MailClientTests: XCTestCase {
         let folder = try await client.open(inbox)
         server.isPatient = true
         let began = Date()
-        async let change = client.waitForChange(in: folder, seconds: 20)
+        let change = Task { try await client.waitForChange(in: folder, seconds: 20) }
         try await until(server, sent: "IDLE")
         let asked = await problem { _ = try await client.mail(4, in: folder) }
-        let ended = await problem { _ = try await change }
+        let ended = await problem { _ = try await change.value }
         XCTAssertEqual(ended, .lost)
         XCTAssertEqual(asked, .lost)
         XCTAssertLessThan(-began.timeIntervalSinceNow, 10)
