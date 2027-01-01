@@ -7,53 +7,61 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.183.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.183.0</link>
-      <sparkle:version>237</sparkle:version>
-      <sparkle:shortVersionString>0.183.0</sparkle:shortVersionString>
+      <title>cmds 0.184.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.184.0</link>
+      <sparkle:version>238</sparkle:version>
+      <sparkle:shortVersionString>0.184.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 01 Jan 2027 10:17:55 GMT</pubDate>
+      <pubDate>Fri, 01 Jan 2027 16:08:00 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.183.0「Tani」：0.182.2 からの変更</h2>
+<h2>0.184.0「Tani」：0.183.0 からの変更</h2>
 <h3>新しい機能</h3>
 <ul>
-<li>Claude のアカウントが上限に達し、会話をそのまま続けられるアカウントがほかに無いとき、ペインのバーの「新しく続ける…」で、空いている別のアカウントの新しいセッションを、新しいペインで始められます（#1434）。
+<li>メールのペイン：IMAP のアカウントのメールを、エージェントの横で読めます。「ファイル」›「新規メールペイン」か、<code>cmds mail open</code> で開きます（#1444）。
 <ul>
-<li>直近の依頼、最後の返事、残っている作業、変更したファイルの名前などから文を作ります。読んで、必要なら直してから「開始」を押すと、最初の指示として渡します。会話の全体は渡しません。</li>
-<li>文は別のアカウントに渡ります。鍵やパスワードのように見える所は隠しますが、すべてを見つけられるとは限りません。「開始」の前に確かめてください。</li>
-<li>元のペインの会話・送信待ち（キュー）・スケジュールは残り、上限が解けると動き出すことがあります。続けないときは、元のペインを閉じるか、スケジュールをオフにしてください。</li>
-<li>会話ごと移りたいときは、ペインのアカウントメニューでそのアカウントを選び、Claude Code の質問に答えます。セッションを共有していないときは、先に「設定」›「Claudeアカウント」で共有してください。</li>
-<li>ボタンが出るのは、cmds に登録したアカウントが上限の間だけです。ログインシェルが zsh（Mac の標準）のときに使えます。SSH の先のセッションでは使えません。</li>
+<li>いまは読むだけです。開いたメールは既読になります。書く・返信する・移す・削除する事はできません。</li>
+<li>メールの中のインターネットの画像は、「画像を読み込む」を押すまで読み込みません。スクリプトは動かしません。リンクは本当の行き先を見せてから開きます。</li>
+<li>パスワードはこの Mac のキーチェーンに保存します。開いたフォルダーの一覧と、開いたメール（500 MB まで）は、この Mac に残ります。アカウントを削除すると、どちらも消えます。</li>
+<li>ブラウザーでのサインインだけを認めるアカウント（Google、Microsoft 365 など）は、アプリ用のパスワードが無いと使えません。</li>
 </ul></li>
 </ul>
-<h3>変更</h3>
+<h3>修正</h3>
 <ul>
-<li>日本語のすぐ隣にある鍵やパスワードと、これまでより多くの書き方のパスワードを見つけるようにしました（#1434）。「フィードバックを送信」では、見つけた所に印を付け、送る前に確かめます。自動では消しません。すべてを見つけられるとは限らないので、送る前に読んでください。</li>
+<li>Claude のアカウント：利用上限に達したときにペインの上に出る「上限に達しました」の帯が、上限がリセットされて約 1 分後に自動で消えるようになりました。リセットの時刻が推定のときと、切り替えのために終了したセッションへ戻るための帯は、これまでどおり残ります（#1434）。</li>
+<li>ブラウザーのペイン：ブラウザーを終了すると切れる種類のサインインを cmds が次の起動へ引き継ぐときに、失われてサインインし直しになる事がありました（#1463）。引き継ぐのは、最初の設定ではアップデートのあとだけです（「設定」›「ブラウザー」の「短いログインを残す」で変えられます）。この版を入れるときの終了は、まだ直す前の動きです。
+<ul>
+<li>「蓋を閉じてもスリープしない」を使っていると終了の最後に出る管理者のパスワードの画面を待つ間に、サイトがサインインを更新した場合。直しました。ただしログアウトやシステム終了のときは、この画面が最後に出るままなので、まだ起こる事があります。</li>
+<li>終了の途中で、もう一度 ⌘Q を押した場合。直しました。</li>
+</ul></li>
 </ul>
-<p>これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.183.0 “Tani”: changes since 0.182.2</h2>
+<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
+<h2>0.184.0 “Tani”: changes since 0.183.0</h2>
 <h3>Added</h3>
 <ul>
-<li>When the Claude account of a pane is at its limit and no other free account can simply continue the conversation, <strong>Carry On Anew…</strong> in the pane's bar starts a new session under another account in a new pane (#1434).
+<li>A mail pane: read the mail of an IMAP account beside your agents. Open it with File › New Mail Pane or <code>cmds mail open</code> (#1444).
 <ul>
-<li>Its first prompt is a text made from your latest requests, the last answer, what is left to do, the names of changed files and the like. You read it, and change it if you like, before you press Start. The whole conversation is not handed over.</li>
-<li>The text goes to another account. What looks like a key or a password is masked, but not every one may be found: check it before you press Start.</li>
-<li>The earlier pane keeps its conversation, queue and schedules, and may go on when its limit resets. Close it or turn its schedules off if it should not.</li>
-<li>To move the whole conversation instead, choose the account in the pane's account menu and answer Claude Code's question. If sessions are not shared, share them first in Settings › Claude Accounts.</li>
-<li>The button is there only while an account set up in cmds is at its limit, and only when your login shell is zsh, the standard one of macOS. Not for sessions over SSH.</li>
+<li>It only reads for now. A mail you open is marked as read; writing, replying, moving and deleting are not possible.</li>
+<li>Pictures from the internet are loaded only when you press Load Pictures. Scripts do not run. A link shows where it really leads before it opens.</li>
+<li>The password is kept in this Mac's Keychain. The lists of the folders you opened and the mails you opened (up to 500 MB) stay on this Mac; removing the account deletes both.</li>
+<li>Accounts that only allow a sign-in in the browser, such as Google and Microsoft 365, need an app password.</li>
 </ul></li>
 </ul>
-<h3>Changed</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Keys and passwords right beside Japanese letters, and more forms of passwords, are found (#1434). Send Feedback marks them and asks before it sends; it does not remove them. Not every one may be found, so read the text before you send it.</li>
+<li>Claude accounts: the bar at the top of a pane that says an account hit its limit now closes by itself about a minute after the limit resets. It stays if the reset time is only a guess, or if it is your way back to a session that cmds quit to switch accounts (#1434).</li>
+<li>Browser panes: sign-ins that normally end when the browser quits, and that cmds carries over to its next start, could be lost, so you had to sign in again (#1463). By default cmds carries them over only after an update (Settings › Browser › Keep short sign-ins). The quit that installs this version still behaves as before. It happened in two cases:
+<ul>
+<li>A site renewed the sign-in while macOS waited for the administrator password at the end of the quit (asked only if you use Keep Awake With Lid Closed). Fixed, except at a logout or shutdown: the password still comes last there, so this can still happen.</li>
+<li>⌘Q was pressed a second time while cmds was quitting. Fixed.</li>
+</ul></li>
 </ul>
-<p>Earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">overview in the wiki</a></p>
+<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>. Earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">overview in the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.183.0/cmds-0.183.0.dmg" length="30983436" type="application/octet-stream" sparkle:edSignature="COYrWPHdWuA7fP1dYrp+KdxtiCjLmizbsqusC4Z/9eRAorGg7FFRsM1om9IgC73Lbpz6bNsl9ax4WGO0AMzfBw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.184.0/cmds-0.184.0.dmg" length="31425527" type="application/octet-stream" sparkle:edSignature="4LifXLPxnILAzaO1qvUCsYA3s4Z39FuYTN2HSPy2jJ+iF9pgE5nuWxXfakTHdntowrv9+NHzLcysVPMwOiawCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: pEMfmsKyNuCWwQFhCTfPH0/b5GZacHaIJOqa+eyLttcHR5dZok4wjYo7bq+Cvg315xO6pmTj8+8pldJhvYVGBQ==
-length: 5391
+edSignature: cqbrjGu2mjFJlebMENzKuRvvK+Wgq5DDHkVf4KyOblG+tueXPIUN7U57DlG3xX+yXEHAbFYbL/zpv4CBzZVYDw==
+length: 6286
 -->
