@@ -7,41 +7,41 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.186.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.186.0</link>
-      <sparkle:version>240</sparkle:version>
-      <sparkle:shortVersionString>0.186.0</sparkle:shortVersionString>
+      <title>cmds 0.187.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.187.0</link>
+      <sparkle:version>241</sparkle:version>
+      <sparkle:shortVersionString>0.187.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 01 Jan 2027 21:23:06 GMT</pubDate>
+      <pubDate>Fri, 01 Jan 2027 22:44:49 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.186.0「Tani」：0.185.0 からの変更</h2>
+<h2>0.187.0「Tani」：0.186.0 からの変更</h2>
 <h3>新しい機能</h3>
 <ul>
-<li>メールのペイン：メールの中の、メールアドレスへのリンクから、新しいメールを書けるようになりました（#1445）。リンクを押し、アドレスを確かめてから「新規メール」を押します。
+<li>メールのペイン：メールに印を付けたり、ほかのフォルダへ移したりできるようになりました（#1472）。一覧のメールを右クリックするか、開いたメールの横の「…」から選びます。
 <ul>
-<li>宛先・件名・本文は、リンクに書かれた内容が入ります。「送信」を押す前に確かめてください。自動では送りません。</li>
-<li>リンクがファイルを指定していても、添付しません。</li>
-<li>宛先が 10 件を超えるリンク、長すぎるリンク、読み取れない宛先のあるリンクでは、新規メールを開かず、そのことをお知らせします。</li>
+<li>選べる操作は、既読・未読、フラグ、アーカイブ、「ゴミ箱に入れる」、「移動」です。一覧で選ぶと会話のメールすべてに、開いたメールの横で選ぶとそのメールだけに効きます。</li>
+<li>移動は 6 秒待ってからサーバーに伝えます。その間は「取り消す」で元に戻せます。</li>
+<li>cmds がメールを完全に削除することはありません。</li>
 </ul></li>
 </ul>
 <p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.186.0 “Tani”: changes since 0.185.0</h2>
+<h2>0.187.0 “Tani”: changes since 0.186.0</h2>
 <h3>Added</h3>
 <ul>
-<li>Mail panes: a link to a mail address in a mail can begin a new mail (#1445). Click it, look at the address, and press New mail.
+<li>Mail panes: mark mails and move them to other folders (#1472). Right-click a mail in the list, or use the menu with the three dots beside an open mail.
 <ul>
-<li>Recipients, subject and text come from the link; look at them before you press Send. Nothing is sent by itself.</li>
-<li>Files that the link names are not attached.</li>
-<li>A link with more than 10 recipients, or one that is too long or cannot be read, begins no mail, and the pane says so.</li>
+<li>Mark as Read or Unread, Flag, Archive, Move to Trash, Move to. In the list they apply to all mails of the conversation; beside an open mail, to that mail alone.</li>
+<li>A move waits 6 seconds before the server hears of it; Undo keeps the mail where it was.</li>
+<li>cmds never deletes a mail for good.</li>
 </ul></li>
 </ul>
 <p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>. Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.186.0/cmds-0.186.0.dmg" length="31340148" type="application/octet-stream" sparkle:edSignature="Bg/SWApxQU2xDHkBZCHL2/D58Oq5HzYb732gPTTTh6Q0bf+fB9N/zvB1d60+6ZMwklE+BRpI42LTG33Mq/eYBg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.187.0/cmds-0.187.0.dmg" length="31704423" type="application/octet-stream" sparkle:edSignature="AjTgvIMvWANAifJtfeNB1m6uHdO7Scge4Dhm9xhUltJNW5qU8fnQNmMp89qno3Rwp5xH9byEhfXXVkydZWZkBQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: lFCO2CdVTAWyWH05yIbCA3SEdqdCA+DDDEgcY9wGTpno9b9fMj6jr4aATXBIQKW4vR6RmFqHH+ukAO0/ds07Cw==
-length: 3264
+edSignature: nzQmdqoU9JKBYG4XqLPQWBNktOfYY31S+V8ibzaDb7WiwFYlhplh8ost5VDky5XVXN3pcqiG+gIFJyGmHKFrBQ==
+length: 3303
 -->
