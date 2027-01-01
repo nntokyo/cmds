@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.184.0] - 2027-01-02
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Added
 
 - A mail pane (File › New Mail Pane, `cmds mail open`): the folders, conversations and mails of an IMAP account beside the agents.
@@ -14,12 +17,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Write, answer and forward mail in the mail pane, with drafts on the Mac and a few seconds to undo after Send. Only you can send: no
   command, API method or agent tool can (#1445).
 
+### Fixed
+
+- Claude accounts: the bar "“work” hit its limit" in a pane goes a minute after the limit has reset, and no longer stays
+  until it is dismissed. It stays when the reset time is only a guess, or when it is the way back to a session that
+  was quit for a switch (#1434).
+- Browser panes: a sign-in that a site renews while macOS asks for the password at the end of cmds is carried over the
+  restart too, except at a logout or shutdown (#1463).
+- Browser panes: a second ⌘Q while cmds quits no longer loses the sign-ins it is just keeping (#1463).
+
+## [0.183.0] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Added
+
+- Claude accounts: when the account of a pane is at its limit and no other free account can simply continue the conversation, **Carry On
+  Anew…** in the pane's bar starts a new session under another account in a new pane (#1434).
+  - Its first prompt is a text made from your latest requests, the last answer, what is left to do and the names of changed files. You read
+    and can change it before you press Start. It goes to another account; what looks like a key or a password is masked, but not every one
+    may be found.
+  - The earlier pane keeps its conversation, queue and schedules, and may go on when its limit resets. Close it or turn its schedules off
+    if it should not.
+  - To move the whole conversation instead, choose the account in the pane's account menu and answer Claude Code's question (share sessions
+    in Settings › Claude Accounts first if they are not shared).
+  - Only for accounts set up in cmds, while the limit lasts, and with zsh, the standard shell of macOS, as the login shell. Not for sessions
+    over SSH.
+
+### Changed
+
+- Keys and tokens right beside Japanese letters, and more forms of passwords, are found (#1434). Send Feedback marks them and asks before it
+  sends; it does not remove them. In the suggestions for Claude Code's instructions they are masked. Not every one may be found.
+
 ## [0.182.2] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
 
 ### Fixed
 
-- Claude accounts: `claude` started again in a pane under the same account, and refused at a new limit whose message reads the same as an
+- Claude accounts: `claude` started again in a pane under the same account, and refused at once at a new limit whose message reads the same as an
   earlier one ("resets 3pm" on another day), was not shown as limited. It is now, once the earlier message has left the screen (#1434).
 
 ## [0.182.1] - 2027-01-01

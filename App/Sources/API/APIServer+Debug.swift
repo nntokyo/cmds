@@ -455,6 +455,18 @@ extension APIServer {
                                        session: pane.agentSession, phase: .quitting)
             controller.finishAccountSwitch(pane, change, now: Date())
             connection.reply(id: id, result: ["account": pane.claudeAccount.map(JSONValue.string) ?? .null])
+        case "debug.carry_on":
+            // Tests only (#1434), an isolated instance alone: `press`: "Carry On Anew…" in the pane's bar, as a click. The sheet's texts; `text` types into
+            // it, `start` clicks Start, `cancel` Cancel.
+            guard CmdsEnv.supportDirectoryOverride() != nil else { throw RPCError.methodNotFound("debug.carry_on") }
+            let pane = try controller.resolvePane(try params.required("pane"))
+            if try params.bool("press") ?? false { controller.openCarryOn(pane) }
+            let sheet = controller.window?.attachedSheet?.windowController as? SessionHandoverController
+            if let text = try params.string("text") { sheet?.debugType(text) }
+            if try params.bool("start") ?? false { sheet?.debugClick(start: true) }
+            if try params.bool("cancel") ?? false { sheet?.debugClick(start: false) }
+            connection.reply(id: id, result: ["sheet": sheet.map { .array($0.debugTexts.map(JSONValue.string)) } ?? .null,
+                                              "offers": .bool(pane.accountSwitch.map(controller.canCarryOn) ?? false)])
         case "debug.account_continue":
             // Tests only: a press on the button of a limit's notification that named `account` (none: one of an older
             // cmds). `to`: the account the pane's offer or switch names after it. `press` false: only that (#1385).
@@ -1045,7 +1057,9 @@ extension APIServer {
             // sidebar's material come out empty; `background` (hex, "1e1e1e", "#1E1E1E" or "0x1e1e1e") is drawn
             // under it. `look` (`light` / `dark` / `system`): chooses that in Settings › General (#1106);
             // the window follows a moment later, so its picture takes a second call.
-            guard let path = try params.string("png"), let view = controller.window?.contentView else {
+            // `sheet`: the sheet on it instead (#1434).
+            let sheet = try params.bool("sheet") == true
+            guard let path = try params.string("png"), let view = sheet ? controller.window?.attachedSheet?.contentView : controller.window?.contentView else {
                 throw RPCError.invalidParams("png must be a file path")
             }
             var hex = 0x1E1E1E

@@ -27,6 +27,13 @@ extension AppController {
         if let target { readConfigDifferences(from: from, to: target) }
         var change = AccountSwitch(from: from, to: target?.name, session: session, phase: .offered(problem: problem))
         change.skippedOthers = skippedOthers
+        change.bar = LimitBar(since: now)
+        // Made again in place of the one shown: what decides its end goes along.
+        if !notify, let old = pane.accountSwitch, !old.isBusy {
+            var shown = old.bar
+            shown.isWayBack = old.isWayBack
+            change.bar = shown.madeAgain(sameAccount: old.from == from, now: now)
+        }
         let fromName = AccountSwitch.displayName(from)
         if problem == nil, !skippedOthers, notify, claudeAccounts.autoSwitch, let target {
             change.phase = .waitingForIdle
@@ -161,7 +168,7 @@ extension AppController {
 
     /// The Claude Code session to continue: the one seen in the pane now, else the one an earlier offer kept (Claude
     /// Code may have exited since), else one offered for resuming.
-    private func switchableSession(_ pane: Pane) -> AgentSession? {
+    func switchableSession(_ pane: Pane) -> AgentSession? {
         if let session = pane.agentSession, session.agent == .claude { return session }
         if let session = pane.accountSwitch?.session { return session }
         if let offer = pane.resumeOffer, offer.agent == .claude { return offer }
@@ -277,7 +284,10 @@ extension AppController {
             }
             return target.name
         }
+        // A press on the way back must not forget that it is one, should the switch stop again (#1434).
+        let isWayBack = pane.accountSwitch?.isWayBack ?? false
         pane.accountSwitch = AccountSwitch(from: from, to: target.name, session: session, phase: .waitingForIdle)
+        pane.accountSwitch?.bar.isWayBack = isWayBack
         pane.accountSwitch?.byPerson = byPerson
         pane.accountSwitch?.skippedOthers = skippedOthers
         updateResumeBanner(pane)
@@ -541,9 +551,7 @@ extension AppController {
     /// A switch in progress cannot go on: the banner offers the problem again, and the person is told (it may have
     /// started automatically while nobody watched).
     private func stopAccountSwitch(_ pane: Pane, _ change: AccountSwitch, problem: AccountSwitchProblem) {
-        var stopped = change
-        stopped.phase = .offered(problem: problem)
-        pane.accountSwitch = stopped
+        pane.accountSwitch = change.stopped(by: problem)
         updateResumeBanner(pane)
         raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized + Self.stoppedText(change),
                        level: .warning)
@@ -573,8 +581,7 @@ extension AppController {
             pane.accountSwitch = change
         case .giveUp:
             let problem = lateFor == nil ? AccountSwitchProblem.didNotQuit : .quitUnknown
-            change.phase = .offered(problem: problem)
-            pane.accountSwitch = change
+            pane.accountSwitch = change.stopped(by: problem, now: now)
             updateResumeBanner(pane)
             raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized,
                            level: .warning)
@@ -584,9 +591,7 @@ extension AppController {
     /// Claude Code has exited: hand the session to the resume machinery under the new account.
     func finishAccountSwitch(_ pane: Pane, _ change: AccountSwitch, now: Date) {
         func fail(_ problem: AccountSwitchProblem) {
-            var failed = change
-            failed.phase = .offered(problem: problem)
-            pane.accountSwitch = failed
+            pane.accountSwitch = change.stopped(by: problem, now: now)
             updateResumeBanner(pane)
             // Nobody is told otherwise that Claude Code's background commands were cut off.
             if !change.stopped.isEmpty {
@@ -659,7 +664,7 @@ extension AppController {
             banner = AccountSwitchBannerView(state: .offered(text: "\(lead) \(problem.localized)", target: change.to ?? ""))
         case .offered(let problem?):
             let later = problem.waitsForReset ? continueAtResetTime(pane).map { $0.formatted(date: .omitted, time: .shortened) } : nil
-            banner = AccountSwitchBannerView(state: .problem(text: "\(lead) \(problem.localized)", canShare: problem.needsSharing,
+            banner = AccountSwitchBannerView(state: .problem(text: "\(lead) \(problem.localized)", canShare: problem.needsSharing, carriesOn: canCarryOn(change),
                                                              continueAt: later))
         case .offered(nil):
             banner = AccountSwitchBannerView(state: .offered(text: lead, target: change.to ?? ""))
@@ -690,6 +695,10 @@ extension AppController {
         banner.onContinueLater = { [weak self, weak pane] in
             guard let self, let pane else { return }
             self.continueWhenLimitResets(pane)
+        }
+        banner.onCarryOn = { [weak self, weak pane] in
+            guard let self, let pane else { return }
+            self.openCarryOn(pane)
         }
         banner.onDismiss = { [weak self, weak pane] in
             guard let self, let pane else { return }

@@ -106,6 +106,7 @@ extension MailDebug {
             "text": model.composer.map { .string($0.draft.text) } ?? .null, "composerProblem": model.composer?.problem.map(JSONValue.string) ?? .null,
             "drafts": .number(Double(model.drafts.count)),
             "problem": model.problem.map(JSONValue.string) ?? .null,
+            "missing": model.opened?.missing.map(JSONValue.string) ?? .null,
         ])
     }
 }

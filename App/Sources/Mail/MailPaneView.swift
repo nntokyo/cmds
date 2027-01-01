@@ -314,10 +314,14 @@ private struct MailReader: View {
                     MailWebView(page: page, version: opened.version, remotePictures: opened.showsRemotePictures, onLink: { link = $0 }) {
                         model.problem = String(localized: "The mail could not be shown.", comment: "mail pane (#1444)")
                     }
-                } else if model.problem == nil {
+                } else if opened.opening.shows(model.snapshot) == .waiting {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    Spacer()
+                    VStack(spacing: 10) {
+                        Text(opened.missing ?? "").multilineTextAlignment(.center).textSelection(.enabled)
+                        if opened.opening.canAskAgain { Button(String(localized: "Try Again")) { model.refresh() } }
+                    }
+                    .foregroundStyle(.secondary).padding().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if !opened.attachments.isEmpty { attachments(opened.attachments) }
             }

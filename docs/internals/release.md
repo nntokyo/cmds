@@ -158,7 +158,10 @@ notifications. Check them on the signed build before publishing it.
    `site/public/download/appcast.xml` ([Automatic updates](#automatic-updates)); commit it. The version then goes out in
    groups ([Phased rollout](#phased-rollout)), counted from this moment: **deploy within one hour**, or `deploy-site.sh`
    refuses the feed.
-8. Tag the commit `vX.Y.Z` and push the tag.
+   The notes are shown in the update window: only what this version changes, in Japanese and English, with links to the GitHub releases and the
+   wiki for earlier ones. Add the version to the wiki page Releases after publishing.
+8. Tag the commit `vX.Y.Z` and push the tag; it stays for good. A build that is not published gets the tag
+   `build/<version>-<build>` instead.
 9. GitHub release for the tag with the CHANGELOG section and the DMG attached (`gh release create vX.Y.Z
    build/release/cmds-X.Y.Z.dmg --notes-file <section>`). It must exist before the appcast is deployed: the
    appcast downloads the DMG from it.
@@ -168,6 +171,11 @@ notifications. Check them on the signed build before publishing it.
    is today in UTC, `--date` for another day, `--check` to only compare). It stops without writing when a page lacks
    one of those fields. Commit the pages with the appcast, then deploy (below). Installed copies (0.2.0 and later)
    get the update in groups, the last ones up to about 30 hours later ([Phased rollout](#phased-rollout)).
+11. Once the new feed is live, delete the version's branches (`release/X.Y.Z`, `pub/X.Y.Z`, `site/X.Y.Z`). For each, first check that
+   `git ls-remote origin refs/tags/vX.Y.Z` shows the same hash as `git rev-parse vX.Y.Z`, then, after `git fetch`, that
+   `git merge-base --is-ancestor origin/<branch> vX.Y.Z` succeeds. If it fails, the branch has commits the tag lacks: tag its
+   head `build/<version>-<build>` and push that tag first. A `pub/` or `site/` branch that `origin/master` holds needs no tag.
+   The branch of an unpublished build is deleted the same way, against its `build/` tag.
 
 ### Automatic updates
 
@@ -215,6 +223,11 @@ Info.plist keys are in `project.yml`).
   copy would then download nothing, so the test does not start. One test may update several copies, one after the other.
   Sparkle finds a waiting installer by the bundle identifier: quit the copy soon after the download, and not around the time
   the cmds in use makes its daily check. A feed edited after signing must be refused (no download).
+  Before every release, also update with a sign-in that has no expiry date in a browser pane: 5 times at a load below 40 and
+  3 times above 80, none lost. The 3 may be left out only if all of this is true: the previous build passed them within 24
+  hours; `git diff --name-only` shows no change to quitting, updating or sign-ins (name the files in the release's pull
+  request); the 5 and the updates from the older versions passed.
+  The release after one that left them out always makes the 3 runs, if need be with a load made for them.
 
 ### Phased rollout
 

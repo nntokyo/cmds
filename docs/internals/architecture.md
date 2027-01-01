@@ -145,6 +145,11 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   time limit ends that. A test's instance writes the steps with their times to `session-cookie-steps.txt` in its support folder (`SessionCookieSteps`). The log has only how many sites were put back or left out.
   AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
   task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
+  The dialog that restores lid-close sleep waits for the person, so a quit shows it before the copy is made (#1463): pages go on meanwhile, and a cookie
+  that a site renews then is copied too, also one that goes out as the dialog closes (1 s of pause, `SessionCookieCopy.pauseAfterDialog`). A
+  second ⌘Q or `cmds quit` is ignored while the copy is made (`CmdsApplication.terminate`): AppKit would end cmds at once, without it. A quit by Apple event
+  (the Dock, a logout) asks the delegate first and calls `terminate` only after the answer, so the flag is down again by then. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy, and at a
+  logout or shutdown, the dialog stays the last step.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`
@@ -879,6 +884,20 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | The answer of a search | the newest 200; a line says so when there are more |
   | A link | its real address, in the question before it opens |
   | Marks in the answer of a search | follow the list and what was opened there |
+- **An open mail without its text** (`MailOpening`): the pane asks again by itself when the folder becomes ready again (`Snapshot.round`), three
+  times more at most; Try Again starts the count anew. Each row has a test.
+
+  | The open mail | Connecting | Offline | Ready again |
+  |---|---|---|---|
+  | On its way | spinner | spinner, until the request fails | spinner |
+  | Lost, timed out, or the server hung up; also chosen before the connection stood | spinner; after three times why, Try Again | why, Try Again | asked for; after three times only with Try Again |
+  | Refused, or not understood | why, Try Again | why, Try Again | why, Try Again |
+  | Gone at the server | why | why | why |
+
+- **Opened mails that the server does not know as read** (`MailMarks`), opened from what is kept without a connection: marked when their folder is
+  ready again, also when another mail is open by then, three times more at most. Forgotten where the folder is read-only, and when the pane
+  closes. Where the server gives no `UIDVALIDITY`, neither a mail nor a mark is asked for again by itself, and a mail opened before the
+  folder is ready is not marked: the same number may be another mail on the next connection. Whether a folder is read-only counts only while the state is `.ready`; before, it is what the last folder was.
 - **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
   can read the session.
 
@@ -947,7 +966,7 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
   shows its own password dialog, cmds never sees the password, only ever runs these two fixed commands (turning it on first checks with `kill -0` that the cmds that asked still runs, as the dialog outlives a crash), and goes on while the
   dialog is open. One change at a time. cmds quit while the dialog that turns it on is open closes the dialog and leaves the marker
   below, as the command may have started just before; while the dialog that restores is open, it waits for its end. Unchecking it (or clicking the footer indicator)
-  runs `/usr/bin/pmset -a disablesleep 0`; so does quitting cmds (`applicationWillTerminate`, one more dialog). The
+  runs `/usr/bin/pmset -a disablesleep 0`; so does quitting cmds (one more dialog: before the sign-ins are copied, in `applicationShouldTerminate`, else last, in `applicationWillTerminate`). The
   setting is system-wide (`pmset -g` shows `SleepDisabled 1`) and is not tied to the cmds process.
   - cmds only turns `SleepDisabled` off again if it turned it on itself: it writes `lid-sleep-disabled.json` in the
     support directory *before* the dialog and removes it only after sleep is restored. If `SleepDisabled` was already
@@ -1024,8 +1043,11 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
 | Phone chat waiting for the Mac's answer (`ChatStore.action`) | a message, a pick, an own answer or Stop sent; one wait for each | gives up once after 30 s; later only while pieces of a file come from the Mac (30 s after the last one), or 5 s after the app was suspended. It sends nothing again; ends with the answer, a new connection or the giving up | the person sends again |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
-| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again after a connection that held for a minute; after an end, Refresh in the pane |
+| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. Opening a mail, a search or a mark ends the pause only when it loses the connection under way; Refresh, Try Again, another folder and older mails always end it. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again after a connection that held for a minute; after an end, Refresh in the pane |
+| Mail pane: asking again for the open mail, or for its mark as read (`MailOpening`, `MailMarks`) | the connection ended while it was asked for, or, for a mark, another folder was opened before it arrived | three times after the first, one for each time the folder is ready again | Try Again, or opening the mail anew |
+| Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot: a wait that has not ended 60 s after the server was told ends with the connection | the wait came to its end |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
+| Claude Code brought back after Ctrl-Z in a pane of **Carry On Anew…** (`SessionCarryOn.command`, in the pane's shell) | Claude Code stopped itself | no count: one `fg` for each stop; ends when nothing is stopped, or when `fg` cannot | the next Ctrl-Z |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a

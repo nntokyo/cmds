@@ -24,7 +24,7 @@ public actor IMAPClient {
     private var number = 0
     /// After an answer that broke the protocol, or one not waited for to its end, nothing on it can be told apart any more.
     private var isUseless = false
-    var timeout = 60.0
+    private let timeout: Double
 
     /// What one command may bring: a server that never comes to an end must not fill the memory or hold the connection for ever.
     var maxBytes = 100 * 1024 * 1024
@@ -42,10 +42,15 @@ public actor IMAPClient {
     /// Others that want the connection while it waits for changes.
     private var others = 0
     private var isWaiting = false
+    /// The wait for changes that has not come to its end, by number.
+    private var wait: Int?
+    private var waits = 0
     private var lastCode = ""
     private var farewell: String?
 
-    public init(_ transport: any MailTransport) { self.transport = transport }
+    public init(_ transport: any MailTransport) { self.init(transport, timeout: 60) }
+
+    init(_ transport: any MailTransport, timeout: Double) { (self.transport, self.timeout) = (transport, timeout) }
 
     // MARK: Signing in
 
@@ -232,7 +237,9 @@ public actor IMAPClient {
             try await me.transport.send(Data("\(tag) IDLE\r\n".utf8))
             _ = try await me.untilAsked(tag)
             me.isWaiting = true
-            defer { me.isWaiting = false }
+            me.waits += 1
+            me.wait = me.waits
+            defer { (me.isWaiting, me.wait) = (false, nil) }
             let end = Date().addingTimeInterval(seconds)
             let isOver = await isWanted()
             while !isOver || !me.isWaiting, !me.hasChanged, me.others == 0, end.timeIntervalSinceNow > 0 {
@@ -257,10 +264,24 @@ public actor IMAPClient {
 
     /// Ends a wait for changes for someone who wants the connection.
     func makeRoom() async {
-        guard isWaiting else { return }
+        guard isWaiting, let mine = wait else { return }
         isWaiting = false
         // Not cancelled with the task that asks: that would end the connection.
         await Task { [transport] in try? await transport.send(Data("DONE\r\n".utf8)) }.value
+        // The one who waits has given the server minutes. One that does not end the wait now is gone, as after the Mac slept: without this, a
+        // mail that is opened would wait for those minutes too.
+        guard wait == mine else { return }
+        Task { [weak self, timeout] in
+            try? await Task.sleep(for: .seconds(timeout))
+            await self?.endWait(mine)
+        }
+    }
+
+    /// For tests.
+    var isWaitingNow: Bool { isWaiting }
+
+    private func endWait(_ number: Int) {
+        if wait == number { transport.close() }
     }
 
     // MARK: Commands

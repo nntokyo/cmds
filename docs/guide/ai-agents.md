@@ -950,7 +950,9 @@ Then, if you have accounts set up:
   session is not reachable from it (**Settings…** to share sessions), or that Claude Code would ask its question; then you
   can choose the account in the pane's account menu and answer it, or continue at the reset (#1385). If the offered account hits its limit too before you click, the bar offers another one
   instead. A click continues only with the account that the bar or the notification named: when an older notification
-  names another one, the bar shows the offer of now.
+  names another one, the bar shows the offer of now. The bar goes by itself a minute after the limit has reset,
+  unless the reset time is only a guess or the bar is the way back to a session whose Claude Code was quit for a switch. After that, the button of an older
+  notification does nothing.
 - **Automatic** (Settings › Claude Accounts › Switch automatically, `cmds accounts auto on`): cmds moves the
   session to the next free account without asking. It never passes an account over by itself: when the session cannot go
   on under that one, you get the offer or the reason, as with **Ask**.
@@ -998,8 +1000,9 @@ that question (#1044). The bar's **Continue** and the notification name only an 
 except when the bar offers to resume again after you left that question (#1385). A switch nobody watches — `cmds
 accounts switch` from an agent or a script, **Switch automatically**, a pane moved with another — is not started when
 the transcript's owner is not the target account's login: Claude Code would stop there with nobody to answer. The bar
-and a notification say so; choose the account in the pane's account menu and answer Claude Code in the pane, or start
-a new session under that account. The check is made again just before Claude Code is quit, as the session may have
+and a notification say so; choose the account in the pane's account menu and answer Claude Code in the pane, or
+while the pane's own account is at its limit,
+[carry on in a new session](#carry-on-in-a-new-session) under the other account. The check is made again just before Claude Code is quit, as the session may have
 been given its first prompt meanwhile.
 
 When every other account is limited too, or would stop at the account question, the bar offers **Continue at 15:01**
@@ -1011,6 +1014,29 @@ account that would be offered; refused when Claude Code would ask the account qu
 `cmds accounts switch --cancel [--pane P | --all]` drops a switch that waits or is offered, as the bar's **Cancel** does (`--all`: in every pane, leaving those already quitting Claude Code or
 resuming). Accounts are for local
 panes; SSH panes are never switched.
+
+#### Carry on in a new session
+
+When a pane's account is at its limit and the next account cannot take the conversation (Claude Code would ask its account question, or the session is not reachable
+from it), the bar offers **Carry On Anew…**. It shows a text made from the session, which you can change:
+
+- your last three requests and the last answer, shortened;
+- what is left of the agent's to-do list;
+- the folder, the branch and the names of changed files.
+
+The output of commands, the contents of files, pictures and the rest of the conversation are not in it. What looks like a key, a
+password or an e-mail address, and the values in `NAME=value`, are masked; the sheet says how many places. Read it yourself too. The
+text is made on your Mac, without a model.
+
+**Start** opens a new pane beside this one, in the same folder, and starts Claude Code there under that account with the text as its first
+prompt. It starts with that account's own settings: options the earlier session was started with, such as `--model`, are not repeated. The earlier pane stays as it is, with its conversation, its queue and its schedules:
+when its limit resets, it can go on too, so close it or turn its schedules off if it should not. Until you press Start, nothing is started. cmds
+never does this by itself.
+
+If that account has not worked in the folder before, Claude Code asks first whether you trust it; after Yes it goes on with the text. If
+Claude Code is not found, the new pane shows the text. When Claude Code ends, a shell stays there; while the earlier
+account is still at its limit, press the button in the earlier pane to start once more. A shell start-up file that starts another program in its place, such as tmux, keeps Claude Code from starting.
+The button is there only when zsh, the standard shell of macOS, is your login shell.
 
 ### Sharing sessions between accounts
 

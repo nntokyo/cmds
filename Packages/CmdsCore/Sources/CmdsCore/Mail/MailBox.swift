@@ -4,7 +4,8 @@ import Foundation
 /// kept on the Mac. It never sends mail.
 ///
 /// Repeats: after a lost connection it tries again after 5 s, then twice as long each time, 15 minutes at most; back at 5 s after a
-/// connection that held for a minute. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
+/// connection that held for a minute. Opening a mail, a search and a mark end a pause only when they lose
+/// the connection under way; `refresh`, another folder and `showOlder` always do. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
 public actor MailBox {
     public enum State: Equatable, Sendable {
         case stopped
@@ -31,7 +32,10 @@ public actor MailBox {
         public var entries: [MailEntry] = []
         /// Older mails are at the server.
         public var hasOlder = false
+        /// Of this folder only while `state` is `.ready`: before, it is what the last one was.
         public var isReadOnly = false
+        /// Counts how often `state` became `.ready`: a list of states may pass over the time between two.
+        public internal(set) var round = 0
         /// Mails that came since the folder was first read, not read yet.
         public var arrived: [MailEntry] = []
 
@@ -243,7 +247,11 @@ public actor MailBox {
             let began = Date()
             try await read(folder, client)
             guard now.folder?.raw == folder.raw, let open else { continue }
-            now.state = .ready
+            if now.state != .ready {
+                var next = now
+                (next.state, next.round) = (.ready, now.round + 1)
+                now = next
+            }
             guard !isWoken else { continue }
             if await client.canWait {
                 do {
@@ -324,6 +332,14 @@ public actor MailBox {
         return try await Task { try await work() }.value
     }
 
+    /// The worker may be in a pause of minutes, where a server has no IDLE: it would not know that the connection is gone.
+    private func noticing<Value: Sendable>(_ work: () async throws -> Value) async throws -> Value {
+        do { return try await work() } catch {
+            if MailProblem.endedTheConnection(error) { await wake() }
+            throw error
+        }
+    }
+
     /// The whole mail, kept or from the server; nil: it is gone.
     public func mail(_ uid: UInt32, in place: Place) async throws -> Data? {
         if place.uidValidity != nil, cache.list(of: place.folder)?.uidValidity == place.uidValidity, let kept = cache.mail(uid, of: place.folder) { return kept }
@@ -336,14 +352,16 @@ public actor MailBox {
         let task = Task { try await client.mail(uid, in: open) }
         fetching = task
         defer { fetching = nil }
-        guard let data = try await task.value else { return nil }
+        guard let data = try await noticing({ try await task.value }) else { return nil }
         if place.uidValidity != nil, cache.list(of: place.folder)?.uidValidity == place.uidValidity { try? cache.keep(data, uid, of: place.folder) }
         return data
     }
 
-    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place) async throws {
+    /// `round`: of the snapshot it was decided by. Without numbers for good it holds for that connection alone, and the one who asks may be behind.
+    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place, round: Int) async throws {
+        if place.uidValidity == nil, now.state != .ready || round != now.round { throw MailProblem.folderNotOpen }
         let (client, open) = try connected(place)
-        try await whole { try await client.setFlag(flag, on, of: uids, in: open) }
+        try await noticing { try await whole { try await client.setFlag(flag, on, of: uids, in: open) } }
         // A read on its way still has the flags from before.
         isWoken = true
         guard now.place == place else { return }
@@ -363,11 +381,11 @@ public actor MailBox {
     /// At the server; newest first, `page` of them at most.
     public func search(_ query: MailSearch, in place: Place) async throws -> (entries: [MailEntry], isCut: Bool) {
         let (client, open) = try connected(place)
-        let all = try await whole { try await client.search(query, in: open) }, uids = all.suffix(Self.page)
+        let all = try await noticing({ try await whole { try await client.search(query, in: open) } }), uids = all.suffix(Self.page)
         guard now.place == place else { throw MailProblem.folderNotOpen }
         let kept = Dictionary(now.entries.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
         let unknown = uids.filter { kept[$0] == nil }
-        let missing = try await whole { try await client.overview(unknown, in: open) }.compactMap(MailEntry.init)
+        let missing = try await noticing({ try await whole { try await client.overview(unknown, in: open) } }).compactMap(MailEntry.init)
         let found = Dictionary(missing.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
         return (uids.reversed().compactMap { kept[$0] ?? found[$0] }, all.count > uids.count)
     }

@@ -40,6 +40,10 @@ final class SessionCookies {
     /// cmds is ending and waits for the copy.
     private(set) var isSaving = false
     private var quitFinished: (() -> Void)?
+    /// cmds waits for the copy now. False again before AppKit is told: after a quit by Apple event (the Dock, a logout) AppKit calls `terminate` only then.
+    var isAwaitingCopy: Bool { quitFinished != nil }
+    /// The copy is made, or its time is over: nothing holds the quit any more.
+    var isCopyOver: Bool { isSaving && quitFinished == nil }
     /// WebKit has answered; the copy is being written.
     private var isWriting = false
     /// Keeps WebKit awake while cmds waits for its answer (`wakeWebKit`).
@@ -155,13 +159,24 @@ final class SessionCookies {
 
     // MARK: - Quit
 
+    /// Whether `saveBeforeQuit` is going to make a copy, as far as can be told before; it decides for itself.
+    var copiesAtQuit: Bool {
+        guard isAvailable, isHolder, isReady else { return false }
+        switch choice {
+        case .always: return true
+        case .afterUpdates: return Updater.shared.installsAtQuit
+        case .never, nil: return false
+        }
+    }
+
     /// Writes the copy when this quit is one to carry sign-ins over. True: `finished` runs once it is written, at most
     /// `SessionCookieCopy.longestWait` later, and cmds must not end before.
     ///
     /// Nothing here goes through the main queue or a main-actor task: AppKit waits for the answer in a run loop of its own,
     /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
-    func saveBeforeQuit(atLogout: Bool, _ finished: @escaping () -> Void) -> Bool {
-        if isSaving { return true }
+    func saveBeforeQuit(atLogout: Bool, afterDialog: Bool = false, _ finished: @escaping () -> Void) -> Bool {
+        // Once it is over nobody would answer AppKit a second time.
+        if isSaving { return isAwaitingCopy }
         if isAvailable, !isHolder, vault.lock() != nil {
             // The other cmds has ended: its copy is older than what the person did in this one.
             vault.discardFile()
@@ -193,7 +208,8 @@ final class SessionCookies {
         steps?.mark(.asked)
         isSaving = true
         quitFinished = finished
-        let seconds = SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit, atLogout: atLogout)
+        let pause = afterDialog ? SessionCookieCopy.pauseAfterDialog : 0
+        let seconds = pause + SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit, atLogout: atLogout)
         let limit = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.quitFinished != nil else { return }
@@ -203,7 +219,13 @@ final class SessionCookies {
             }
         }
         RunLoop.main.add(limit, forMode: .common)
-        collect(stores[...], found: [], reason: reason)
+        if pause > 0 {
+            RunLoop.main.add(Timer(timeInterval: pause, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.collect(stores[...], found: [], reason: reason) }
+            }, forMode: .common)
+        } else {
+            collect(stores[...], found: [], reason: reason)
+        }
         wakeWebKit(for: seconds)
         return true
     }
@@ -211,7 +233,8 @@ final class SessionCookies {
     /// Two seconds after the pages last did something macOS gives WebKit's network process the lowest priority (seen on macOS
     /// 27.4); on a busy Mac its answer then took up to a minute (#1392). A page with a script at work gives it back its usual
     /// one, for all stores, as they share the process: any page there is, apart from its own scripts. Without one an
-    /// empty page is made, with a store of its own in memory; that can hold the main thread, so WebKit has been asked before.
+    /// empty page is made, with a store of its own in memory; that can hold the main thread, so WebKit has been asked before, but for the
+    /// pause after the dialog (#1463).
     private func wakeWebKit(for seconds: TimeInterval, withOpenPage: Bool = true) {
         let page: WKWebView
         let open = withOpenPage ? pages.allObjects.first(where: { $0.url != nil && !$0.isLoading }) ?? pages.anyObject : nil

@@ -1,6 +1,216 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Carry On Anew…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しく続ける…"
+          }
+        }
+      }
+    },
+    "Carry on in a new session with “%@”": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”の新しいセッションで続ける"
+          }
+        }
+      }
+    },
+    "Changed files": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更したファイル"
+          }
+        }
+      }
+    },
+    "Claude Code could not be started here. This is the text for it:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここでは Claude Code を始められませんでした。渡すはずだった文は次のとおりです："
+          }
+        }
+      }
+    },
+    "Claude Code starts in a new pane under “%@”. This text is its first prompt: read it, and change what should not go there. This pane keeps its conversation, its queue and its schedules.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”の Claude Code を、新しいペインで始めます。下の文が最初の指示になります。読んで、渡したくない所は直してください。このペインの会話・送信待ち・スケジュールはそのまま残ります。"
+          }
+        }
+      }
+    },
+    "Folder and branch": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダーとブランチ"
+          }
+        }
+      }
+    },
+    "Last answer": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の返事"
+          }
+        }
+      }
+    },
+    "Last requests": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の依頼"
+          }
+        }
+      }
+    },
+    "Nothing that looks like a key, a password or an e-mail address was found. Check it yourself too.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鍵・パスワード・メールアドレスのように見える所は、見つかりませんでした。ご自分でも確かめてください。"
+          }
+        }
+      }
+    },
+    "Places masked because they look like a key, a password or an e-mail address: %lld. Check the rest yourself.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鍵・パスワード・メールアドレスのように見える所を %lld か所隠しました。残りはご自分で確かめてください。"
+          }
+        }
+      }
+    },
+    "Start a new session under that account in a new pane, with a summary of this one that you see first": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセッションの要点を先に確かめてから、そのアカウントの新しいセッションを、新しいペインで始めます"
+          }
+        }
+      }
+    },
+    "Still to do": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残っている作業"
+          }
+        }
+      }
+    },
+    "Text for the new session": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいセッションに渡す文"
+          }
+        }
+      }
+    },
+    "The account “%@” is not set up in cmds any more.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント“%@”は、cmdsに登録されていません。"
+          }
+        }
+      }
+    },
+    "The folder of this session is not there any more.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセッションのフォルダーが見つかりません。"
+          }
+        }
+      }
+    },
+    "The new session could not be prepared on this Mac.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacで、新しいセッションの用意ができませんでした。"
+          }
+        }
+      }
+    },
+    "The pane was closed meanwhile. Copy the text if you need it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この間にペインが閉じられました。文が必要なら、コピーしてください。"
+          }
+        }
+      }
+    },
+    "The text is empty.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文が空です。"
+          }
+        }
+      }
+    },
+    "The text is too long: shorten it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文が長すぎます。短くしてください。"
+          }
+        }
+      }
+    },
+    "This work goes on from an earlier session. Look at the present state of the files before you go on.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この作業は、前のセッションの続きです。続ける前に、ファイルの今の状態を確かめてください。"
+          }
+        }
+      }
+    },
+    "“%@” has hit its limit too.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”も上限に達しています。"
+          }
+        }
+      }
+    },
     "(cmds does not show this text: it has the password in it.)" : {
       "comment" : "Confirm Password Without Asking (#1342)",
       "localizations" : {
