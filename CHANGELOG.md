@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Write, answer and forward mail in the mail pane, with drafts on the Mac and a few seconds to undo after Send. Only you can send: no
+  command, API method or agent tool can (#1445).
+
 ## [0.184.0] - 2027-01-02
 Codename Tani. Mac only; no iPhone/iPad release.
 
@@ -14,8 +19,6 @@ Codename Tani. Mac only; no iPhone/iPad release.
 
 - A mail pane (File › New Mail Pane, `cmds mail open`): the folders, conversations and mails of an IMAP account beside the agents.
   Pictures from the internet and scripts in mails are not loaded, and agents cannot read what the pane shows (#1444).
-- Write, answer and forward mail in the mail pane, with drafts on the Mac and a few seconds to undo after Send. Only you can send: no
-  command, API method or agent tool can (#1445).
 
 ### Fixed
 

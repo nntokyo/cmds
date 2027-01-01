@@ -10,9 +10,9 @@
    (incoming) and 465 (outgoing). For port 587 turn on **The outgoing server starts with STARTTLS (port 587)**.
 3. Press **Sign In**. cmds signs in at both servers once and saves the account only when both agree.
 
-The password is kept in this Mac's Keychain. cmds signs in with a password only, not through a browser. Some providers, Google among them,
-want an *app password* made on their website instead of your usual one. Microsoft 365 accounts do not work: Microsoft no longer lets
-programs read their mail with a password.
+The password is kept in this Mac's Keychain. cmds signs in with a password only, not through a browser. Some providers want an *app password*
+made on their website instead of your usual one. Google accounts need one. Microsoft accounts (Microsoft 365, Outlook.com and others) do not
+work, also with an app password: Microsoft no longer lets programs read mail with a password.
 
 ## Read
 
