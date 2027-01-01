@@ -436,7 +436,7 @@ final class Pane {
             self.controller?.mailArrived(self, count: count)
         }
         mail.model.agents = { [weak self] in self.flatMap { $0.controller?.mailTargets(for: $0) } ?? [] }
-        mail.model.onHandOver = { [weak self] handed, target in self.flatMap { $0.controller?.handOver(handed, to: target, from: $0) } }
+        mail.model.onHandOver = { [weak self] handed, target in self.flatMap { $0.controller?.handOverMail(handed, to: target, from: $0) } }
         mail.model.onOpenPage = { [weak self] url in
             guard let self else { return }
             _ = try? self.controller?.openBrowser(paneID: self.id, url: url.absoluteString)

@@ -5,17 +5,21 @@ import Foundation
 public struct MailHandover: Equatable, Sendable {
     /// What a question needs. A longer mail is cut, and says so.
     static let maxText = 20_000, maxLine = 500
+    /// As much as the pane shows as a page.
+    static let maxHTML = 1_000_000
 
     public var from: String, subject: String, date: String, text: String
     public var isShortened = false, leftQuotes = false
 
-    public init(_ mail: MailPart) {
+    /// `isIncomplete`: the server gave only its beginning. A large mail takes a while: not on the main thread.
+    public init(_ mail: MailPart, isIncomplete: Bool = false) {
         func line(_ name: String) -> String {
-            String(Self.visible(mail.headers.text(name) ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(Self.maxLine))
+            Self.cut(Self.visible(mail.headers.text(name) ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " "), Self.maxLine)
         }
         (from, subject, date) = (line("From"), line("Subject"), line("Date"))
         let content = mail.content
-        let all = Self.visible(content.text ?? content.html.map(MailText.plain(html:)) ?? "")
+        // The page when there is one, as the pane shows it: the text beside it could say something else, unseen.
+        let all = Self.visible(content.html.map { MailText.plain(html: String($0.prefix(Self.maxHTML))) } ?? content.text ?? "")
         // What was quoted from older mails was not asked about, and can be long. Answers between the quotes stay.
         var lines: [Substring] = []
         for line in all.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -24,9 +28,12 @@ public struct MailHandover: Equatable, Sendable {
             lines.append(line)
         }
         let kept = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        isShortened = kept.count > Self.maxText || content.isIncomplete
-        text = String(kept.prefix(Self.maxText))
+        text = Self.cut(kept, Self.maxText)
+        isShortened = text != kept || isIncomplete || content.isIncomplete || (content.html?.unicodeScalars.count ?? 0) > Self.maxHTML
     }
+
+    /// By scalars: one character can be made of any number of them.
+    private static func cut(_ text: String, _ length: Int) -> String { String(String.UnicodeScalarView(text.unicodeScalars.prefix(length))) }
 
     private static func startsOriginal(_ line: Substring) -> Bool {
         let words = line.trimmingCharacters(in: CharacterSet(charactersIn: "- \t")).lowercased()
@@ -43,10 +50,22 @@ public struct MailHandover: Equatable, Sendable {
             case .control:
                 if scalar == "\n" || scalar == "\r" { out.append("\n") } else if scalar == "\t" { out.append(" ") }
             case .format, .privateUse, .unassigned, .surrogate: break
-            default: if !scalar.properties.isVariationSelector { out.append(scalar) }
+            default: if !scalar.properties.isVariationSelector, !scalar.properties.isDefaultIgnorableCodePoint { out.append(scalar) }
             }
         }
-        return String(out)
+        return withoutMentions(String(out))
+    }
+
+    /// `@~/file` and `$skill` are the person's words to an agent's input: a file could go along before the agent has read anything. A space takes
+    /// the meaning away. An address, `a@b.example`, stays as it is.
+    private static func withoutMentions(_ text: String) -> String {
+        var out = "", before: Character = " "
+        for character in text {
+            out.append(character)
+            if character == "@" || character == "$", !before.isLetter, !before.isNumber, !"._-+".contains(before) { out.append(" ") }
+            before = character
+        }
+        return out
     }
 
     /// What the person sees before, and what stands in the frame.
@@ -64,25 +83,26 @@ public struct MailHandover: Equatable, Sendable {
         \(begin)
         \(shown)
         \(end)
-        My question about this mail: 
+        My question about this mail:
         """
     }
 
-    /// Whose service gets what is typed into the agent. nil: cmds does not know it, and then nothing is handed over.
-    public static func service(of agent: AgentKind?, localModel: String? = nil) -> Service? {
-        if let localModel { return .thisMac(localModel) }
+    /// Who gets what is typed into the agent in front. nil: none is there, or cmds cannot name its service, and then nothing is handed over.
+    /// `isLocalModel`: the pane was opened for a model of this Mac or of another server. The note stays when that agent is stopped and another
+    /// one started, so cmds cannot say where the text would go.
+    public static func service(of agent: AgentKind?, isLocalModel: Bool = false) -> Service? {
+        guard !isLocalModel else { return nil }
         switch agent {
-        case .claude: return .company(agent: "Claude Code", name: "Anthropic")
-        case .codex: return .company(agent: "Codex", name: "OpenAI")
-        case .antigravity: return .company(agent: "Antigravity", name: "Google")
+        case .claude: return Service(agent: "Claude Code", company: "Anthropic")
+        case .codex: return Service(agent: "Codex", company: "OpenAI")
+        case .antigravity: return Service(agent: "Antigravity", company: "Google")
         case .other, nil: return nil
         }
     }
 
-    public enum Service: Equatable, Sendable {
+    public struct Service: Equatable, Sendable {
+        public var agent: String
         /// Or another one the person set up in that agent.
-        case company(agent: String, name: String)
-        /// A model on this Mac: nothing leaves it.
-        case thisMac(String)
+        public var company: String
     }
 }

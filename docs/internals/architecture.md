@@ -890,9 +890,11 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | **Put into the Input** | one paste into the agent's empty input, without Return. Sender, subject, date and text stand in a frame with a mark that is new each time |
   | The input is not empty, a question or a dialog is there, or somebody types there | nothing is handed over, and the sheet says so |
   | Another program or another agent is in that terminal since the sheet came up | the same: its service was not named |
-  | The program does not take a paste as one piece | the same: each line would be sent off |
-  | An agent on a server, or one whose service cmds cannot name | not offered |
+  | The program does not take a paste as one piece | the same where the engine tells (cmds' own, in debug builds). libghostty does not: there the agent in front with its empty box, which takes pastes, is what counts |
+  | A shell in front, an agent on a server or a local model, or one whose service cmds cannot name | not offered |
   | Characters nobody sees (the end of a paste, tags, zero width) | taken out |
+  | `@` or `$` before a word | a space after it: an agent's input would take it for a file or a skill |
+  | The account is removed while the sheet is up | the sheet goes |
 - **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
 
   | Action | What it is given | When the pane shows another place by then |

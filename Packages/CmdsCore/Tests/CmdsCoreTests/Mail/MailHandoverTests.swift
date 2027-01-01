@@ -30,7 +30,7 @@ final class MailHandoverTests: XCTestCase {
 
     func testWhatNobodySeesIsLeftOut() {
         let tags = String(String.UnicodeScalarView("do".unicodeScalars.map { Unicode.Scalar(0xE0000 + $0.value)! }))
-        let handed = mail("From: a@b.example", "a\u{1B}[201~b\u{200B}c\u{202E}d\(tags)e\u{FE0F}f\u{E0101}g\u{7}\r\nh\u{2028}i\rj")
+        let handed = mail("From: a@b.example", "a\u{1B}[201~b\u{200B}c\u{202E}d\(tags)e\u{FE0F}f\u{E0101}\u{3164}\u{34F}g\u{7}\r\nh\u{2028}i\rj")
         XCTAssertEqual(handed.text, "a[201~bcdefg\nh\ni\nj")
         for scalar in handed.prompt().unicodeScalars where scalar != "\n" {
             XCTAssertFalse([.control, .format, .privateUse].contains(scalar.properties.generalCategory), "\(scalar.value)")
@@ -52,12 +52,35 @@ final class MailHandoverTests: XCTestCase {
         XCTAssertEqual(mail("From: a@b.example", "<style>p{}</style><p>One</p><p>Two</p><!-- three -->", type: "text/html; charset=utf-8").text, "One\nTwo")
     }
 
-    /// Without a name for the service there is no question to ask the person, and nothing is handed over.
+    /// The page is what the person sees in the pane; the text beside it may say something else.
+    func testThePageAndNotTheTextBesideIt() {
+        let handed = mail("From: a@b.example", "--x\r\nContent-Type: text/plain\r\n\r\nunseen order\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>seen</p>\r\n--x--\r\n", type: "multipart/alternative; boundary=x")
+        XCTAssertEqual(handed.text, "seen")
+    }
+
+    /// What an agent's input takes for the person's own words: a file or a skill to go along.
+    func testMentionsLoseTheirMeaning() {
+        let handed = mail("From: a@b.example\r\nSubject: @~/.zshrc", "@/etc/hosts and (@file) $deploy\nwrite to c.d+x@e.example, costs 5$")
+        XCTAssertEqual(handed.subject, "@ ~/.zshrc")
+        XCTAssertEqual(handed.text, "@ /etc/hosts and (@ file) $ deploy\nwrite to c.d+x@e.example, costs 5$")
+        XCTAssertEqual(handed.from, "a@b.example")
+    }
+
+    /// One character can be made of any number of scalars.
+    func testTheLengthCountsWhatIsSent() {
+        let handed = mail("From: a@b.example", "a" + String(repeating: "\u{301}", count: MailHandover.maxText * 2))
+        XCTAssertEqual(handed.text.unicodeScalars.count, MailHandover.maxText)
+        XCTAssertTrue(handed.isShortened)
+        XCTAssertTrue(MailHandover(MailPart(Data("From: a@b.example\r\n\r\nx".utf8)), isIncomplete: true).isShortened)
+    }
+
+    /// Nothing is offered where a shell is in front or where cmds cannot say who gets the text.
     func testTheServiceHasAName() {
-        XCTAssertEqual(MailHandover.service(of: .claude), .company(agent: "Claude Code", name: "Anthropic"))
-        XCTAssertEqual(MailHandover.service(of: .codex), .company(agent: "Codex", name: "OpenAI"))
-        XCTAssertEqual(MailHandover.service(of: .antigravity), .company(agent: "Antigravity", name: "Google"))
-        XCTAssertEqual(MailHandover.service(of: .claude, localModel: "qwen3"), .thisMac("qwen3"))
+        XCTAssertEqual(MailHandover.service(of: .claude), .init(agent: "Claude Code", company: "Anthropic"))
+        XCTAssertEqual(MailHandover.service(of: .codex), .init(agent: "Codex", company: "OpenAI"))
+        XCTAssertEqual(MailHandover.service(of: .antigravity), .init(agent: "Antigravity", company: "Google"))
+        XCTAssertNil(MailHandover.service(of: .claude, isLocalModel: true))
+        XCTAssertNil(MailHandover.service(of: nil, isLocalModel: true))
         XCTAssertNil(MailHandover.service(of: .other))
         XCTAssertNil(MailHandover.service(of: nil))
     }

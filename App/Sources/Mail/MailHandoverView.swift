@@ -8,6 +8,8 @@ struct MailHandoverSheet: Identifiable {
     struct Target: Identifiable, Equatable {
         var id: String
         var name: String
+        var folder: String
+        var label: String { ([name] + [service.agent, folder].filter { !$0.isEmpty && $0 != name }).joined(separator: " – ") }
         var service: MailHandover.Service
     }
 
@@ -17,21 +19,9 @@ struct MailHandoverSheet: Identifiable {
 }
 
 extension MailHandover.Service {
-    var agent: String {
-        switch self {
-        case .company(let agent, _): agent
-        case .thisMac(let model): model
-        }
-    }
-
     /// Said before anything is handed over.
     var note: String {
-        switch self {
-        case .company(let agent, let name):
-            String(localized: "When you send it, \(agent) passes this text on to \(name), or to the service you set up in it.", comment: "a mail for an agent (#1446): Claude Code, Anthropic")
-        case .thisMac(let model):
-            String(localized: "\(model) runs on this Mac: the text does not leave it.", comment: "a mail for an agent (#1446): the name of a local model")
-        }
+        String(localized: "When you send it, \(agent) passes this text on to \(company), or to the service you set up in it.", comment: "a mail for an agent (#1446): Claude Code, Anthropic")
     }
 }
 
@@ -47,7 +37,7 @@ struct MailHandoverView: View {
             Text(String(localized: "Ask an Agent About This Mail", comment: "a mail for an agent (#1446)")).font(.headline)
             if let target {
                 Picker(String(localized: "Agent", comment: "a mail for an agent (#1446): which one"), selection: .init(get: { target.id }, set: { chosen = $0 })) {
-                    ForEach(sheet.targets) { Text(verbatim: $0.name == $0.service.agent ? $0.name : "\($0.name) (\($0.service.agent))").tag($0.id) }
+                    ForEach(sheet.targets) { Text(verbatim: $0.label).tag($0.id) }
                 }
                 Text(target.service.note).fixedSize(horizontal: false, vertical: true)
                 Text(String(localized: "The agent gets this, marked as somebody else's words, and no attachments:", comment: "a mail for an agent (#1446)")).foregroundStyle(.secondary)
@@ -55,9 +45,11 @@ struct MailHandoverView: View {
                     Text(verbatim: sheet.mail.shown).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 }
                 .frame(minHeight: 120, maxHeight: 260).background(.quaternary.opacity(0.5)).clipShape(RoundedRectangle(cornerRadius: 6))
+                if sheet.mail.leftQuotes { Text(String(localized: "Quotes of older mails are left out.", comment: "a mail for an agent (#1446)")) }
+                if sheet.mail.isShortened { Text(String(localized: "The mail is longer: only this part is handed over.", comment: "a mail for an agent (#1446)")) }
                 Text(String(localized: "It is put into the agent's input. Write your question after it, then press Return there.", comment: "a mail for an agent (#1446)")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(String(localized: "No agent is open in a terminal of this workspace. Start Claude Code, Codex or Antigravity here first. Agents on servers are not offered.", comment: "a mail for an agent (#1446)"))
+                Text(String(localized: "No agent is open in a terminal of this workspace. Start Claude Code, Codex or Antigravity here first. Agents on servers and agents on local models are not offered.", comment: "a mail for an agent (#1446)"))
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let problem = model.handoverProblem {
@@ -67,7 +59,7 @@ struct MailHandoverView: View {
                 Spacer()
                 Button(String(localized: "Cancel"), role: .cancel) { model.handover = nil }.keyboardShortcut(.cancelAction)
                 // Not the default button: Return must not hand a mail over.
-                if let target { Button(String(localized: "Put into the Input", comment: "a mail for an agent (#1446)")) { model.handOver(to: target) } }
+                if let target { Button(String(localized: "Put into the Input", comment: "a mail for an agent (#1446)")) { model.handOverMail(to: target) } }
             }
         }
         .padding(20).frame(width: 480)
@@ -75,7 +67,7 @@ struct MailHandoverView: View {
 }
 
 extension AppController {
-    /// The agents a mail of `pane` can be handed to: in a terminal of its workspace on this Mac, by a service cmds can name.
+    /// The agents a mail of `pane` can be handed to: in front in a terminal of its workspace on this Mac, by a service cmds can name.
     func mailTargets(for pane: Pane) -> [MailHandoverSheet.Target] {
         guard let workspace = workspace(id: pane.workspaceID) else { return [] }
         return workspace.orderedPanes.sorted { $0.focusedAt > $1.focusedAt }.compactMap(mailTarget)
@@ -83,12 +75,12 @@ extension AppController {
 
     private func mailTarget(_ pane: Pane) -> MailHandoverSheet.Target? {
         guard pane.kind == .terminal, pane.ssh == nil, let terminal = pane.terminal,
-              let service = MailHandover.service(of: pane.agentInFront(terminal, now: Date()), localModel: pane.localModel?.launch.model) else { return nil }
-        return .init(id: pane.id, name: pointTargetName(pane), service: service)
+              let service = MailHandover.service(of: pane.agentInFront(terminal, now: Date()), isLocalModel: pane.localModel != nil) else { return nil }
+        return .init(id: pane.id, name: pointTargetName(pane), folder: pane.workingDirectory.map { ($0 as NSString).lastPathComponent } ?? "", service: service)
     }
 
     /// Nil: it is in the input. Else why not, and nothing of it is there.
-    func handOver(_ mail: MailHandover, to target: MailHandoverSheet.Target, from pane: Pane) -> String? {
+    func handOverMail(_ mail: MailHandover, to target: MailHandoverSheet.Target, from pane: Pane) -> String? {
         let now = Date()
         // Another agent, or none, since the question was shown: that one's service was not named.
         guard let there = self.pane(id: target.id), there.workspaceID == pane.workspaceID, let terminal = there.terminal, mailTarget(there)?.service == target.service else {

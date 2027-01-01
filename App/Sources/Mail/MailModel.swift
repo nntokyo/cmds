@@ -74,11 +74,15 @@ final class MailModel: ObservableObject {
     var onHandOver: ((MailHandover, MailHandoverSheet.Target) -> String?)?
 
     func askAgent(about opened: Opened) {
-        guard let part = opened.part else { return }
-        handover = MailHandoverSheet(mail: MailHandover(part), targets: agents?() ?? [])
+        guard let part = opened.part, let account else { return }
+        Task {
+            let mail = await Task.detached { MailHandover(part, isIncomplete: opened.isIncomplete) }.value
+            guard self.opened?.entry.uid == opened.entry.uid, self.opened?.conversation.id == opened.conversation.id, self.account?.id == account.id else { return }
+            handover = MailHandoverSheet(mail: mail, targets: agents?() ?? [])
+        }
     }
 
-    func handOver(to target: MailHandoverSheet.Target) {
+    func handOverMail(to target: MailHandoverSheet.Target) {
         guard let mail = handover?.mail, let onHandOver else { return }
         if let problem = onHandOver(mail, target) { handoverProblem = problem } else { handover = nil }
     }
@@ -302,6 +306,8 @@ final class MailModel: ObservableObject {
         updates?.cancel()
         let old = box
         box = nil
+        // Its account may be gone with it.
+        handover = nil
         (opened, selection, found, search, isSearching) = (nil, nil, nil, "", false)
         (snapshot, conversations, told) = (.init(), [], [])
         if waits { await old?.stop() } else { Task { await old?.stop() } }

@@ -15353,12 +15353,22 @@
         }
       }
     },
-    "%@ runs on this Mac: the text does not leave it.": {
+    "Quotes of older mails are left out.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ はこの Mac で動いています。この文が外に出ることはありません。"
+            "value": "以前のメールからの引用は省いています。"
+          }
+        }
+      }
+    },
+    "The mail is longer: only this part is handed over.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長いメールのため、渡すのはこの部分だけです。"
           }
         }
       }
@@ -15383,12 +15393,12 @@
         }
       }
     },
-    "No agent is open in a terminal of this workspace. Start Claude Code, Codex or Antigravity here first. Agents on servers are not offered.": {
+    "No agent is open in a terminal of this workspace. Start Claude Code, Codex or Antigravity here first. Agents on servers and agents on local models are not offered.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このワークスペースのターミナルで動いているエージェントがありません。先に Claude Code、Codex、Antigravity のどれかを起動してください。サーバー上のエージェントは選べません。"
+            "value": "このワークスペースのターミナルで動いているエージェントがありません。先に Claude Code、Codex、Antigravity のどれかを起動してください。サーバー上のエージェントと、ローカルモデルのエージェントは選べません。"
           }
         }
       }

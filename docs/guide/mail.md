@@ -74,8 +74,11 @@ write your question after the text, and press Return there. Nothing is sent befo
 
 - The agent gets the sender, subject, date and text of this one mail, marked as somebody else's words so that it does not take them for yours. That lowers the risk of a mail that
   tries to give the agent orders, but does not remove it: look at what the agent wants to do before you allow it.
-- No attachments, no other mails, no quotes of older mails, and no characters you could not see. A long mail is cut and says so. Text that a mail hides by its colors or sizes is part of what you are shown: read it.
-- You can choose Claude Code, Codex or Antigravity in a terminal of the same workspace on this Mac, with an empty input.
+- No attachments, no other mails, and no characters you could not see. Quotes that cmds recognizes are left out, and a long mail is cut; the sheet says so. Other quotes, and text that a mail
+  hides by its colors or sizes, are part of what you are shown: read it.
+- A space is put after the `@` or `$` of a word, so that the agent does not take it for a file or a skill you name.
+- You can choose Claude Code, Codex or Antigravity in a terminal of the same workspace on this Mac, with an empty input. Agents that cmds started on a [local model](local-models.md) are not offered.
+- What is in the input is on that terminal's screen, also when you open the pane on your phone.
 
 ## What is kept, and who can read it
 

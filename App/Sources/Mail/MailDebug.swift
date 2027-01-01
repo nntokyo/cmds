@@ -109,7 +109,7 @@ extension MailDebug {
         if actions["close"] != nil { model.composer?.close() }
         if actions["resume"] != nil, let draft = model.drafts.first { model.resume(draft) }
         if actions["ask"] != nil, let opened = model.opened { model.askAgent(about: opened) }
-        if let target = actions["hand"].flatMap(Int.init).flatMap({ model.handover?.targets[safe: $0] }) { model.handOver(to: target) }
+        if let target = actions["hand"].flatMap(Int.init).flatMap({ model.handover?.targets[safe: $0] }) { model.handOverMail(to: target) }
         if actions["noask"] != nil { model.handover = nil }
         if actions["older"] != nil { model.showOlder() }
         if actions["refresh"] != nil { model.refresh() }
