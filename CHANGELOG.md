@@ -13,6 +13,11 @@ Codename Tani. Mac only; no iPhone/iPad release.
 
 ### Added
 
+- Ask an agent about an open mail: cmds shows what the agent gets and whose service that is, and puts it into the agent's input, marked as somebody else's words.
+  Only when you press the button, one mail, without attachments; you send it yourself (#1446).
+
+### Added
+
 - Move a draft to the Drafts folder of your mail account, to finish it on your phone or in another mail program. Only when you press the button (#1445).
 
 ## [0.187.0] - 2027-01-02

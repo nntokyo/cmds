@@ -67,6 +67,16 @@ right). Both say only how many mails came.
 keeps it, says so, and does not send it again by itself. Press **Look in the Sent Folder**: when the mail is there, it was sent. When it is
 not, it may have arrived nevertheless; ask the recipient before you press **Send Again…**.
 
+## Ask an agent about a mail
+
+Press **Ask an Agent About This Mail** (the speech bubbles) beside an open mail. cmds shows who gets it, whose service that is, and the text it gets. Press **Put into the Input**,
+write your question after the text, and press Return there. Nothing is sent before that; **Cancel** hands over nothing.
+
+- The agent gets the sender, subject, date and text of this one mail, marked as somebody else's words so that it does not take them for yours. That lowers the risk of a mail that
+  tries to give the agent orders, but does not remove it: look at what the agent wants to do before you allow it.
+- No attachments, no other mails, no quotes of older mails, and no characters you could not see. A long mail is cut and says so. Text that a mail hides by its colors or sizes is part of what you are shown: read it.
+- You can choose Claude Code, Codex or Antigravity in a terminal of the same workspace on this Mac, with an empty input.
+
 ## What is kept, and who can read it
 
 - On this Mac: the lists of the folders you opened, up to 500 MB per account of the mails you opened, drafts with their attachments,

@@ -47,7 +47,7 @@ struct MailHandoverView: View {
             Text(String(localized: "Ask an Agent About This Mail", comment: "a mail for an agent (#1446)")).font(.headline)
             if let target {
                 Picker(String(localized: "Agent", comment: "a mail for an agent (#1446): which one"), selection: .init(get: { target.id }, set: { chosen = $0 })) {
-                    ForEach(sheet.targets) { Text($0.name == $0.service.agent ? $0.name : "\($0.name) (\($0.service.agent))").tag($0.id) }
+                    ForEach(sheet.targets) { Text(verbatim: $0.name == $0.service.agent ? $0.name : "\($0.name) (\($0.service.agent))").tag($0.id) }
                 }
                 Text(target.service.note).fixedSize(horizontal: false, vertical: true)
                 Text(String(localized: "The agent gets this, marked as somebody else's words, and no attachments:", comment: "a mail for an agent (#1446)")).foregroundStyle(.secondary)

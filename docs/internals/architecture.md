@@ -841,7 +841,7 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
 The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#1443), the pane is in `App/Sources/Mail` (#1444).
 
 - **What leaves the pane:** nothing by itself. The pane's title names the folder alone; the notification says how many mails came. No
-  method of the socket gives a mail, a sender or a subject, so an agent cannot read them. Phones get the pane as an empty browser pane.
+  method of the socket gives a mail, a sender or a subject, so an agent cannot read them by itself; a person can put one open mail into its input (#1446). Phones get the pane as an empty browser pane.
 - **A mail's page** (`MailPage`, `MailWebView`): a content policy without scripts and network, and in the web view once more: JavaScript
   off, nothing kept, a rule that blocks each request, no navigation. "Load Pictures" lets pictures through for that mail. A link opens in
   a browser pane, after a question that shows its real address.
@@ -881,6 +881,18 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | cmds quits meanwhile | stays. It may be at the server too, and nothing says so |
   | It did not go, and the pane is closed without a word typed (an answer, a mail link) | stays: the press makes it the person's own |
   | The end of a word arrives after the press (Japanese input) | stays, and says that the last words are only here |
+- **An open mail goes to an agent** only from the sheet of **Ask an Agent About This Mail** (`MailHandover`, `MailHandoverView`, #1446). Agents have no tool for it.
+
+  | What happens | The mail |
+  |---|---|
+  | The sheet is shown | it names the agent and its service, and shows all that would go. Nothing is handed over yet |
+  | Cancel | nothing is handed over |
+  | **Put into the Input** | one paste into the agent's empty input, without Return. Sender, subject, date and text stand in a frame with a mark that is new each time |
+  | The input is not empty, a question or a dialog is there, or somebody types there | nothing is handed over, and the sheet says so |
+  | Another program or another agent is in that terminal since the sheet came up | the same: its service was not named |
+  | The program does not take a paste as one piece | the same: each line would be sent off |
+  | An agent on a server, or one whose service cmds cannot name | not offered |
+  | Characters nobody sees (the end of a paste, tags, zero width) | taken out |
 - **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
 
   | Action | What it is given | When the pane shows another place by then |

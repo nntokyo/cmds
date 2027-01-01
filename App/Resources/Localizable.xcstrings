@@ -15323,6 +15323,16 @@
         }
       }
     },
+    "Agent": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェント"
+          }
+        }
+      }
+    },
     "Ask an Agent About This Mail": {
       "localizations": {
         "ja": {
