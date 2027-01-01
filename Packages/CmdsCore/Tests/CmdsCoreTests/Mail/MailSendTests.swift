@@ -424,6 +424,46 @@ final class MailSendTests: XCTestCase {
         XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int ?? 0) & 0o077, 0)
     }
 
+    /// Marks, Archive, Trash and moves (#1472) begin in the pane's view alone: a menu, the Delete key, Undo. No method of the socket, no command
+    /// and no agent tool reaches them, and nothing deletes a mail for good. Another file needs a reason, and a review.
+    func testNothingElseMarksOrMovesMails() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<6 { root.deleteLastPathComponent() }
+        let ways: [String: Set<String>] = [
+            #"\bmodel\??\.(move|mark|undoMove)\("#: ["MailPaneView.swift", "MailDebug.swift"],
+            #"\bbox\??\.(move|setFlag)\("#: ["MailModel.swift"],
+            #"\bclient\??\.(move|setFlag)\("#: ["MailBox.swift"],
+            #"\bMailMoves\b"#: ["MailMoves.swift", "MailModel.swift", "MailPaneView.swift"],
+            // The server is asked for these in one place.
+            #"text\("[^"]*\b(STORE|MOVE|COPY|EXPUNGE)\b"#: ["IMAPClient.swift"],
+            #""mail\.[a-z_]+""#: ["APIServer.swift", "FilesCommands.swift"],
+            #""mail_[a-z_]+""#: [],
+            // What would delete for good more than what was copied just before, or a whole folder.
+            #"text\("(EXPUNGE|CLOSE|DELETE|UNSELECT|RENAME)\b"#: [],
+        ]
+        var found: [String: Set<String>] = [:], count = 0
+        for folder in ["App/Sources", "Packages/CmdsCore/Sources", "Packages/CmdsSSH/Sources", "iOS/Sources", "Widget/Sources", "Shared"] {
+            for case let url as URL in FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil) ?? .init() where url.pathExtension == "swift" {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                count += 1
+                for way in ways.keys where text.range(of: way, options: .regularExpression) != nil { found[way, default: []].insert(url.lastPathComponent) }
+            }
+        }
+        XCTAssertGreaterThan(count, 500, "the sources are where they were")
+        for (way, files) in ways { XCTAssertEqual(found[way] ?? [], files, way) }
+        // The one command that takes mails out of a folder names them, and follows their copy.
+        let client = try String(contentsOf: root.appendingPathComponent("Packages/CmdsCore/Sources/CmdsCore/Mail/IMAPClient.swift"), encoding: .utf8)
+        XCTAssertEqual(client.components(separatedBy: #"text("UID EXPUNGE \(set)")"#).count - 1, 1)
+        let copy = try XCTUnwrap(client.range(of: "UID COPY")), taken = try XCTUnwrap(client.range(of: "UID EXPUNGE"))
+        XCTAssertLessThan(copy.lowerBound, taken.lowerBound)
+        // `debug.mail_pane` is for tests only: not in a release.
+        for file in ["App/Sources/Mail/MailDebug.swift", "App/Sources/API/APIServer+Debug.swift"] {
+            let debug = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertEqual(debug.components(separatedBy: "#if DEBUG\n").count, 2, file)
+            XCTAssertTrue(debug.hasSuffix("#endif\n"), file)
+        }
+    }
+
     /// Only a person's press sends. Every file that can reach the sender is named here: another one needs a reason, and a review.
     func testNothingElseReachesTheSender() throws {
         var root = URL(fileURLWithPath: #filePath)
