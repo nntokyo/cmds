@@ -15168,7 +15168,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このメールの印・移動"
+            "value": "このメールに印を付ける、または移動する"
           }
         }
       }
@@ -15203,12 +15203,12 @@
         }
       }
     },
-    "Perhaps moved to “%@”: the connection ended on the way. Look in both folders.": {
+    "Perhaps moved to “%@”: the server gave no clear answer. Look in both folders.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」へ移ったかもしれません。途中で接続が切れました。両方のフォルダを確かめてください。"
+            "value": "「%@」へ移ったかもしれません。サーバーの返事を最後まで確かめられませんでした。両方のフォルダを確かめてください。"
           }
         }
       }

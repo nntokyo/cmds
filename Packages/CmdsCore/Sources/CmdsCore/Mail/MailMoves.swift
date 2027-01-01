@@ -9,8 +9,6 @@ public struct MailMoves: Sendable {
         /// Where the person saw them. The server is asked there or not at all.
         public let place: MailBox.Place
         public let target: MailFolder
-        /// `MailBox.Snapshot.round` when it was chosen.
-        public let round: Int
     }
 
     /// How long Undo is offered, in seconds.
@@ -19,7 +17,7 @@ public struct MailMoves: Sendable {
     /// The one Undo can still stop.
     public private(set) var waiting: Move?
     private var going: [Move] = []
-    /// Moved: a list read before the move ended still has them. A number is not used twice where numbers are for good.
+    /// Moved: a list read before the move ended still has them. A number is not used twice in a place.
     private var gone: [MailBox.Place: Set<UInt32>] = [:]
     private var last = 0
 
@@ -29,12 +27,12 @@ public struct MailMoves: Sendable {
     public var isGoing: Bool { !going.isEmpty }
 
     /// `goes`: the one that waited until now, to be sent at once. nil: there is nothing to move, or all of it is on its way already.
-    public mutating func choose(_ uids: [UInt32], in place: MailBox.Place, round: Int, to target: MailFolder) -> (goes: Move?, waits: Move)? {
+    public mutating func choose(_ uids: [UInt32], in place: MailBox.Place, to target: MailFolder) -> (goes: Move?, waits: Move)? {
         let hidden = hidden(in: place), uids = uids.filter { !hidden.contains($0) }
         guard !uids.isEmpty, target.isAnother(than: place.folder) else { return nil }
         let goes = leave()
         last += 1
-        let waits = Move(id: last, uids: uids, place: place, target: target, round: round)
+        let waits = Move(id: last, uids: uids, place: place, target: target)
         waiting = waits
         return (goes, waits)
     }
@@ -59,7 +57,7 @@ public struct MailMoves: Sendable {
     /// The server answered, or the connection ended. What did not move is in the list again.
     public mutating func ended(_ move: Move, moved: Bool) {
         going.removeAll { $0.id == move.id }
-        if moved, move.place.uidValidity != nil { gone[move.place, default: []].formUnion(move.uids) }
+        if moved { gone[move.place, default: []].formUnion(move.uids) }
     }
 
     private func hidden(in place: MailBox.Place) -> Set<UInt32> {

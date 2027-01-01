@@ -40,8 +40,8 @@ right). Both say only how many mails came.
 - A moved mail waits 6 seconds: **Undo** at the bottom keeps it where it was. When you choose another folder or account, or move something else, it goes at once. When you close the pane or quit cmds in those 6 seconds, it is not moved.
 - cmds never deletes a mail for good and does not empty the Trash. Your provider may do so after some time.
 - Without a connection nothing is marked or moved by hand, and nothing is kept to be done later. When a move fails, a line says why and the mail is in
-  the list again. When the connection ends on the way, cmds does not know whether the mail was moved; look in both folders.
-- **Archive** and **Move to Trash** are there when the account has such a folder. Some servers cannot move mails, and some folders can only be read: the menu then leaves moving out.
+  the list again. When the server gives no clear answer, for example because the connection ended, cmds says "Perhaps moved"; look in both folders.
+- **Archive** and **Move to Trash** are there when the account has such a folder; without an archive folder, **Archive** moves the mail to the folder of all mails, as Gmail has one. Some servers cannot move mails, and some folders can only be read: the menu then leaves moving out.
 
 ## Write and send
 

@@ -5,7 +5,7 @@ import XCTest
 final class MailMovesTests: XCTestCase {
     private let inbox = MailFolder(raw: "INBOX", delimiter: "/", flags: []), trash = MailFolder(raw: "Trash", delimiter: "/", flags: ["\\Trash"])
     private let account = UUID()
-    private func place(_ folder: MailFolder? = nil, _ validity: UInt32? = 7) -> MailBox.Place { .init(account: account, folder: folder ?? inbox, uidValidity: validity) }
+    private func place(_ folder: MailFolder? = nil, _ validity: UInt32? = 7, round: Int? = nil) -> MailBox.Place { .init(account: account, folder: folder ?? inbox, uidValidity: validity, round: round) }
 
     /// Conversations of these numbers.
     private func list(_ rows: [[UInt32]], in place: MailBox.Place) -> [MailConversation] {
@@ -24,12 +24,12 @@ final class MailMovesTests: XCTestCase {
 
     func testAMoveWaitsAndGoesOnce() throws {
         var moves = MailMoves()
-        let (goes, waits) = try XCTUnwrap(moves.choose([1, 2], in: place(), round: 3, to: trash))
+        let (goes, waits) = try XCTUnwrap(moves.choose([1, 2], in: place(), to: trash))
         XCTAssertNil(goes)
         XCTAssertFalse(moves.isGoing, "the server hears of nothing yet")
         XCTAssertEqual(numbers(moves.rest(of: list([[1, 2], [3]], in: place()))), [[3]])
         XCTAssertEqual(moves.due(waits.id), waits)
-        XCTAssertEqual([waits.round, waits.uids.count], [3, 2])
+        XCTAssertEqual(waits.uids, [1, 2])
         XCTAssertTrue(moves.isGoing)
         XCTAssertNil(moves.due(waits.id), "once")
         XCTAssertNil(moves.waiting, "no Undo for what the server was told")
@@ -37,7 +37,7 @@ final class MailMovesTests: XCTestCase {
 
     func testUndoDropsIt() throws {
         var moves = MailMoves()
-        let waits = try XCTUnwrap(moves.choose([1], in: place(), round: 1, to: trash)).waits
+        let waits = try XCTUnwrap(moves.choose([1], in: place(), to: trash)).waits
         moves.undo(waits.id)
         XCTAssertNil(moves.due(waits.id))
         XCTAssertNil(moves.leave())
@@ -46,8 +46,8 @@ final class MailMovesTests: XCTestCase {
 
     func testAnotherMoveSendsTheFirst() throws {
         var moves = MailMoves()
-        let first = try XCTUnwrap(moves.choose([1], in: place(), round: 1, to: trash)).waits
-        let (goes, second) = try XCTUnwrap(moves.choose([2], in: place(), round: 1, to: trash))
+        let first = try XCTUnwrap(moves.choose([1], in: place(), to: trash)).waits
+        let (goes, second) = try XCTUnwrap(moves.choose([2], in: place(), to: trash))
         XCTAssertEqual(goes, first)
         XCTAssertNil(moves.due(first.id), "its own time changes nothing any more")
         XCTAssertEqual(moves.waiting, second)
@@ -60,27 +60,27 @@ final class MailMovesTests: XCTestCase {
 
     func testWhatIsOnItsWayIsNotMovedTwice() throws {
         var moves = MailMoves()
-        let first = try XCTUnwrap(moves.choose([1, 2], in: place(), round: 1, to: trash)).waits
-        XCTAssertNil(moves.choose([1], in: place(), round: 1, to: trash))
+        let first = try XCTUnwrap(moves.choose([1, 2], in: place(), to: trash)).waits
+        XCTAssertNil(moves.choose([1], in: place(), to: trash))
         XCTAssertEqual(moves.waiting, first)
-        XCTAssertEqual(moves.choose([2, 3], in: place(), round: 1, to: trash)?.waits.uids, [3])
+        XCTAssertEqual(moves.choose([2, 3], in: place(), to: trash)?.waits.uids, [3])
     }
 
     func testNotToTheFolderItIsIn() {
         var moves = MailMoves()
-        XCTAssertNil(moves.choose([1], in: place(), round: 1, to: inbox))
-        XCTAssertNil(moves.choose([], in: place(), round: 1, to: trash))
+        XCTAssertNil(moves.choose([1], in: place(), to: inbox))
+        XCTAssertNil(moves.choose([], in: place(), to: trash))
         XCTAssertNil(moves.waiting)
     }
 
     func testAnotherFolderSendsItAndTheEndOfThePaneDoesNot() throws {
         var moves = MailMoves()
-        let waits = try XCTUnwrap(moves.choose([1], in: place(), round: 1, to: trash)).waits
+        let waits = try XCTUnwrap(moves.choose([1], in: place(), to: trash)).waits
         XCTAssertEqual(moves.leave(), waits)
         XCTAssertNil(moves.due(waits.id))
 
         var closed = MailMoves()
-        let other = try XCTUnwrap(closed.choose([1], in: place(), round: 1, to: trash)).waits
+        let other = try XCTUnwrap(closed.choose([1], in: place(), to: trash)).waits
         closed.drop()
         XCTAssertNil(closed.due(other.id))
         XCTAssertEqual(numbers(closed.rest(of: list([[1]], in: place()))), [[1]])
@@ -88,7 +88,7 @@ final class MailMovesTests: XCTestCase {
 
     func testWhatDidNotMoveIsInTheListAgain() throws {
         var moves = MailMoves()
-        let waits = try XCTUnwrap(moves.choose([1], in: place(), round: 1, to: trash)).waits
+        let waits = try XCTUnwrap(moves.choose([1], in: place(), to: trash)).waits
         XCTAssertNotNil(moves.due(waits.id))
         XCTAssertEqual(numbers(moves.rest(of: list([[1]], in: place()))), [])
         moves.ended(waits, moved: false)
@@ -99,24 +99,40 @@ final class MailMovesTests: XCTestCase {
     /// A list that was read before the move ended comes late.
     func testWhatMovedDoesNotComeBackWithAnOldList() throws {
         var moves = MailMoves()
-        let waits = try XCTUnwrap(moves.choose([1], in: place(), round: 1, to: trash)).waits
+        let waits = try XCTUnwrap(moves.choose([1], in: place(), to: trash)).waits
         _ = moves.due(waits.id)
         moves.ended(waits, moved: true)
         XCTAssertEqual(numbers(moves.rest(of: list([[1], [2]], in: place()))), [[2]])
         // Without numbers for good the next connection may give it to another mail.
         var loose = MailMoves()
-        let other = try XCTUnwrap(loose.choose([1], in: place(nil, nil), round: 1, to: trash)).waits
+        let other = try XCTUnwrap(loose.choose([1], in: place(nil, nil, round: 1), to: trash)).waits
         _ = loose.due(other.id)
         loose.ended(other, moved: true)
-        XCTAssertEqual(numbers(loose.rest(of: list([[1]], in: place(nil, nil)))), [[1]])
+        XCTAssertEqual(numbers(loose.rest(of: list([[1]], in: place(nil, nil, round: 1)))), [])
+        XCTAssertEqual(numbers(loose.rest(of: list([[1]], in: place(nil, nil, round: 2)))), [[1]])
     }
 
     /// The same numbers in another folder, or after the folder was numbered anew, are other mails.
     func testOnlyInItsPlace() throws {
         var moves = MailMoves()
-        _ = try XCTUnwrap(moves.choose([1], in: place(), round: 1, to: trash))
+        _ = try XCTUnwrap(moves.choose([1], in: place(), to: trash))
         XCTAssertEqual(numbers(moves.rest(of: list([[1]], in: place(trash)))), [[1]])
         XCTAssertEqual(numbers(moves.rest(of: list([[1]], in: place(nil, 8)))), [[1]])
         XCTAssertEqual(numbers(moves.rest(of: list([[1, 2]], in: place()))), [[2]], "the other mail of the conversation stays")
+    }
+
+    /// A mail that was drawn before the connection was lost: on the next one its number may be another mail. An action gets what was drawn, and
+    /// is refused by the pane (`isIn`) and by the box.
+    func testWithoutNumbersForGoodAPlaceEndsWithItsConnection() {
+        var then = MailBox.Snapshot()
+        (then.folder, then.round) = (inbox, 1)
+        let drawn = list([[1]], in: then.place!)[0]
+        XCTAssertTrue(drawn.isIn(then.place))
+        var now = then
+        now.round = 2
+        XCTAssertFalse(drawn.isIn(now.place))
+        // With numbers for good the mail is the same one.
+        (then.uidValidity, now.uidValidity) = (7, 7)
+        XCTAssertTrue(list([[1]], in: then.place!)[0].isIn(now.place))
     }
 }

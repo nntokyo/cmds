@@ -262,7 +262,7 @@ final class MailBoxTests: XCTestCase {
         now = try await until(box, "new mail") { $0.entries.count == 4 }
         XCTAssertEqual(now.arrived.map(\.uid), [4])
 
-        try await box.setFlag("\\Seen", true, of: [4], in: try XCTUnwrap(now.place), round: now.round)
+        try await box.setFlag("\\Seen", true, of: [4], in: try XCTUnwrap(now.place))
         now = try await until(box, "read") { $0.entries.map(\.uid) == [1, 2, 3, 4] && $0.arrived.isEmpty && !$0.entries[3].isUnread }
         let mail = try await box.mail(3, in: try XCTUnwrap(now.place))
         XCTAssertEqual(mail, Data("mail".utf8))
@@ -325,9 +325,9 @@ final class MailBoxTests: XCTestCase {
         XCTAssertNil(place.uidValidity)
         store.last?.close()
         let now = try await until(box, "ready again") { $0.state == .ready && $0.round == then.round + 1 }
-        do { try await box.setFlag("\\Seen", true, of: [1], in: place, round: then.round); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
+        do { try await box.setFlag("\\Seen", true, of: [1], in: place); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
         XCTAssertEqual(store.count("UID STORE"), 0)
-        try await box.setFlag("\\Seen", true, of: [1], in: place, round: now.round)
+        try await box.setFlag("\\Seen", true, of: [1], in: try XCTUnwrap(now.place))
         XCTAssertEqual(store.count("UID STORE"), 1)
         await box.stop()
     }
@@ -353,7 +353,7 @@ final class MailBoxTests: XCTestCase {
             store.moves = moves
             let (box, now, trash) = try await opened(store)
             XCTAssertTrue(now.canMove)
-            try await box.move([2], in: try XCTUnwrap(now.place), round: now.round, to: trash)
+            try await box.move([2], in: try XCTUnwrap(now.place), to: trash)
             let after = await box.snapshot
             XCTAssertEqual(after.entries.map(\.uid), [1, 3])
             XCTAssertEqual(uids(store, "INBOX"), [1, 3])
@@ -375,6 +375,15 @@ final class MailBoxTests: XCTestCase {
         XCTAssertTrue(then.isReadOnly)
         XCTAssertFalse(then.canMove)
         await reader.stop()
+
+        // Chosen while the pane did not know yet: a copy must not go out of it either.
+        let copies = SmallServer.Store()
+        (copies.isReadOnly, copies.moves) = (true, "UIDPLUS")
+        let (copier, now2, trash) = try await opened(copies)
+        let refused = await problem { try await copier.move([1], in: now2.place!, to: trash) }
+        XCTAssertEqual(refused, .refused(""))
+        XCTAssertEqual(copies.count("UID COPY"), 0)
+        await copier.stop()
     }
 
     /// The folder was left, or numbered anew, before the move's time came: the same numbers are other mails.
@@ -385,13 +394,13 @@ final class MailBoxTests: XCTestCase {
         store.add(2, to: "Trash")
         await box.show(trash)
         _ = try await until(box, "the other folder") { $0.state == .ready && $0.folder?.raw == "Trash" && $0.entries.count == 1 }
-        let left = await problem { try await box.move([2], in: place, round: now.round, to: trash) }
+        let left = await problem { try await box.move([2], in: place, to: trash) }
         XCTAssertEqual(left, .folderNotOpen)
         await box.show(inbox)
         store.lock.withLock { store.validity = 8 }
         store.last?.close()
         let anew = try await until(box, "numbered anew") { $0.state == .ready && $0.place != place && $0.folder?.raw == "INBOX" && $0.entries.count == 3 }
-        let old = await problem { try await box.move([2], in: place, round: anew.round, to: trash) }
+        let old = await problem { try await box.move([2], in: place, to: trash) }
         XCTAssertEqual(old, .folderNotOpen)
         XCTAssertEqual(store.count("UID MOVE"), 0)
         await box.stop()
@@ -403,10 +412,10 @@ final class MailBoxTests: XCTestCase {
         let (box, then, trash) = try await opened(store)
         store.last?.close()
         let now = try await until(box, "ready again") { $0.state == .ready && $0.round == then.round + 1 }
-        let late = await problem { try await box.move([1], in: then.place!, round: then.round, to: trash) }
+        let late = await problem { try await box.move([1], in: then.place!, to: trash) }
         XCTAssertEqual(late, .folderNotOpen)
         XCTAssertEqual(store.count("UID MOVE"), 0)
-        try await box.move([1], in: try XCTUnwrap(now.place), round: now.round, to: trash)
+        try await box.move([1], in: try XCTUnwrap(now.place), to: trash)
         XCTAssertEqual(uids(store, "INBOX"), [2, 3])
         await box.stop()
     }
@@ -415,23 +424,27 @@ final class MailBoxTests: XCTestCase {
         let store = SmallServer.Store()
         store.refuses = "UID MOVE"
         let (box, now, trash) = try await opened(store)
-        let refused = await problem { try await box.move([1], in: now.place!, round: now.round, to: trash) }
+        _ = try await until(box, "waits") { _ in store.count("IDLE") > 0 }
+        let reads = store.count("UID SEARCH")
+        let refused = await problem { try await box.move([1], in: now.place!, to: trash) }
         XCTAssertEqual(refused, .refused("not now"))
+        _ = try await until(box, "the folder is read again") { _ in store.count("UID SEARCH") > reads }
         let after = await box.snapshot
         XCTAssertEqual(after.entries.map(\.uid), [1, 2, 3])
         await box.stop()
     }
 
     func testALostConnectionLeavesItToTheServer() async throws {
-        for done in [true, false] {
+        for (word, done) in [("UID MOVE", true), ("UID MOVE", false), ("UID EXPUNGE", true)] {
             let store = SmallServer.Store()
-            store.dies = ("UID MOVE", done)
+            if word == "UID EXPUNGE" { store.moves = "UIDPLUS" }
+            store.dies = (word, done)
             let (box, now, trash) = try await opened(store)
-            let lost = await problem { try await box.move([1], in: now.place!, round: now.round, to: trash) }
+            let lost = await problem { try await box.move([1], in: now.place!, to: trash) }
             XCTAssertEqual(lost, .perhapsMoved)
             let after = try await until(box, "read again") { $0.state == .ready && $0.round == now.round + 1 }
             XCTAssertEqual(after.entries.map(\.uid), done ? [2, 3] : [1, 2, 3], "what is true at the server")
-            XCTAssertEqual(store.count("UID MOVE"), 1, "not tried again")
+            XCTAssertEqual(store.count(word), 1, "not tried again")
             await box.stop()
         }
     }
@@ -442,10 +455,11 @@ final class MailBoxTests: XCTestCase {
             store.moves = "UIDPLUS"
             store.refuses = word
             let (box, now, trash) = try await opened(store)
-            let both = await problem { try await box.move([1], in: now.place!, round: now.round, to: trash) }
+            let both = await problem { try await box.move([1], in: now.place!, to: trash) }
             XCTAssertEqual(both, .inBothFolders)
             XCTAssertEqual(uids(store, "INBOX"), [1, 2, 3])
             XCTAssertEqual(uids(store, "Trash"), [101])
+            XCTAssertFalse(store.lock.withLock { store.folders["INBOX"]!.contains { $0.flags.contains("\\Deleted") } }, "another program would delete it later")
             await box.stop()
         }
     }
@@ -456,9 +470,9 @@ final class MailBoxTests: XCTestCase {
         store.lock.withLock { store.isDown = true }
         store.last?.close()
         _ = try await until(box, "offline") { if case .offline = $0.state { true } else { false } }
-        let moved = await problem { try await box.move([1], in: now.place!, round: now.round, to: trash) }
+        let moved = await problem { try await box.move([1], in: now.place!, to: trash) }
         XCTAssertEqual(moved, .lost)
-        let marked = await problem { try await box.setFlag("\\Flagged", true, of: [1], in: now.place!, round: now.round) }
+        let marked = await problem { try await box.setFlag("\\Flagged", true, of: [1], in: now.place!) }
         XCTAssertEqual(marked, .lost)
         await box.stop()
     }
@@ -467,7 +481,7 @@ final class MailBoxTests: XCTestCase {
         let store = SmallServer.Store()
         let (box, now, _) = try await opened(store)
         for (flag, on) in [("\\Seen", true), ("\\Flagged", true), ("\\Seen", false), ("\\Flagged", false)] {
-            try await box.setFlag(flag, on, of: [1, 3], in: now.place!, round: now.round)
+            try await box.setFlag(flag, on, of: [1, 3], in: now.place!)
             XCTAssertEqual(store.lock.withLock { store.folders["INBOX"]!.filter { $0.flags.contains(flag) }.map(\.uid) }, on ? [1, 3] : [])
             let after = await box.snapshot
             XCTAssertEqual(after.entries.filter { flag == "\\Seen" ? !$0.isUnread : $0.isFlagged }.map(\.uid), on ? [1, 3] : [])
@@ -538,7 +552,7 @@ final class MailBoxTests: XCTestCase {
         XCTAssertEqual(cache.list(of: inbox)?.entries.map(\.uid), [1, 2, 3])
 
         // What a person chose in the inbox does not reach the mail of that number here.
-        for act in [{ try await box.setFlag("\\Seen", true, of: [3], in: place, round: 1) },
+        for act in [{ try await box.setFlag("\\Seen", true, of: [3], in: place) },
                     { _ = try await box.mail(3, in: place) }, { _ = try await box.search(.init(), in: place) }] as [() async throws -> Void] {
             do { try await act(); XCTFail("was done") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
         }
@@ -614,7 +628,7 @@ final class MailBoxTests: XCTestCase {
                             password: { "p" }, connect: { _ in SmallServer(store) }, changed: { _ in })
         await other.start()
         _ = try await until(other, "read") { $0.state == .ready }
-        do { try await other.setFlag("\\Seen", true, of: [1], in: try XCTUnwrap(now.place), round: now.round); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
+        do { try await other.setFlag("\\Seen", true, of: [1], in: try XCTUnwrap(now.place)); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
         XCTAssertEqual(store.count("UID STORE"), 0)
         await mine.stop()
         await other.stop()

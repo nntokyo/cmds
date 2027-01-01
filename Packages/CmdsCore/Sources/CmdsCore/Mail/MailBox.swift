@@ -46,7 +46,7 @@ public actor MailBox {
         public init() {}
 
         /// Where the numbers of `entries` hold, for what a person does with them.
-        public var place: Place? { folder.map { Place(account: account, folder: $0, uidValidity: uidValidity) } }
+        public var place: Place? { folder.map { Place(account: account, folder: $0, uidValidity: uidValidity, round: uidValidity == nil ? round : nil) } }
     }
 
     /// A folder as numbered at the time a person saw it. Another one may be open by now, where the same number is another mail.
@@ -54,15 +54,18 @@ public actor MailBox {
         var account: UUID?
         public var folder: MailFolder
         var uidValidity: UInt32?
+        /// Where the server's numbers are not for good: the connection they were seen on (`Snapshot.round`). On the next one they may be other mails.
+        var round: Int?
 
         public static func == (left: Place, right: Place) -> Bool {
-            left.account == right.account && left.folder.raw == right.folder.raw && left.uidValidity == right.uidValidity
+            left.account == right.account && left.folder.raw == right.folder.raw && left.uidValidity == right.uidValidity && left.round == right.round
         }
 
         public func hash(into hasher: inout Hasher) {
             hasher.combine(account)
             hasher.combine(folder.raw)
             hasher.combine(uidValidity)
+            hasher.combine(round)
         }
     }
 
@@ -327,7 +330,8 @@ public actor MailBox {
 
     private func connected(_ place: Place) throws -> (IMAPClient, IMAPClient.Folder) {
         guard let client, let open else { throw MailProblem.lost }
-        guard place.account == account.id, now.folder?.raw == place.folder.raw, open.raw == place.folder.raw, open.uidValidity == place.uidValidity else { throw MailProblem.folderNotOpen }
+        guard place.account == account.id, now.folder?.raw == place.folder.raw, open.raw == place.folder.raw, open.uidValidity == place.uidValidity,
+              place.uidValidity != nil || place.round == now.round else { throw MailProblem.folderNotOpen }
         return (client, open)
     }
 
@@ -362,9 +366,9 @@ public actor MailBox {
         return data
     }
 
-    /// `round`: of the snapshot it was decided by. Without numbers for good it holds for that connection alone, and the one who asks may be behind.
-    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place, round: Int) async throws {
-        if place.uidValidity == nil, now.state != .ready || round != now.round { throw MailProblem.folderNotOpen }
+    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place) async throws {
+        // Before that, without numbers for good, the list may be of this connection and its place of the last one.
+        if place.uidValidity == nil, now.state != .ready { throw MailProblem.folderNotOpen }
         let (client, open) = try connected(place)
         try await noticing { try await whole { try await client.setFlag(flag, on, of: uids, in: open) } }
         // A read on its way still has the flags from before.
@@ -383,16 +387,22 @@ public actor MailBox {
         now = next
     }
 
-    /// `round`: as with `setFlag`. Whatever goes wrong, the folder is read again and shows what is true.
-    public func move(_ uids: [UInt32], in place: Place, round: Int, to target: MailFolder) async throws {
+    /// Whatever goes wrong, the folder is read again and shows what is true.
+    public func move(_ uids: [UInt32], in place: Place, to target: MailFolder) async throws {
         guard target.isAnother(than: place.folder) else { throw MailProblem.folderNotOpen }
-        if place.uidValidity == nil, now.state != .ready || round != now.round { throw MailProblem.folderNotOpen }
+        // Before that, without numbers for good, the list may be of this connection and its place of the last one.
+        if place.uidValidity == nil, now.state != .ready { throw MailProblem.folderNotOpen }
         let (client, open) = try connected(place)
+        // A copy would go out of it, and nothing be taken away.
+        guard !open.isReadOnly else { throw MailProblem.refused("") }
         do {
             try await whole { try await client.move(uids, in: open, to: target) }
         } catch {
             await wake()
-            throw MailProblem.endedTheConnection(error) ? MailProblem.perhapsMoved : error
+            switch error as? MailProblem {
+            case .refused, .notSupported, .folderNotOpen, .inBothFolders: throw error
+            default: throw MailProblem.perhapsMoved
+            }
         }
         // A read on its way still has them.
         isWoken = true

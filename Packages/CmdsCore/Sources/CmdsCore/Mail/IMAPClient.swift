@@ -203,17 +203,25 @@ public actor IMAPClient {
         try await inside(folder) { me in
             let moves = me.capabilities.contains("MOVE")
             guard me.canMove else { throw MailProblem.notSupported("MOVE") }
+            var hasMoved = false
             for set in Self.sets(uids) {
-                if moves {
-                    try await me.run([.text("UID MOVE \(set) "), Self.string(target.raw)])
-                } else {
-                    try await me.run([.text("UID COPY \(set) "), Self.string(target.raw)])
-                    do {
-                        try await me.run([.text("UID STORE \(set) +FLAGS.SILENT (\\Deleted)")])
-                        try await me.run([.text("UID EXPUNGE \(set)")])
-                    } catch { throw MailProblem.inBothFolders }
-                }
+                do {
+                    if moves { try await me.run([.text("UID MOVE \(set) "), Self.string(target.raw)]) } else { try await me.copyAndTakeOut(set, to: target) }
+                    hasMoved = true
+                } catch { throw hasMoved ? MailProblem.perhapsMoved : error }
             }
+        }
+    }
+
+    private func copyAndTakeOut(_ set: String, to target: MailFolder) async throws {
+        try await run([.text("UID COPY \(set) "), Self.string(target.raw)])
+        do {
+            try await run([.text("UID STORE \(set) +FLAGS.SILENT (\\Deleted)")])
+            try await run([.text("UID EXPUNGE \(set)")])
+        } catch MailProblem.refused {
+            // Another program would delete what still has the mark, perhaps after the person deleted the copy as the one too many.
+            _ = try? await run([.text("UID STORE \(set) -FLAGS.SILENT (\\Deleted)")])
+            throw MailProblem.inBothFolders
         }
     }
 

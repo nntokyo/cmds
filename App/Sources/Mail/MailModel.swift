@@ -127,13 +127,13 @@ final class MailModel: ObservableObject {
     func reload() { Task { await load(choosing: account?.id) } }
 
     func choose(_ account: MailAccount) {
+        choices += 1
         guard account.id != self.account?.id else { return }
         savedFolder = nil
-        choices += 1
         let choice = choices
         Task {
-            await sendMoves()
-            if choice == choices { await start(account, folder: nil) }
+            await finishMoves()
+            if choice == choices { await start(account, folder: nil, waits: false) }
         }
     }
 
@@ -205,10 +205,11 @@ final class MailModel: ObservableObject {
         await task.value
     }
 
-    private func start(_ account: MailAccount, folder: String?) async {
+    /// `waits`: for the end of the last connection, which a silent server holds up for a minute.
+    private func start(_ account: MailAccount, folder: String?, waits: Bool = true) async {
         await inTurn { [self] in
             guard !isClosed else { return }
-            await halt()
+            await halt(waits: waits)
             await begin(account, folder: folder)
         }
     }
@@ -274,31 +275,31 @@ final class MailModel: ObservableObject {
         onStateChange?()
     }
 
-    private func halt() async {
+    private func halt(waits: Bool = true) async {
+        moves.drop()
         // To its last save, before its account may be removed: a late one would bring the draft back.
         if let composer { await leave(composer) }
         opening?.cancel()
         searching?.cancel()
         updates?.cancel()
-        moves.drop()
         let old = box
         box = nil
         (opened, selection, found, search, isSearching) = (nil, nil, nil, "", false)
         (snapshot, conversations, told) = (.init(), [], [])
-        await old?.stop()
+        if waits { await old?.stop() } else { Task { await old?.stop() } }
     }
 
     // MARK: The folder
 
     func show(_ folder: MailFolder) {
         // Not one of another account, from a menu that was open while the account changed.
-        guard let box, snapshot.folders.contains(folder), folder.isAnother(than: snapshot.folder) else { return }
         choices += 1
+        guard let box, snapshot.folders.contains(folder), folder.isAnother(than: snapshot.folder) else { return }
         let choice = choices
         // Before the moves go: what the server says of them stays.
         problem = nil
         Task {
-            await sendMoves()
+            await finishMoves()
             guard choice == choices, self.box === box else { return }
             endSearch()
             selection = nil
@@ -434,12 +435,12 @@ final class MailModel: ObservableObject {
     /// A mail that was opened is read; what else is marked, a person marked (`mark`). Also one that a search found and the list does not hold.
     private func markOpened() {
         guard let box, let place = snapshot.place else { return }
-        let uids = marks.next(snapshot), round = snapshot.round
+        let uids = marks.next(snapshot)
         guard !uids.isEmpty else { return }
         // On its own: they were shown, so also when another is opened next.
         Task {
             do {
-                try await box.setFlag("\\Seen", true, of: uids, in: place, round: round)
+                try await box.setFlag("\\Seen", true, of: uids, in: place)
                 marks.ended(uids, in: place)
                 noteFound("\\Seen", true, of: uids, in: place)
             } catch {
@@ -470,13 +471,13 @@ final class MailModel: ObservableObject {
     /// The mails of `conversation`, as it was drawn where the person pressed: beside an open mail that one alone.
     func mark(_ flag: String, _ on: Bool, _ conversation: MailConversation) {
         guard let box, let place = place(of: conversation) else { return }
-        let uids = conversation.entries.map(\.uid), round = snapshot.round
+        let uids = conversation.entries.map(\.uid)
         // One that was opened without a connection still waits to be marked as read.
         if flag == "\\Seen" { marks.ended(uids, in: place) }
         problem = nil
         Task {
             do {
-                try await box.setFlag(flag, on, of: uids, in: place, round: round)
+                try await box.setFlag(flag, on, of: uids, in: place)
                 noteFound(flag, on, of: uids, in: place)
                 if var opened, opened.conversation.isIn(place), uids.contains(opened.entry.uid) {
                     var own = MailConversation(opened.entry, in: place)
@@ -490,31 +491,31 @@ final class MailModel: ObservableObject {
 
     func move(_ conversation: MailConversation, to target: MailFolder) {
         guard let box, let place = place(of: conversation),
-              let (goes, waits) = moves.choose(conversation.entries.map(\.uid), in: place, round: snapshot.round, to: target) else { return }
+              let (goes, waits) = moves.choose(conversation.entries.map(\.uid), in: place, to: target) else { return }
         if let opened, opened.conversation.isIn(place), waits.uids.contains(opened.entry.uid) { selection = nil }
         problem = nil
         // Nothing else says it: the focus stays in the list.
         AccessibilityNotification.Announcement(String(localized: "Moving to “\(target.label)”", comment: "mail pane (#1472): beside Undo, for some seconds")).post()
-        if let goes { send(goes, box) }
+        if let goes { carryOut(goes, box) }
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(MailMoves.wait * 1_000_000_000))
             guard let self, self.box === box, let move = self.moves.due(waits.id) else { return }
-            self.send(move, box)
+            self.carryOut(move, box)
         }
     }
 
     func undoMove(_ id: MailMoves.Move.ID) { moves.undo(id) }
 
-    private func send(_ move: MailMoves.Move, _ box: MailBox) {
+    private func carryOut(_ move: MailMoves.Move, _ box: MailBox) {
         Task {
             do {
-                try await box.move(move.uids, in: move.place, round: move.round, to: move.target)
+                try await box.move(move.uids, in: move.place, to: move.target)
                 moves.ended(move, moved: true)
             } catch {
                 moves.ended(move, moved: false)
                 let target = move.target.label
                 problem = switch error as? MailProblem {
-                case .perhapsMoved: String(localized: "Perhaps moved to “\(target)”: the connection ended on the way. Look in both folders.", comment: "mail pane (#1472)")
+                case .perhapsMoved: String(localized: "Perhaps moved to “\(target)”: the server gave no clear answer. Look in both folders.", comment: "mail pane (#1472)")
                 case .inBothFolders: String(localized: "Copied to “\(target)”, but the server did not take it out of this folder.", comment: "mail pane (#1472)")
                 default: String(localized: "Not moved to “\(target)”.", comment: "mail pane (#1472)") + " " + MailProblem.text(of: error)
                 }
@@ -523,11 +524,16 @@ final class MailModel: ObservableObject {
     }
 
     /// Before the folder is left: what waits goes to the server. A server that does not answer does not hold the person up.
-    private func sendMoves() async {
-        if let box, let move = moves.leave() { send(move, box) }
+    private func finishMoves() async {
+        func next() { if let box, let move = moves.leave() { carryOut(move, box) } }
+        next()
         // By the clock: the waits of an app in the background are longer than asked for.
         let end = Date().addingTimeInterval(5)
-        while moves.isGoing, end.timeIntervalSinceNow > 0 { try? await Task.sleep(nanoseconds: 50_000_000) }
+        while moves.isGoing, end.timeIntervalSinceNow > 0 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            // The old list is still there to be used.
+            next()
+        }
     }
     private var version = 0
 

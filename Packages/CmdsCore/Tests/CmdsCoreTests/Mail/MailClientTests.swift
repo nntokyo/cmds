@@ -153,6 +153,13 @@ final class MailClientTests: XCTestCase {
         XCTAssertFalse(server.sent.contains("Deleted"))
     }
 
+    /// A long conversation goes in parts: once one of them moved, "not moved" would be wrong.
+    func testAPartThatIsRefusedAfterAnotherMoved() async throws {
+        let (client, _, folder) = try await opened([("C4 UID MOVE ", "C4 OK\r\n"), ("C5 UID MOVE ", "C5 NO not now\r\n")])
+        let problem = await problem { try await client.move((1...400).map { $0 * 2 }, in: folder, to: self.trash) }
+        XCTAssertEqual(problem, .perhapsMoved)
+    }
+
     /// A connection that died without a word, as while the Mac slept: what a person asks for does not wait as long as the wait for changes.
     func testASilentServerEndsTheWaitThatIsInTheWay() async throws {
         let server = ScriptedServer(greeting: ready, signedIn + [("C2 CAPABILITY", "* CAPABILITY IMAP4rev1 AUTH=PLAIN IDLE\r\nC2 OK\r\n"), opening, ("C4 IDLE\r\n", "+ idling\r\n"), ("DONE\r\n", "")])

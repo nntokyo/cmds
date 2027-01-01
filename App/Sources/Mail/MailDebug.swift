@@ -75,6 +75,7 @@ extension MailDebug {
         if let row = row("open") { model.selection = row.id }
         if actions["pictures"] != nil { model.showRemotePictures() }
         if let name = actions["folder"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.show(folder) }
+        if let account = actions["account"].flatMap(Int.init).flatMap({ model.accounts[safe: $0] }) { model.choose(account) }
         // As the menus do: `on` a row of the list, or `open`, the open mail alone.
         if let on = actions["on"], let chosen = on == "open" ? model.opened.map({ MailConversation($0.entry, in: $0.conversation.place) }) : row("on") {
             if let name = actions["move"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.move(chosen, to: folder) }

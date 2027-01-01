@@ -894,16 +894,16 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   |---|---|
   | Undo | dropped; the button names the move it stands beside, so that it never stops a later one |
   | Another move | the first goes at once, the second waits |
-  | Another folder or account is chosen | goes at once; the folder is left when the server answered, after 5 s at most |
+  | Another folder or account is chosen | goes at once; the folder is left when the server answered, after 5 s at most (`finishMoves`) |
   | The pane is closed, its account is removed, cmds quits | dropped: the mails stay where they are |
-  | The connection is lost | refused when its time comes, if it is not back. Without numbers for good, refused also when it is |
+  | The connection is lost | refused when its time comes, if it is not back. Without numbers for good, refused also when it is: there a `Place` ends with its connection, also for a mail that was open before |
 
   | What comes back | What is shown |
   |---|---|
   | Moved | gone from the list, also from one that was read before |
   | The server refuses | in the list again, with the server's words |
-  | The connection ends before the answer (`perhapsMoved`) | not tried again; the folder is read again and shows what is true |
-  | Copied, but not taken out (`inBothFolders`) | the mail is in both folders, and a line says so |
+  | No clear answer: the connection ended, or one part of a long conversation moved and the next did not (`perhapsMoved`) | not tried again; the folder is read again and shows what is true |
+  | Copied, but not taken out (`inBothFolders`) | the mail is in both folders, and a line says so. The mark `\Deleted` is taken off the one here, so that no other program deletes it later |
   | The server has neither `MOVE` nor `UIDPLUS`, or the folder is read-only (`canMove`) | moving is not offered |
   | Marks in the answer of a search | follow the list and what was opened there |
 - **An open mail without its text** (`MailOpening`): the pane asks again by itself when the folder becomes ready again (`Snapshot.round`), three
@@ -1067,6 +1067,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
 | Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. Opening a mail, a search or a mark ends the pause only when it loses the connection under way; Refresh, Try Again, another folder and older mails always end it. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again after a connection that held for a minute; after an end, Refresh in the pane |
 | Mail pane: asking again for the open mail, or for its mark as read (`MailOpening`, `MailMarks`) | the connection ended while it was asked for, or, for a mark, another folder was opened before it arrived | three times after the first, one for each time the folder is ready again | Try Again, or opening the mail anew |
+| Mail pane: the answer to a move before the folder is left (`MailModel.finishMoves`) | another folder or account chosen while a move is on its way | a look every 50 ms, for 5 s at most; then the folder is left without the answer | the next choice |
 | Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot: a wait that has not ended 60 s after the server was told ends with the connection | the wait came to its end |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 | Claude Code brought back after Ctrl-Z in a pane of **Carry On Anew…** (`SessionCarryOn.command`, in the pane's shell) | Claude Code stopped itself | no count: one `fg` for each stop; ends when nothing is stopped, or when `fg` cannot | the next Ctrl-Z |
