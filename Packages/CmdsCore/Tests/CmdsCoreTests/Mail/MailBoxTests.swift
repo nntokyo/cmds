@@ -271,6 +271,22 @@ final class MailBoxTests: XCTestCase {
         await box.stop()
     }
 
+    /// Where a server has no IDLE the worker sleeps for minutes: a mail that finds the connection gone wakes it.
+    func testAMailThatFindsTheConnectionGoneEndsThePause() async throws {
+        let store = SmallServer.Store(), waits = Waits()
+        store.idles = false
+        store.add(1)
+        let box = box(store, waits: waits)
+        await box.start()
+        let now = try await until(box, "ready") { _ in waits.lock.withLock { waits.all.contains(MailBox.askEvery) } }
+        store.last?.close()
+        do { _ = try await box.mail(1, in: try XCTUnwrap(now.place)); XCTFail("no connection") } catch { XCTAssertEqual(error as? MailProblem, .lost) }
+        _ = try await until(box, "ready again") { $0.state == .ready && $0.round == 2 }
+        let mail = try await box.mail(1, in: try XCTUnwrap(now.place))
+        XCTAssertNotNil(mail)
+        await box.stop()
+    }
+
     func testAnotherFolderAndOlderMails() async throws {
         let store = SmallServer.Store()
         for uid in 1...UInt32(MailBox.page + 50) { store.add(uid) }

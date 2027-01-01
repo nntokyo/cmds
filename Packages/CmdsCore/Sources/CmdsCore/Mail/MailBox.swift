@@ -331,6 +331,14 @@ public actor MailBox {
         return try await Task { try await work() }.value
     }
 
+    /// The worker may be in a pause of minutes, where a server has no IDLE: it would not know that the connection is gone.
+    private func noticing<Value: Sendable>(_ work: () async throws -> Value) async throws -> Value {
+        do { return try await work() } catch {
+            if MailProblem.endedTheConnection(error) { await wake() }
+            throw error
+        }
+    }
+
     /// The whole mail, kept or from the server; nil: it is gone.
     public func mail(_ uid: UInt32, in place: Place) async throws -> Data? {
         if place.uidValidity != nil, cache.list(of: place.folder)?.uidValidity == place.uidValidity, let kept = cache.mail(uid, of: place.folder) { return kept }
@@ -343,14 +351,14 @@ public actor MailBox {
         let task = Task { try await client.mail(uid, in: open) }
         fetching = task
         defer { fetching = nil }
-        guard let data = try await task.value else { return nil }
+        guard let data = try await noticing({ try await task.value }) else { return nil }
         if place.uidValidity != nil, cache.list(of: place.folder)?.uidValidity == place.uidValidity { try? cache.keep(data, uid, of: place.folder) }
         return data
     }
 
     public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place) async throws {
         let (client, open) = try connected(place)
-        try await whole { try await client.setFlag(flag, on, of: uids, in: open) }
+        try await noticing { try await whole { try await client.setFlag(flag, on, of: uids, in: open) } }
         // A read on its way still has the flags from before.
         isWoken = true
         guard now.place == place else { return }
@@ -370,7 +378,7 @@ public actor MailBox {
     /// At the server; newest first, `page` of them at most.
     public func search(_ query: MailSearch, in place: Place) async throws -> (entries: [MailEntry], isCut: Bool) {
         let (client, open) = try connected(place)
-        let all = try await whole { try await client.search(query, in: open) }, uids = all.suffix(Self.page)
+        let all = try await noticing({ try await whole { try await client.search(query, in: open) } }), uids = all.suffix(Self.page)
         guard now.place == place else { throw MailProblem.folderNotOpen }
         let kept = Dictionary(now.entries.map { ($0.uid, $0) }, uniquingKeysWith: { $1 })
         let unknown = uids.filter { kept[$0] == nil }

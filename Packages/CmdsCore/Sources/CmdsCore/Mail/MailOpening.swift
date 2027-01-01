@@ -1,23 +1,18 @@
 import Foundation
 
-/// What the open mail still lacks, and when it is asked for by itself. Without it a mail whose connection was lost waits for an answer
-/// that nobody asked for (#1444). The table of states is in the section "Mail" of docs/internals/architecture.md, a test per row in `MailOpeningTests`.
+/// Whether the text of the open mail is still missing, and when it is asked for by itself. Without it a mail whose connection was lost waits
+/// for an answer that nobody asked for (#1444). The table of states is in the section "Mail" of docs/internals/architecture.md, a test per row
+/// in `MailOpeningTests`.
 public struct MailOpening: Equatable, Sendable {
-    public enum Need: Equatable, Sendable {
-        /// Its text.
-        case mail
-        /// Its text is there; the server does not know yet that it was read.
-        case mark
-    }
+    /// What stands where the text goes, as long as there is none: a spinner, or why.
+    public enum Shows: Equatable, Sendable { case waiting, reason }
 
-    /// What stands where the text goes, as long as there is none.
-    public enum Shows: Equatable, Sendable { case waiting, nothing }
-
-    /// A mail that ends the connection each time is not asked for without an end: then only when the person presses Try Again.
+    /// So often after the first time. A mail that ends the connection each time is not asked for without an end: then only when the person
+    /// presses Try Again.
     public static let tries = 3
 
-    public private(set) var need: Need?
-    private var isAsked = true
+    private enum State: Equatable { case asked, failed, ended }
+    private var state = State.asked
     private var asksAgain = false
     private var triesLeft = Self.tries
     /// `MailBox.Snapshot.round` when it was last asked for; nil: the person wants it now.
@@ -25,38 +20,78 @@ public struct MailOpening: Equatable, Sendable {
 
     public init(_ snapshot: MailBox.Snapshot) { round = snapshot.round }
 
-    /// Everything is there, or there is nothing to get: the mail is gone.
-    public mutating func ended() { (need, isAsked, asksAgain) = (nil, false, false) }
+    /// The text is there, or there is nothing to get: the mail is gone.
+    public mutating func ended() { (state, asksAgain) = (.ended, false) }
 
-    /// True: the person is told. Not of what comes by itself: a mail chosen before the connection stands, a mark after the connection is back.
-    public mutating func failed(_ need: Need, _ error: Error, _ snapshot: MailBox.Snapshot) -> Bool {
-        self.need = need
-        isAsked = false
-        switch error as? MailProblem {
-        case .lost, .timedOut, .hungUp: asksAgain = triesLeft > 0
-        default: asksAgain = false
-        }
-        guard asksAgain else { return true }
-        return need == .mail && snapshot.state != .connecting
+    public mutating func failed(_ error: Error) {
+        state = .failed
+        asksAgain = triesLeft > 0 && MailProblem.endedTheConnection(error)
     }
 
     /// The person pressed Try Again.
     public mutating func again() {
-        guard need != nil else { return }
+        guard canAskAgain else { return }
         (asksAgain, triesLeft, round) = (true, Self.tries, nil)
     }
 
-    /// What is to be asked for now: once for each time the connection stands.
-    public mutating func next(_ snapshot: MailBox.Snapshot) -> Need? {
-        guard asksAgain, let need, snapshot.state == .ready, round != snapshot.round else { return nil }
-        (isAsked, asksAgain, triesLeft, round) = (true, false, triesLeft - 1, snapshot.round)
-        return need
+    public var canAskAgain: Bool { state == .failed }
+
+    /// True: it is to be asked for now. Once for each time the folder becomes ready.
+    public mutating func next(_ snapshot: MailBox.Snapshot) -> Bool {
+        guard asksAgain, snapshot.state == .ready, round != snapshot.round else { return false }
+        (state, asksAgain, triesLeft, round) = (.asked, false, triesLeft - 1, snapshot.round)
+        return true
     }
 
-    /// The line that says why a text is missing stays until it is asked for again.
-    public var keepsProblem: Bool { need == .mail && !isAsked }
-
     public func shows(_ snapshot: MailBox.Snapshot) -> Shows {
-        isAsked || asksAgain && snapshot.state == .connecting ? .waiting : .nothing
+        state == .asked || asksAgain && snapshot.state == .connecting ? .waiting : .reason
+    }
+}
+
+/// The mails a person opened that the server does not know as read yet: one opened from what is kept, without a connection, is marked when
+/// there is one again, also when another is open by then. Kept as long as the pane.
+public struct MailMarks: Sendable {
+    private struct Mark { var triesLeft = MailOpening.tries + 1, round: Int? }
+    private var waiting: [MailBox.Place: [UInt32: Mark]] = [:]
+
+    public init() {}
+
+    public mutating func opened(_ uid: UInt32, in place: MailBox.Place) {
+        if waiting[place]?[uid] == nil { waiting[place, default: [:]][uid] = Mark() }
+    }
+
+    /// Those to mark now, once for each time the folder becomes ready. Before that it is not known whether the folder can be written.
+    public mutating func next(_ snapshot: MailBox.Snapshot) -> [UInt32] {
+        guard snapshot.state == .ready, let place = snapshot.place, var marks = waiting[place] else { return [] }
+        if snapshot.isReadOnly { waiting[place] = nil; return [] }
+        let uids = marks.filter { $0.value.round != snapshot.round }.keys.sorted()
+        for uid in uids {
+            marks[uid]?.round = snapshot.round
+            marks[uid]?.triesLeft -= 1
+        }
+        waiting[place] = marks
+        return uids
+    }
+
+    public mutating func ended(_ uids: [UInt32], in place: MailBox.Place) {
+        for uid in uids { waiting[place]?[uid] = nil }
+        if waiting[place]?.isEmpty == true { waiting[place] = nil }
+    }
+
+    /// True: they are not tried again, and the person is told.
+    public mutating func failed(_ uids: [UInt32], in place: MailBox.Place, _ error: Error) -> Bool {
+        let given = MailProblem.endedTheConnection(error) ? uids.filter { waiting[place]?[$0]?.triesLeft ?? 0 <= 0 } : uids
+        ended(given, in: place)
+        return !given.isEmpty
+    }
+}
+
+extension MailProblem {
+    /// The next connection may bring what this one did not.
+    static func endedTheConnection(_ error: Error) -> Bool {
+        switch error as? MailProblem {
+        case .lost, .timedOut, .hungUp: true
+        default: false
+        }
     }
 }

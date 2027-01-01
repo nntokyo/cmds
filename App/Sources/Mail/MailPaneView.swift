@@ -266,7 +266,11 @@ private struct MailReader: View {
                 } else if opened.opening.shows(model.snapshot) == .waiting {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    Spacer()
+                    VStack(spacing: 10) {
+                        Text(opened.missing ?? "").multilineTextAlignment(.center).textSelection(.enabled)
+                        if opened.opening.canAskAgain { Button(String(localized: "Try Again")) { model.askForOpened() } }
+                    }
+                    .foregroundStyle(.secondary).padding().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if !opened.attachments.isEmpty { attachments(opened.attachments) }
             }

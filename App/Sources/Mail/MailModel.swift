@@ -13,8 +13,9 @@ final class MailModel: ObservableObject {
         var entry: MailEntry
         /// The one it was chosen from, with its place.
         var conversation: MailConversation
-        /// What it still lacks.
         var opening: MailOpening
+        /// Why there is no text.
+        var missing: String?
         var page: MailPage?
         var attachments: [Attachment] = []
         var isIncomplete = false
@@ -222,8 +223,8 @@ final class MailModel: ObservableObject {
             endSearch()
             selection = nil
         }
-        // "There is no connection" is not true any more. Of a mail that is still missing, it stays until that is asked for again.
-        if self.snapshot.round != snapshot.round, opened?.opening.keepsProblem != true, [MailProblem.lost, .timedOut].contains(where: { problem == $0.localized }) { problem = nil }
+        // "There is no connection" is not true any more.
+        if self.snapshot.round != snapshot.round, [MailProblem.lost, .timedOut].contains(where: { problem == $0.localized }) { problem = nil }
         self.snapshot = snapshot
         self.conversations = conversations
         if found != nil, place == snapshot.place {
@@ -243,6 +244,7 @@ final class MailModel: ObservableObject {
             self.opened = opened
         }
         askAgain()
+        markOpened()
         onStateChange?()
     }
 
@@ -272,8 +274,7 @@ final class MailModel: ObservableObject {
     func refresh() {
         guard let box else { return reload() }
         problem = nil
-        opened?.opening.again()
-        askAgain()
+        askForOpened()
         switch snapshot.state {
         case .needsPerson, .needsPassword, .passwordUnreadable, .stopped:
             let folder = snapshot.folder
@@ -343,23 +344,16 @@ final class MailModel: ObservableObject {
         return conversation.place
     }
 
-    /// What the open mail lacks, once the connection stands.
-    private func askAgain() {
-        guard var opened, let need = opened.opening.next(snapshot) else { return }
-        self.opened = opened
-        switch need {
-        case .mail: open(opened.entry, of: opened.conversation, opened.opening)
-        case .mark: markOpened(opened.entry, of: opened.conversation)
-        }
+    /// A person wants the open mail again that did not come.
+    func askForOpened() {
+        opened?.opening.again()
+        askAgain()
     }
 
-    /// Tells the person, or waits for the connection. Only of the mail that is still open.
-    private func failed(_ need: MailOpening.Need, _ error: Error, _ entry: MailEntry, _ conversation: MailConversation) {
-        guard var opened, opened.entry.uid == entry.uid, opened.conversation.place == conversation.place else { return }
-        if opened.opening.failed(need, error, snapshot) { problem = MailProblem.text(of: error) }
+    private func askAgain() {
+        guard var opened, opened.opening.next(snapshot) else { return }
         self.opened = opened
-        // The connection may be back already.
-        askAgain()
+        open(opened.entry, of: opened.conversation, opened.opening)
     }
 
     /// `opening`: of a mail that is asked for again.
@@ -374,7 +368,7 @@ final class MailModel: ObservableObject {
                     // Another was chosen: the line would stand above that one.
                     guard !Task.isCancelled else { return }
                     opened?.opening.ended()
-                    problem = String(localized: "The mail is no longer at the server.", comment: "mail pane (#1444)")
+                    opened?.missing = String(localized: "The mail is no longer at the server.", comment: "mail pane (#1444)")
                     return
                 }
                 let (page, attachments, isIncomplete) = await Task.detached { () -> (MailPage, [Attachment], Bool) in
@@ -394,29 +388,41 @@ final class MailModel: ObservableObject {
                 // With the entry as it is by now: it may have been marked elsewhere meanwhile.
                 opened = Opened(entry: opened.entry, conversation: conversation, opening: opened.opening, page: page, attachments: attachments, isIncomplete: isIncomplete, version: version)
                 self.opened = opened
-                markOpened(opened.entry, of: conversation)
+                if opened.entry.isUnread { marks.opened(entry.uid, in: place) }
+                markOpened()
             } catch {
                 guard !Task.isCancelled else { return }
-                failed(.mail, error, entry, conversation)
+                opened?.opening.failed(error)
+                opened?.missing = MailProblem.text(of: error)
+                // The connection may be back already.
+                askAgain()
             }
         }
     }
 
-    /// Opened from what is kept while there is no connection: once there is one. On its own: it was shown, so also when another is opened next.
-    private func markOpened(_ entry: MailEntry, of conversation: MailConversation) {
-        guard let box, let place = conversation.place, entry.isUnread else { return }
+    /// A mail that was opened is read; the pane marks nothing else. Also one that a search found and the list does not hold.
+    private func markOpened() {
+        guard let box, let place = snapshot.place else { return }
+        let uids = marks.next(snapshot)
+        guard !uids.isEmpty else { return }
+        // On its own: they were shown, so also when another is opened next.
         Task {
             do {
-                // Before that it is not known whether the folder can be written.
-                guard snapshot.state == .ready else { throw MailProblem.lost }
-                if !snapshot.isReadOnly { try await markRead(entry.uid, in: place, box) }
-                if opened?.entry.uid == entry.uid, opened?.conversation.place == place { opened?.opening.ended() }
+                try await box.setFlag("\\Seen", true, of: uids, in: place)
+                marks.ended(uids, in: place)
+                found = found?.map { conversation in
+                    var conversation = conversation
+                    if conversation.isIn(place) { conversation.mark("\\Seen", true, of: uids) }
+                    return conversation
+                }
             } catch {
-                failed(.mark, error, entry, conversation)
+                if marks.failed(uids, in: place, error), self.box === box { problem = MailProblem.text(of: error) }
+                markOpened()
             }
         }
     }
 
+    private var marks = MailMarks()
     private var version = 0
 
     /// For this mail, until another is opened.
@@ -438,16 +444,6 @@ final class MailModel: ObservableObject {
             version += 1
             (opened.page, opened.version, opened.showsRemotePictures) = (page, version, true)
             self.opened = opened
-        }
-    }
-
-    /// A mail that was opened is read; the pane marks nothing else. Also one that a search found and the list does not hold.
-    private func markRead(_ uid: UInt32, in place: MailBox.Place, _ box: MailBox) async throws {
-        try await box.setFlag("\\Seen", true, of: [uid], in: place)
-        found = found?.map { conversation in
-            var conversation = conversation
-            if conversation.isIn(place) { conversation.mark("\\Seen", true, of: [uid]) }
-            return conversation
         }
     }
 }

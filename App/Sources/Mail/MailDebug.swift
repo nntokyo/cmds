@@ -89,6 +89,7 @@ extension MailDebug {
             "hidesPictures": .bool(model.opened?.page?.hidesRemotePictures == true),
             "attachments": .array((model.opened?.attachments ?? []).map { .string("\(MailAttachments.safeName($0)) \($0.canPreview)") }),
             "problem": model.problem.map(JSONValue.string) ?? .null,
+            "missing": model.opened?.missing.map(JSONValue.string) ?? .null,
         ])
     }
 }

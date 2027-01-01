@@ -1,93 +1,127 @@
 import XCTest
 @testable import CmdsCore
 
-/// A test per row of the table in docs/internals/architecture.md: the connection, and what the open mail lacks (#1444).
+/// A test per row of the table in docs/internals/architecture.md: the connection, and a mail whose text is missing (#1444).
 final class MailOpeningTests: XCTestCase {
-    private func at(_ state: MailBox.State, _ round: Int) -> MailBox.Snapshot {
+    private func at(_ state: MailBox.State, _ round: Int, readOnly: Bool = false, _ folder: String = "INBOX") -> MailBox.Snapshot {
         var snapshot = MailBox.Snapshot()
-        (snapshot.state, snapshot.round) = (state, round)
+        (snapshot.state, snapshot.round, snapshot.isReadOnly) = (state, round, readOnly)
+        (snapshot.folder, snapshot.uidValidity) = (MailFolder(raw: folder, delimiter: nil, flags: []), 7)
         return snapshot
     }
+
+    // MARK: The text
 
     func testAMailOnItsWay() {
         var opening = MailOpening(at(.ready, 1))
         XCTAssertEqual(opening.shows(at(.ready, 1)), .waiting)
-        XCTAssertNil(opening.next(at(.ready, 1)))
-        XCTAssertNil(opening.next(at(.ready, 2)), "asked for twice")
+        opening.again()
+        XCTAssertFalse(opening.next(at(.ready, 2)), "asked for twice")
     }
 
     func testChosenBeforeTheConnectionStands() {
         var opening = MailOpening(at(.connecting, 0))
-        XCTAssertFalse(opening.failed(.mail, MailProblem.lost, at(.connecting, 0)), "no line: it comes by itself")
+        opening.failed(MailProblem.lost)
         XCTAssertEqual(opening.shows(at(.connecting, 0)), .waiting)
-        XCTAssertNil(opening.next(at(.connecting, 0)))
-        XCTAssertEqual(opening.next(at(.ready, 1)), .mail)
+        XCTAssertFalse(opening.next(at(.connecting, 0)))
+        XCTAssertTrue(opening.next(at(.ready, 1)))
         XCTAssertEqual(opening.shows(at(.ready, 1)), .waiting)
     }
 
     func testLostOrTimedOutIsAskedForWhenTheConnectionIsBack() {
         for problem in [MailProblem.lost, .timedOut, .hungUp("bye")] {
             var opening = MailOpening(at(.ready, 1))
-            XCTAssertTrue(opening.failed(.mail, problem, at(.ready, 1)))
-            XCTAssertEqual(opening.shows(at(.ready, 1)), .nothing)
-            XCTAssertNil(opening.next(at(.ready, 1)), "the same connection")
-            XCTAssertEqual(opening.shows(at(.offline(problem), 1)), .nothing)
-            XCTAssertNil(opening.next(at(.offline(problem), 1)))
-            XCTAssertTrue(opening.keepsProblem)
+            opening.failed(problem)
+            XCTAssertEqual(opening.shows(at(.ready, 1)), .reason)
+            XCTAssertFalse(opening.next(at(.ready, 1)), "the same connection")
+            XCTAssertEqual(opening.shows(at(.offline(problem), 1)), .reason)
+            XCTAssertFalse(opening.next(at(.offline(problem), 1)))
             XCTAssertEqual(opening.shows(at(.connecting, 1)), .waiting)
-            XCTAssertEqual(opening.next(at(.ready, 2)), .mail)
-            XCTAssertFalse(opening.keepsProblem)
-            XCTAssertNil(opening.next(at(.ready, 2)), "once for each connection")
+            XCTAssertTrue(opening.next(at(.ready, 2)))
+            XCTAssertFalse(opening.next(at(.ready, 2)), "once for each connection")
         }
     }
 
     func testTheConnectionWasBackBeforeTheFailureWasKnown() {
         var opening = MailOpening(at(.ready, 1))
-        _ = opening.failed(.mail, MailProblem.lost, at(.ready, 2))
-        XCTAssertEqual(opening.next(at(.ready, 2)), .mail)
+        XCTAssertFalse(opening.next(at(.ready, 2)))
+        opening.failed(MailProblem.lost)
+        XCTAssertTrue(opening.next(at(.ready, 2)))
     }
 
     func testAMailThatEndsEachConnectionIsGivenUp() {
         var opening = MailOpening(at(.ready, 0)), asked = 0
         for round in 1...10 {
-            _ = opening.failed(.mail, MailProblem.timedOut, at(.ready, round - 1))
-            if opening.next(at(.ready, round)) != nil { asked += 1 } else { break }
+            opening.failed(MailProblem.timedOut)
+            if opening.next(at(.ready, round)) { asked += 1 } else { break }
         }
         XCTAssertEqual(asked, MailOpening.tries)
-        XCTAssertTrue(opening.keepsProblem)
-        XCTAssertEqual(opening.shows(at(.connecting, 9)), .nothing, "a wait for nothing")
+        XCTAssertEqual(opening.shows(at(.connecting, 9)), .reason, "a wait for nothing")
         opening.again()
-        XCTAssertEqual(opening.next(at(.ready, 9)), .mail, "the person asks: also on the same connection")
+        XCTAssertTrue(opening.next(at(.ready, 4)), "the person asks: also on the same connection")
     }
 
     func testRefusedIsAskedForByThePersonOnly() {
         for error in [MailProblem.refused("no"), .protocolError, .folderNotOpen] as [Error] + [CocoaError(.fileReadUnknown)] {
             var opening = MailOpening(at(.ready, 1))
-            XCTAssertTrue(opening.failed(.mail, error, at(.ready, 1)))
-            XCTAssertNil(opening.next(at(.ready, 2)))
-            XCTAssertEqual(opening.shows(at(.connecting, 1)), .nothing)
+            opening.failed(error)
+            XCTAssertFalse(opening.next(at(.ready, 2)))
+            XCTAssertEqual(opening.shows(at(.connecting, 1)), .reason)
+            XCTAssertTrue(opening.canAskAgain)
             opening.again()
-            XCTAssertNil(opening.next(at(.offline(.lost), 1)))
-            XCTAssertEqual(opening.next(at(.ready, 1)), .mail)
+            XCTAssertFalse(opening.next(at(.offline(.lost), 1)))
+            XCTAssertTrue(opening.next(at(.ready, 1)))
         }
     }
 
     func testAMailThatIsGoneIsNotAskedForAgain() {
         var opening = MailOpening(at(.ready, 1))
         opening.ended()
+        XCTAssertFalse(opening.canAskAgain)
         opening.again()
-        XCTAssertNil(opening.next(at(.ready, 2)))
-        XCTAssertEqual(opening.shows(at(.ready, 2)), .nothing)
-        XCTAssertFalse(opening.keepsProblem)
+        XCTAssertFalse(opening.next(at(.ready, 2)))
+        XCTAssertEqual(opening.shows(at(.connecting, 2)), .reason)
     }
 
-    func testAKeptMailIsMarkedWhenTheConnectionIsBack() {
-        var opening = MailOpening(at(.offline(.lost), 3))
-        opening.ended()
-        XCTAssertFalse(opening.failed(.mark, MailProblem.lost, at(.offline(.lost), 3)), "the person reads: no line")
-        XCTAssertFalse(opening.keepsProblem)
-        XCTAssertNil(opening.next(at(.connecting, 3)), "not known yet whether the folder can be written")
-        XCTAssertEqual(opening.next(at(.ready, 4)), .mark)
-        XCTAssertTrue(opening.failed(.mark, MailProblem.refused("no"), at(.ready, 4)))
+    // MARK: The mark as read
+
+    func testKeptMailsAreMarkedWhenTheConnectionIsBack() throws {
+        var marks = MailMarks()
+        let place = try XCTUnwrap(at(.ready, 0).place)
+        for uid in [5, 3, 5] as [UInt32] { marks.opened(uid, in: place) }
+        XCTAssertEqual(marks.next(at(.offline(.lost), 3)), [])
+        XCTAssertEqual(marks.next(at(.connecting, 3)), [], "not known yet whether the folder can be written")
+        XCTAssertEqual(marks.next(at(.ready, 4, "Trash")), [], "the same numbers are other mails there")
+        XCTAssertEqual(marks.next(at(.ready, 5)), [3, 5], "also the one that is not open any more")
+        XCTAssertEqual(marks.next(at(.ready, 5)), [], "once for each connection")
+        marks.ended([3, 5], in: place)
+        XCTAssertEqual(marks.next(at(.ready, 6)), [])
+    }
+
+    func testAReadOnlyFolderIsNotMarked() throws {
+        var marks = MailMarks()
+        marks.opened(5, in: try XCTUnwrap(at(.ready, 0).place))
+        XCTAssertEqual(marks.next(at(.connecting, 1, readOnly: true)), [])
+        XCTAssertEqual(marks.next(at(.ready, 2)), [5], "the folder before this one was read-only, this one is not")
+        marks.opened(6, in: try XCTUnwrap(at(.ready, 0).place))
+        XCTAssertEqual(marks.next(at(.ready, 3, readOnly: true)), [])
+        XCTAssertEqual(marks.next(at(.ready, 4)), [])
+    }
+
+    func testAMarkThatFails() throws {
+        var marks = MailMarks()
+        let place = try XCTUnwrap(at(.ready, 0).place)
+        marks.opened(5, in: place)
+        var asked = 0
+        for round in 1...10 {
+            guard marks.next(at(.ready, round)) == [5] else { break }
+            asked += 1
+            XCTAssertEqual(marks.failed([5], in: place, MailProblem.lost), asked == MailOpening.tries + 1, "told when it is given up")
+        }
+        XCTAssertEqual(asked, MailOpening.tries + 1)
+        marks.opened(6, in: place)
+        XCTAssertEqual(marks.next(at(.ready, 20)), [6])
+        XCTAssertTrue(marks.failed([6], in: place, MailProblem.refused("no")))
+        XCTAssertEqual(marks.next(at(.ready, 21)), [])
     }
 }
