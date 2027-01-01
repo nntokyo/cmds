@@ -30,8 +30,8 @@ struct AccountSwitch {
     var to: String?
     var session: AgentSession?
     var phase: Phase
-    /// When it was made: the limit it is for ends after that (`ClaudeAccountLimit.endsOffer`).
-    var madeAt = Date()
+    /// When the bar goes by itself.
+    var bar = LimitBar(since: Date())
     /// Started by cmds itself (Switch automatically), not by the user: the assistant may tell (#623).
     var automatic = false
     /// Moved because another pane on its account hit the limit (#858): the person may not have seen it stop, so it
@@ -79,12 +79,20 @@ struct AccountSwitch {
         return false
     }
 
-    /// A bar that only says what the limit is in the way of. Not one about a session whose Claude Code was quit for the switch: it is the way back.
-    var endsWithLimit: Bool {
-        switch phase {
-        case .offered(let problem): return quitAttempts == 0 && problem?.offersResume != true
-        case .waitingForIdle, .quitting, .resuming: return false
-        }
+    /// The bar is the way back to a session whose Claude Code was quit for the switch, or may still quit.
+    var isWayBack: Bool {
+        if bar.isWayBack || quitAttempts > 0 || isResuming { return true }
+        if case .offered(let problem?) = phase { return problem.offersResume }
+        return false
+    }
+
+    /// It cannot go on: the bar says why. That is new, so a limit that had ended by now does not take it away.
+    func stopped(by problem: AccountSwitchProblem, now: Date = Date()) -> AccountSwitch {
+        var stopped = self
+        stopped.bar.since = now
+        stopped.bar.isWayBack = isWayBack
+        stopped.phase = .offered(problem: problem)
+        return stopped
     }
 
     /// What a press on the button that names `to` is made on.

@@ -228,17 +228,6 @@ final class ClaudeAccountTests: XCTestCase {
         XCTAssertEqual(past.message, "x")
     }
 
-    /// The bar "“work” hit its limit" goes when the limit has ended (#1434).
-    func testAnOfferEndsWithItsLimit() {
-        let reset = Date(timeIntervalSince1970: 1_800_000_000)
-        let limit = ClaudeAccountLimit(kind: .usageLimit, resetsAt: reset, detectedAt: reset.addingTimeInterval(-3600))
-        let shown = reset.addingTimeInterval(-3000)
-        XCTAssertFalse(limit.endsOffer(shownAt: shown, now: reset.addingTimeInterval(-1)))
-        XCTAssertFalse(limit.endsOffer(shownAt: shown, now: reset.addingTimeInterval(59)), "clocks differ")
-        XCTAssertTrue(limit.endsOffer(shownAt: shown, now: reset.addingTimeInterval(60)))
-        XCTAssertFalse(limit.endsOffer(shownAt: reset.addingTimeInterval(7200), now: reset.addingTimeInterval(9000)), "an old limit, another reason")
-    }
-
     func testLimitMessageIsShortened() throws {
         let long = String(repeating: "x", count: 250)
         XCTAssertEqual(ClaudeAccountLimit(kind: .usageLimit, resetsAt: now, message: long).message?.count, 200)

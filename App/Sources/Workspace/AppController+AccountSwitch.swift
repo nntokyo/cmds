@@ -27,6 +27,13 @@ extension AppController {
         if let target { readConfigDifferences(from: from, to: target) }
         var change = AccountSwitch(from: from, to: target?.name, session: session, phase: .offered(problem: problem))
         change.skippedOthers = skippedOthers
+        change.bar = LimitBar(since: now)
+        // Made again in place of the one shown: what decides its end goes along.
+        if !notify, let old = pane.accountSwitch, !old.isBusy {
+            var shown = old.bar
+            shown.isWayBack = old.isWayBack
+            change.bar = shown.madeAgain(sameAccount: old.from == from, now: now)
+        }
         let fromName = AccountSwitch.displayName(from)
         if problem == nil, !skippedOthers, notify, claudeAccounts.autoSwitch, let target {
             change.phase = .waitingForIdle
@@ -541,9 +548,7 @@ extension AppController {
     /// A switch in progress cannot go on: the banner offers the problem again, and the person is told (it may have
     /// started automatically while nobody watched).
     private func stopAccountSwitch(_ pane: Pane, _ change: AccountSwitch, problem: AccountSwitchProblem) {
-        var stopped = change
-        stopped.phase = .offered(problem: problem)
-        pane.accountSwitch = stopped
+        pane.accountSwitch = change.stopped(by: problem)
         updateResumeBanner(pane)
         raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized + Self.stoppedText(change),
                        level: .warning)
@@ -573,8 +578,7 @@ extension AppController {
             pane.accountSwitch = change
         case .giveUp:
             let problem = lateFor == nil ? AccountSwitchProblem.didNotQuit : .quitUnknown
-            change.phase = .offered(problem: problem)
-            pane.accountSwitch = change
+            pane.accountSwitch = change.stopped(by: problem, now: now)
             updateResumeBanner(pane)
             raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized,
                            level: .warning)
@@ -584,9 +588,7 @@ extension AppController {
     /// Claude Code has exited: hand the session to the resume machinery under the new account.
     func finishAccountSwitch(_ pane: Pane, _ change: AccountSwitch, now: Date) {
         func fail(_ problem: AccountSwitchProblem) {
-            var failed = change
-            failed.phase = .offered(problem: problem)
-            pane.accountSwitch = failed
+            pane.accountSwitch = change.stopped(by: problem, now: now)
             updateResumeBanner(pane)
             // Nobody is told otherwise that Claude Code's background commands were cut off.
             if !change.stopped.isEmpty {

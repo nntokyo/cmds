@@ -442,6 +442,7 @@ extension AppController {
         // With automatic switching, the other panes on the account move too, told in one notification (#858).
         let together = claudeAccounts.autoSwitch && from != nil && limit.coversWholeAccount
         offerAccountSwitch(pane, from: from, announceAuto: !together, now: now)
+        pane.accountSwitch?.bar.limit = limit
         if together, pane.accountSwitch?.phase == .waitingForIdle, let from {
             moveOtherPanes(on: from, with: pane, now: now)
         }
@@ -450,9 +451,8 @@ extension AppController {
     /// The bars about limits that have ended go (#1434).
     private func endOffers(now: Date) {
         for pane in workspaces.flatMap(\.orderedPanes) {
-            guard let change = pane.accountSwitch, change.endsWithLimit,
-                  let limit = change.from.flatMap({ claudeAccounts.account(named: $0)?.limit }),
-                  limit.endsOffer(shownAt: change.madeAt, now: now) else { continue }
+            guard let change = pane.accountSwitch, case .offered = change.phase, !change.isWayBack,
+                  change.bar.isOver(stored: change.from.flatMap { claudeAccounts.account(named: $0)?.limit }, now: now) else { continue }
             dismissAccountSwitch(pane)
         }
     }
