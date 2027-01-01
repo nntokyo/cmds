@@ -219,6 +219,7 @@ Info.plist keys are in `project.yml`).
   3 times above 80, none lost. The 3 may be left out only if all of this is true: the previous build passed them within 24
   hours; `git diff --name-only` shows no change to quitting, updating or sign-ins (name the files in the release's pull
   request); the 5 and the updates from the older versions passed.
+  The release after one that left them out always makes the 3 runs, if need be with a load made for them.
 
 ### Phased rollout
 

@@ -978,6 +978,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Phone chat waiting for the Mac's answer (`ChatStore.action`) | a message, a pick, an own answer or Stop sent; one wait for each | gives up once after 30 s; later only while pieces of a file come from the Mac (30 s after the last one), or 5 s after the app was suspended. It sends nothing again; ends with the answer, a new connection or the giving up | the person sends again |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
+| Claude Code brought back after Ctrl-Z in a pane of **Carry On Anew…** (`SessionCarryOn.command`, in the pane's shell) | Claude Code stopped itself | no count: one `fg` for each stop; ends when nothing is stopped, or when `fg` cannot | the next Ctrl-Z |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a

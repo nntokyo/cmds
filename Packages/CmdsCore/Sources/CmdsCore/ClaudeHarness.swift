@@ -278,15 +278,16 @@ public enum ClaudeHarness {
     /// hashes and ordinary prose stay.
     public static func redact(_ text: String) -> String {
         var out = text
+        // A name begins after anything but an ASCII letter or digit: for `\b`, Japanese letters are part of the word.
         let whole = [
-            #"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"#,
-            #"\bsk-(?:ant-|proj-)?[A-Za-z0-9_\-]{16,}"#,
-            #"\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"#,
-            #"\bgh[pousr]_[A-Za-z0-9]{20,}"#, #"\bgithub_pat_[A-Za-z0-9_]{20,}"#, #"\bglpat-[A-Za-z0-9_\-]{20,}"#,
-            #"\bxox[abprs]-[A-Za-z0-9\-]{10,}"#,
-            #"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#, #"\bAIza[0-9A-Za-z_\-]{30,}"#, #"\bya29\.[A-Za-z0-9_.\-]{20,}"#,
-            #"\bhf_[A-Za-z0-9]{30,}"#, #"\bnpm_[A-Za-z0-9]{36}\b"#,
-            #"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"#,
+            #"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)"#,
+            #"(?<![A-Za-z0-9_])sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{16,}"#,
+            #"(?<![A-Za-z0-9_])[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"#,
+            #"(?<![A-Za-z0-9_])gh[pousr]_[A-Za-z0-9]{20,}"#, #"(?<![A-Za-z0-9_])github_pat_[A-Za-z0-9_]{20,}"#, #"(?<![A-Za-z0-9_])glpat-[A-Za-z0-9_\-]{20,}"#,
+            #"(?<![A-Za-z0-9_])xox[abprs]-[A-Za-z0-9\-]{10,}"#,
+            #"(?<![A-Za-z0-9_])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9_])"#, #"(?<![A-Za-z0-9_])AIza[0-9A-Za-z_\-]{30,}"#, #"(?<![A-Za-z0-9_])ya29\.[A-Za-z0-9_.\-]{20,}"#,
+            #"(?<![A-Za-z0-9_])hf_[A-Za-z0-9]{30,}"#, #"(?<![A-Za-z0-9_])npm_[A-Za-z0-9]{36}(?![A-Za-z0-9_])"#,
+            #"(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"#,
             #"(?i)https://hooks\.slack\.com/services/[A-Za-z0-9/_\-]+"#,
             #"(?i)https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/[A-Za-z0-9/_\-]+"#,
         ]
@@ -294,15 +295,15 @@ public enum ClaudeHarness {
         // Keep the part before the secret.
         let keep = [
             // scheme://user:password@host
-            (#"(?i)\b([a-z][a-z0-9+.\-]*://[^/\s:@]+:)[^@\s/]+(@)"#, "$1[REDACTED]$2"),
-            (#"(?i)\b(bearer|basic)(\s+)[A-Za-z0-9._~+/\-]{12,}=*"#, "$1$2[REDACTED]"),
+            (#"(?i)(?<![a-z0-9_])([a-z][a-z0-9+.\-]{0,30}://[^/\s:@]*:)[^@\s/]+(@)"#, "$1[REDACTED]$2"),
+            (#"(?i)(?<![a-z0-9_])(bearer|basic)(\s+)[A-Za-z0-9._~+/\-]{12,}=*"#, "$1$2[REDACTED]"),
             (#"(?i)(--(?:password|passwd|token|secret|api-key)[= ])("[^"]*"|'[^']*'|\S+)"#, "$1[REDACTED]"),
-            (#"(?i)\b((?:password|passphrase|passwd)\s+(?:is|was|=)\s+)("[^"]*"|'[^']*'|\S+)"#, "$1[REDACTED]"),
+            (#"(?i)(?<![a-z0-9_])((?:password|passphrase|passwd)\s+(?:is|was|=)\s+)("[^"]*"|'[^']*'|\S+)"#, "$1[REDACTED]"),
             // NAME=value and "name": "value" for names holding a secret word: any value after `=`; after `:` only a
             // quoted one or one with a digit or symbol, so prose ("Password: ask first") stays.
             // From the secret word on: with the letters before it, a long line with many "-" took seconds.
-            (#"(?i)((?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*=\s*)("[^"\n]*"|'[^'\n]*'|[^\s"']+)"#, "$1[REDACTED]"),
-            (#"(?i)((?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*:\s*)("[^"\n]+"|'[^'\n]+'|(?=[^\s,;]*[0-9!#$%^&*+/=_])[^\s"',;]{6,})"#, "$1[REDACTED]"),
+            (#"(?i)((?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*=\s*)("(?:\\.|[^"\\]){0,4000}+"|'[^']{0,4000}+'|["']?[^\s"']+)"#, "$1[REDACTED]"),
+            (#"(?i)((?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key|credentials?|auth[_\-]?key|client[_\-]?secret)[A-Za-z0-9_\-]*["']?\s*:\s*)("(?:\\.|[^"\\]){1,4000}+"|'[^']{1,4000}+'|(?=[^\s,;]*[0-9!#$%^&*+/=_])[^\s"',;]{6,})"#, "$1[REDACTED]"),
         ]
         for (pattern, template) in keep { out = replace(pattern, in: out, with: template) }
         return maskRandomRuns(out)
