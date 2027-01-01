@@ -24,8 +24,8 @@ final class SessionCarryOnTests: XCTestCase {
         XCTAssertEqual(moment { $0.text = String(repeating: "あ", count: ScheduleLimits.maxPromptBytes) }, .tooLong)
         XCTAssertEqual(moment { $0.hasPane = false }, .paneGone)
         XCTAssertEqual(moment { $0.account = nil }, .accountGone)
-        XCTAssertEqual(moment { $0.account?.limit = .init(kind: .session, resetsAt: self.now + 60, detectedAt: self.now) }, .accountLimited)
-        XCTAssertNil(moment { $0.account?.limit = .init(kind: .session, resetsAt: self.now - 60, detectedAt: self.now - 600) }, "over by now")
+        XCTAssertEqual(moment { $0.account?.limit = .init(kind: .usageLimit, resetsAt: self.now + 60, detectedAt: self.now) }, .accountLimited)
+        XCTAssertNil(moment { $0.account?.limit = .init(kind: .usageLimit, resetsAt: self.now - 60, detectedAt: self.now - 600) }, "over by now")
         XCTAssertEqual(moment { $0.hasConfigDir = false }, .notSignedIn)
         XCTAssertEqual(moment { $0.hasFolder = false }, .folderGone)
     }

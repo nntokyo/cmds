@@ -58,15 +58,15 @@ public enum SessionCarryOn {
     static func script(session: AgentSession, configDir: String, folder: String, notStarted: String, home: String) -> String? {
         guard let claude = AgentResume.claudeCommand(configDir: ClaudeAccounts.expandedPath(configDir, home: home), home: home) else { return nil }
         let flags = AgentLaunchFlags.validated(agent: .claude, saved: session.flags).map { " " + $0.joined(separator: " ") } ?? ""
-        let quoted = RemoteAccess.singleQuoted(folder)
+        let quoted = SSHLaunch.singleQuoted(folder)
         return """
         text=$(cat \(quoted)/text)
         rm -f \(quoted)/text \(quoted)/start
         rmdir \(quoted)
-        if cd \(RemoteAccess.singleQuoted(workingFolder(session, home: home))) && command -v claude >/dev/null 2>&1; then
+        if cd \(SSHLaunch.singleQuoted(workingFolder(session, home: home))) && command -v claude >/dev/null 2>&1; then
           exec \(claude)\(flags) -- "$text"
         fi
-        printf '%s\\n\\n%s\\n\\n' \(RemoteAccess.singleQuoted(notStarted)) "$text"
+        printf '%s\\n\\n%s\\n\\n' \(SSHLaunch.singleQuoted(notStarted)) "$text"
 
         """
     }
@@ -89,8 +89,8 @@ public enum SessionCarryOn {
                 return nil
             }
         }
-        let shell = loginShell(shell), run = "/bin/sh " + RemoteAccess.singleQuoted(folder.appendingPathComponent("start").path)
-        return ("\(shell) -lic \(RemoteAccess.singleQuoted("\(run); exec \(shell) -l"))", folder)
+        let shell = loginShell(shell), run = "/bin/sh " + SSHLaunch.singleQuoted(folder.appendingPathComponent("start").path)
+        return ("\(shell) -lic \(SSHLaunch.singleQuoted("\(run); exec \(shell) -l"))", folder)
     }
 
     /// Shells that take `-lic` and the quoting above; for another one macOS' own.

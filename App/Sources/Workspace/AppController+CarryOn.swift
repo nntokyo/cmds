@@ -43,7 +43,7 @@ extension AppController {
         let folder = SessionCarryOn.workingFolder(session)
         let moment = SessionCarryOn.Moment(
             text: text, hasPane: pane.map { !$0.isClosing && workspace(id: $0.workspaceID) != nil } ?? false, account: account,
-            hasConfigDir: account.map(ClaudeAccounts.configDirExists) ?? false,
+            hasConfigDir: account.map { ClaudeAccounts.configDirExists($0) } ?? false,
             hasFolder: FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder) && isFolder.boolValue)
         if let refusal = SessionCarryOn.refusal(moment) { return Self.carryOnText(refusal, account: name) }
         guard let pane, let account else { return Self.carryOnText(.paneGone, account: name) }
