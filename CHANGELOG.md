@@ -17,7 +17,7 @@ Codename Tani. Mac only; no iPhone/iPad release.
 
 ### Fixed
 
-- Claude accounts: `claude` started again in a pane under the same account, and refused at a new limit whose message reads the same as an
+- Claude accounts: `claude` started again in a pane under the same account, and refused at once at a new limit whose message reads the same as an
   earlier one ("resets 3pm" on another day), was not shown as limited. It is now, once the earlier message has left the screen (#1434).
 
 ## [0.182.1] - 2027-01-01
