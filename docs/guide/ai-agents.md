@@ -1030,7 +1030,9 @@ prompt and the options the earlier session was started with. The earlier pane st
 when its limit resets, it can go on too, so close it or turn its schedules off if it should not. Until you press Start, nothing is started. cmds
 never does this by itself.
 
-If Claude Code is not found, the new pane shows the text. When Claude Code ends, a shell stays there.
+If that account has not worked in the folder before, Claude Code asks first whether you trust it; after Yes it goes on with the text. If
+Claude Code is not found, the new pane shows the text. When Claude Code ends, a shell stays there; press the button in the earlier pane to start
+once more.
 
 ### Sharing sessions between accounts
 
