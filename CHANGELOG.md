@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A link to a mail address in a mail begins a new mail with its recipients, subject and text. It is not sent by itself, and files that the link
+  names are not attached (#1445).
+
 ## [0.185.0] - 2027-01-02
 Codename Tani. Mac only; no iPhone/iPad release.
 

@@ -18,6 +18,31 @@ final class MailSendTests: XCTestCase {
         MailPart(Data("\(headers)\r\nContent-Type: \(type)\r\n\r\n\(body)".utf8))
     }
 
+    // MARK: A link to an address
+
+    func testALinkToAnAddress() throws {
+        func draft(_ link: String) throws -> MailDraft? { MailDraft(mailto: try XCTUnwrap(URL(string: link)), account: account.id) }
+        let full = try XCTUnwrap(draft("MAILTO:a+b@a.example,c@c.example?to=d@d.example&CC=e@e.example&bcc=f@f.example&subject=Caf%C3%A9%20%26%20more&body=one%0D%0Atwo+2"))
+        XCTAssertEqual([full.to, full.cc, full.bcc], ["a+b@a.example,c@c.example, d@d.example", "e@e.example", "f@f.example"])
+        XCTAssertEqual([full.subject, full.text], ["Café & more", "one\ntwo+2"])
+        XCTAssertEqual(full.mistakes, [])
+        XCTAssertEqual(try draft("mailto:")?.to, "")
+        XCTAssertEqual(try draft("mailto:?to=x@x.example")?.to, "x@x.example")
+        XCTAssertNil(try draft("https://a.example/?to=x@x.example"))
+    }
+
+    func testALinkAddsNoFileAndNoHeader() throws {
+        let link = "mailto:a@a.example?attach=/etc/hosts&attachment=file:///etc/hosts&from=x@x.example&in-reply-to=%3C1@b%3E&subject=hi%0D%0ABcc:%20x@x.example&cc=b@b.example%0D%0AX:%20y&body=a%E2%80%AEb%00c"
+        let draft = try XCTUnwrap(MailDraft(mailto: try XCTUnwrap(URL(string: link)), account: account.id))
+        XCTAssertEqual(draft.files, [])
+        XCTAssertEqual([draft.to, draft.bcc, draft.inReplyTo ?? ""], ["a@a.example", "", ""])
+        XCTAssertEqual(draft.subject, "hi Bcc: x@x.example", "one line, seen in its field")
+        XCTAssertFalse(draft.cc.contains("\n"))
+        XCTAssertEqual(draft.text, "abc")
+        let long = try XCTUnwrap(MailDraft(mailto: try XCTUnwrap(URL(string: "mailto:a@a.example?body=" + String(repeating: "x", count: 100_000))), account: account.id))
+        XCTAssertEqual(long.text.count, MailDraft.maxLinked)
+    }
+
     // MARK: Answers
 
     func testAnAnswer() {

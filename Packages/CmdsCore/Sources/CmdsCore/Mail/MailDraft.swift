@@ -103,6 +103,48 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    // MARK: A link to an address
+
+    static let maxLinked = 20_000
+
+    /// The mail a `mailto:` link (RFC 6068) asks for: receivers, subject and text. Nil when `url` is none. Everything
+    /// else in it is left out, above all a file to attach. The writer sees each field, and sends it or not.
+    public init?(mailto url: URL, account: UUID) {
+        let link = url.absoluteString
+        guard url.scheme?.lowercased() == "mailto", let colon = link.firstIndex(of: ":") else { return nil }
+        self.init(account: account)
+        let parts = link[link.index(after: colon)...].prefix { $0 != "#" }.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        var receivers = ["to": Self.linked(parts[0])], subject = "", text = ""
+        for field in parts.count > 1 ? parts[1].split(separator: "&") : [] {
+            let pair = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2 else { continue }
+            let name = Self.linked(pair[0]).lowercased(), value = Self.linked(pair[1])
+            switch name {
+            case "to", "cc", "bcc": receivers[name] = [receivers[name] ?? "", value].filter { !$0.isEmpty }.joined(separator: ", ")
+            case "subject": subject = value
+            case "body": text += (text.isEmpty ? "" : "\n") + value
+            default: break
+            }
+        }
+        to = Self.oneLine(receivers["to"] ?? "")
+        cc = Self.oneLine(receivers["cc"] ?? "")
+        bcc = Self.oneLine(receivers["bcc"] ?? "")
+        self.subject = Self.oneLine(subject)
+        self.text = text
+    }
+
+    /// Without `%…`; a `+` stays one. No characters that are not seen, such as those that turn the direction of a text.
+    private static func linked(_ value: Substring) -> String {
+        let plain = (value.removingPercentEncoding ?? String(value)).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        return String(String.UnicodeScalarView(plain.unicodeScalars.filter {
+            $0 == "\n" || $0 == "\t" || ![.control, .format].contains($0.properties.generalCategory) || $0 == "\u{200D}"
+        }.prefix(maxLinked)))
+    }
+
+    private static func oneLine(_ value: String) -> String {
+        value.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    }
+
     // MARK: Its editor
 
     /// It may be changed: not while it waits or goes, and not when it was sent, perhaps or surely.
