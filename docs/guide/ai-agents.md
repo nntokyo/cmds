@@ -951,7 +951,8 @@ Then, if you have accounts set up:
   can choose the account in the pane's account menu and answer it, or continue at the reset (#1385). If the offered account hits its limit too before you click, the bar offers another one
   instead. A click continues only with the account that the bar or the notification named: when an older notification
   names another one, the bar shows the offer of now. The bar goes by itself a minute after the limit has reset,
-  unless the reset time is only a guess or the bar is the way back to a session whose Claude Code was quit for a switch.
+  unless the reset time is only a guess or the bar is the way back to a session whose Claude Code was quit for a switch. After that, the button of an older
+  notification does nothing.
 - **Automatic** (Settings › Claude Accounts › Switch automatically, `cmds accounts auto on`): cmds moves the
   session to the next free account without asking. It never passes an account over by itself: when the session cannot go
   on under that one, you get the offer or the reason, as with **Ask**.

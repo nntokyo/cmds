@@ -81,9 +81,9 @@ struct AccountSwitch {
 
     /// The bar is the way back to a session whose Claude Code was quit for the switch, or may still quit.
     var isWayBack: Bool {
-        if bar.isWayBack || quitAttempts > 0 || isResuming { return true }
-        if case .offered(let problem?) = phase { return problem.offersResume }
-        return false
+        var offersResume = false
+        if case .offered(let problem?) = phase { offersResume = problem.offersResume }
+        return bar.keepsWayBack(quitAttempts: quitAttempts, resuming: isResuming, offersResume: offersResume)
     }
 
     /// It cannot go on: the bar says why. That is new, so a limit that had ended by now does not take it away.

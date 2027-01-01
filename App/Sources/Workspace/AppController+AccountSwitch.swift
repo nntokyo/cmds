@@ -284,7 +284,10 @@ extension AppController {
             }
             return target.name
         }
+        // A press on the way back must not forget that it is one, should the switch stop again (#1434).
+        let isWayBack = pane.accountSwitch?.isWayBack ?? false
         pane.accountSwitch = AccountSwitch(from: from, to: target.name, session: session, phase: .waitingForIdle)
+        pane.accountSwitch?.bar.isWayBack = isWayBack
         pane.accountSwitch?.byPerson = byPerson
         pane.accountSwitch?.skippedOthers = skippedOthers
         updateResumeBanner(pane)

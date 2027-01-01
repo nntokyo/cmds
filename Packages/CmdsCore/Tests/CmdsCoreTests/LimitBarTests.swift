@@ -33,6 +33,15 @@ final class LimitBarTests: XCTestCase {
         XCTAssertFalse(LimitBar(since: at(-3000)).madeAgain(sameAccount: false, now: at(30)).isOver(stored: limit(), now: at(60)))
     }
 
+    func testWhatMakesItTheWayBack() {
+        let bar = LimitBar(since: at(0))
+        XCTAssertFalse(bar.keepsWayBack(quitAttempts: 0, resuming: false, offersResume: false))
+        XCTAssertTrue(bar.keepsWayBack(quitAttempts: 1, resuming: false, offersResume: false))
+        XCTAssertTrue(bar.keepsWayBack(quitAttempts: 0, resuming: true, offersResume: false))
+        XCTAssertTrue(bar.keepsWayBack(quitAttempts: 0, resuming: false, offersResume: true))
+        XCTAssertTrue(LimitBar(since: at(0), isWayBack: true).keepsWayBack(quitAttempts: 0, resuming: false, offersResume: false))
+    }
+
     /// Claude Code was quit for the switch, then the account it went to is limited: the bar made again is still the only button back.
     func testTheWayBackStaysAlsoWhenMadeAgain() {
         for same in [true, false] {
