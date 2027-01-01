@@ -372,6 +372,7 @@ Claude Code gets the text as its first prompt when it starts, and afterwards the
   the `claude` process other processes of the same user can see it while it runs; so can they read the record it is made from.
 - **The start command** is run by the person's own shell as an interactive login shell, because that one knows where `claude` is. Shells other
   than zsh and bash are not used for it: the line that brings a stopped Claude Code back was tried with these.
+  With job control turned off in a start-up file, Ctrl-Z leaves Claude Code stopped; a stopped job that a start-up file began is brought to the front too.
 - **The options of the earlier session are not repeated**: one that skips the permission questions would do so under the other account, with a
   text nobody has tried yet.
 

@@ -92,9 +92,9 @@ public enum SessionCarryOn {
     }
 
     /// Ctrl-Z stops Claude Code and hands the terminal to the shell: it is brought back at once, as the shell that stays is a new one and would not
-    /// know it. Ctrl-C before Claude Code takes it must not end the shell with it.
+    /// know it. 1 is what `fg` ends with when it cannot, and the loop ends then. Ctrl-C before Claude Code takes it must not end the shell with it.
     static func command(running start: String, shell: String) -> String {
-        let lines = "trap : INT; /bin/sh \(SSHLaunch.singleQuoted(start)); while [ -n \"$(jobs -s)\" ]; do fg; done; exec \(shell) -l"
+        let lines = "trap : INT; /bin/sh \(SSHLaunch.singleQuoted(start)); while [ -n \"$(builtin jobs -s)\" ]; do builtin fg || [ $? -ne 1 ] || break; done; exec \(shell) -l"
         return "\(shell) -lic \(SSHLaunch.singleQuoted(lines))"
     }
 

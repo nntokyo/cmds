@@ -109,7 +109,8 @@ final class SessionCarryOnTests: XCTestCase {
             let command = try command("the text", shell: shell), claude = root.appendingPathComponent("bin/claude")
             try Data("#!/bin/sh\nkill -TSTP $$\nsleep 1\necho back\n".utf8).write(to: claude)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
-            for name in [".zshrc", ".bash_profile"] { try Data("export PATH=\"$HOME/bin:/usr/bin:/bin\"\n".utf8).write(to: root.appendingPathComponent(name)) }
+            // Also with a start-up file that gives `fg` and `jobs` another meaning.
+            for name in [".zshrc", ".bash_profile"] { try Data("fg() { :; }\njobs() { echo x; }\nexport PATH=\"$HOME/bin:/usr/bin:/bin\"\n".utf8).write(to: root.appendingPathComponent(name)) }
             let process = Process(), out = Pipe(), keys = Pipe()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
             process.arguments = ["-q", "/dev/null", "/bin/bash", "--noprofile", "--norc", "-c", "exec -l \(command)"]
@@ -119,7 +120,8 @@ final class SessionCarryOnTests: XCTestCase {
             let limit = DispatchWorkItem { process.terminate() }
             DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: limit)
             DispatchQueue.global().asyncAfter(deadline: .now() + 6) { keys.fileHandleForWriting.write(Data("echo st$((40+2)); exit\n".utf8)) }
-            let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            // A terminal ends lines with CR LF, which Swift takes for one character.
+            let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).replacingOccurrences(of: "\r", with: "")
             process.waitUntilExit()
             limit.cancel()
             XCTAssertTrue(said.contains("\nback"), "\(shell): \(said)")
