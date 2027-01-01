@@ -847,7 +847,7 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   a browser pane, after a question that shows its real address.
 - **Attachments** (`MailAttachments`): Quick Look for pictures, PDF, text, sound and films; the rest is only saved, office files too: they can
   name pictures on a server. Each file gets the quarantine mark.
-- **The pane reads.** A mail that is opened is marked as read, nothing else is marked, moved or deleted. That mark, a search and an opened mail say which folder and which numbering
+- **The pane reads.** A mail that is opened is marked as read by itself, everything else by a person (see the tables of moves below). That mark, a search and an opened mail say which folder and which numbering
   (`MailBox.Place`) they mean: the same number is another mail in another folder. When the server numbers a folder anew, a box throws away
   what it holds itself; the list on the disk says nothing about that, another pane may have written it already.
 - **Writing** (#1445): `MailDraft` makes answers and says what is wrong or doubtful before a mail goes; `MailDrafts` keeps drafts and copies
@@ -873,6 +873,8 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | Load Pictures | the conversation of the opened mail | the same |
   | Reply, Reply to All, Forward | the opened mail the button stood at | nothing |
   | A row | its identity is place and number (`MailConversation.ID`) | it is another row |
+  | Mark as Read or Unread, Flag, Remove Flag (`MailModel.mark`) | the conversation of that row, as it was drawn; beside an open mail a conversation of that mail alone | refused with a line |
+  | Archive, Move to Trash, Move to, the Delete key (`MailModel.move`) | the same, and the folder | the same |
   | Another folder | a folder of the account shown | nothing |
 
   | What is seen | Rule |
@@ -883,6 +885,26 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | Who else got it | To and Cc, 20 of each; the rest is counted |
   | The answer of a search | the newest 200; a line says so when there are more |
   | A link | its real address, in the question before it opens |
+
+- **Moving mails** (#1472, `MailMoves`): Undo never undoes anything at the server, because a move waits 6 seconds on the Mac before the server hears of
+  it. No path deletes a mail for good: without `MOVE`, `IMAPClient.move` copies, then expunges only what it copied. A test per row, in
+  `MailMovesTests` and `MailBoxTests`.
+
+  | In the 6 seconds | The move |
+  |---|---|
+  | Undo | dropped; the button names the move it stands beside, so that it never stops a later one |
+  | Another move | the first goes at once, the second waits |
+  | Another folder or account is chosen | goes at once; the folder is left when the server answered, after 5 s at most |
+  | The pane is closed, its account is removed, cmds quits | dropped: the mails stay where they are |
+  | The connection is lost | refused when its time comes, if it is not back. Without numbers for good, refused also when it is |
+
+  | What comes back | What is shown |
+  |---|---|
+  | Moved | gone from the list, also from one that was read before |
+  | The server refuses | in the list again, with the server's words |
+  | The connection ends before the answer (`perhapsMoved`) | not tried again; the folder is read again and shows what is true |
+  | Copied, but not taken out (`inBothFolders`) | the mail is in both folders, and a line says so |
+  | The server has neither `MOVE` nor `UIDPLUS`, or the folder is read-only (`canMove`) | moving is not offered |
   | Marks in the answer of a search | follow the list and what was opened there |
 - **An open mail without its text** (`MailOpening`): the pane asks again by itself when the folder becomes ready again (`Snapshot.round`), three
   times more at most; Try Again starts the count anew. Each row has a test.

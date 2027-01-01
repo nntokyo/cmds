@@ -195,19 +195,23 @@ public actor IMAPClient {
         }
     }
 
+    public var canMove: Bool { capabilities.contains("MOVE") || capabilities.contains("UIDPLUS") }
+
     /// Without MOVE: a copy, then only these are deleted. A server that cannot delete single messages (no UIDPLUS) is asked for
     /// nothing: EXPUNGE there would delete everything another program marked.
     public func move(_ uids: [UInt32], in folder: Folder, to target: MailFolder) async throws {
         try await inside(folder) { me in
             let moves = me.capabilities.contains("MOVE")
-            guard moves || me.capabilities.contains("UIDPLUS") else { throw MailProblem.notSupported("MOVE") }
+            guard me.canMove else { throw MailProblem.notSupported("MOVE") }
             for set in Self.sets(uids) {
                 if moves {
                     try await me.run([.text("UID MOVE \(set) "), Self.string(target.raw)])
                 } else {
                     try await me.run([.text("UID COPY \(set) "), Self.string(target.raw)])
-                    try await me.run([.text("UID STORE \(set) +FLAGS.SILENT (\\Deleted)")])
-                    try await me.run([.text("UID EXPUNGE \(set)")])
+                    do {
+                        try await me.run([.text("UID STORE \(set) +FLAGS.SILENT (\\Deleted)")])
+                        try await me.run([.text("UID EXPUNGE \(set)")])
+                    } catch { throw MailProblem.inBothFolders }
                 }
             }
         }

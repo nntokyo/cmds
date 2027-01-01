@@ -34,6 +34,10 @@ public actor MailBox {
         public var hasOlder = false
         /// Of this folder only while `state` is `.ready`: before, it is what the last one was.
         public var isReadOnly = false
+        /// The server can move mails at all.
+        var moves = false
+        /// Mails can be moved out of this folder.
+        public var canMove: Bool { moves && !isReadOnly }
         /// Counts how often `state` became `.ready`: a list of states may pass over the time between two.
         public internal(set) var round = 0
         /// Mails that came since the folder was first read, not read yet.
@@ -238,6 +242,7 @@ public actor MailBox {
 
     private func follow(_ client: IMAPClient) async throws {
         now.folders = try await client.folders().filter(\.holdsMessages)
+        now.moves = await client.canMove
         // Known by its name from the last start: now with what the server says of it. One that is gone: the inbox.
         if let folder = now.folder, !now.folders.contains(folder) { now.folder = now.folders.first { $0.raw == folder.raw } }
         if now.folder == nil { show(kept: now.folders.first { $0.use == .inbox } ?? MailFolder(raw: "INBOX", delimiter: nil, flags: [])) }
@@ -375,6 +380,27 @@ public actor MailBox {
             }
         }
         if flag == "\\Seen", on { next.arrived.removeAll { uids.contains($0.uid) } }
+        now = next
+    }
+
+    /// `round`: as with `setFlag`. Whatever goes wrong, the folder is read again and shows what is true.
+    public func move(_ uids: [UInt32], in place: Place, round: Int, to target: MailFolder) async throws {
+        guard target.isAnother(than: place.folder) else { throw MailProblem.folderNotOpen }
+        if place.uidValidity == nil, now.state != .ready || round != now.round { throw MailProblem.folderNotOpen }
+        let (client, open) = try connected(place)
+        do {
+            try await whole { try await client.move(uids, in: open, to: target) }
+        } catch {
+            await wake()
+            throw MailProblem.endedTheConnection(error) ? MailProblem.perhapsMoved : error
+        }
+        // A read on its way still has them.
+        isWoken = true
+        cache.forget(uids, of: place.folder)
+        guard now.place == place else { return }
+        var next = now
+        next.entries.removeAll { uids.contains($0.uid) }
+        next.arrived.removeAll { uids.contains($0.uid) }
         now = next
     }
 

@@ -41,7 +41,7 @@ hello\r
 class Box:
     def __init__(self):
         self.lock = threading.RLock()
-        self.folders = {"INBOX": [], "Sent": [], "Trash": []}
+        self.folders = {"INBOX": [], "Sent": [], "Archive": [], "Trash": []}
         self.next = 1
         self.add("INBOX", MAIL, set())
 
@@ -107,7 +107,7 @@ def imap(connection, box, options):
             say(f"{tag} NO sign in first")
         elif name == "LIST":
             for each in box.folders:
-                use = {"Sent": "\\Sent", "Trash": "\\Trash"}.get(each, "")
+                use = {"Sent": "\\Sent", "Archive": "\\Archive", "Trash": "\\Trash"}.get(each, "")
                 say(f'* LIST ({use}) "/" "{each}"')
             done()
         elif name == "SELECT":

@@ -75,6 +75,13 @@ extension MailDebug {
         if let row = row("open") { model.selection = row.id }
         if actions["pictures"] != nil { model.showRemotePictures() }
         if let name = actions["folder"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.show(folder) }
+        // As the menus do: `on` a row of the list, or `open`, the open mail alone.
+        if let on = actions["on"], let chosen = on == "open" ? model.opened.map({ MailConversation($0.entry, in: $0.conversation.place) }) : row("on") {
+            if let name = actions["move"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.move(chosen, to: folder) }
+            if let flag = actions["mark"] { model.mark("\\" + flag, true, chosen) }
+            if let flag = actions["unmark"] { model.mark("\\" + flag, false, chosen) }
+        }
+        if actions["undomove"] != nil, let move = model.moves.waiting { model.undoMove(move.id) }
         if let text = actions["search"] {
             model.search = text
             model.runSearch()
@@ -112,6 +119,8 @@ extension MailDebug {
             "text": model.composer.map { .string($0.draft.text) } ?? .null, "composerProblem": model.composer?.problem.map(JSONValue.string) ?? .null,
             "drafts": .number(Double(model.drafts.count)),
             "problem": model.problem.map(JSONValue.string) ?? .null,
+            "waits": model.moves.waiting.map { .string("\($0.uids.count) \($0.target.name)") } ?? .null, "moving": .bool(model.moves.isGoing),
+            "canMove": .bool(model.snapshot.canMove),
             "missing": model.opened?.missing.map(JSONValue.string) ?? .null,
         ])
     }

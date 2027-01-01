@@ -32,6 +32,10 @@ public enum MailProblem: Error, Equatable, Sendable {
     case perhapsSent
     /// `MailMessage.Problem` for some of the recipients: the server takes no mail for them, so none was sent.
     case recipients([String])
+    /// The connection ended while mails were being moved: some or all may have.
+    case perhapsMoved
+    /// Copied to the other folder, but not taken out of this one.
+    case inBothFolders
 }
 
 /// One user of the connection at a time: the others wait in order.

@@ -15113,6 +15113,116 @@
         }
       }
     },
+    "Flag": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フラグを付ける"
+          }
+        }
+      }
+    },
+    "Remove Flag": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フラグを外す"
+          }
+        }
+      }
+    },
+    "Mark as Read": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既読にする"
+          }
+        }
+      }
+    },
+    "Mark as Unread": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未読にする"
+          }
+        }
+      }
+    },
+    "Move to": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移動"
+          }
+        }
+      }
+    },
+    "Mark or move this mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメールの印・移動"
+          }
+        }
+      }
+    },
+    "Moving to “%@”": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」へ移します"
+          }
+        }
+      }
+    },
+    "Moving %lld mails to “%@”": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 通を「%2$@」へ移します"
+          }
+        }
+      }
+    },
+    "Not moved to “%@”.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」へ移せませんでした。"
+          }
+        }
+      }
+    },
+    "Perhaps moved to “%@”: the connection ended on the way. Look in both folders.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」へ移ったかもしれません。途中で接続が切れました。両方のフォルダを確かめてください。"
+          }
+        }
+      }
+    },
+    "Copied to “%@”, but the server did not take it out of this folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」にコピーしましたが、サーバーがこのフォルダから取り除けませんでした。"
+          }
+        }
+      }
+    },
     "Nothing found.": {
       "localizations": {
         "ja": {
