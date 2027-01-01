@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.184.0] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Added
 
 - A mail pane (File › New Mail Pane, `cmds mail open`): the folders, conversations and mails of an IMAP account beside the agents.
