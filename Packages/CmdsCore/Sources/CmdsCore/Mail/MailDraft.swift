@@ -107,8 +107,8 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
 
     /// Of a whole link. Cut, a receiver could become another one, so a longer link is none to follow.
     static let maxLink = 20_000
-    /// As many as its fields show at once: a hostile link must not hide one below the edge.
-    static let maxLinkReceivers = 10, maxLinkField = 160
+    /// As many as a field of ten lines shows at once, also in a narrow pane: a hostile link must not hide one below the edge.
+    static let maxLinkReceivers = 10, maxLinkField = 360, maxLinkSubject = 300
 
     /// The mail a `mailto:` link (RFC 6068) asks for: receivers, subject and text. Everything else in it is left out,
     /// above all a file to attach. Nil when `url` is none, too long, or names too many receivers or ones that cannot
@@ -142,7 +142,7 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         guard let to = read("to"), let cc = read("cc"), let bcc = read("bcc"), count <= Self.maxLinkReceivers else { return nil }
         (self.to, self.cc, self.bcc) = (to, cc, bcc)
         guard !mistakes.contains(where: { if case .address = $0 { true } else { false } }) else { return nil }
-        subject = words.joined().split { $0.isWhitespace || MailAddress.isBlank($0) }.joined(separator: " ")
+        subject = String(words.joined().split { $0.isWhitespace || MailAddress.isBlank($0) }.joined(separator: " ").prefix(Self.maxLinkSubject))
         text = Self.withoutGaps(texts.joined(separator: "\n"))
     }
 

@@ -50,8 +50,10 @@ final class MailSendTests: XCTestCase {
         let many = (0..<11).map { "a\($0)@b.example" }
         XCTAssertNil(try linked("mailto:" + many.joined(separator: ",")))
         XCTAssertNil(try linked("mailto:\(many.prefix(6).joined(separator: ","))?cc=\(many.prefix(3).joined(separator: ","))&bcc=x@x.example,y@y.example"), "together")
-        XCTAssertNotNil(try linked("mailto:" + (0..<10).map { "a\($0)@b.example" }.prefix(9).joined(separator: ",")))
-        XCTAssertNil(try linked("mailto:\(String(repeating: "l", count: 200))@a.example,evil@evil.example"), "longer than its field")
+        XCTAssertNotNil(try linked("mailto:" + many.prefix(10).joined(separator: ",")))
+        XCTAssertNotNil(try linked("mailto:" + (0..<10).map { "taro.yamada\($0)@sales.example.co.jp" }.joined(separator: ",")), "ten ordinary ones")
+        XCTAssertNil(try linked("mailto:" + ["a", "b", "c", "d", "e", "f"].map { String(repeating: $0, count: 60) + "@a.example" }.joined(separator: ",")), "longer than its field")
+        XCTAssertEqual(try linked("mailto:?subject=" + String(repeating: "word%20", count: 2000))?.subject.count, MailDraft.maxLinkSubject)
     }
 
     /// Never cut: `boss@corp.example.com` would become `boss@corp.example.co`.

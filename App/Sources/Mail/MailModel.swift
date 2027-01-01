@@ -475,7 +475,7 @@ final class MailModel: ObservableObject {
     func write(to link: URL) {
         guard let account else { return }
         guard var draft = MailDraft(mailto: link, account: account.id) else {
-            problem = String(localized: "No mail was begun: the link is too long, or it has too many recipients or some that cannot be read.", comment: "mail composer (#1445): a mailto link")
+            problem = String(localized: "No mail was begun: the link is too long, or its recipients are too many, too long or cannot be read.", comment: "mail composer (#1445): a mailto link")
             return
         }
         draft.text += signature(account)

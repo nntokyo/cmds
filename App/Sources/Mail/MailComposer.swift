@@ -476,7 +476,7 @@ struct MailComposerView: View {
     private func field(_ name: String, _ text: Binding<String>) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(name).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing).accessibilityHidden(true)
-            TextField("", text: text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).accessibilityLabel(name)
+            TextField("", text: text, axis: .vertical).lineLimit(1...10).textFieldStyle(.roundedBorder).accessibilityLabel(name)
         }
     }
 
