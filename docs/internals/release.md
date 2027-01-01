@@ -160,7 +160,8 @@ notifications. Check them on the signed build before publishing it.
    refuses the feed.
    The notes are shown in the update window: only what this version changes, in Japanese and English, with links to the GitHub releases and the
    wiki for earlier ones. Add the version to the wiki page Releases after publishing.
-8. Tag the commit `vX.Y.Z` and push the tag.
+8. Tag the commit `vX.Y.Z` and push the tag; it stays for good. A build that is not published gets the tag
+   `build/<version>-<build>` instead.
 9. GitHub release for the tag with the CHANGELOG section and the DMG attached (`gh release create vX.Y.Z
    build/release/cmds-X.Y.Z.dmg --notes-file <section>`). It must exist before the appcast is deployed: the
    appcast downloads the DMG from it.
@@ -170,6 +171,11 @@ notifications. Check them on the signed build before publishing it.
    is today in UTC, `--date` for another day, `--check` to only compare). It stops without writing when a page lacks
    one of those fields. Commit the pages with the appcast, then deploy (below). Installed copies (0.2.0 and later)
    get the update in groups, the last ones up to about 30 hours later ([Phased rollout](#phased-rollout)).
+11. Once the new feed is live, delete the version's branches (`release/X.Y.Z`, `pub/X.Y.Z`, `site/X.Y.Z`). For each, first check that
+   `git ls-remote origin refs/tags/vX.Y.Z` shows the same hash as `git rev-parse vX.Y.Z`, then, after `git fetch`, that
+   `git merge-base --is-ancestor origin/<branch> vX.Y.Z` succeeds. If it fails, the branch has commits the tag lacks: tag its
+   head `build/<version>-<build>` and push that tag first. A `pub/` or `site/` branch that `origin/master` holds needs no tag.
+   The branch of an unpublished build is deleted the same way, against its `build/` tag.
 
 ### Automatic updates
 
