@@ -4,8 +4,8 @@ import Foundation
 /// kept on the Mac. It never sends mail.
 ///
 /// Repeats: after a lost connection it tries again after 5 s, then twice as long each time, 15 minutes at most; back at 5 s after a
-/// connection that held for a minute. What a person asks for ends a pause between two looks when it loses
-/// the connection; while there is none, only `refresh` does. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
+/// connection that held for a minute. Opening a mail, a search and a mark end a pause only when they lose
+/// the connection under way; `refresh`, another folder and `showOlder` always do. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
 public actor MailBox {
     public enum State: Equatable, Sendable {
         case stopped
@@ -357,7 +357,9 @@ public actor MailBox {
         return data
     }
 
-    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place) async throws {
+    /// `round`: of the snapshot it was decided by. Without numbers for good it holds for that connection alone, and the one who asks may be behind.
+    public func setFlag(_ flag: String, _ on: Bool, of uids: [UInt32], in place: Place, round: Int) async throws {
+        if place.uidValidity == nil, now.state != .ready || round != now.round { throw MailProblem.folderNotOpen }
         let (client, open) = try connected(place)
         try await noticing { try await whole { try await client.setFlag(flag, on, of: uids, in: open) } }
         // A read on its way still has the flags from before.
