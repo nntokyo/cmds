@@ -499,7 +499,7 @@ final class MailModel: ObservableObject {
     }
 
     func resume(_ draft: MailDraft) {
-        guard let account, draft.account == account.id else { return }
+        guard let account, draft.account == account.id, !Self.leaving.contains(account.id) else { return }
         if let left = MailComposer.open[draft.id] {
             // No pane shows it, and it has something to say, or the disk does not have it.
             guard left.isLeft, left.phase == .writing, composer?.phase != .sending else { return lookForDrafts() }

@@ -89,18 +89,16 @@ final class MailComposer: ObservableObject {
         isQuitting = true
         for composer in open.values { composer.undo() }
         // All of them: a save that waits for its turn behind a file is not seen from outside.
-        for composer in open.values where composer.draft.state == .writing && !composer.isWithSender && !composer.isDeleting && !composer.isUntouched {
-            try? drafts.save(composer.draft.atQuit(attaching: composer.attaching))
-        }
+        for composer in open.values where composer.isToBeSaved { try? drafts.save(composer.draft.atQuit(attaching: composer.attaching)) }
+        // Deleted, and it still waited for a file.
+        for (id, composer) in open where composer.isDeleting { try? drafts.remove(id) }
     }
 
-    /// How many mails are only here, because the disk did not take them. Tries once more.
-    static func unsavedCount() -> Int {
-        for composer in open.values where composer.saveFailed && composer.draft.state == .writing && !composer.isWithSender {
-            composer.saveFailed = (try? drafts.save(composer.draft)) == nil
-        }
-        return open.values.filter(\.saveFailed).count
-    }
+    /// Only these can lose something: of the others the disk has all there is.
+    private var isToBeSaved: Bool { draft.state == .writing && !isWithSender && !isDeleting && !isUntouched }
+
+    /// How many mails the disk does not take now.
+    static func unsavedCount() -> Int { open.values.filter { $0.isToBeSaved && (try? drafts.save($0.draft)) == nil }.count }
 
     /// Nothing of it may be changed now, by a key or a drop.
     var isLocked: Bool { !draft.isEditable(isBusy: phase != .writing || isClosing || told != nil) }
