@@ -373,10 +373,10 @@ Claude Code gets the text as its first prompt when it starts, and afterwards the
 - **The old pane is only read.** Its bar stays too: a second press makes a second session, which the person sees.
 - **Sign-ins** are neither read nor copied: the pane has the account's folder in `CLAUDE_CONFIG_DIR`, as a pane opened with an account.
 - **The text** is in a file of this user only, in `carry-on` of the support folder, until the new pane's script reads it. In the arguments of
-  the `claude` process other processes of the same user can see it while it runs; so can they read the record it is made from.
+  the `claude` process other processes, of other users of the Mac too (`ps`), can see it while it runs; so can they read the record it is made from.
 - **The start command** is run by the person's own shell as an interactive login shell, because that one knows where `claude` is. Only zsh is
   used for it: macOS' own bash (3.2) leaves the loop that brings a stopped Claude Code back at the second Ctrl-Z, and others were not tried.
-  With job control turned off in a start-up file, Ctrl-Z leaves Claude Code stopped; a stopped job that a start-up file began is brought to the front too.
+  With job control turned off, or `posix_jobs` set, in a start-up file, Ctrl-Z leaves Claude Code stopped; a stopped job that a start-up file began is brought to the front too.
 - **The options of the earlier session are not repeated**: one that skips the permission questions would do so under the other account, with a
   text nobody has tried yet.
 
