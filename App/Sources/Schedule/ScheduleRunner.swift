@@ -136,8 +136,12 @@ final class ScheduleRunner {
         checkDue()
     }
 
+    /// At the end of cmds: a schedule changed after it arms nothing.
+    private var isStopped = false
+
     /// cmds quits: active runs end (nothing more will be typed), the history is saved.
     func stop() {
+        isStopped = true
         for run in active { finish(run, .cancelled, .appQuit, notify: false) }
         [fireTimer, safetyTimer, tickTimer, noticeTimer, keepAwakeTimer].forEach { $0?.invalidate() }
         KeepAwakeManager.shared.holdForSchedules(nil)
@@ -325,6 +329,7 @@ final class ScheduleRunner {
 
     /// One timer for the earliest firing; a 60 s check while anything is enabled.
     func arm() {
+        guard !isStopped else { return }
         fireTimer?.invalidate()
         fireTimer = nil
         let enabled = schedules.filter(\.enabled)
