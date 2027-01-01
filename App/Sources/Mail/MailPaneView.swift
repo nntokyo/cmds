@@ -191,7 +191,7 @@ private struct MailList: View {
                     .contextMenu { MailActions(model: model, conversation: conversation) }
             }
             if model.found != nil, model.isSearchCut {
-                Text(String(localized: "Only the newest \(MailBox.page) are shown.", comment: "mail pane (#1444): the answer of a search")).foregroundStyle(.secondary).frame(maxWidth: .infinity).selectionDisabled()
+                Text(String(localized: "Only the newest \(shown.count) are shown.", comment: "mail pane (#1444): the answer of a search")).foregroundStyle(.secondary).frame(maxWidth: .infinity).selectionDisabled()
             }
             if model.found == nil, model.snapshot.hasOlder {
                 Button(String(localized: "Show Older Mail", comment: "mail pane (#1444)")) { model.showOlder() }
