@@ -866,7 +866,8 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   connection that ended without an answer, it is `perhapsSent`. That one is locked: looked for in the Sent folder, sent once more by a person
   with the same `Message-ID`, or deleted. After the mail was taken, only the copy in the Sent folder can still fail.
 - **A draft goes to the server** only when the person presses **Move to Drafts at the Server** (`MailSender.moveToServer`, #1445). Nothing is kept in
-  step, and nothing is deleted there. A test per row, in `MailSendTests`.
+  step, and nothing is deleted there. The rows are tested in `MailSendTests`, the closed pane and the late
+  words in the app; quitting has no test.
 
   | What happens | The draft |
   |---|---|

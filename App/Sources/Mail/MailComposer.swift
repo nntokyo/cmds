@@ -38,6 +38,8 @@ final class MailComposer: ObservableObject {
     /// Files that were chosen and are not in the draft yet, by name.
     private var attaching: [String] = []
     private var isDeleting = false
+    /// Its account was removed.
+    private var isForgotten = false
     /// From here on the disk says how it goes ("sending"): what this knows of it is older.
     private var isWithSender = false
     /// cmds ends: nothing is sent any more.
@@ -287,7 +289,7 @@ final class MailComposer: ObservableObject {
                     let isGone = await Task.detached { Self.drafts.draft(id) == nil }.value
                     isWithSender = false
                     // The end of a word that was still being converted: it came after the press.
-                    guard draft == moved else {
+                    guard draft == moved || isForgotten else {
                         problem = String(localized: "It is in the Drafts folder of your account now, but without what you typed last. This draft is still on this Mac.", comment: "mail composer (#1445)")
                         save()
                         return backToWriting()
@@ -315,6 +317,8 @@ final class MailComposer: ObservableObject {
             // Gone: its account was removed meanwhile.
             guard await Task.detached(operation: { Self.drafts.draft(id) }).value != nil else { return end() }
             isWithSender = false
+            // What came after the press.
+            if draft != onDisk { save() }
             backToWriting()
         }
     }
@@ -412,7 +416,9 @@ final class MailComposer: ObservableObject {
 
     /// Its account was removed: nothing of it may come back.
     static func forget(_ account: UUID) {
-        for (id, composer) in open where composer.draft.account == account && !composer.isAtServer {
+        for (id, composer) in open where composer.draft.account == account {
+            composer.isForgotten = true
+            if composer.isAtServer { continue }
             composer.soon?.cancel()
             open[id] = nil
         }
