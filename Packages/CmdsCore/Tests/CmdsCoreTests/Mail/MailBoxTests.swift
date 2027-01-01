@@ -23,6 +23,13 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
         var all: [SmallServer] = []
         /// What the subjects begin with.
         var words = ""
+        /// How it moves mails.
+        var moves = "MOVE"
+        /// What it says no to.
+        var refuses: String?
+        /// Ends the connection instead of an answer, the command done or not.
+        var dies: (word: String, done: Bool)?
+        var isReadOnly = false
 
         func add(_ uid: UInt32, to folder: String = "INBOX", _ flags: Set<String> = []) {
             lock.withLock { folders[folder, default: []].append((uid, flags)) }
@@ -83,6 +90,10 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
         if line == "DONE" { say("\(idle ?? "?") OK"); idle = nil; return }
         let words = line.components(separatedBy: " "), tag = words[0], rest = words.dropFirst().joined(separator: " ")
         store.lock.withLock { store.commands.append(rest) }
+        if let word = store.lock.withLock({ store.refuses }), rest.hasPrefix(word) { return say("\(tag) NO not now") }
+        let dies = store.lock.withLock { store.dies }.flatMap { rest.hasPrefix($0.word) ? $0 : nil }
+        if let dies, !dies.done { isClosed = true; return }
+        defer { if dies != nil { isClosed = true; out = Data() } }
         func mails() -> [(uid: UInt32, flags: Set<String>)] { store.lock.withLock { store.folders[folder]! } }
         func uids(_ set: String) -> [UInt32] {
             set.components(separatedBy: ",").flatMap { part -> [UInt32] in
@@ -91,12 +102,25 @@ private final class SmallServer: MailTransport, @unchecked Sendable {
             }
         }
         if rest.hasPrefix("AUTHENTICATE") { signIn = tag; return say("+ ") }
-        if rest.hasPrefix("CAPABILITY") { say("* CAPABILITY IMAP4rev1 MOVE\(store.idles ? " IDLE" : "")") }
+        if rest.hasPrefix("CAPABILITY") { say("* CAPABILITY IMAP4rev1 \(store.moves)\(store.idles ? " IDLE" : "")") }
         if rest.hasPrefix("LIST") { say("* LIST () \"/\" INBOX"); say("* LIST (\\Trash) \"/\" Trash") }
         if rest.hasPrefix("SELECT") {
             folder = rest.contains("Trash") ? "Trash" : "INBOX"
             let validity = store.lock.withLock { store.validity }
             say("* \(mails().count) EXISTS"); if validity > 0 { say("* OK [UIDVALIDITY \(validity)]") }
+            if store.lock.withLock({ store.isReadOnly }) { return say("\(tag) OK [READ-ONLY]") }
+        }
+        if rest.hasPrefix("UID MOVE") || rest.hasPrefix("UID COPY") {
+            let wanted = Set(uids(words[3]))
+            store.lock.withLock {
+                let chosen = store.folders[folder]!.filter { wanted.contains($0.uid) }
+                store.folders["Trash"]! += chosen.map { ($0.uid + 100, $0.flags) }
+                if rest.hasPrefix("UID MOVE") { store.folders[folder]!.removeAll { wanted.contains($0.uid) } }
+            }
+        }
+        if rest.hasPrefix("UID EXPUNGE") {
+            let wanted = Set(uids(words[3]))
+            store.lock.withLock { store.folders[folder]!.removeAll { wanted.contains($0.uid) && $0.flags.contains("\\Deleted") } }
         }
         if rest.hasPrefix("UID SEARCH") { say("* SEARCH " + store.lock.withLock { store.searchPrefix } + mails().map { "\($0.uid)" }.joined(separator: " ")) }
         if rest.hasPrefix("UID FETCH") {
@@ -238,7 +262,7 @@ final class MailBoxTests: XCTestCase {
         now = try await until(box, "new mail") { $0.entries.count == 4 }
         XCTAssertEqual(now.arrived.map(\.uid), [4])
 
-        try await box.setFlag("\\Seen", true, of: [4], in: try XCTUnwrap(now.place), round: now.round)
+        try await box.setFlag("\\Seen", true, of: [4], in: try XCTUnwrap(now.place))
         now = try await until(box, "read") { $0.entries.map(\.uid) == [1, 2, 3, 4] && $0.arrived.isEmpty && !$0.entries[3].isUnread }
         let mail = try await box.mail(3, in: try XCTUnwrap(now.place))
         XCTAssertEqual(mail, Data("mail".utf8))
@@ -301,10 +325,170 @@ final class MailBoxTests: XCTestCase {
         XCTAssertNil(place.uidValidity)
         store.last?.close()
         let now = try await until(box, "ready again") { $0.state == .ready && $0.round == then.round + 1 }
-        do { try await box.setFlag("\\Seen", true, of: [1], in: place, round: then.round); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
+        do { try await box.setFlag("\\Seen", true, of: [1], in: place); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
         XCTAssertEqual(store.count("UID STORE"), 0)
-        try await box.setFlag("\\Seen", true, of: [1], in: place, round: now.round)
+        try await box.setFlag("\\Seen", true, of: [1], in: try XCTUnwrap(now.place))
         XCTAssertEqual(store.count("UID STORE"), 1)
+        await box.stop()
+    }
+
+    // MARK: Moves (#1472)
+
+    private func opened(_ store: SmallServer.Store) async throws -> (MailBox, MailBox.Snapshot, MailFolder) {
+        for uid in 1...3 { store.add(UInt32(uid)) }
+        let box = box(store)
+        await box.start()
+        let now = try await until(box, "read") { $0.state == .ready && $0.entries.count == 3 }
+        return (box, now, try XCTUnwrap(now.folders.first { $0.use == .trash }))
+    }
+    private func problem(_ work: () async throws -> Void) async -> MailProblem? {
+        do { try await work() } catch { return error as? MailProblem ?? .cannotConnect("\(error)") }
+        return nil
+    }
+    private func uids(_ store: SmallServer.Store, _ folder: String) -> [UInt32] { store.lock.withLock { store.folders[folder]!.map(\.uid) } }
+
+    func testAMoveTakesOnlyTheseMails() async throws {
+        for moves in ["MOVE", "UIDPLUS"] {
+            let store = SmallServer.Store()
+            store.moves = moves
+            let (box, now, trash) = try await opened(store)
+            XCTAssertTrue(now.canMove)
+            try await box.move([2], in: try XCTUnwrap(now.place), to: trash)
+            let after = await box.snapshot
+            XCTAssertEqual(after.entries.map(\.uid), [1, 3])
+            XCTAssertEqual(uids(store, "INBOX"), [1, 3])
+            XCTAssertEqual(uids(store, "Trash"), [102])
+            await box.stop()
+        }
+    }
+
+    func testAServerThatCannotMoveSaysSo() async throws {
+        let store = SmallServer.Store()
+        store.moves = "ID"
+        let (box, now, _) = try await opened(store)
+        XCTAssertFalse(now.canMove)
+        await box.stop()
+
+        let locked = SmallServer.Store()
+        locked.isReadOnly = true
+        let (reader, then, _) = try await opened(locked)
+        XCTAssertTrue(then.isReadOnly)
+        XCTAssertFalse(then.canMove)
+        await reader.stop()
+
+        // Chosen while the pane did not know yet: a copy must not go out of it either.
+        let copies = SmallServer.Store()
+        (copies.isReadOnly, copies.moves) = (true, "UIDPLUS")
+        let (copier, now2, trash) = try await opened(copies)
+        let refused = await problem { try await copier.move([1], in: now2.place!, to: trash) }
+        XCTAssertEqual(refused, .readOnly)
+        XCTAssertEqual(copies.count("UID COPY"), 0)
+        await copier.stop()
+    }
+
+    /// The folder was left, or numbered anew, before the move's time came: the same numbers are other mails.
+    func testAMoveGoesWhereItWasChosenOrNowhere() async throws {
+        let store = SmallServer.Store()
+        let (box, now, trash) = try await opened(store)
+        let place = try XCTUnwrap(now.place), inbox = try XCTUnwrap(now.folder)
+        store.add(2, to: "Trash")
+        await box.show(trash)
+        _ = try await until(box, "the other folder") { $0.state == .ready && $0.folder?.raw == "Trash" && $0.entries.count == 1 }
+        let left = await problem { try await box.move([2], in: place, to: trash) }
+        XCTAssertEqual(left, .folderNotOpen)
+        await box.show(inbox)
+        store.lock.withLock { store.validity = 8 }
+        store.last?.close()
+        let anew = try await until(box, "numbered anew") { $0.state == .ready && $0.place != place && $0.folder?.raw == "INBOX" && $0.entries.count == 3 }
+        let old = await problem { try await box.move([2], in: place, to: trash) }
+        XCTAssertEqual(old, .folderNotOpen)
+        XCTAssertEqual(store.count("UID MOVE"), 0)
+        await box.stop()
+    }
+
+    func testWithoutNumbersForGoodAMoveDiesWithItsConnection() async throws {
+        let store = SmallServer.Store()
+        store.validity = 0
+        let (box, then, trash) = try await opened(store)
+        store.last?.close()
+        let now = try await until(box, "ready again") { $0.state == .ready && $0.round == then.round + 1 }
+        XCTAssertNotEqual(then.place, now.place)
+        let late = await problem { try await box.move([1], in: then.place!, to: trash) }
+        XCTAssertEqual(late, .folderNotOpen)
+        XCTAssertEqual(store.count("UID MOVE"), 0)
+        try await box.move([1], in: try XCTUnwrap(now.place), to: trash)
+        XCTAssertEqual(uids(store, "INBOX"), [2, 3])
+        await box.stop()
+    }
+
+    func testARefusedMoveLeavesTheMail() async throws {
+        let store = SmallServer.Store()
+        store.refuses = "UID MOVE"
+        let (box, now, trash) = try await opened(store)
+        _ = try await until(box, "waits") { _ in store.count("IDLE") > 0 }
+        let reads = store.count("UID SEARCH")
+        let refused = await problem { try await box.move([1], in: now.place!, to: trash) }
+        XCTAssertEqual(refused, .refused("not now"))
+        _ = try await until(box, "the folder is read again") { _ in store.count("UID SEARCH") > reads }
+        let after = await box.snapshot
+        XCTAssertEqual(after.entries.map(\.uid), [1, 2, 3])
+        await box.stop()
+    }
+
+    func testALostConnectionLeavesItToTheServer() async throws {
+        for (word, done) in [("UID MOVE", true), ("UID MOVE", false), ("UID EXPUNGE", true)] {
+            let store = SmallServer.Store()
+            if word == "UID EXPUNGE" { store.moves = "UIDPLUS" }
+            store.dies = (word, done)
+            let (box, now, trash) = try await opened(store)
+            let lost = await problem { try await box.move([1], in: now.place!, to: trash) }
+            XCTAssertEqual(lost, .perhapsMoved)
+            let after = try await until(box, "read again") { $0.state == .ready && $0.round == now.round + 1 }
+            XCTAssertEqual(after.entries.map(\.uid), done ? [2, 3] : [1, 2, 3], "what is true at the server")
+            XCTAssertEqual(store.count(word), 1, "not tried again")
+            await box.stop()
+        }
+    }
+
+    func testACopyThatCannotBeTakenOutStaysInBoth() async throws {
+        for word in ["UID STORE", "UID EXPUNGE"] {
+            let store = SmallServer.Store()
+            store.moves = "UIDPLUS"
+            store.refuses = word
+            let (box, now, trash) = try await opened(store)
+            let both = await problem { try await box.move([1], in: now.place!, to: trash) }
+            XCTAssertEqual(both, .inBothFolders)
+            let same = await box.snapshot
+            XCTAssertEqual(same.round, now.round, "the connection stays")
+            XCTAssertEqual(uids(store, "INBOX"), [1, 2, 3])
+            XCTAssertEqual(uids(store, "Trash"), [101])
+            XCTAssertFalse(store.lock.withLock { store.folders["INBOX"]!.contains { $0.flags.contains("\\Deleted") } }, "another program would delete it later")
+            await box.stop()
+        }
+    }
+
+    func testOfflineNothingIsMovedOrMarked() async throws {
+        let store = SmallServer.Store()
+        let (box, now, trash) = try await opened(store)
+        store.lock.withLock { store.isDown = true }
+        store.last?.close()
+        _ = try await until(box, "offline") { if case .offline = $0.state { true } else { false } }
+        let moved = await problem { try await box.move([1], in: now.place!, to: trash) }
+        XCTAssertEqual(moved, .lost)
+        let marked = await problem { try await box.setFlag("\\Flagged", true, of: [1], in: now.place!) }
+        XCTAssertEqual(marked, .lost)
+        await box.stop()
+    }
+
+    func testMarksOfAPersonGoToTheseMailsAlone() async throws {
+        let store = SmallServer.Store()
+        let (box, now, _) = try await opened(store)
+        for (flag, on) in [("\\Seen", true), ("\\Flagged", true), ("\\Seen", false), ("\\Flagged", false)] {
+            try await box.setFlag(flag, on, of: [1, 3], in: now.place!)
+            XCTAssertEqual(store.lock.withLock { store.folders["INBOX"]!.filter { $0.flags.contains(flag) }.map(\.uid) }, on ? [1, 3] : [])
+            let after = await box.snapshot
+            XCTAssertEqual(after.entries.filter { flag == "\\Seen" ? !$0.isUnread : $0.isFlagged }.map(\.uid), on ? [1, 3] : [])
+        }
         await box.stop()
     }
 
@@ -371,7 +555,7 @@ final class MailBoxTests: XCTestCase {
         XCTAssertEqual(cache.list(of: inbox)?.entries.map(\.uid), [1, 2, 3])
 
         // What a person chose in the inbox does not reach the mail of that number here.
-        for act in [{ try await box.setFlag("\\Seen", true, of: [3], in: place, round: 1) },
+        for act in [{ try await box.setFlag("\\Seen", true, of: [3], in: place) },
                     { _ = try await box.mail(3, in: place) }, { _ = try await box.search(.init(), in: place) }] as [() async throws -> Void] {
             do { try await act(); XCTFail("was done") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
         }
@@ -447,7 +631,7 @@ final class MailBoxTests: XCTestCase {
                             password: { "p" }, connect: { _ in SmallServer(store) }, changed: { _ in })
         await other.start()
         _ = try await until(other, "read") { $0.state == .ready }
-        do { try await other.setFlag("\\Seen", true, of: [1], in: try XCTUnwrap(now.place), round: now.round); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
+        do { try await other.setFlag("\\Seen", true, of: [1], in: try XCTUnwrap(now.place)); XCTFail("marked") } catch { XCTAssertEqual(error as? MailProblem, .folderNotOpen) }
         XCTAssertEqual(store.count("UID STORE"), 0)
         await mine.stop()
         await other.stop()

@@ -195,21 +195,39 @@ public actor IMAPClient {
         }
     }
 
+    public var canMove: Bool { capabilities.contains("MOVE") || capabilities.contains("UIDPLUS") }
+
     /// Without MOVE: a copy, then only these are deleted. A server that cannot delete single messages (no UIDPLUS) is asked for
     /// nothing: EXPUNGE there would delete everything another program marked.
     public func move(_ uids: [UInt32], in folder: Folder, to target: MailFolder) async throws {
         try await inside(folder) { me in
             let moves = me.capabilities.contains("MOVE")
-            guard moves || me.capabilities.contains("UIDPLUS") else { throw MailProblem.notSupported("MOVE") }
+            guard me.canMove else { throw MailProblem.notSupported("MOVE") }
+            var hasMoved = false
             for set in Self.sets(uids) {
-                if moves {
-                    try await me.run([.text("UID MOVE \(set) "), Self.string(target.raw)])
-                } else {
-                    try await me.run([.text("UID COPY \(set) "), Self.string(target.raw)])
-                    try await me.run([.text("UID STORE \(set) +FLAGS.SILENT (\\Deleted)")])
-                    try await me.run([.text("UID EXPUNGE \(set)")])
+                do {
+                    if moves { try await me.run([.text("UID MOVE \(set) "), Self.string(target.raw)]) } else { try await me.copyAndTakeOut(set, to: target) }
+                    hasMoved = true
+                } catch let problem as MailProblem {
+                    // Where the connection ended, the box says the same.
+                    switch problem {
+                    case .refused, .inBothFolders: throw hasMoved ? .perhapsMoved : problem
+                    default: throw problem
+                    }
                 }
             }
+        }
+    }
+
+    private func copyAndTakeOut(_ set: String, to target: MailFolder) async throws {
+        try await run([.text("UID COPY \(set) "), Self.string(target.raw)])
+        do {
+            try await run([.text("UID STORE \(set) +FLAGS.SILENT (\\Deleted)")])
+            try await run([.text("UID EXPUNGE \(set)")])
+        } catch MailProblem.refused {
+            // Another program would delete what still has the mark, perhaps after the person deleted the copy as the one too many.
+            do { try await run([.text("UID STORE \(set) -FLAGS.SILENT (\\Deleted)")]) } catch MailProblem.refused {}
+            throw MailProblem.inBothFolders
         }
     }
 
@@ -425,7 +443,8 @@ public actor IMAPClient {
             return value
         } catch {
             switch error as? MailProblem {
-            case .refused, .signInRefused, .notSupported, .folderNotOpen: break
+            // The server said no, and is there for the next one: also in the last two.
+            case .refused, .signInRefused, .notSupported, .folderNotOpen, .perhapsMoved, .inBothFolders: break
             default:
                 isUseless = true
                 transport.close()

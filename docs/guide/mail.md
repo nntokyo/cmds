@@ -22,8 +22,7 @@ work, even with an app password: Microsoft no longer lets programs read mail wit
 - The list shows conversations, the newest first. A dot marks what you did not read. In a narrow pane the list and the mail take
   turns; the arrow leads back.
 - The menu with the folder's name changes the folder. The search field asks the server; Return searches, Esc ends the search.
-- A mail you open is marked as read; without a connection, once there is one again and the pane shows its folder. cmds marks nothing else, and does not move or delete mails: use your usual mail program for that. Flags
-  set there are shown.
+- A mail you open is marked as read; without a connection, once there is one again and the pane shows its folder. Flags set in another mail program are shown.
 - Pictures from the internet are not loaded: they would tell the sender that you read the mail. **Load Pictures** loads those with an `https` address for this mail.
 - A link asks first and shows where it really leads. It opens in a browser pane. A link to a mail address begins a new mail with the
   recipients, subject and text of the link; look at them before you send it. Files the link names are not attached,
@@ -32,6 +31,17 @@ work, even with an app password: Microsoft no longer lets programs read mail wit
 
 New mail in the folder that the pane shows marks the pane; other folders are not watched. For a macOS notification too, turn on **macOS Notifications for New Mail** in the account menu (the person at the
 right). Both say only how many mails came.
+
+## Mark and move
+
+- Right-click a mail in the list, or use the menu with the three dots beside an open mail: **Mark as Unread**, **Flag**, **Archive**,
+  **Move to Trash**, **Move to**. In the list they apply to all mails of that conversation; beside an open mail, to that mail alone. The
+  Delete key in the list moves the chosen conversation to the Trash.
+- A moved mail waits 6 seconds: **Undo** at the bottom keeps it where it was. When you choose another folder or account, or move something else, it goes at once. When you close the pane or quit cmds in those 6 seconds, it is not moved.
+- cmds never deletes a mail for good and does not empty the Trash. Your provider may do so after some time.
+- Without a connection nothing is marked or moved by hand, and nothing is kept to be done later. When a move fails, a line says why and the mail is in
+  the list again. When the server gives no clear answer, for example because the connection ended, cmds says "Perhaps moved"; look in both folders.
+- **Archive** and **Move to Trash** are there when the account has such a folder; without an archive folder, **Archive** moves the mail to the folder of all mails, as Gmail has one. Some servers cannot move mails, and some folders can only be read: the menu then leaves moving out.
 
 ## Write and send
 

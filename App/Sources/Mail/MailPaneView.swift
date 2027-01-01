@@ -53,7 +53,23 @@ struct MailPaneView: View {
                 } else {
                     MailList(model: model)
                 }
+                if let move = model.moves.waiting { waiting(move) }
             }
+        }
+    }
+
+    private func waiting(_ move: MailMoves.Move) -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 8) {
+                Image(systemName: move.target.symbol).accessibilityHidden(true)
+                Text(move.uids.count == 1 ? String(localized: "Moving to “\(move.target.label)”", comment: "mail pane (#1472): beside Undo, for some seconds")
+                    : String(localized: "Moving \(move.uids.count) mails to “\(move.target.label)”", comment: "mail pane (#1472): beside Undo, for some seconds"))
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                Button(String(localized: "Undo")) { model.undoMove(move.id) }.controlSize(.small)
+            }
+            .font(.callout).padding(.horizontal, 10).padding(.vertical, 6)
         }
     }
 
@@ -188,6 +204,7 @@ private struct MailList: View {
             ForEach(shown) { conversation in
                 MailRow(conversation: conversation, isSent: [.sent, .drafts].contains(model.snapshot.folder?.use))
                     .tag(conversation.id)
+                    .contextMenu { MailActions(model: model, conversation: conversation) }
             }
             if model.found != nil, model.isSearchCut {
                 Text(String(localized: "Only the newest \(shown.count) are shown.", comment: "mail pane (#1444): the answer of a search")).foregroundStyle(.secondary).frame(maxWidth: .infinity).selectionDisabled()
@@ -198,11 +215,48 @@ private struct MailList: View {
             }
         }
         .listStyle(.inset)
+        .onDeleteCommand {
+            if model.snapshot.canMove, let conversation = model.selected, let trash = model.folder(.trash) { model.move(conversation, to: trash) }
+        }
         .overlay {
             if shown.isEmpty, model.found != nil {
                 Text(String(localized: "Nothing found.", comment: "mail pane (#1444)")).foregroundStyle(.secondary)
             } else if shown.isEmpty, model.snapshot.state == .ready {
                 Text(String(localized: "No mail in this folder.", comment: "mail pane (#1444)")).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// What a person does with the mails of `conversation`, and with no other: as it was drawn here (#1472).
+private struct MailActions: View {
+    @ObservedObject var model: MailModel
+    var conversation: MailConversation
+
+    var body: some View {
+        let snapshot = model.snapshot
+        if conversation.entries.count > 1 { Text(String(localized: "\(conversation.entries.count) mails in this conversation", comment: "mail pane (#1444)")) }
+        Group {
+            Button(conversation.isUnread ? String(localized: "Mark as Read", comment: "mail pane (#1472)") : String(localized: "Mark as Unread", comment: "mail pane (#1472)")) {
+                model.mark("\\Seen", conversation.isUnread, conversation)
+            }
+            Button(conversation.isFlagged ? String(localized: "Remove Flag", comment: "mail pane (#1472)") : String(localized: "Flag", comment: "mail pane (#1472): a verb, marks a mail")) {
+                model.mark("\\Flagged", !conversation.isFlagged, conversation)
+            }
+        }
+        .disabled(snapshot.isReadOnly)
+        if snapshot.canMove {
+            Divider()
+            if let archive = model.archive, archive.isAnother(than: snapshot.folder) {
+                Button(String(localized: "Archive", comment: "mail pane (#1472): a verb")) { model.move(conversation, to: archive) }
+            }
+            if let trash = model.folder(.trash), trash.isAnother(than: snapshot.folder) {
+                Button(String(localized: "Move to Trash")) { model.move(conversation, to: trash) }
+            }
+            Menu(String(localized: "Move to", comment: "mail pane (#1472): a menu of folders")) {
+                ForEach(snapshot.folders.filter { $0.isAnother(than: snapshot.folder) }, id: \.savedName) { folder in
+                    Button { model.move(conversation, to: folder) } label: { Label(folder.label, systemImage: folder.symbol) }
+                }
             }
         }
     }
@@ -281,6 +335,11 @@ private struct MailReader: View {
                             .menuStyle(.borderlessButton).fixedSize().disabled(opened.part == nil)
                             .help(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
                             .accessibilityLabel(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
+                        // This mail alone, not the others of its conversation.
+                        Menu { MailActions(model: model, conversation: MailConversation(opened.entry, in: opened.conversation.place)) } label: { Image(systemName: "ellipsis.circle") }
+                            .menuStyle(.borderlessButton).fixedSize()
+                            .help(String(localized: "Mark or move this mail", comment: "mail pane (#1472)"))
+                            .accessibilityLabel(String(localized: "Mark or move this mail", comment: "mail pane (#1472)"))
                     }
                     // The address in a line of its own, whatever the sender wrote as the name. Its end is what counts: cut in the middle.
                     if let name = opened.entry.from?.shownName { Text(name).textSelection(.enabled).lineLimit(1) }
