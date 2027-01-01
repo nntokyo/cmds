@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A mail you are writing could not be saved." : {
+      "comment" : "Quit question (#1445)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書いているメールを保存できませんでした。"
+          }
+        }
+      }
+    },
     "Carry On Anew…": {
       "localizations": {
         "ja": {
@@ -137,6 +148,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "アカウント“%@”は、cmdsに登録されていません。"
+          }
+        }
+      }
+    },
+    "The disk does not take it: it may be full. Quitting loses what you wrote since the last save." : {
+      "comment" : "Quit question (#1445)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスクに書き込めません。空きがない可能性があります。終了すると、最後に保存した後に書いた内容が失われます。"
           }
         }
       }
@@ -14441,12 +14463,522 @@
         }
       }
     },
+    "The draft could not be saved on this Mac.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書きをこのMacに保存できませんでした。"
+          }
+        }
+      }
+    },
+    "Enter a recipient.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宛先を入力してください。"
+          }
+        }
+      }
+    },
+    "“%@” is not an address cmds can send to.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は、cmdsが送信できるアドレスではありません。"
+          }
+        }
+      }
+    },
+    "Not sent: the server refused %@.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信していません。サーバーが%@を受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "Not attached: %@. All files together may be 18 MB, and cmds must be able to read them.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付していません：%@。添付できるのは合計 18 MB までの、cmds が読めるファイルです。"
+          }
+        }
+      }
+    },
+    "[Not all of this mail is here.]": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "［このメールの一部は入っていません。］"
+          }
+        }
+      }
+    },
+    "The mail was not sent: the pane showed something else before it went. It is under Not sent.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールは送信していません。送信の前に、ペインの表示を切り替えたためです。「未送信」にあります。"
+          }
+        }
+      }
+    },
+    "Sent, without a copy": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済み・控えなし"
+          }
+        }
+      }
+    },
+    "The draft or one of its files could not be read on this Mac.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この Mac にある下書きか添付ファイルを読めませんでした。"
+          }
+        }
+      }
+    },
+    "Not sent.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信していません。"
+          }
+        }
+      }
+    },
+    "The copy could not be made.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控えを保存できませんでした。"
+          }
+        }
+      }
+    },
+    "To": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宛先"
+          }
+        }
+      }
+    },
+    "Cc": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cc"
+          }
+        }
+      }
+    },
+    "Bcc": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bcc"
+          }
+        }
+      }
+    },
+    "Subject": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "件名"
+          }
+        }
+      }
+    },
+    "Text of the mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールの本文"
+          }
+        }
+      }
+    },
+    "Send it like this?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このまま送信しますか？"
+          }
+        }
+      }
+    },
+    "Send it again?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度送信しますか？"
+          }
+        }
+      }
+    },
+    "It may have arrived already. Then its recipients get it twice.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでに届いている場合があります。その場合、相手には同じメールが2通届きます。"
+          }
+        }
+      }
+    },
+    "Delete this draft?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この下書きを削除しますか？"
+          }
+        }
+      }
+    },
+    "Sent. Its copy in the Sent folder could not be made.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信しました。送信済みフォルダーに控えを保存できませんでした。"
+          }
+        }
+      }
+    },
+    "Keep as a draft and close": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書きとして残して閉じる"
+          }
+        }
+      }
+    },
+    "From: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "差出人: %@"
+          }
+        }
+      }
+    },
+    "Make the Copy Again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控えをもう一度保存"
+          }
+        }
+      }
+    },
+    "Cc/Bcc": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cc/Bcc"
+          }
+        }
+      }
+    },
+    "Attach files": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを添付"
+          }
+        }
+      }
+    },
+    "Delete the draft": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書きを削除"
+          }
+        }
+      }
+    },
+    "Will be sent in a few seconds.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数秒後に送信します。"
+          }
+        }
+      }
+    },
+    "Sending…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信中…"
+          }
+        }
+      }
+    },
+    "It has no subject.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "件名がありません。"
+          }
+        }
+      }
+    },
+    "The text speaks of an attachment, but there is none.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本文に添付のことが書かれていますが、ファイルが添付されていません。"
+          }
+        }
+      }
+    },
+    "%@ looks like an address nobody reads.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@は、返信を受け付けないアドレスのようです。"
+          }
+        }
+      }
+    },
+    "On %@, %@ wrote:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@、%2$@さんのメール:"
+          }
+        }
+      }
+    },
+    "---------- Forwarded mail ----------": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "---------- 転送メール ----------"
+          }
+        }
+      }
+    },
+    "Date: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日時: %@"
+          }
+        }
+      }
+    },
+    "Subject: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "件名: %@"
+          }
+        }
+      }
+    },
+    "Perhaps sent": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信された可能性あり"
+          }
+        }
+      }
+    },
+    "Not sent: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未送信: %lld"
+          }
+        }
+      }
+    },
+    "New mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規メール"
+          }
+        }
+      }
+    },
+    "Signature…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "署名…"
+          }
+        }
+      }
+    },
+    "Signature of new mails and answers": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規メールと返信の署名"
+          }
+        }
+      }
+    },
+    "Reply to All": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全員に返信"
+          }
+        }
+      }
+    },
+    "Reply to All or Forward": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全員に返信・転送"
+          }
+        }
+      }
+    },
     "The folder changed meanwhile. Choose the mail again.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "その間にフォルダが変わりました。メールをもう一度選んでください。"
+          }
+        }
+      }
+    },
+    "Perhaps sent already: the connection ended before the server answered. Look in the Sent folder before you do anything else. cmds does not send it again by itself.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでに送信された可能性があります。サーバーの返事が来る前に接続が切れました。まず送信済みフォルダーを確認してください。cmdsが自動で送り直すことはありません。"
+          }
+        }
+      }
+    },
+    "Send Again…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度送信…"
+          }
+        }
+      }
+    },
+    "Send It a Second Time": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2通目として送信"
+          }
+        }
+      }
+    },
+    "Look in the Sent Folder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みフォルダーを確認"
+          }
+        }
+      }
+    },
+    "It was sent: it is in the Sent folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信されていました。送信済みフォルダーにあります。"
+          }
+        }
+      }
+    },
+    "It is not in the Sent folder. It may have arrived nevertheless: ask the recipient before you send it again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みフォルダーにはありません。それでも届いている場合があります。もう一度送る前に、相手に確認してください。"
+          }
+        }
+      }
+    },
+    "The Sent folder could not be looked at.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みフォルダーを確認できませんでした。"
+          }
+        }
+      }
+    },
+    "Forward Mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "転送"
           }
         }
       }
@@ -14551,12 +15083,12 @@
         }
       }
     },
-    "Its password and the mails kept on this Mac are deleted. The mails stay at the server.": {
+    "Its password, its drafts and the mails kept on this Mac are deleted. The mails stay at the server.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "パスワードと、この Mac に保存したメールを削除します。サーバーのメールは残ります。"
+            "value": "このアカウントのパスワードと下書き、このMacに保存したメールを削除します。サーバーのメールは残ります。"
           }
         }
       }

@@ -90,6 +90,8 @@ public enum OnDeviceModel {
         }
         let parts = relative.split(separator: "/")
         let name = (parts.last ?? "").lowercased()
+        // Agents have no way to the mail pane (#1445): not this one either.
+        if parts.contains("mail-cache") || parts.contains("mail-drafts") { return "mail is not read with this tool" }
         let keys = [".pem", ".key", ".p8", ".p12", ".pfx", ".keychain", ".keychain-db", ".mobileprovision"]
         if parts.contains(where: { $0.hasPrefix(".") }) || keys.contains(where: name.hasSuffix) || name.hasPrefix("id_") {
             return "hidden files and keys are not read with this tool"

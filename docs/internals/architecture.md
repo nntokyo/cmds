@@ -850,12 +850,28 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
 - **The pane reads.** A mail that is opened is marked as read, nothing else is marked, moved or deleted. That mark, a search and an opened mail say which folder and which numbering
   (`MailBox.Place`) they mean: the same number is another mail in another folder. When the server numbers a folder anew, a box throws away
   what it holds itself; the list on the disk says nothing about that, another pane may have written it already.
+- **Writing** (#1445): `MailDraft` makes answers and says what is wrong or doubtful before a mail goes; `MailDrafts` keeps drafts and copies
+  of their files in `mail-drafts` of the support folder. `MailComposer` saves a second after a change and sends 6 seconds after a press.
+  A mail is in one of these hands, and none ends without the disk or the person knowing:
+
+  | What happens | While it is written or waits | While it is being sent |
+  |---|---|---|
+  | The arrow | `close`: saved, then it leaves the screen; not saved, it stays and says so | not possible |
+  | The pane goes, shows another account or another mail | `leave`: saved, not sent, also an answer sent as it stood (`goesWithItsEditor`); not saved, it stays in `MailComposer.open` and under **Not sent** | goes on; failed or perhaps sent, it is under **Not sent** of every pane, with the reason |
+  | cmds quits | `saveAll`: not sent, saved | `perhapsSent` when it is read again |
+  | The account is removed | deleted, `forget` | the end of the sending finds no draft and stops |
+- **Only a person sends.** `MailSender.send` has one caller, `MailComposer`, which only the buttons of its view reach.
+  `MailSendTests.testNothingElseReachesTheSender` lists every file that can; a new one needs a review.
+- **Never twice by itself.** Before the server hears of a mail, the draft on the disk says `sending`; found so at a start, or after a
+  connection that ended without an answer, it is `perhapsSent`. That one is locked: looked for in the Sent folder, sent once more by a person
+  with the same `Message-ID`, or deleted. After the mail was taken, only the copy in the Sent folder can still fail.
 - **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
 
   | Action | What it is given | When the pane shows another place by then |
   |---|---|---|
   | Open: the list, the mails of a conversation | the `MailConversation` it was drawn from, which carries its `Place` | refused with a line (`isIn`) |
   | Load Pictures | the conversation of the opened mail | the same |
+  | Reply, Reply to All, Forward | the opened mail the button stood at | nothing |
   | A row | its identity is place and number (`MailConversation.ID`) | it is another row |
   | Another folder | a folder of the account shown | nothing |
 

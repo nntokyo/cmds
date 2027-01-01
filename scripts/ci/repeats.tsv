@@ -60,6 +60,8 @@ App/Sources/Files/FilesPane.swift	4	folder and .git watched until closed, hidden
 App/Sources/Files/FolderTreePanel.swift	1	FSEvents while the tree is on (hidden pane too); reads only; stopped in watch(nil)
 App/Sources/Files/RemoteConnections.swift	1	30 s timer while an SSH files connection is open; closes idle ones
 App/Sources/Files/RemoteEdits.swift	2	copy watched until the edit ends; upload 1 s after a change, only if content differs
+App/Sources/Mail/MailComposer.swift	2	one shots: a draft is saved 1 s after the first change that is not saved, and a mail is sent 6 s after Send, for Undo; both cancelled by the end of the composer
+App/Sources/Mail/MailDebug.swift	2	tests only: waits 2.5 s at most for the composer to open; a file that takes the asked seconds to read, once
 App/Sources/Panes/ChatComposerView.swift	1	one shot: Stop shown again after 3 s if the agent still works
 App/Sources/Panes/ChatCopyControls.swift	1	one shot: the copy icon comes back after 1.2 s
 App/Sources/Panes/ChatTranscriptView.swift	2	1 s timer while in a window, no reads out of view; Stop check 0.2 s, 3 s at most
@@ -116,6 +118,7 @@ Packages/CmdsCore/Sources/CmdsCore/LocalLLM/OllamaClient.swift	1	one shot: the t
 Packages/CmdsCore/Sources/CmdsCore/Mail/IMAPClient.swift	1	one shot: a wait for changes that has not ended 60 s after the server was told ends with the connection
 Packages/CmdsCore/Sources/CmdsCore/Mail/MailBox.swift	2	a lost connection is tried again after 5 s, doubled to 15 min at most; a server without IDLE is asked every 5 min, one that tells of a change with every answer once a second; both end with stop, a refused sign-in or an invalid certificate
 Packages/CmdsCore/Sources/CmdsCore/Mail/MailConnection.swift	2	one shots: end a wait for the server at its time limit, and a piece that is not taken in 60 s
+Packages/CmdsCore/Sources/CmdsCore/Mail/MailSender.swift	2	one shot: 3 s after a mail was sent, the Sent folder is asked whether the server made its own copy
 Packages/CmdsCore/Sources/CmdsCore/VT/VTScreenRenderer.swift	3	table: VTScreenRenderer (a failed frame, watchPrompt, play)
 Packages/CmdsCore/Sources/CmdsCore/VT/VTSession.swift	2	table: VTSession.exitTold; and the end of synchronized output, a second after it was last set, one at a time
 Packages/CmdsCore/Sources/cmds-cli/Commands.swift	1	CLI `stats --watch`: every 2 s (0.5 to 3600) until interrupted or a call fails

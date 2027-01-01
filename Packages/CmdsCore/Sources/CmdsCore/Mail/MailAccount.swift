@@ -10,6 +10,8 @@ public struct MailAccount: Codable, Equatable, Identifiable, Sendable {
     public var user: String
     public var incoming: MailConnection.Server
     public var outgoing: MailConnection.Server
+    /// Below what is written (#1445).
+    public var signature: String?
 
     public init(id: UUID = UUID(), name: String, address: String, user: String, incoming: MailConnection.Server, outgoing: MailConnection.Server) {
         self.id = id

@@ -79,6 +79,25 @@ extension MailDebug {
             model.search = text
             model.runSearch()
         }
+        if let text = actions["write"] {
+            if let kind = actions["answer"], let opened = model.opened { model.answer(kind == "all" ? .all : kind == "forward" ? .forward : .sender, to: opened) } else { model.write() }
+            Task {
+                for _ in 0..<50 where model.composer == nil { try? await Task.sleep(nanoseconds: 50_000_000) }
+                guard let composer = model.composer else { return }
+                composer.draft.text = text + composer.draft.text
+                if let to = actions["to"] { composer.draft.to = to }
+                if let subject = actions["subject"] { composer.draft.subject = subject }
+            }
+        }
+        if let text = actions["type"] { model.composer?.draft.text += text }
+        // A file that takes its time, as from a server.
+        if let seconds = actions["slowfile"].flatMap(Double.init) {
+            model.composer?.attach(name: "slow.bin", type: "application/octet-stream") { Thread.sleep(forTimeInterval: seconds); return Data("slow".utf8) }
+        }
+        if actions["send"] != nil { model.composer?.send(asked: actions["send"] == "asked") }
+        if actions["undosend"] != nil { model.composer?.undo() }
+        if actions["close"] != nil { model.composer?.close() }
+        if actions["resume"] != nil, let draft = model.drafts.first { model.resume(draft) }
         if actions["older"] != nil { model.showOlder() }
         if actions["refresh"] != nil { model.refresh() }
         let rows = model.shown.prefix(50).map { JSONValue.string("\($0.isUnread ? "*" : " ") \($0.entries.count) \($0.last.from?.label ?? "-"): \($0.last.subject)") }
@@ -88,6 +107,9 @@ extension MailDebug {
             "opened": model.opened.map { .string($0.entry.subject) } ?? .null, "loaded": .bool(model.opened?.page != nil), "shown": .string(MailWebView.Coordinator.shown),
             "hidesPictures": .bool(model.opened?.page?.hidesRemotePictures == true),
             "attachments": .array((model.opened?.attachments ?? []).map { .string("\(MailAttachments.safeName($0)) \($0.canPreview)") }),
+            "composer": model.composer.map { .string("\($0.phase) \($0.draft.state.rawValue) to:\($0.draft.to) subject:\($0.draft.subject) files:\($0.draft.files.count) ask:\($0.asks?.count ?? 0)") } ?? .null,
+            "text": model.composer.map { .string($0.draft.text) } ?? .null, "composerProblem": model.composer?.problem.map(JSONValue.string) ?? .null,
+            "drafts": .number(Double(model.drafts.count)),
             "problem": model.problem.map(JSONValue.string) ?? .null,
             "missing": model.opened?.missing.map(JSONValue.string) ?? .null,
         ])

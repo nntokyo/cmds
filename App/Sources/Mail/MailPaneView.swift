@@ -44,8 +44,10 @@ struct MailPaneView: View {
                     HStack(spacing: 0) {
                         MailList(model: model).frame(width: min(max(space.size.width * 0.38, 260), 420))
                         Divider()
-                        MailReader(model: model)
+                        if let composer = model.composer { MailComposerView(composer: composer).id(composer.draft.id) } else { MailReader(model: model) }
                     }
+                } else if let composer = model.composer {
+                    MailComposerView(composer: composer).id(composer.draft.id)
                 } else if model.selection != nil {
                     MailReader(model: model)
                 } else {
@@ -81,6 +83,8 @@ private struct MailBar: View {
     @ObservedObject var model: MailModel
     var showsBack: Bool
     @State private var asksRemoval = false
+    @State private var signs = false
+    @State private var signature = ""
     @AppStorage(MailSettings.notifiesKey) private var notifies = false
 
     var body: some View {
@@ -109,6 +113,22 @@ private struct MailBar: View {
             }
             Spacer(minLength: 0)
             if model.isSearching || model.snapshot.state == .connecting { ProgressView().controlSize(.small) }
+            if !model.drafts.isEmpty {
+                Menu {
+                    ForEach(model.drafts) { draft in
+                        Button { model.resume(draft) } label: {
+                            Text([draft.state == .perhapsSent ? String(localized: "Perhaps sent", comment: "mail composer (#1445)")
+                                    : draft.state == .sent ? String(localized: "Sent, without a copy", comment: "mail composer (#1445)") : nil,
+                                  draft.subject.isEmpty ? String(localized: "(no subject)", comment: "mail pane (#1444)") : draft.subject, draft.to.isEmpty ? nil : draft.to]
+                                .compactMap { $0 }.joined(separator: " · "))
+                        }
+                    }
+                } label: { Text(String(localized: "Not sent: \(model.drafts.count)", comment: "mail composer (#1445): a menu of drafts on this Mac")) }
+                .fixedSize()
+            }
+            Button { model.write() } label: { Image(systemName: "square.and.pencil") }
+                .help(String(localized: "New mail", comment: "mail composer (#1445)"))
+                .accessibilityLabel(String(localized: "New mail", comment: "mail composer (#1445)")).disabled(model.composer != nil)
             Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
                 .help(String(localized: "Look for new mail", comment: "mail pane (#1444)"))
                 .accessibilityLabel(String(localized: "Look for new mail", comment: "mail pane (#1444)"))
@@ -120,6 +140,10 @@ private struct MailBar: View {
                 }
                 Divider()
                 Button(String(localized: "Add Account…", comment: "mail pane (#1444)")) { model.addsAccount = true }
+                Button(String(localized: "Signature…", comment: "mail composer (#1445)")) {
+                    signature = model.account?.signature ?? ""
+                    signs = true
+                }
                 Button(String(localized: "Remove This Account…", comment: "mail pane (#1444)")) { asksRemoval = true }
                 Divider()
                 Toggle(String(localized: "macOS Notifications for New Mail", comment: "mail pane (#1444)"), isOn: $notifies)
@@ -131,10 +155,26 @@ private struct MailBar: View {
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10).padding(.vertical, 6)
+        .sheet(isPresented: $signs) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(String(localized: "Signature of new mails and answers", comment: "mail composer (#1445)")).font(.headline)
+                TextEditor(text: $signature).font(.body).frame(minHeight: 120).border(.separator)
+                    .accessibilityLabel(String(localized: "Signature of new mails and answers", comment: "mail composer (#1445)"))
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel"), role: .cancel) { signs = false }.keyboardShortcut(.cancelAction)
+                    Button(String(localized: "Save")) {
+                        model.keepSignature(signature)
+                        signs = false
+                    }.buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(20).frame(width: 420, height: 260)
+        }
         .confirmationDialog(String(localized: "Remove the account from cmds?", comment: "mail pane (#1444)"), isPresented: $asksRemoval) {
             Button(String(localized: "Remove"), role: .destructive) { model.removeAccount() }
         } message: {
-            Text(String(localized: "Its password and the mails kept on this Mac are deleted. The mails stay at the server.", comment: "mail pane (#1444)"))
+            Text(String(localized: "Its password, its drafts and the mails kept on this Mac are deleted. The mails stay at the server.", comment: "mail pane (#1444)"))
         }
     }
 }
@@ -230,6 +270,17 @@ private struct MailReader: View {
                     HStack(alignment: .top) {
                         Text(opened.entry.subject.isEmpty ? String(localized: "(no subject)", comment: "mail pane (#1444)") : opened.entry.subject)
                             .font(.headline).textSelection(.enabled).lineLimit(4)
+                        Spacer(minLength: 8)
+                        Button { model.answer(.sender, to: opened) } label: { Image(systemName: "arrowshape.turn.up.left") }
+                            .buttonStyle(.borderless).help(String(localized: "Reply", comment: "mail composer (#1445)"))
+                            .accessibilityLabel(String(localized: "Reply", comment: "mail composer (#1445)")).disabled(opened.part == nil)
+                        Menu {
+                            Button(String(localized: "Reply to All", comment: "mail composer (#1445)")) { model.answer(.all, to: opened) }
+                            Button(String(localized: "Forward Mail", comment: "mail composer (#1445)")) { model.answer(.forward, to: opened) }
+                        } label: { Image(systemName: "arrowshape.turn.up.left.2") }
+                            .menuStyle(.borderlessButton).fixedSize().disabled(opened.part == nil)
+                            .help(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
+                            .accessibilityLabel(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
                     }
                     // The address in a line of its own, whatever the sender wrote as the name. Its end is what counts: cut in the middle.
                     if let name = opened.entry.from?.shownName { Text(name).textSelection(.enabled).lineLimit(1) }

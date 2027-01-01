@@ -61,7 +61,7 @@ public struct MailMessage: Equatable, Sendable {
         if !cc.isEmpty { add("Cc", try Self.header(cc)) }
         guard Self.isPlain(subject) else { throw Problem.header("Subject") }
         add("Subject", MailText.encodeWords(subject))
-        add("Message-ID", "<\(id)@\(from.address.split(separator: "@").last ?? "localhost")>")
+        add("Message-ID", Self.messageID(id, from: from.address))
         if let inReplyTo {
             guard Self.isID(inReplyTo) else { throw Problem.header("In-Reply-To") }
             add("In-Reply-To", inReplyTo)
@@ -145,7 +145,9 @@ public struct MailMessage: Equatable, Sendable {
         value.unicodeScalars.allSatisfy { $0.value >= 0x20 && !(0x7F..<0xA0).contains($0.value) && $0.value != 0x2028 && $0.value != 0x2029 }
     }
 
-    private static func isID(_ value: String) -> Bool {
+    static func messageID(_ id: String, from address: String) -> String { "<\(id)@\(address.split(separator: "@").last ?? "localhost")>" }
+
+    static func isID(_ value: String) -> Bool {
         value.utf8.count <= 900 && value.first == "<" && value.last == ">" && value.utf8.allSatisfy { (0x21...0x7E).contains($0) }
     }
 

@@ -153,6 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.isTerminating = true
         SessionCookies.shared.mark(.terminates)
         defer { SessionCookies.shared.mark(.terminated) }
+        // Once more: the sign-ins may have taken seconds, and a mail could be written meanwhile.
+        MailComposer.saveAll()
         // A console Start not typed yet is not kept for the next launch (an older cmds would type it there later).
         controller.paneQueue.cancelWaiting(from: ConsoleWorkspaces.startSource)
         // Nor a launch on a local model (#1121): an agent must not start later by itself.
@@ -204,7 +206,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if SessionCookies.shared.isCopyOver { return .terminateNow }
         let answer = quitAnswer()
         // The waits below can be cut short (Force Quit, a logout): first the turns whose write was held back (#1279).
-        if answer == .terminateNow { controller.saveAgentTurnsIfNeeded(force: true) }
+        if answer == .terminateNow {
+            controller.saveAgentTurnsIfNeeded(force: true)
+            MailComposer.saveAll()
+        }
         // macOS' administrator dialog that restores lid-close sleep waits for the person, and pages go on meanwhile: before the copy below, which
         // would be old by then (#1463). The session first, as the dialog can stand for long, and no schedule starts between it and the end: from
         // here on nothing refuses the quit. Without a copy, and at a logout or shutdown, the dialog stays the last step, when all else is saved.
@@ -229,6 +234,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let alert = NSAlert()
             alert.messageText = String(localized: "Some edited files are not uploaded to their servers yet.")
             alert.informativeText = String(localized: "\(edited.joined(separator: ", ")): quitting stops their uploads. Their edited copies stay in \(RemoteEdits.base.path).")
+            alert.addButton(withTitle: String(localized: "Quit"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        }
+        let mails = MailComposer.unsavedCount()
+        if mails > 0, !Self.quitWithoutConfirmation {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "A mail you are writing could not be saved.", comment: "Quit question (#1445)")
+            alert.informativeText = String(localized: "The disk does not take it: it may be full. Quitting loses what you wrote since the last save.", comment: "Quit question (#1445)")
             alert.addButton(withTitle: String(localized: "Quit"))
             alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
