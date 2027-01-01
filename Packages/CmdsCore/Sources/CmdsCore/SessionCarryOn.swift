@@ -50,38 +50,37 @@ public enum SessionCarryOn {
 
     // MARK: The start
 
-    /// What `/bin/sh` runs in the new pane. `session` is the old one: its folder and the options it was started with. nil: the account's folder
-    /// cannot be written in a command.
+    public static func workingFolder(_ session: AgentSession, home: String = NSHomeDirectory()) -> String {
+        let folder = session.cwd ?? home
+        return folder == "~" || folder.hasPrefix("~/") ? home + folder.dropFirst() : folder
+    }
+
+    /// What `/bin/sh` runs in the new pane. nil: the account's folder cannot be written in a command.
     ///
-    /// The text is read from its file and the files are removed before Claude Code starts, so it is given once. When Claude Code cannot
-    /// start, the text is shown in the pane, to use it by hand.
-    static func script(session: AgentSession, configDir: String, folder: String, notStarted: String, home: String) -> String? {
+    /// Claude Code starts with the account's own settings: the options of the earlier session, such as one that skips the permission questions, are
+    /// not repeated. The text is read from its file and the files are removed before Claude Code starts, so it is given once. When Claude
+    /// Code cannot start, the text is shown in the pane, to use it by hand.
+    static func script(workingFolder: String, configDir: String, folder: String, notStarted: String, home: String) -> String? {
         guard let claude = AgentResume.claudeCommand(configDir: ClaudeAccounts.expandedPath(configDir, home: home), home: home) else { return nil }
-        let flags = AgentLaunchFlags.validated(agent: .claude, saved: session.flags).map { " " + $0.joined(separator: " ") } ?? ""
         let quoted = SSHLaunch.singleQuoted(folder)
         return """
         text=$(cat \(quoted)/text)
         rm -f \(quoted)/text \(quoted)/start
         rmdir \(quoted)
-        if cd \(SSHLaunch.singleQuoted(workingFolder(session, home: home))) && command -v claude >/dev/null 2>&1; then
-          exec \(claude)\(flags) -- "$text"
+        if cd \(SSHLaunch.singleQuoted(workingFolder)) && command -v claude >/dev/null 2>&1; then
+          exec \(claude) -- "$text"
         fi
         printf '%s\\n\\n%s\\n\\n' \(SSHLaunch.singleQuoted(notStarted)) "$text"
 
         """
     }
 
-    public static func workingFolder(_ session: AgentSession, home: String = NSHomeDirectory()) -> String {
-        let folder = session.cwd ?? home
-        return folder == "~" || folder.hasPrefix("~/") ? home + folder.dropFirst() : folder
-    }
-
     /// Writes what the pane starts with into a folder of its own in `parent`, for this user only, and returns it with the pane's command: the person's
     /// own shell, which knows where `claude` is, runs the script, and a shell stays when Claude Code ends. nil: it could not be written.
-    public static func prepare(text: String, session: AgentSession, configDir: String, notStarted: String, in parent: URL, shell: String?,
+    public static func prepare(text: String, workingFolder: String, configDir: String, notStarted: String, in parent: URL, shell: String?,
                                home: String = NSHomeDirectory()) -> (command: String, folder: URL)? {
         let files = FileManager.default, folder = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        guard let script = script(session: session, configDir: configDir, folder: folder.path, notStarted: notStarted, home: home),
+        guard let script = script(workingFolder: workingFolder, configDir: configDir, folder: folder.path, notStarted: notStarted, home: home),
               (try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return nil }
         for (name, content) in [("text", text), ("start", script)] {
             guard files.createFile(atPath: folder.appendingPathComponent(name).path, contents: Data(content.utf8), attributes: [.posixPermissions: 0o600]) else {
@@ -89,14 +88,20 @@ public enum SessionCarryOn {
                 return nil
             }
         }
-        let shell = loginShell(shell), run = "/bin/sh " + SSHLaunch.singleQuoted(folder.appendingPathComponent("start").path)
-        return ("\(shell) -lic \(SSHLaunch.singleQuoted("\(run); exec \(shell) -l"))", folder)
+        return (command(running: folder.appendingPathComponent("start").path, shell: loginShell(shell)), folder)
     }
 
-    /// Shells that take `-lic` and the quoting above; for another one macOS' own.
+    /// Ctrl-Z stops Claude Code and hands the terminal to the shell: it is brought back at once, as the shell that stays is a new one and would not
+    /// know it. Ctrl-C before Claude Code takes it must not end the shell with it.
+    static func command(running start: String, shell: String) -> String {
+        let lines = "trap : INT; /bin/sh \(SSHLaunch.singleQuoted(start)); while [ -n \"$(jobs -s)\" ]; do fg; done; exec \(shell) -l"
+        return "\(shell) -lic \(SSHLaunch.singleQuoted(lines))"
+    }
+
+    /// Shells this was tried with; for another one macOS' own. There `claude` may not be found, which is then said.
     static func loginShell(_ shell: String?) -> String {
         guard let shell, shell.hasPrefix("/"), shell.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "/._-".contains($0)) }),
-              ["zsh", "bash", "fish"].contains((shell as NSString).lastPathComponent) else { return "/bin/zsh" }
+              ["zsh", "bash"].contains((shell as NSString).lastPathComponent) else { return "/bin/zsh" }
         return shell
     }
 

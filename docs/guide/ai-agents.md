@@ -1026,13 +1026,13 @@ password or an e-mail address, and the values in `NAME=value`, are masked; the s
 text is made on your Mac, without a model.
 
 **Start** opens a new pane beside this one, in the same folder, and starts Claude Code there under that account with the text as its first
-prompt and the options the earlier session was started with. The earlier pane stays as it is, with its conversation, its queue and its schedules:
+prompt. It starts with that account's own settings: options the earlier session was started with, such as `--model`, are not repeated. The earlier pane stays as it is, with its conversation, its queue and its schedules:
 when its limit resets, it can go on too, so close it or turn its schedules off if it should not. Until you press Start, nothing is started. cmds
 never does this by itself.
 
 If that account has not worked in the folder before, Claude Code asks first whether you trust it; after Yes it goes on with the text. If
 Claude Code is not found, the new pane shows the text. When Claude Code ends, a shell stays there; press the button in the earlier pane to start
-once more.
+once more. A shell start-up file that starts another program in its place, such as tmux, keeps Claude Code from starting.
 
 ### Sharing sessions between accounts
 

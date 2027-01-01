@@ -49,7 +49,7 @@ extension AppController {
         guard let pane, let account else { return Self.carryOnText(.paneGone, account: name) }
         let notStarted = String(localized: "Claude Code could not be started here. This is the text for it:",
                                 comment: "new pane (#1434): printed in the terminal, the text follows")
-        guard let start = SessionCarryOn.prepare(text: text, session: session, configDir: account.configDir, notStarted: notStarted,
+        guard let start = SessionCarryOn.prepare(text: text, workingFolder: folder, configDir: account.configDir, notStarted: notStarted,
                                                    in: Self.carryOnFolder, shell: ProcessInfo.processInfo.environment["SHELL"]) else {
             return String(localized: "The new session could not be prepared on this Mac.", comment: "handover sheet (#1434)")
         }

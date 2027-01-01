@@ -362,6 +362,7 @@ Claude Code gets the text as its first prompt when it starts, and afterwards the
 | Start | a new pane to the right, Claude Code with the text | it is given once: its file is gone before Claude Code runs | `testClaudeCodeGetsTheTextAsItsFirstPrompt`, `testTheTextIsGivenOnce` |
 | Claude Code is not found, or the folder went in the last moment | one line and the text in the new pane, then a shell | | `testWithoutClaudeCodeTheTextIsShown`, `testAFolderThatWentInTheLastMoment` |
 | The account has not worked in the folder before | Claude Code's own question whether to trust it | Yes: it goes on with the text. No: it ends, as below | by hand, with Claude Code 2.1.358 |
+| Ctrl-Z in the new pane | Claude Code stops, and is back at once | it goes on | `testAStoppedClaudeCodeComesBack` |
 | Claude Code ends | a shell in the new pane | the button in the old pane starts once more | by hand |
 | cmds ends after Start | the new pane like any with a session | the usual resume, without the text; a text not used yet is removed (`removeLeftovers`) | `testWhatIsWrittenIsForThisUserOnly` |
 
@@ -370,7 +371,9 @@ Claude Code gets the text as its first prompt when it starts, and afterwards the
 - **The text** is in a file of this user only, in `carry-on` of the support folder, until the new pane's script reads it. In the arguments of
   the `claude` process other processes of the same user can see it while it runs; so can they read the record it is made from.
 - **The start command** is run by the person's own shell as an interactive login shell, because that one knows where `claude` is. Shells other
-  than zsh, bash and fish are not used for it.
+  than zsh and bash are not used for it: the line that brings a stopped Claude Code back was tried with these.
+- **The options of the earlier session are not repeated**: one that skips the permission questions would do so under the other account, with a
+  text nobody has tried yet.
 
 ## 12. Tests
 

@@ -1157,7 +1157,6 @@ final class AppController {
 
     /// Recreates workspaces from a saved session (cwd + layout; running programs are not restored).
     func restore(_ state: SessionState) {
-        SessionCarryOn.removeLeftovers(in: Self.carryOnFolder)
         let restored = restoreWorkspaces(state, resumeMode: AgentResumeSettings.mode, atLaunch: true)
         collapsedGroups = Set(state.collapsedGroups ?? [])
         tagSessions = state.tagSessions?.records ?? []

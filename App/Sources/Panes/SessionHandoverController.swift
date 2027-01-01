@@ -12,6 +12,7 @@ final class SessionHandoverController: NSWindowController, NSTextViewDelegate {
     private lazy var start = NSButton(title: String(localized: "Start", comment: "handover sheet (#1434)"), target: self, action: #selector(startClicked))
     /// Returns why it cannot start.
     private let onStart: (String) -> String?
+    private var hasStarted = false
 
     static func show(on parent: NSWindow, text: String, masked: Int, account: String, onStart: @escaping (String) -> String?) {
         let sheet = SessionHandoverController(text: text, masked: masked, account: account, onStart: onStart)
@@ -95,7 +96,10 @@ final class SessionHandoverController: NSWindowController, NSTextViewDelegate {
     }
 
     @objc private func startClicked() {
+        // A second click that was under way already must not open a second pane.
+        guard !hasStarted else { return }
         if let message = onStart(text.string) { return show(message) }
+        hasStarted = true
         close(.OK)
     }
 
