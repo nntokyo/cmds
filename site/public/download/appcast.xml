@@ -7,15 +7,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.182.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.182.1</link>
-      <sparkle:version>235</sparkle:version>
-      <sparkle:shortVersionString>0.182.1</sparkle:shortVersionString>
+      <title>cmds 0.182.2</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.182.2</link>
+      <sparkle:version>236</sparkle:version>
+      <sparkle:shortVersionString>0.182.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 31 Dec 2026 16:59:34 GMT</pubDate>
+      <pubDate>Fri, 01 Jan 2027 02:15:25 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.182.1：0.182.0 からの変更</h2>
+<h2>0.182.2：0.182.1 からの変更</h2>
+<h3>修正</h3>
+<ul>
+<li>同じ Claude のアカウントで <code>claude</code> を起動し直し、すぐに前と同じ文の新しい上限（別の日の「resets 3pm」など）になったときに、「上限」と表示されないことがある問題を直しました（#1434）。前の知らせが画面から消えていれば、新しい上限として表示します。</li>
+</ul>
+<h2>0.182.1「Tani」で入った変更（0.182.0 以前から更新する方は、こちらもご覧ください）</h2>
 <h3>修正</h3>
 <ul>
 <li>使える Claude のアカウントが「上限」と表示され、そのペインのキューが待ったままになる問題を直しました（#1434）。年の入った解除の時刻を読めなかったことと、別のアカウントで開き直した会話に残っている前のアカウントの上限の知らせを、新しいアカウントの物と取り違えていたことが原因です。更新した後も「上限」の表示が残るときは、そのアカウントの「上限を消去」を押してください。</li>
@@ -510,10 +515,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <li>Terminals (#1290): a pane whose command has ended keeps its output also after the terminal font was changed in Settings while the command ran. Before, the pane closed with the command.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.182.1/cmds-0.182.1.dmg" length="30907556" type="application/octet-stream" sparkle:edSignature="msZ9b47l/JkmiTTSLJ6O6u1Q8mapQApG33NrAsUdHRUtFxixfTsHG4OYMg7zDKCaJLnHZfimGrrLKA57O2AMDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.182.2/cmds-0.182.2.dmg" length="30898120" type="application/octet-stream" sparkle:edSignature="FPMvk/GXxNYTdp/iejz4cDzJztrsQnBwrEFKUQpDCRCFfuljsc6c+nOLOAeVKw3tc4iBuXHFwEtHNEjAxJLdAA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: DTwyMP3ststfyn2c/DC3ZgAGU2qOz3h4rAGPvNZeLFTZ8Du8evCn8TYPgQDbUu4jrTSXtXxBsyTlffwrQ+QCDQ==
-length: 77888
+edSignature: BGYUeFrnXQKwSlUk4hO4gJ9cchBxDZWjWS6JPU3aZTuCGC5O0bEOnhrv/ss5N9P0s28vFTuRwm3fbL5KsCH6Dw==
+length: 78409
 -->

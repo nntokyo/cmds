@@ -215,6 +215,10 @@ Info.plist keys are in `project.yml`).
   copy would then download nothing, so the test does not start. One test may update several copies, one after the other.
   Sparkle finds a waiting installer by the bundle identifier: quit the copy soon after the download, and not around the time
   the cmds in use makes its daily check. A feed edited after signing must be refused (no download).
+  Before every release, also update with a sign-in that has no expiry date in a browser pane: 5 times at a load below 40 and
+  3 times above 80, none lost. The 3 may be left out only if all of this is true: the previous build passed them within 24
+  hours; `git diff --name-only` shows no change to quitting, updating or sign-ins (name the files in the release's pull
+  request); the 5 and the updates from the older versions passed.
 
 ### Phased rollout
 
