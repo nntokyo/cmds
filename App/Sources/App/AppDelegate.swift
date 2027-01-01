@@ -175,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.saveSessionBeforeQuit()
         AppSettings.shared.removeEmptyIsolatedSuite()
         CLIInstaller.shared.stop()
-        // Last: may show macOS's administrator dialog to restore lid-close sleep.
+        // Last: may show macOS's administrator dialog to restore lid-close sleep, unless it was shown before (#1463).
         KeepAwakeManager.shared.stop()
     }
 
@@ -197,6 +197,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let answer = quitAnswer()
         // The waits below can be cut short (Force Quit, a logout): first the turns whose write was held back (#1279).
         if answer == .terminateNow { controller.saveAgentTurnsIfNeeded(force: true) }
+        // macOS' administrator dialog that restores lid-close sleep waits for the person, and pages go on meanwhile: before the copy below, which
+        // would be old by then (#1463). The session first, as the dialog can stand for long. Not at a logout or shutdown: that is not held up.
+        if answer == .terminateNow, !Self.quitIsLogoutOrShutdown, KeepAwakeManager.shared.asksAtQuit {
+            controller.saveSession()
+            KeepAwakeManager.shared.stop()
+        }
         // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown).
         guard answer == .terminateNow,
               SessionCookies.shared.saveBeforeQuit(atLogout: Self.quitIsLogoutOrShutdown, { sender.reply(toApplicationShouldTerminate: true) }) else { return answer }

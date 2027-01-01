@@ -145,6 +145,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   time limit ends that. A test's instance writes the steps with their times to `session-cookie-steps.txt` in its support folder (`SessionCookieSteps`). The log has only how many sites were put back or left out.
   AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
   task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
+  The dialog that restores lid-close sleep waits for the person, so a quit shows it before the copy is made (#1463): pages go on meanwhile, and a cookie
+  that a site renews then is copied too. At a logout or shutdown it stays the last step.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`
