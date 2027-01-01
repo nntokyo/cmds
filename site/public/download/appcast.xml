@@ -7,61 +7,55 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.184.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.184.0</link>
-      <sparkle:version>238</sparkle:version>
-      <sparkle:shortVersionString>0.184.0</sparkle:shortVersionString>
+      <title>cmds 0.185.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.185.0</link>
+      <sparkle:version>239</sparkle:version>
+      <sparkle:shortVersionString>0.185.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 01 Jan 2027 16:08:00 GMT</pubDate>
+      <pubDate>Fri, 01 Jan 2027 19:14:27 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.184.0「Tani」：0.183.0 からの変更</h2>
+<h2>0.185.0「Tani」：0.184.0 からの変更</h2>
 <h3>新しい機能</h3>
 <ul>
-<li>メールのペイン：IMAP のアカウントのメールを、エージェントの横で読めます。「ファイル」›「新規メールペイン」か、<code>cmds mail open</code> で開きます（#1444）。
+<li>メールのペインで、メールを書いて送れるようになりました（#1445）。鉛筆のボタンで新しいメールを書きます。「返信」「全員に返信」「転送」は、読んでいるメールの件名の横の矢印から選びます。
 <ul>
-<li>いまは読むだけです。開いたメールは既読になります。書く・返信する・移す・削除する事はできません。</li>
-<li>メールの中のインターネットの画像は、「画像を読み込む」を押すまで読み込みません。スクリプトは動かしません。リンクは本当の行き先を見せてから開きます。</li>
-<li>パスワードはこの Mac のキーチェーンに保存します。開いたフォルダーの一覧と、開いたメール（500 MB まで）は、この Mac に残ります。アカウントを削除すると、どちらも消えます。</li>
-<li>ブラウザーでのサインインだけを認めるアカウント（Google、Microsoft 365 など）は、アプリ用のパスワードが無いと使えません。</li>
+<li>「送信」を押してから 6 秒間は「取り消す」で戻せます。その間に矢印で閉じたり、ペインを閉じたり、cmds を終了したりすると、送らずに下書きに残します。</li>
+<li>送れるのは、画面で「送信」を押したときだけです。エージェントや <code>cmds</code> コマンドから送る機能はありません。</li>
+<li>書いている内容は、約 1 秒ごとにこの Mac に保存します。続きは「未送信」から開きます。下書きは暗号化せずに保存し、メールのサーバーには置きません。</li>
+<li>添付ファイルは、合わせて 18 MB までです。メールは文字だけの形式で送ります。</li>
+<li>送っている途中で接続が切れ、届いたかどうか分からないときは、そう表示します。自動で送り直すことはありません。</li>
+<li>確かめた範囲：試験用のメールサーバーで送受信を確かめました。実際のメールサービスでの送受信と、Gmail、Apple Mail、Outlook での見え方は、まだ確かめていません。はじめは、自分宛てに 1 通送って試してください。</li>
 </ul></li>
 </ul>
-<h3>修正</h3>
+<h3>訂正</h3>
 <ul>
-<li>Claude のアカウント：利用上限に達したときにペインの上に出る「上限に達しました」の帯が、上限がリセットされて約 1 分後に自動で消えるようになりました。リセットの時刻が推定のときと、切り替えのために終了したセッションへ戻るための帯は、これまでどおり残ります（#1434）。</li>
-<li>ブラウザーのペイン：ブラウザーを終了すると切れる種類のサインインを cmds が次の起動へ引き継ぐときに、失われてサインインし直しになる事がありました（#1463）。引き継ぐのは、最初の設定ではアップデートのあとだけです（「設定」›「ブラウザー」の「短いログインを残す」で変えられます）。この版を入れるときの終了は、まだ直す前の動きです。
-<ul>
-<li>「蓋を閉じてもスリープしない」を使っていると終了の最後に出る管理者のパスワードの画面を待つ間に、サイトがサインインを更新した場合。直しました。ただしログアウトやシステム終了のときは、この画面が最後に出るままなので、まだ起こる事があります。</li>
-<li>終了の途中で、もう一度 ⌘Q を押した場合。直しました。</li>
-</ul></li>
+<li>0.184.0 の更新の画面に「ブラウザーでのサインインだけを認めるアカウント（Google、Microsoft 365 など）は、アプリ用のパスワードが無いと使えません」と書きましたが、Microsoft については誤りでした。Microsoft のアカウント（Microsoft 365、Outlook.com など）は、アプリ用のパスワードを使っても、メールのペインでは使えません。Microsoft が、パスワードでメールを読む方法をやめたためです。Google のアカウントは、Google のサイトで作るアプリ用のパスワードで使えます。</li>
 </ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.184.0 “Tani”: changes since 0.183.0</h2>
+<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）、<a href="https://cmds.n-n.tokyo/privacy/#mail">送る情報と、Mac に残す情報</a>。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
+<h2>0.185.0 “Tani”: changes since 0.184.0</h2>
 <h3>Added</h3>
 <ul>
-<li>A mail pane: read the mail of an IMAP account beside your agents. Open it with File › New Mail Pane or <code>cmds mail open</code> (#1444).
+<li>You can now write and send mail in a mail pane (#1445). The pencil starts a new mail; the arrows beside the subject of a mail you read offer Reply, Reply to All and Forward Mail.
 <ul>
-<li>It only reads for now. A mail you open is marked as read; writing, replying, moving and deleting are not possible.</li>
-<li>Pictures from the internet are loaded only when you press Load Pictures. Scripts do not run. A link shows where it really leads before it opens.</li>
-<li>The password is kept in this Mac's Keychain. The lists of the folders you opened and the mails you opened (up to 500 MB) stay on this Mac; removing the account deletes both.</li>
-<li>Accounts that only allow a sign-in in the browser, such as Google and Microsoft 365, need an app password.</li>
+<li>For 6 seconds after Send, Undo takes the mail back. If you close the mail with the arrow, close the pane or quit cmds in that time, the mail is not sent and stays a draft.</li>
+<li>A mail goes only when you press Send in the window. cmds has no function for agents or the <code>cmds</code> command to send.</li>
+<li>What you write is saved on this Mac about every second; continue it from Not sent. Drafts are stored without encryption and are not put on the mail server.</li>
+<li>Attachments: 18 MB together. Mails are sent as plain text.</li>
+<li>When the connection ends while a mail is sent and nobody knows whether it arrived, cmds says so. It never sends it again by itself.</li>
+<li>What was tested: sending and receiving with a test mail server. Real mail services, and how Gmail, Apple Mail and Outlook show these mails, are not tested yet. Send the first mail to yourself to try it.</li>
 </ul></li>
 </ul>
-<h3>Fixed</h3>
+<h3>Correction</h3>
 <ul>
-<li>Claude accounts: the bar at the top of a pane that says an account hit its limit now closes by itself about a minute after the limit resets. It stays if the reset time is only a guess, or if it is your way back to a session that cmds quit to switch accounts (#1434).</li>
-<li>Browser panes: sign-ins that normally end when the browser quits, and that cmds carries over to its next start, could be lost, so you had to sign in again (#1463). By default cmds carries them over only after an update (Settings › Browser › Keep short sign-ins). The quit that installs this version still behaves as before. It happened in two cases:
-<ul>
-<li>A site renewed the sign-in while macOS waited for the administrator password at the end of the quit (asked only if you use Keep Awake With Lid Closed). Fixed, except at a logout or shutdown: the password still comes last there, so this can still happen.</li>
-<li>⌘Q was pressed a second time while cmds was quitting. Fixed.</li>
-</ul></li>
+<li>The update window of 0.184.0 said that Microsoft 365 needs an app password. That was wrong: Microsoft accounts (Microsoft 365, Outlook.com and others) do not work in mail panes, even with an app password, because Microsoft no longer lets programs read mail with a password. Google accounts work with an app password made on Google’s website.</li>
 </ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>. Earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">overview in the wiki</a></p>
+<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>, <a href="https://cmds.n-n.tokyo/en/privacy/#mail">what is sent and what stays on the Mac</a>. Earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">overview in the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.184.0/cmds-0.184.0.dmg" length="31425527" type="application/octet-stream" sparkle:edSignature="4LifXLPxnILAzaO1qvUCsYA3s4Z39FuYTN2HSPy2jJ+iF9pgE5nuWxXfakTHdntowrv9+NHzLcysVPMwOiawCA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.185.0/cmds-0.185.0.dmg" length="31658739" type="application/octet-stream" sparkle:edSignature="454rTyelCAfKoVTXPIJgN9MuGzLVQp3NWuisXgZ+P1mBZ2nRJapyUpSu76E5oHTYzu9o/2Cggx5O68eSeB96CA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: cqbrjGu2mjFJlebMENzKuRvvK+Wgq5DDHkVf4KyOblG+tueXPIUN7U57DlG3xX+yXEHAbFYbL/zpv4CBzZVYDw==
-length: 6286
+edSignature: 94aIa6lYiZnlyklxtD8/XxSvirSox2uYd4NuECDRenEqm3L3/doToOYjICsu4VvXRStIMbenJmWULL1LyCm6Cg==
+length: 5930
 -->
