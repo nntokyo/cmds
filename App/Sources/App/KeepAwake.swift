@@ -104,8 +104,8 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
 
     /// At quit: release the assertions and restore lid-close sleep if cmds turned it off (one admin dialog).
     func stop() {
-        // Asked once: who cancels the dialog is not asked again a moment later.
-        guard !isStopped else { return }
+        // Asked once: who cancels the dialog is not asked again a moment later. A change begun since is ended.
+        guard !isStopped || change != nil else { return }
         isStopped = true
         refreshTimer?.invalidate()
         release(&idleAssertionID)

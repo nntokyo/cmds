@@ -155,6 +155,16 @@ final class SessionCookies {
 
     // MARK: - Quit
 
+    /// Whether `saveBeforeQuit` is going to make a copy, as far as can be told before; it decides for itself.
+    var copiesAtQuit: Bool {
+        guard isAvailable, isHolder, isReady else { return false }
+        switch choice {
+        case .always: return true
+        case .afterUpdates: return Updater.shared.installsAtQuit
+        case .never, nil: return false
+        }
+    }
+
     /// Writes the copy when this quit is one to carry sign-ins over. True: `finished` runs once it is written, at most
     /// `SessionCookieCopy.longestWait` later, and cmds must not end before.
     ///

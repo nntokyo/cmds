@@ -191,17 +191,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Set by `app.quit` (scripted updates that move sessions with export/import) to skip the confirmation.
     static var quitWithoutConfirmation = false
 
+    private var isRestoringSleep = false
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Asked again while the first quit restores lid-close sleep (reading the setting runs the run loop): the first one goes on and ends cmds.
+        if isRestoringSleep { return .terminateCancel }
         // Asked again while the sign-ins are written: the first answer ends cmds, nothing is asked once more.
         if SessionCookies.shared.isSaving { return .terminateLater }
         let answer = quitAnswer()
         // The waits below can be cut short (Force Quit, a logout): first the turns whose write was held back (#1279).
         if answer == .terminateNow { controller.saveAgentTurnsIfNeeded(force: true) }
         // macOS' administrator dialog that restores lid-close sleep waits for the person, and pages go on meanwhile: before the copy below, which
-        // would be old by then (#1463). The session first, as the dialog can stand for long. Not at a logout or shutdown: that is not held up.
-        if answer == .terminateNow, !Self.quitIsLogoutOrShutdown, KeepAwakeManager.shared.asksAtQuit {
+        // would be old by then (#1463). The session first, as the dialog can stand for long, and no schedule starts between it and the end: from
+        // here on nothing refuses the quit. Without a copy, and at a logout or shutdown, the dialog stays the last step, when all else is saved.
+        if answer == .terminateNow, !Self.quitIsLogoutOrShutdown, SessionCookies.shared.copiesAtQuit, KeepAwakeManager.shared.asksAtQuit {
+            controller.scheduleRunner.stop()
             controller.saveSession()
+            isRestoringSleep = true
             KeepAwakeManager.shared.stop()
+            isRestoringSleep = false
         }
         // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown).
         guard answer == .terminateNow,
