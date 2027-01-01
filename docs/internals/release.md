@@ -158,6 +158,8 @@ notifications. Check them on the signed build before publishing it.
    `site/public/download/appcast.xml` ([Automatic updates](#automatic-updates)); commit it. The version then goes out in
    groups ([Phased rollout](#phased-rollout)), counted from this moment: **deploy within one hour**, or `deploy-site.sh`
    refuses the feed.
+   The notes are shown in the update window: only what this version changes, in Japanese and English, with links to the GitHub releases and the
+   wiki for earlier ones. Add the version to the wiki page Releases after publishing.
 8. Tag the commit `vX.Y.Z` and push the tag.
 9. GitHub release for the tag with the CHANGELOG section and the DMG attached (`gh release create vX.Y.Z
    build/release/cmds-X.Y.Z.dmg --notes-file <section>`). It must exist before the appcast is deployed: the
@@ -219,6 +221,7 @@ Info.plist keys are in `project.yml`).
   3 times above 80, none lost. The 3 may be left out only if all of this is true: the previous build passed them within 24
   hours; `git diff --name-only` shows no change to quitting, updating or sign-ins (name the files in the release's pull
   request); the 5 and the updates from the older versions passed.
+  The release after one that left them out always makes the 3 runs, if need be with a load made for them.
 
 ### Phased rollout
 

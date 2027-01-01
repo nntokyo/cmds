@@ -1025,6 +1025,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Mail pane: asking again for the open mail, or for its mark as read (`MailOpening`, `MailMarks`) | the connection ended while it was asked for | three times after the first, one for each time the folder is ready again | Try Again, or opening the mail anew |
 | Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot: a wait that has not ended 60 s after the server was told ends with the connection | the wait came to its end |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
+| Claude Code brought back after Ctrl-Z in a pane of **Carry On Anew…** (`SessionCarryOn.command`, in the pane's shell) | Claude Code stopped itself | no count: one `fg` for each stop; ends when nothing is stopped, or when `fg` cannot | the next Ctrl-Z |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a

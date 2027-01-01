@@ -161,7 +161,7 @@ extension AppController {
 
     /// The Claude Code session to continue: the one seen in the pane now, else the one an earlier offer kept (Claude
     /// Code may have exited since), else one offered for resuming.
-    private func switchableSession(_ pane: Pane) -> AgentSession? {
+    func switchableSession(_ pane: Pane) -> AgentSession? {
         if let session = pane.agentSession, session.agent == .claude { return session }
         if let session = pane.accountSwitch?.session { return session }
         if let offer = pane.resumeOffer, offer.agent == .claude { return offer }
@@ -659,7 +659,7 @@ extension AppController {
             banner = AccountSwitchBannerView(state: .offered(text: "\(lead) \(problem.localized)", target: change.to ?? ""))
         case .offered(let problem?):
             let later = problem.waitsForReset ? continueAtResetTime(pane).map { $0.formatted(date: .omitted, time: .shortened) } : nil
-            banner = AccountSwitchBannerView(state: .problem(text: "\(lead) \(problem.localized)", canShare: problem.needsSharing,
+            banner = AccountSwitchBannerView(state: .problem(text: "\(lead) \(problem.localized)", canShare: problem.needsSharing, carriesOn: canCarryOn(change),
                                                              continueAt: later))
         case .offered(nil):
             banner = AccountSwitchBannerView(state: .offered(text: lead, target: change.to ?? ""))
@@ -690,6 +690,10 @@ extension AppController {
         banner.onContinueLater = { [weak self, weak pane] in
             guard let self, let pane else { return }
             self.continueWhenLimitResets(pane)
+        }
+        banner.onCarryOn = { [weak self, weak pane] in
+            guard let self, let pane else { return }
+            self.openCarryOn(pane)
         }
         banner.onDismiss = { [weak self, weak pane] in
             guard let self, let pane else { return }

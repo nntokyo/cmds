@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.installPaneButtons(router: router)
         // Copies of files agents gave pages' file dialogs in an earlier run (#540).
         BrowserUploadStaging.removeLeftovers()
+        SessionCarryOn.removeLeftovers(in: AppController.carryOnFolder)
 
         let center = UNUserNotificationCenter.current()
         center.delegate = self

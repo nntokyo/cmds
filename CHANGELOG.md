@@ -12,6 +12,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A mail pane (File › New Mail Pane, `cmds mail open`): the folders, conversations and mails of an IMAP account beside the agents.
   Pictures from the internet and scripts in mails are not loaded, and agents cannot read what the pane shows (#1444).
 
+## [0.183.0] - 2027-01-01
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Added
+
+- Claude accounts: when the account of a pane is at its limit and no other free account can simply continue the conversation, **Carry On
+  Anew…** in the pane's bar starts a new session under another account in a new pane (#1434).
+  - Its first prompt is a text made from your latest requests, the last answer, what is left to do and the names of changed files. You read
+    and can change it before you press Start. It goes to another account; what looks like a key or a password is masked, but not every one
+    may be found.
+  - The earlier pane keeps its conversation, queue and schedules, and may go on when its limit resets. Close it or turn its schedules off
+    if it should not.
+  - To move the whole conversation instead, choose the account in the pane's account menu and answer Claude Code's question (share sessions
+    in Settings › Claude Accounts first if they are not shared).
+  - Only for accounts set up in cmds, while the limit lasts, and with zsh, the standard shell of macOS, as the login shell. Not for sessions
+    over SSH.
+
+### Changed
+
+- Keys and tokens right beside Japanese letters, and more forms of passwords, are found (#1434). Send Feedback marks them and asks before it
+  sends; it does not remove them. In the suggestions for Claude Code's instructions they are masked. Not every one may be found.
+
 ## [0.182.2] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
 
