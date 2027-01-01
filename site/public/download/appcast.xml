@@ -7,55 +7,41 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.185.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.185.0</link>
-      <sparkle:version>239</sparkle:version>
-      <sparkle:shortVersionString>0.185.0</sparkle:shortVersionString>
+      <title>cmds 0.186.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.186.0</link>
+      <sparkle:version>240</sparkle:version>
+      <sparkle:shortVersionString>0.186.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 01 Jan 2027 19:14:27 GMT</pubDate>
+      <pubDate>Fri, 01 Jan 2027 21:23:06 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.185.0「Tani」：0.184.0 からの変更</h2>
+<h2>0.186.0「Tani」：0.185.0 からの変更</h2>
 <h3>新しい機能</h3>
 <ul>
-<li>メールのペインで、メールを書いて送れるようになりました（#1445）。鉛筆のボタンで新しいメールを書きます。「返信」「全員に返信」「転送」は、読んでいるメールの件名の横の矢印から選びます。
+<li>メールのペイン：メールの中の、メールアドレスへのリンクから、新しいメールを書けるようになりました（#1445）。リンクを押し、アドレスを確かめてから「新規メール」を押します。
 <ul>
-<li>「送信」を押してから 6 秒間は「取り消す」で戻せます。その間に矢印で閉じたり、ペインを閉じたり、cmds を終了したりすると、送らずに下書きに残します。</li>
-<li>送れるのは、画面で「送信」を押したときだけです。エージェントや <code>cmds</code> コマンドから送る機能はありません。</li>
-<li>書いている内容は、約 1 秒ごとにこの Mac に保存します。続きは「未送信」から開きます。下書きは暗号化せずに保存し、メールのサーバーには置きません。</li>
-<li>添付ファイルは、合わせて 18 MB までです。メールは文字だけの形式で送ります。</li>
-<li>送っている途中で接続が切れ、届いたかどうか分からないときは、そう表示します。自動で送り直すことはありません。</li>
-<li>確かめた範囲：試験用のメールサーバーで送受信を確かめました。実際のメールサービスでの送受信と、Gmail、Apple Mail、Outlook での見え方は、まだ確かめていません。はじめは、自分宛てに 1 通送って試してください。</li>
+<li>宛先・件名・本文は、リンクに書かれた内容が入ります。「送信」を押す前に確かめてください。自動では送りません。</li>
+<li>リンクがファイルを指定していても、添付しません。</li>
+<li>宛先が 10 件を超えるリンク、長すぎるリンク、読み取れない宛先のあるリンクでは、新規メールを開かず、そのことをお知らせします。</li>
 </ul></li>
 </ul>
-<h3>訂正</h3>
-<ul>
-<li>0.184.0 の更新の画面に「ブラウザーでのサインインだけを認めるアカウント（Google、Microsoft 365 など）は、アプリ用のパスワードが無いと使えません」と書きましたが、Microsoft については誤りでした。Microsoft のアカウント（Microsoft 365、Outlook.com など）は、アプリ用のパスワードを使っても、メールのペインでは使えません。Microsoft が、パスワードでメールを読む方法をやめたためです。Google のアカウントは、Google のサイトで作るアプリ用のパスワードで使えます。</li>
-</ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）、<a href="https://cmds.n-n.tokyo/privacy/#mail">送る情報と、Mac に残す情報</a>。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.185.0 “Tani”: changes since 0.184.0</h2>
+<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
+<h2>0.186.0 “Tani”: changes since 0.185.0</h2>
 <h3>Added</h3>
 <ul>
-<li>You can now write and send mail in a mail pane (#1445). The pencil starts a new mail; the arrows beside the subject of a mail you read offer Reply, Reply to All and Forward Mail.
+<li>Mail panes: a link to a mail address in a mail can begin a new mail (#1445). Click it, look at the address, and press New mail.
 <ul>
-<li>For 6 seconds after Send, Undo takes the mail back. If you close the mail with the arrow, close the pane or quit cmds in that time, the mail is not sent and stays a draft.</li>
-<li>A mail goes only when you press Send in the window. cmds has no function for agents or the <code>cmds</code> command to send.</li>
-<li>What you write is saved on this Mac about every second; continue it from Not sent. Drafts are stored without encryption and are not put on the mail server.</li>
-<li>Attachments: 18 MB together. Mails are sent as plain text.</li>
-<li>When the connection ends while a mail is sent and nobody knows whether it arrived, cmds says so. It never sends it again by itself.</li>
-<li>What was tested: sending and receiving with a test mail server. Real mail services, and how Gmail, Apple Mail and Outlook show these mails, are not tested yet. Send the first mail to yourself to try it.</li>
+<li>Recipients, subject and text come from the link; look at them before you press Send. Nothing is sent by itself.</li>
+<li>Files that the link names are not attached.</li>
+<li>A link with more than 10 recipients, or one that is too long or cannot be read, begins no mail, and the pane says so.</li>
 </ul></li>
 </ul>
-<h3>Correction</h3>
-<ul>
-<li>The update window of 0.184.0 said that Microsoft 365 needs an app password. That was wrong: Microsoft accounts (Microsoft 365, Outlook.com and others) do not work in mail panes, even with an app password, because Microsoft no longer lets programs read mail with a password. Google accounts work with an app password made on Google’s website.</li>
-</ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>, <a href="https://cmds.n-n.tokyo/en/privacy/#mail">what is sent and what stays on the Mac</a>. Earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">overview in the wiki</a></p>
+<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>. Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.185.0/cmds-0.185.0.dmg" length="31658739" type="application/octet-stream" sparkle:edSignature="454rTyelCAfKoVTXPIJgN9MuGzLVQp3NWuisXgZ+P1mBZ2nRJapyUpSu76E5oHTYzu9o/2Cggx5O68eSeB96CA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.186.0/cmds-0.186.0.dmg" length="31340148" type="application/octet-stream" sparkle:edSignature="Bg/SWApxQU2xDHkBZCHL2/D58Oq5HzYb732gPTTTh6Q0bf+fB9N/zvB1d60+6ZMwklE+BRpI42LTG33Mq/eYBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 94aIa6lYiZnlyklxtD8/XxSvirSox2uYd4NuECDRenEqm3L3/doToOYjICsu4VvXRStIMbenJmWULL1LyCm6Cg==
-length: 5930
+edSignature: lFCO2CdVTAWyWH05yIbCA3SEdqdCA+DDDEgcY9wGTpno9b9fMj6jr4aATXBIQKW4vR6RmFqHH+ukAO0/ds07Cw==
+length: 3264
 -->
