@@ -12,7 +12,7 @@
 
 The password is kept in this Mac's Keychain. cmds signs in with a password only, not through a browser. Some providers want an *app password*
 made on their website instead of your usual one. Google accounts need one. Microsoft accounts (Microsoft 365, Outlook.com and others) do not
-work, also with an app password: Microsoft no longer lets programs read mail with a password.
+work, even with an app password: Microsoft no longer lets programs read mail with a password.
 
 ## Read
 
@@ -31,21 +31,22 @@ right). Both say only how many mails came.
 ## Write and send
 
 - The pencil begins a new mail. The arrows beside a mail's subject answer it: **Reply**, or in the menu **Reply to All** and **Forward Mail**.
-  Mails are plain text, with the mail you answer quoted below. **Signature…** in the account menu adds a signature.
+  Mails are plain text, with the mail you answer quoted below. **Forward Mail** also attaches the files of that mail; remove those you do not want to send. **Signature…** in the account menu adds a signature.
 - Separate addresses with commas. Attach files with the paper clip or by dropping them above the text, 18 MB together.
 - What you write is saved on this Mac about every second while you type. The arrow puts it aside; **Not sent** at the top brings it back, also
   after a restart. Drafts are not at the server.
 - **Send** asks first when the subject is empty, when the text speaks of an attachment that is not there, or when the address looks like
-  one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When the pane closes, you choose another
-  account or open another mail from **Not sent**, or cmds quits meanwhile, it is not sent and stays a draft. After the 6 seconds it goes on without the pane; if that fails, the
+  one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When you press the arrow,
+  close the pane, choose another account, open another mail from **Not sent**, or quit cmds in those 6 seconds, the mail is not sent and stays a draft
+  under **Not sent**. To let it go, leave it open until it is sent. After the 6 seconds it goes on without the pane; if that fails, the
   mail is under **Not sent**, also when you open a mail pane later.
 - A file that could not be attached is named above the mail until you press **Done**, and **Send** asks about it.
 - Only the text of an HTML mail is quoted or forwarded: the addresses behind its links are not. When a mail was too long to quote whole, a line says so.
 - The copy in the Sent folder does not name those under **Bcc**.
-- A copy goes to the Sent folder of your account. If it cannot be made, the mail stays under **Not sent**: **Make the Copy Again** tries once
+- A copy goes to the Sent folder of your account. If the account has no Sent folder, no copy is made, and the draft goes once the mail is sent. If it cannot be made, the mail stays under **Not sent**: **Make the Copy Again** tries once
   more, **Done** drops it from this Mac. Neither sends the mail again.
 
-**Perhaps sent already.** When the connection ends just before the server's answer, nobody knows whether the server took the mail. cmds
+**Perhaps sent already.** When the connection ends just before the server's answer, or cmds ends while a mail is being sent, nobody knows whether the server took the mail. cmds
 keeps it, says so, and does not send it again by itself. Press **Look in the Sent Folder**: when the mail is there, it was sent. When it is
 not, it may have arrived nevertheless; ask the recipient before you press **Send Again…**.
 

@@ -45,6 +45,8 @@ final class MailComposer: ObservableObject {
     private var sending: Task<Void, Never>?
     /// The pane lets it go: sent, deleted, or put aside.
     var onEnd: (() -> Void)?
+    /// It was to be sent, and was put aside before that.
+    var onTakenBack: (() -> Void)?
 
     init(_ draft: MailDraft, from account: MailAccount) {
         self.draft = draft
@@ -298,6 +300,7 @@ final class MailComposer: ObservableObject {
     func close() {
         guard phase != .sending, !isClosing else { return }
         if told != nil { return end() }
+        let waited = phase == .waiting
         undo()
         if isUntouched { return delete() }
         isClosing = true
@@ -306,7 +309,10 @@ final class MailComposer: ObservableObject {
             await saving?.value
             isClosing = false
             // Else it stays, and says so.
-            if !saveFailed, !isLeft { end() }
+            guard !saveFailed, !isLeft else { return }
+            end()
+            // Send was pressed: who goes back right after it thinks that it went.
+            if waited { onTakenBack?() }
         }
     }
 

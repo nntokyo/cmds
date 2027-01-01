@@ -529,6 +529,7 @@ final class MailModel: ObservableObject {
             guard let self else { return }
             if composer === next { composer = nil }
         }
+        next.onTakenBack = { [weak self] in self?.tellNotSent() }
         composer = next
         return next
     }
@@ -536,6 +537,10 @@ final class MailModel: ObservableObject {
     /// One mail makes room for another, or the pane goes.
     private func leave(_ composer: MailComposer) async {
         guard await composer.leave() else { return }
+        tellNotSent()
+    }
+
+    private func tellNotSent() {
         problem = String(localized: "The mail was not sent: the pane showed something else before it went. It is under Not sent.", comment: "mail composer (#1445)")
     }
 
