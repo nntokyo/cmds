@@ -12,14 +12,22 @@ Codename Tani. Mac only; no iPhone/iPad release.
 
 ### Added
 
-- Claude accounts: when the account of a pane is at its limit and the next one cannot take the conversation, **Carry On Anew…** in the
-  pane's bar starts a new session under that account in a new pane, with a text about the work so far that you read and change first. The
-  earlier pane keeps its conversation, queue and schedules. For zsh, the standard shell of macOS (#1434).
+- Claude accounts: when the account of a pane is at its limit and no other free account can simply continue the conversation, **Carry On
+  Anew…** in the pane's bar starts a new session under another account in a new pane (#1434).
+  - Its first prompt is a text made from your latest requests, the last answer, what is left to do and the names of changed files. You read
+    and can change it before you press Start. It goes to another account; what looks like a key or a password is masked, but not every one
+    may be found.
+  - The earlier pane keeps its conversation, queue and schedules, and may go on when its limit resets. Close it or turn its schedules off
+    if it should not.
+  - To move the whole conversation instead, choose the account in the pane's account menu and answer Claude Code's question (share sessions
+    in Settings › Claude Accounts first if they are not shared).
+  - Only for accounts set up in cmds, while the limit lasts, and with zsh, the standard shell of macOS, as the login shell. Not for sessions
+    over SSH.
 
 ### Changed
 
-- Keys and tokens that stand right beside Japanese letters, and more forms of passwords, are found too where cmds masks them, such as in Send Feedback
-  and in the suggestions for Claude Code's instructions (#1434).
+- Keys and tokens right beside Japanese letters, and more forms of passwords, are found (#1434). Send Feedback marks them and asks before it
+  sends; it does not remove them. In the suggestions for Claude Code's instructions they are masked. Not every one may be found.
 
 ## [0.182.2] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.

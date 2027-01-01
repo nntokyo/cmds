@@ -158,6 +158,8 @@ notifications. Check them on the signed build before publishing it.
    `site/public/download/appcast.xml` ([Automatic updates](#automatic-updates)); commit it. The version then goes out in
    groups ([Phased rollout](#phased-rollout)), counted from this moment: **deploy within one hour**, or `deploy-site.sh`
    refuses the feed.
+   The notes are shown in the update window: only what this version changes, in Japanese and English, with links to the GitHub releases and the
+   wiki for earlier ones. Add the version to the wiki page Releases after publishing.
 8. Tag the commit `vX.Y.Z` and push the tag.
 9. GitHub release for the tag with the CHANGELOG section and the DMG attached (`gh release create vX.Y.Z
    build/release/cmds-X.Y.Z.dmg --notes-file <section>`). It must exist before the appcast is deployed: the
