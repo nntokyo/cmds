@@ -35,21 +35,6 @@ final class MailModel: ObservableObject {
         var canPreview = false
     }
 
-    /// Mails on their way to another folder: gone from the list, told to the server after `undoTime`, so that Undo needs no server.
-    struct Move: Equatable {
-        var uids: Set<UInt32>
-        var place: MailBox.Place
-        var target: MailFolder
-        /// The one it was asked of: another account may be shown by the time it is told.
-        let box: MailBox
-
-        static func == (left: Move, right: Move) -> Bool {
-            left.box === right.box && left.uids == right.uids && left.place == right.place && left.target == right.target
-        }
-    }
-
-    static let undoTime: Double = 6
-
     @Published private(set) var stage = Stage.loading
     @Published private(set) var accounts: [MailAccount] = []
     @Published private(set) var account: MailAccount?
@@ -58,10 +43,9 @@ final class MailModel: ObservableObject {
     /// The answer of the server's search; nil: the folder is shown.
     @Published private(set) var found: [MailConversation]?
     @Published private(set) var isSearching = false
+    /// The search found more than it shows.
+    private(set) var isSearchCut = false
     @Published private(set) var opened: Opened?
-    @Published private(set) var move: Move?
-    /// Asked for while another was on its way: gone from the list at once, so that nobody asks twice.
-    @Published private var queued: [Move] = []
     @Published var problem: String?
     @Published var selection: MailConversation.ID? { didSet { if selection != oldValue { openSelection() } } }
     @Published var search = ""
@@ -87,8 +71,6 @@ final class MailModel: ObservableObject {
     private var updates: Task<Void, Never>?
     private var opening: Task<Void, Never>?
     private var searching: Task<Void, Never>?
-    private var moving: Task<Void, Never>?
-    @Published private(set) var finishing: Task<Void, Never>?
     private var told: Set<UInt32> = []
 
     init(account: String?, folder: String?) {
@@ -97,17 +79,7 @@ final class MailModel: ObservableObject {
         Task { await load(choosing: account.flatMap(UUID.init(uuidString:))) }
     }
 
-    var shown: [MailConversation] {
-        let all = found ?? conversations
-        let moves = (queued + [move].compactMap { $0 }).filter { $0.place == snapshot.place }
-        guard !moves.isEmpty else { return all }
-        let going = moves.reduce(into: Set<UInt32>()) { $0.formUnion($1.uids) }
-        return all.compactMap { conversation in
-            var left = conversation
-            left.entries.removeAll { going.contains($0.uid) }
-            return left.entries.isEmpty ? nil : left
-        }
-    }
+    var shown: [MailConversation] { found ?? conversations }
 
     var selected: MailConversation? { selection.flatMap { id in shown.first { $0.id == id } } }
 
@@ -152,7 +124,8 @@ final class MailModel: ObservableObject {
     func add(_ account: MailAccount, password: String) async throws {
         _ = try await MailAccountCheck.run(account, password: password, connect: Self.connect)
         try await MailAccountStore.save(account, password: password)
-        accounts = try await MailAccountStore.all()
+        let accounts = try await MailAccountStore.all()
+        for model in Self.all.allObjects { model.accounts = accounts }
         addsAccount = false
         await start(account, folder: nil)
     }
@@ -164,6 +137,8 @@ final class MailModel: ObservableObject {
             // Another workspace may show it too: it would write its mails down again.
             let users = Self.all.allObjects.filter { $0.account?.id == account.id }
             for user in users { await user.stop() }
+            // A preview has a file of its own.
+            MailAttachments.shared.close()
             do {
                 // The mails first: without the account nobody could reach what is left of them.
                 try await Task.detached { try Self.cache(account).removeAll() }.value
@@ -212,7 +187,7 @@ final class MailModel: ObservableObject {
         }
     }
 
-    /// Ends the connection, after what is still to be moved.
+    /// Ends the connection.
     func stop() async { await inTurn { [self] in await halt() } }
 
     /// The pane is gone.
@@ -246,6 +221,8 @@ final class MailModel: ObservableObject {
             endSearch()
             selection = nil
         }
+        // "There is no connection" is not true any more.
+        if self.snapshot.state != .ready, snapshot.state == .ready, problem == MailProblem.lost.localized { problem = nil }
         self.snapshot = snapshot
         self.conversations = conversations
         if found != nil, place == snapshot.place {
@@ -269,7 +246,6 @@ final class MailModel: ObservableObject {
     }
 
     private func halt() async {
-        await finishMoves()
         opening?.cancel()
         searching?.cancel()
         updates?.cancel()
@@ -286,7 +262,6 @@ final class MailModel: ObservableObject {
         // Not one of another account, from a menu that was open while the account changed.
         guard let box, snapshot.folders.contains(folder), folder.isAnother(than: snapshot.folder) else { return }
         Task {
-            await finishMoves()
             endSearch()
             selection = nil
             await box.show(folder)
@@ -321,8 +296,9 @@ final class MailModel: ObservableObject {
             var query = MailSearch()
             query.text = text
             do {
-                let entries = try await box.search(query, in: place)
+                let (entries, isCut) = try await box.search(query, in: place)
                 guard !Task.isCancelled else { return }
+                isSearchCut = isCut
                 // One by one: the answer is a list of mails, not of conversations with parts missing.
                 found = entries.map { MailConversation($0, in: place) }
                 selection = nil
@@ -408,7 +384,14 @@ final class MailModel: ObservableObject {
         let entry = opened.entry
         opening?.cancel()
         opening = Task {
-            guard let data = try? await box.mail(entry.uid, in: place) else { return }
+            let data: Data
+            do {
+                guard let mail = try await box.mail(entry.uid, in: place) else { throw MailProblem.folderNotOpen }
+                data = mail
+            } catch {
+                if !Task.isCancelled { problem = MailProblem.text(of: error) }
+                return
+            }
             let page = await Task.detached { MailPage(MailPart(data).content, remotePictures: true) }.value
             guard !Task.isCancelled, var opened = self.opened, opened.entry.uid == entry.uid else { return }
             version += 1
@@ -437,63 +420,6 @@ final class MailModel: ObservableObject {
             if conversation.isIn(place) { conversation.mark(flag, on, of: Set(uids)) }
             return conversation
         }
-    }
-
-    func move(_ conversation: MailConversation, to target: MailFolder) {
-        guard let box, !snapshot.isReadOnly, let place = place(of: conversation), target.isAnother(than: place.folder) else { return }
-        let next = Move(uids: Set(conversation.entries.map(\.uid)), place: place, target: target, box: box)
-        // On its way already: a second Undo would promise what cannot be undone.
-        guard !(queued + [move].compactMap { $0 }).contains(where: { $0.place == place && !$0.uids.isDisjoint(with: next.uids) }) else { return }
-        // The next one down takes its place.
-        let list = shown
-        let index = list.firstIndex { $0.id == conversation.id }
-        let wasSelected = selection == conversation.id
-        queued.append(next)
-        if wasSelected { selection = index.flatMap { list[safe: $0 + 1]?.id ?? ($0 > 0 ? list[$0 - 1].id : nil) } }
-        Task { [self] in
-            defer { queued.removeAll { $0 == next } }
-            // Another may have been asked for while the one before was on its way.
-            await finishMoves()
-            guard self.box === box else {
-                problem = String(localized: "The mail was not moved: another account was chosen.", comment: "mail pane (#1444)")
-                return
-            }
-            move = next
-            moving = Task { [weak self] in
-                // Cancelled by Undo.
-                guard (try? await Task.sleep(nanoseconds: UInt64(Self.undoTime * 1_000_000_000))) != nil else { return }
-                self?.moving = nil  // `finishMove` ends the wait of others, not this one
-                await self?.finishMove()
-            }
-        }
-    }
-
-    func undoMove() {
-        // Already on its way to the server.
-        guard finishing == nil else { return }
-        moving?.cancel()
-        move = nil
-    }
-
-    /// Also those asked for while one was on its way.
-    private func finishMoves() async { while move != nil || finishing != nil { await finishMove() } }
-
-    private func finishMove() async {
-        if let finishing { return await finishing.value }
-        moving?.cancel()
-        guard let move else { return }
-        let task = Task {
-            do {
-                try await move.box.move(Array(move.uids), from: move.place, to: move.target)
-                found = found?.filter { conversation in !conversation.entries.contains { move.uids.contains($0.uid) } }
-            } catch {
-                problem = MailProblem.text(of: error)
-            }
-            self.move = nil
-            finishing = nil
-        }
-        finishing = task
-        await task.value
     }
 }
 

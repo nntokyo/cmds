@@ -73,8 +73,6 @@ extension MailDebug {
     static func pane(_ model: MailModel, _ actions: [String: String]) -> JSONValue {
         func row(_ name: String) -> MailConversation? { actions[name].flatMap(Int.init).flatMap { model.shown[safe: $0] } }
         if let row = row("open") { model.selection = row.id }
-        if let row = row("trash"), let trash = model.folder(.trash) { model.move(row, to: trash) }
-        if actions["undo"] != nil { model.undoMove() }
         if actions["pictures"] != nil { model.showRemotePictures() }
         if let name = actions["folder"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.show(folder) }
         if let text = actions["search"] {
@@ -90,7 +88,7 @@ extension MailDebug {
             "opened": model.opened.map { .string($0.entry.subject) } ?? .null, "loaded": .bool(model.opened?.page != nil), "shown": .string(MailWebView.Coordinator.shown),
             "hidesPictures": .bool(model.opened?.page?.hidesRemotePictures == true),
             "attachments": .array((model.opened?.attachments ?? []).map { .string("\(MailAttachments.safeName($0)) \($0.canPreview)") }),
-            "move": model.move.map { .string($0.target.name) } ?? .null, "problem": model.problem.map(JSONValue.string) ?? .null,
+            "problem": model.problem.map(JSONValue.string) ?? .null,
         ])
     }
 }

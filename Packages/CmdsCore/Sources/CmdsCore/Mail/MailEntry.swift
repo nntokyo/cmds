@@ -5,6 +5,9 @@ public struct MailEntry: Codable, Equatable, Identifiable, Sendable {
     public var uid: UInt32
     public var from: MailAddress?
     public var to: [MailAddress]
+    public var cc: [MailAddress]
+    /// So many more were named: a list is kept short.
+    public var moreTo = 0, moreCc = 0
     public var subject: String
     /// When it came; without that, what the sender says.
     public var date: Date
@@ -20,13 +23,19 @@ public struct MailEntry: Codable, Equatable, Identifiable, Sendable {
 
     public var id: UInt32 { uid }
 
+    private static func shown(_ header: String?) -> ([MailAddress], Int) {
+        let all = MailAddress.list(header ?? "")
+        return (Array(all.prefix(20)), max(0, all.count - 20))
+    }
+
     /// nil: not what a question for headers brings.
     public init?(_ fetched: MailFetched) {
         guard let uid = fetched.uid, let data = fetched.sections["HEADER"] else { return nil }
         let headers = MailHeaders(data)
         self.uid = uid
         from = MailAddress.list(headers["From"] ?? headers["Sender"] ?? "").first
-        to = Array(MailAddress.list(headers["To"] ?? "").prefix(20))
+        (to, moreTo) = Self.shown(headers["To"])
+        (cc, moreCc) = Self.shown(headers["Cc"])
         subject = headers.text("Subject") ?? ""
         date = fetched.received ?? headers["Date"].flatMap(MailMessage.date) ?? .distantPast
         size = fetched.size ?? data.count

@@ -26,9 +26,10 @@ public enum MailText {
                 continue
             }
             let name = rest.dropFirst().drop { $0 == "/" }.prefix(12).prefix { $0.isLetter || $0.isNumber }.lowercased()
+            // Before its end is looked for: else each "<" alone looks through all that is left.
+            if name.isEmpty { out.append("<"); rest = rest.dropFirst(); continue }
             guard let close = rest.firstIndex(of: ">") else { return finished(out) }
             let isEnd = rest.dropFirst().first == "/"
-            if name.isEmpty { out.append("<"); rest = rest.dropFirst(); continue }
             rest = rest[rest.index(after: close)...]
             if !isEnd, ["style", "script", "head", "title"].contains(name) {
                 guard let end = rest.range(of: "</\(name)", options: .caseInsensitive) else { return finished(out) }

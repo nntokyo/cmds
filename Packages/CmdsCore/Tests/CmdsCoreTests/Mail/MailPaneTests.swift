@@ -52,6 +52,14 @@ final class MailPaneTests: XCTestCase {
         let start = Date()
         _ = MailPage.asksServers("url(" + String(repeating: " ", count: 5 * 1024 * 1024))
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+        // The text of an HTML part beside a text.
+        for piece in ["< ", "</", "<a ", "&", "<!-", "<style>", "< <"] {
+            let html = String(repeating: piece, count: 500_000) + ">"
+            let mail = "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\na\r\n--b\r\nContent-Type: text/html\r\n\r\n\(html)\r\n--b--\r\n"
+            let start = Date()
+            XCTAssertNotNil(MailPart(Data(mail.utf8)).content.html)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 10, piece)
+        }
     }
 
     #if os(macOS)
