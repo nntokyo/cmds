@@ -208,7 +208,13 @@ public actor IMAPClient {
                 do {
                     if moves { try await me.run([.text("UID MOVE \(set) "), Self.string(target.raw)]) } else { try await me.copyAndTakeOut(set, to: target) }
                     hasMoved = true
-                } catch { throw hasMoved ? MailProblem.perhapsMoved : error }
+                } catch let problem as MailProblem {
+                    // Where the connection ended, the box says the same.
+                    switch problem {
+                    case .refused, .inBothFolders: throw hasMoved ? .perhapsMoved : problem
+                    default: throw problem
+                    }
+                }
             }
         }
     }
@@ -220,7 +226,7 @@ public actor IMAPClient {
             try await run([.text("UID EXPUNGE \(set)")])
         } catch MailProblem.refused {
             // Another program would delete what still has the mark, perhaps after the person deleted the copy as the one too many.
-            _ = try? await run([.text("UID STORE \(set) -FLAGS.SILENT (\\Deleted)")])
+            do { try await run([.text("UID STORE \(set) -FLAGS.SILENT (\\Deleted)")]) } catch MailProblem.refused {}
             throw MailProblem.inBothFolders
         }
     }
@@ -437,7 +443,8 @@ public actor IMAPClient {
             return value
         } catch {
             switch error as? MailProblem {
-            case .refused, .signInRefused, .notSupported, .folderNotOpen: break
+            // The server said no, and is there for the next one: also in the last two.
+            case .refused, .signInRefused, .notSupported, .folderNotOpen, .perhapsMoved, .inBothFolders: break
             default:
                 isUseless = true
                 transport.close()

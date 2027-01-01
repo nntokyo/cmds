@@ -907,7 +907,8 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | The server has neither `MOVE` nor `UIDPLUS`, or the folder is read-only (`canMove`) | moving is not offered |
   | Marks in the answer of a search | follow the list and what was opened there |
 - **An open mail without its text** (`MailOpening`): the pane asks again by itself when the folder becomes ready again (`Snapshot.round`), three
-  times more at most; Try Again starts the count anew. Each row has a test.
+  times more at most; Try Again starts the count anew. Each row has a test. Where a server's numbers are not for good, the open mail closes
+  when the folder becomes ready again: its number may be another mail's by then.
 
   | The open mail | Connecting | Offline | Ready again |
   |---|---|---|---|

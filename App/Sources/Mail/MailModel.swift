@@ -266,7 +266,8 @@ final class MailModel: ObservableObject {
         let new = Set(snapshot.arrived.map(\.uid))
         if place == snapshot.place, !new.subtracting(told).isEmpty { onArrival?(new.count) }
         told = new
-        if var opened, let entry = snapshot.entries.first(where: { $0.uid == opened.entry.uid }), entry != opened.entry {
+        // Without numbers for good the entry may be of the next connection already, before its place is.
+        if snapshot.uidValidity != nil || snapshot.state == .ready, var opened, let entry = snapshot.entries.first(where: { $0.uid == opened.entry.uid }), entry != opened.entry {
             opened.entry = entry
             self.opened = opened
         }
@@ -727,6 +728,7 @@ extension MailProblem {
         case .cannotConnect: return String(localized: "The server cannot be reached.", comment: "mail pane (#1444)")
         case .certificate: return String(localized: "The server’s certificate is not valid for its name, so cmds did not sign in.", comment: "mail pane (#1444)")
         case .folderNotOpen: return String(localized: "The folder changed meanwhile. Choose the mail again.", comment: "mail pane (#1444)")
+        case .readOnly: return String(localized: "This folder can only be read.", comment: "mail pane (#1472)")
         case .lost: return String(localized: "There is no connection to the server.", comment: "mail pane (#1444)")
         case .timedOut: return String(localized: "The server did not answer in time.", comment: "mail pane (#1444)")
         case .hungUp(let words): return quoted(String(localized: "The server ended the connection.", comment: "mail pane (#1444)"), words)

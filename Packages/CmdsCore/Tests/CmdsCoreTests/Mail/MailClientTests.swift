@@ -155,9 +155,11 @@ final class MailClientTests: XCTestCase {
 
     /// A long conversation goes in parts: once one of them moved, "not moved" would be wrong.
     func testAPartThatIsRefusedAfterAnotherMoved() async throws {
-        let (client, _, folder) = try await opened([("C4 UID MOVE ", "C4 OK\r\n"), ("C5 UID MOVE ", "C5 NO not now\r\n")])
+        let (client, _, folder) = try await opened([("C4 UID MOVE ", "C4 OK\r\n"), ("C5 UID MOVE ", "C5 NO not now\r\n"), ("C6 UID MOVE ", "C6 OK\r\n")])
         let problem = await problem { try await client.move((1...400).map { $0 * 2 }, in: folder, to: self.trash) }
         XCTAssertEqual(problem, .perhapsMoved)
+        // The server only said no: the next one goes over the same connection.
+        try await client.move([900], in: folder, to: trash)
     }
 
     /// A connection that died without a word, as while the Mac slept: what a person asks for does not wait as long as the wait for changes.

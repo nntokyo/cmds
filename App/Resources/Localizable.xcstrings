@@ -15123,6 +15123,16 @@
         }
       }
     },
+    "This folder can only be read.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このフォルダは読み取り専用です。"
+          }
+        }
+      }
+    },
     "Remove Flag": {
       "localizations": {
         "ja": {

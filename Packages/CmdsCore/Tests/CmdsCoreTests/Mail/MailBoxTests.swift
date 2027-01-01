@@ -381,7 +381,7 @@ final class MailBoxTests: XCTestCase {
         (copies.isReadOnly, copies.moves) = (true, "UIDPLUS")
         let (copier, now2, trash) = try await opened(copies)
         let refused = await problem { try await copier.move([1], in: now2.place!, to: trash) }
-        XCTAssertEqual(refused, .refused(""))
+        XCTAssertEqual(refused, .readOnly)
         XCTAssertEqual(copies.count("UID COPY"), 0)
         await copier.stop()
     }
@@ -412,6 +412,7 @@ final class MailBoxTests: XCTestCase {
         let (box, then, trash) = try await opened(store)
         store.last?.close()
         let now = try await until(box, "ready again") { $0.state == .ready && $0.round == then.round + 1 }
+        XCTAssertNotEqual(then.place, now.place)
         let late = await problem { try await box.move([1], in: then.place!, to: trash) }
         XCTAssertEqual(late, .folderNotOpen)
         XCTAssertEqual(store.count("UID MOVE"), 0)
@@ -457,6 +458,8 @@ final class MailBoxTests: XCTestCase {
             let (box, now, trash) = try await opened(store)
             let both = await problem { try await box.move([1], in: now.place!, to: trash) }
             XCTAssertEqual(both, .inBothFolders)
+            let same = await box.snapshot
+            XCTAssertEqual(same.round, now.round, "the connection stays")
             XCTAssertEqual(uids(store, "INBOX"), [1, 2, 3])
             XCTAssertEqual(uids(store, "Trash"), [101])
             XCTAssertFalse(store.lock.withLock { store.folders["INBOX"]!.contains { $0.flags.contains("\\Deleted") } }, "another program would delete it later")

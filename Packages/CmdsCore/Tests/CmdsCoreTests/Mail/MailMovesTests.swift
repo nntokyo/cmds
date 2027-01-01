@@ -5,7 +5,7 @@ import XCTest
 final class MailMovesTests: XCTestCase {
     private let inbox = MailFolder(raw: "INBOX", delimiter: "/", flags: []), trash = MailFolder(raw: "Trash", delimiter: "/", flags: ["\\Trash"])
     private let account = UUID()
-    private func place(_ folder: MailFolder? = nil, _ validity: UInt32? = 7, round: Int? = nil) -> MailBox.Place { .init(account: account, folder: folder ?? inbox, uidValidity: validity, round: round) }
+    private func place(_ folder: MailFolder? = nil, _ validity: UInt32? = 7, connection: UUID? = nil) -> MailBox.Place { .init(account: account, folder: folder ?? inbox, uidValidity: validity, connection: connection) }
 
     /// Conversations of these numbers.
     private func list(_ rows: [[UInt32]], in place: MailBox.Place) -> [MailConversation] {
@@ -105,11 +105,12 @@ final class MailMovesTests: XCTestCase {
         XCTAssertEqual(numbers(moves.rest(of: list([[1], [2]], in: place()))), [[2]])
         // Without numbers for good the next connection may give it to another mail.
         var loose = MailMoves()
-        let other = try XCTUnwrap(loose.choose([1], in: place(nil, nil, round: 1), to: trash)).waits
+        let now = UUID()
+        let other = try XCTUnwrap(loose.choose([1], in: place(nil, nil, connection: now), to: trash)).waits
         _ = loose.due(other.id)
         loose.ended(other, moved: true)
-        XCTAssertEqual(numbers(loose.rest(of: list([[1]], in: place(nil, nil, round: 1)))), [])
-        XCTAssertEqual(numbers(loose.rest(of: list([[1]], in: place(nil, nil, round: 2)))), [[1]])
+        XCTAssertEqual(numbers(loose.rest(of: list([[1]], in: place(nil, nil, connection: now)))), [])
+        XCTAssertEqual(numbers(loose.rest(of: list([[1]], in: place(nil, nil, connection: UUID())))), [[1]])
     }
 
     /// The same numbers in another folder, or after the folder was numbered anew, are other mails.
@@ -125,11 +126,12 @@ final class MailMovesTests: XCTestCase {
     /// is refused by the pane (`isIn`) and by the box.
     func testWithoutNumbersForGoodAPlaceEndsWithItsConnection() {
         var then = MailBox.Snapshot()
-        (then.folder, then.round) = (inbox, 1)
+        then.folder = inbox
         let drawn = list([[1]], in: then.place!)[0]
         XCTAssertTrue(drawn.isIn(then.place))
-        var now = then
-        now.round = 2
+        // Another connection, of this box or of another one for the same account.
+        var now = MailBox.Snapshot()
+        now.folder = inbox
         XCTAssertFalse(drawn.isIn(now.place))
         // With numbers for good the mail is the same one.
         (then.uidValidity, now.uidValidity) = (7, 7)
