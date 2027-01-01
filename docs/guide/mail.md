@@ -3,6 +3,9 @@
 > Read, write and answer the mail of an IMAP account in a pane, beside your agents. Only you can send: cmds gives
 > agents no way to do it.
 
+**What was tested** (0.185.0): reading, writing and sending with a test mail server on a Mac. Not tested yet: the mail services of real providers,
+and how Gmail, Apple Mail and Outlook show the mails cmds sends. Send the first mail to yourself to try it.
+
 ## Add an account
 
 1. Choose **File › New Mail Pane** (also in the command palette), or run `cmds mail open`.
