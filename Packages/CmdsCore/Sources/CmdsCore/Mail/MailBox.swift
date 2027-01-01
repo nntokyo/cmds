@@ -4,7 +4,8 @@ import Foundation
 /// kept on the Mac. It never sends mail.
 ///
 /// Repeats: after a lost connection it tries again after 5 s, then twice as long each time, 15 minutes at most; back at 5 s after a
-/// connection that held for a minute. What a person asks for ends a pause when it finds the connection gone. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
+/// connection that held for a minute. What a person asks for ends a pause between two looks when it loses
+/// the connection; while there is none, only `refresh` does. A refused sign-in and an invalid certificate end it: a person has to look, then `start` again. It ends with `stop`.
 public actor MailBox {
     public enum State: Equatable, Sendable {
         case stopped
