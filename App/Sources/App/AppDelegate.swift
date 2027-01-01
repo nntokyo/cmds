@@ -19,7 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Temporary videos left by renders cmds was stopped under (#586), off the main thread.
-        DispatchQueue.global(qos: .utility).async { VideoRenderer.removeStaleTemporaryFiles() }
+        DispatchQueue.global(qos: .utility).async {
+            VideoRenderer.removeStaleTemporaryFiles()
+            MailAttachments.removeLeftovers()
+        }
         // Debug builds and isolated instances are never reopened by macOS at login ("Reopen windows when logging
         // back in", #247): it would start them without the environment they were started with.
         if CmdsEnv.isDevelopmentBuild || CmdsEnv.supportDirectoryOverride() != nil { NSApp.disableRelaunchOnLogin() }
@@ -175,7 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.saveSessionBeforeQuit()
         AppSettings.shared.removeEmptyIsolatedSuite()
         CLIInstaller.shared.stop()
-        // Last: may show macOS's administrator dialog to restore lid-close sleep.
+        // Last: may show macOS's administrator dialog to restore lid-close sleep, unless it was shown before (#1463).
         KeepAwakeManager.shared.stop()
     }
 
@@ -191,15 +194,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Set by `app.quit` (scripted updates that move sessions with export/import) to skip the confirmation.
     static var quitWithoutConfirmation = false
 
+    private var isRestoringSleep = false
+    /// The quit is decided, and its last steps run: nothing asks or ends cmds a second time.
+    var isFinishingQuit: Bool { isRestoringSleep || SessionCookies.shared.isAwaitingCopy }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Asked again while the sign-ins are written: the first answer ends cmds, nothing is asked once more.
-        if SessionCookies.shared.isSaving { return .terminateLater }
+        // A second quit by Apple event comes here without `terminate`: nothing is asked once more.
+        if isFinishingQuit { return .terminateLater }
+        if SessionCookies.shared.isCopyOver { return .terminateNow }
         let answer = quitAnswer()
         // The waits below can be cut short (Force Quit, a logout): first the turns whose write was held back (#1279).
         if answer == .terminateNow { controller.saveAgentTurnsIfNeeded(force: true) }
-        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown).
+        // macOS' administrator dialog that restores lid-close sleep waits for the person, and pages go on meanwhile: before the copy below, which
+        // would be old by then (#1463). The session first, as the dialog can stand for long, and no schedule starts between it and the end: from
+        // here on nothing refuses the quit. Without a copy, and at a logout or shutdown, the dialog stays the last step, when all else is saved.
+        let asksFirst = answer == .terminateNow && !Self.quitIsLogoutOrShutdown && SessionCookies.shared.copiesAtQuit && KeepAwakeManager.shared.asksAtQuit
+        if asksFirst {
+            controller.scheduleRunner.stop()
+            controller.saveSession()
+            isRestoringSleep = true
+            KeepAwakeManager.shared.stop()
+            isRestoringSleep = false
+        }
+        // Undated cookies of browser panes are read and written before cmds ends (#1314), at most 3 s, 20 s with an update (8 s at a logout or shutdown),
+        // and 1 s more after the dialog.
         guard answer == .terminateNow,
-              SessionCookies.shared.saveBeforeQuit(atLogout: Self.quitIsLogoutOrShutdown, { sender.reply(toApplicationShouldTerminate: true) }) else { return answer }
+              SessionCookies.shared.saveBeforeQuit(atLogout: Self.quitIsLogoutOrShutdown, afterDialog: asksFirst, { sender.reply(toApplicationShouldTerminate: true) }) else { return answer }
         return .terminateLater
     }
 

@@ -134,10 +134,17 @@ public struct SyncFileAssembler: Sendable {
 extension ServerMessage.State {
     /// The state for a phone with these `hello.features`: pane kinds it cannot decode become browser panes.
     public func forPhone(supportsPreview: Bool, supportsFiles: Bool) -> ServerMessage.State {
-        var state = self
+        var state = withoutMailPanes
         if !supportsFiles { state = state.withoutFilesPanes }
         if !supportsPreview { state = state.withoutPreviewPanes }
         return state
+    }
+
+    public var hasMailPanes: Bool { hasPanes(.mail) }
+
+    /// No phone shows mail panes (#1444): an empty browser pane keeps their place in the workspace.
+    public var withoutMailPanes: ServerMessage.State {
+        hasMailPanes ? mapWorkspaces(\.withoutMailPanes) : self
     }
 
     public var hasFilesPanes: Bool { hasPanes(.files) }
@@ -173,6 +180,9 @@ extension WorkspaceInfo {
             pane.workingDirectory = nil
         }
     }
+
+    /// For phones: mail panes shown as browser panes without a page.
+    public var withoutMailPanes: WorkspaceInfo { asBrowserPanes(.mail) { _ in } }
 
     /// For phones without `SyncFeature.previewPanes`: preview panes shown as browser panes with a `file://` URL.
     public var withoutPreviewPanes: WorkspaceInfo {

@@ -122,6 +122,7 @@ extension SessionState {
                     return .browser(url: pane.url, emulation: pane.emulation, responsive: pane.responsive)
                 case .preview:
                     return .preview(path: pane.path ?? NSHomeDirectory(), format: pane.format)
+                case .mail: return .browser(url: nil, emulation: nil, responsive: nil)
                 case .files:
                     if let host = pane.host { return .files(path: pane.path ?? "", showHidden: nil, follow: nil, host: host) }
                     return .files(path: local(pane.path) ?? NSHomeDirectory(), showHidden: nil, follow: nil, host: nil)

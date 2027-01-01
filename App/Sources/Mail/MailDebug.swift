@@ -67,6 +67,33 @@ enum MailDebug {
     }
 }
 
+extension MailDebug {
+    /// `debug.mail_pane`.
+    @MainActor
+    static func pane(_ model: MailModel, _ actions: [String: String]) -> JSONValue {
+        func row(_ name: String) -> MailConversation? { actions[name].flatMap(Int.init).flatMap { model.shown[safe: $0] } }
+        if let row = row("open") { model.selection = row.id }
+        if actions["pictures"] != nil { model.showRemotePictures() }
+        if let name = actions["folder"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.show(folder) }
+        if let text = actions["search"] {
+            model.search = text
+            model.runSearch()
+        }
+        if actions["older"] != nil { model.showOlder() }
+        if actions["refresh"] != nil { model.refresh() }
+        let rows = model.shown.prefix(50).map { JSONValue.string("\($0.isUnread ? "*" : " ") \($0.entries.count) \($0.last.from?.label ?? "-"): \($0.last.subject)") }
+        return .object([
+            "stage": .string("\(model.stage)"), "state": .string("\(model.snapshot.state)"), "folder": .string(model.snapshot.folder?.name ?? "-"),
+            "count": .number(Double(model.shown.count)), "rows": .array(Array(rows)), "hasOlder": .bool(model.snapshot.hasOlder),
+            "opened": model.opened.map { .string($0.entry.subject) } ?? .null, "loaded": .bool(model.opened?.page != nil), "shown": .string(MailWebView.Coordinator.shown),
+            "hidesPictures": .bool(model.opened?.page?.hidesRemotePictures == true),
+            "attachments": .array((model.opened?.attachments ?? []).map { .string("\(MailAttachments.safeName($0)) \($0.canPreview)") }),
+            "problem": model.problem.map(JSONValue.string) ?? .null,
+            "missing": model.opened?.missing.map(JSONValue.string) ?? .null,
+        ])
+    }
+}
+
 private extension Optional {
     func asyncMap<Value>(_ work: (Wrapped) async throws -> Value) async rethrows -> Value? {
         if let self { try await work(self) } else { nil }

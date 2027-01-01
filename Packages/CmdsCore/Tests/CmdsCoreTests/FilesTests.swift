@@ -183,6 +183,11 @@ final class FilesSyncTests: XCTestCase {
         let state = ServerMessage.State(workspaces: [WorkspaceInfo(id: "w1", title: "src", selected: true,
                                                                    panes: [terminal, files, preview])])
         XCTAssertTrue(state.hasFilesPanes)
+        // A mail pane is a kind no phone knows (#1444): it is never sent, whatever the phone says it can show.
+        var mail = state
+        mail.workspaces[0].panes[0].kind = .mail
+        XCTAssertFalse(mail.forPhone(supportsPreview: true, supportsFiles: true).hasMailPanes)
+        XCTAssertEqual(mail.withoutMailPanes.workspaces[0].panes.count, mail.workspaces[0].panes.count)
 
         let legacy = state.forPhone(supportsPreview: true, supportsFiles: false).workspaces[0].panes
         XCTAssertEqual(legacy.map(\.kind), [.terminal, .browser, .preview])

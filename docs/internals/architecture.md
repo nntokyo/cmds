@@ -18,7 +18,7 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 | `App/Sources/Terminal` | `TerminalSurface.swift` (contract) + `Ghostty/` (libghostty implementation, plus a standalone debug harness). |
 | `App/Sources/Workspace` | Workspace/pane model (the split tree itself is `CmdsCore/SplitTree.swift`), `AppController` (single source of truth, main actor), session store, export/import, SSH sessions, metadata/CPU sampling, Codex session watcher. |
 | `App/Sources/Sidebar` | Vertical tabs: title, git branch, cwd, listening ports, coding agent (model, context, cost, 5-hour limit), CPU/memory, latest notification text, attention dot. Footer: account limits per agent (Claude, Codex) and Mac-wide CPU and memory meters. Compact rail variant. |
-| `App/Sources/Mail` | Mail accounts (#1442; no window yet): `MailAccountStore`. Protocols and mails are in `CmdsCore/Mail`, see [Mail](#mail). |
+| `App/Sources/Mail` | The mail pane (#1442): `MailPane`, its state in `MailModel`, the accounts in `MailAccountStore`. Protocols and mails are in `CmdsCore/Mail`, see [Mail](#mail). |
 | `App/Sources/Panes` | Split container views, pane container with notification ring, SSH connect sheet and overlay, agent resume banner. |
 | `App/Sources/Browser` | WKWebView browser pane. |
 | `App/Sources/Preview` | File preview pane (`PreviewPane`: header, Quick Look / image view / rendered HTML, file watcher). Renderers in `CmdsCore/Preview` (`MarkdownHTML`, `DiffHTML`, `PreviewHTML`). |
@@ -145,6 +145,11 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   time limit ends that. A test's instance writes the steps with their times to `session-cookie-steps.txt` in its support folder (`SessionCookieSteps`). The log has only how many sites were put back or left out.
   AppKit waits for the answer to a quit in a run loop of its own. So nothing on that way uses the main queue or a main-actor
   task: `app.quit` asks from the run loop, the limit is a `Timer`, and the vault's end comes back through the run loop.
+  The dialog that restores lid-close sleep waits for the person, so a quit shows it before the copy is made (#1463): pages go on meanwhile, and a cookie
+  that a site renews then is copied too, also one that goes out as the dialog closes (1 s of pause, `SessionCookieCopy.pauseAfterDialog`). A
+  second ⌘Q or `cmds quit` is ignored while the copy is made (`CmdsApplication.terminate`): AppKit would end cmds at once, without it. A quit by Apple event
+  (the Dock, a logout) asks the delegate first and calls `terminate` only after the answer, so the flag is down again by then. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy, and at a
+  logout or shutdown, the dialog stays the last step.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`
@@ -833,10 +838,55 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
 
 ## Mail
 
-The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#1443). Nothing of it is on screen yet.
+The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#1443), the pane is in `App/Sources/Mail` (#1444).
+
+- **What leaves the pane:** nothing by itself. The pane's title names the folder alone; the notification says how many mails came. No
+  method of the socket gives a mail, a sender or a subject, so an agent cannot read them. Phones get the pane as an empty browser pane.
+- **A mail's page** (`MailPage`, `MailWebView`): a content policy without scripts and network, and in the web view once more: JavaScript
+  off, nothing kept, a rule that blocks each request, no navigation. "Load Pictures" lets pictures through for that mail. A link opens in
+  a browser pane, after a question that shows its real address.
+- **Attachments** (`MailAttachments`): Quick Look for pictures, PDF, text, sound and films; the rest is only saved, office files too: they can
+  name pictures on a server. Each file gets the quarantine mark.
+- **The pane reads.** A mail that is opened is marked as read, nothing else is marked, moved or deleted. That mark, a search and an opened mail say which folder and which numbering
+  (`MailBox.Place`) they mean: the same number is another mail in another folder. When the server numbers a folder anew, a box throws away
+  what it holds itself; the list on the disk says nothing about that, another pane may have written it already.
+- **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
+
+  | Action | What it is given | When the pane shows another place by then |
+  |---|---|---|
+  | Open: the list, the mails of a conversation | the `MailConversation` it was drawn from, which carries its `Place` | refused with a line (`isIn`) |
+  | Load Pictures | the conversation of the opened mail | the same |
+  | A row | its identity is place and number (`MailConversation.ID`) | it is another row |
+  | Another folder | a folder of the account shown | nothing |
+
+  | What is seen | Rule |
+  |---|---|
+  | Who sent it | the address has a line of its own, cut in the middle; a name with an at sign is not shown, a long or blank one is shortened (`MailAddress.shownName`) |
+  | The text | only `multipart/alternative` chooses; all other texts stand on the page in their order (`MailPart.content`) |
+  | What is missing | a line above the mail (`isIncomplete`) |
+  | Who else got it | To and Cc, 20 of each; the rest is counted |
+  | The answer of a search | the newest 200; a line says so when there are more |
+  | A link | its real address, in the question before it opens |
+  | Marks in the answer of a search | follow the list and what was opened there |
+- **An open mail without its text** (`MailOpening`): the pane asks again by itself when the folder becomes ready again (`Snapshot.round`), three
+  times more at most; Try Again starts the count anew. Each row has a test.
+
+  | The open mail | Connecting | Offline | Ready again |
+  |---|---|---|---|
+  | On its way | spinner | spinner, until the request fails | spinner |
+  | Lost, timed out, or the server hung up; also chosen before the connection stood | spinner; after three times why, Try Again | why, Try Again | asked for; after three times only with Try Again |
+  | Refused, or not understood | why, Try Again | why, Try Again | why, Try Again |
+  | Gone at the server | why | why | why |
+
+- **Opened mails that the server does not know as read** (`MailMarks`), opened from what is kept without a connection: marked when their folder is
+  ready again, also when another mail is open by then, three times more at most. Forgotten where the folder is read-only, and when the pane
+  closes. Where the server gives no `UIDVALIDITY`, neither a mail nor a mark is asked for again by itself, and a mail opened before the
+  folder is ready is not marked: the same number may be another mail on the next connection. Whether a folder is read-only counts only while the state is `.ready`; before, it is what the last folder was.
+- **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
+  can read the session.
 
 - **What comes is a stranger's.** `MailPart`, `MailHeaders`, `MailText` and `IMAPValue` never fail and never trap: what cannot be
-  read stays as bytes or replacement characters. Depth (20 parts, 50 lists), number (1,000 parts), header size (512 KB), line (1 MB)
+  read stays as bytes or replacement characters. Depth (20 parts, 50 lists), number (1,000 parts), header size (512 KB), line (8 MB)
   and answer (60 MB) have limits, and no input may need time that grows with the square of its length; the tests time that and
   feed random bytes. Names of senders and files lose control characters and marks that turn the text's direction.
 - **What goes out cannot carry more than was meant.** `MailMessage` refuses line breaks in header values and addresses with other
@@ -900,7 +950,7 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
   shows its own password dialog, cmds never sees the password, only ever runs these two fixed commands (turning it on first checks with `kill -0` that the cmds that asked still runs, as the dialog outlives a crash), and goes on while the
   dialog is open. One change at a time. cmds quit while the dialog that turns it on is open closes the dialog and leaves the marker
   below, as the command may have started just before; while the dialog that restores is open, it waits for its end. Unchecking it (or clicking the footer indicator)
-  runs `/usr/bin/pmset -a disablesleep 0`; so does quitting cmds (`applicationWillTerminate`, one more dialog). The
+  runs `/usr/bin/pmset -a disablesleep 0`; so does quitting cmds (one more dialog: before the sign-ins are copied, in `applicationShouldTerminate`, else last, in `applicationWillTerminate`). The
   setting is system-wide (`pmset -g` shows `SleepDisabled 1`) and is not tied to the cmds process.
   - cmds only turns `SleepDisabled` off again if it turned it on itself: it writes `lid-sleep-disabled.json` in the
     support directory *before* the dialog and removes it only after sleep is restored. If `SleepDisabled` was already
@@ -977,6 +1027,9 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
 | Phone chat waiting for the Mac's answer (`ChatStore.action`) | a message, a pick, an own answer or Stop sent; one wait for each | gives up once after 30 s; later only while pieces of a file come from the Mac (30 s after the last one), or 5 s after the app was suspended. It sends nothing again; ends with the answer, a new connection or the giving up | the person sends again |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
+| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. Opening a mail, a search or a mark ends the pause only when it loses the connection under way; Refresh, Try Again, another folder and older mails always end it. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again after a connection that held for a minute; after an end, Refresh in the pane |
+| Mail pane: asking again for the open mail, or for its mark as read (`MailOpening`, `MailMarks`) | the connection ended while it was asked for, or, for a mark, another folder was opened before it arrived | three times after the first, one for each time the folder is ready again | Try Again, or opening the mail anew |
+| Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot: a wait that has not ended 60 s after the server was told ends with the connection | the wait came to its end |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 | Claude Code brought back after Ctrl-Z in a pane of **Carry On Anew…** (`SessionCarryOn.command`, in the pane's shell) | Claude Code stopped itself | no count: one `fg` for each stop; ends when nothing is stopped, or when `fg` cannot | the next Ctrl-Z |
 

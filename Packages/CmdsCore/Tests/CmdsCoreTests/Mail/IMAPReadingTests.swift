@@ -45,7 +45,7 @@ final class IMAPReadingTests: XCTestCase {
     func testAServerCannotFillTheMemory() {
         XCTAssertThrowsError(try answers("* 1 FETCH (BODY[] {99999999999}\r\n")) { XCTAssertEqual($0 as? MailStream.Problem, .tooLarge) }
         XCTAssertThrowsError(try answers("* 1 FETCH (BODY[] {99999999999999999999999}\r\n")) { XCTAssertEqual($0 as? MailStream.Problem, .tooLarge) }
-        XCTAssertThrowsError(try answers(String(repeating: "x", count: 1024 * 1024 + 1))) { XCTAssertEqual($0 as? MailStream.Problem, .lineTooLong) }
+        XCTAssertThrowsError(try answers(String(repeating: "x", count: 8 * 1024 * 1024 + 1))) { XCTAssertEqual($0 as? MailStream.Problem, .lineTooLong) }
         var stream = MailStream(hasLiterals: true)
         stream.maxAnswer = 1000
         XCTAssertThrowsError(try stream.add(Data(String(repeating: "* {90}\r\n" + String(repeating: "y", count: 90), count: 20).utf8)))

@@ -26,6 +26,15 @@ private final class ScriptedServer: MailTransport, @unchecked Sendable {
             steps.removeFirst()
             out.append(Data(step.answers.utf8))
         }
+        // The answer is there before the one who sent knows that it was sent.
+        let end = Date().addingTimeInterval(10)
+        while holdsDone, data == Data("DONE\r\n".utf8), end.timeIntervalSinceNow > 0 { try await Task.sleep(nanoseconds: 1_000_000) }
+    }
+
+    private var _holdsDone = false
+    var holdsDone: Bool {
+        get { lock.withLock { _holdsDone } }
+        set { lock.withLock { _holdsDone = newValue } }
     }
 
     var isLostAtTheEnd = false
@@ -36,7 +45,8 @@ private final class ScriptedServer: MailTransport, @unchecked Sendable {
     var isPatient = false
 
     func receive(within seconds: Double) async throws -> Data {
-        while isPatient, lock.withLock({ out.isEmpty }) { try await Task.sleep(nanoseconds: 1_000_000) }
+        let end = Date().addingTimeInterval(seconds)
+        while isPatient, end.timeIntervalSinceNow > 0, lock.withLock({ out.isEmpty && !closed }) { try await Task.sleep(nanoseconds: 1_000_000) }
         return try lock.withLock {
             guard !out.isEmpty else { throw steps.isEmpty ? MailProblem.lost : MailProblem.timedOut }
             defer { out = Data() }
@@ -143,6 +153,66 @@ final class MailClientTests: XCTestCase {
         XCTAssertFalse(server.sent.contains("Deleted"))
     }
 
+    /// A connection that died without a word, as while the Mac slept: what a person asks for does not wait as long as the wait for changes.
+    func testASilentServerEndsTheWaitThatIsInTheWay() async throws {
+        let server = ScriptedServer(greeting: ready, signedIn + [("C2 CAPABILITY", "* CAPABILITY IMAP4rev1 AUTH=PLAIN IDLE\r\nC2 OK\r\n"), opening, ("C4 IDLE\r\n", "+ idling\r\n"), ("DONE\r\n", "")])
+        let client = IMAPClient(server, timeout: 0.2)
+        try await client.signIn(user: "u", password: "p")
+        let folder = try await client.open(inbox)
+        server.isPatient = true
+        let began = Date()
+        let change = Task { try await client.waitForChange(in: folder, seconds: 20) }
+        try await until(server, sent: "IDLE")
+        let asked = await problem { _ = try await client.mail(4, in: folder) }
+        let ended = await problem { _ = try await change.value }
+        XCTAssertEqual(ended, .lost)
+        XCTAssertEqual(asked, .lost)
+        XCTAssertLessThan(-began.timeIntervalSinceNow, 10)
+    }
+
+    /// The one who ended a wait goes on late, when the next wait has begun: its limit is not for that one.
+    func testTheLimitOfAnEndedWaitIsNotForTheNext() async throws {
+        let server = ScriptedServer(greeting: ready, signedIn + [("C2 CAPABILITY", "* CAPABILITY IMAP4rev1 AUTH=PLAIN IDLE\r\nC2 OK\r\n"), opening,
+                                                                 ("C4 IDLE\r\n", "+ idling\r\n"), ("DONE\r\n", "C4 OK\r\n"), ("C5 IDLE\r\n", "+ idling\r\n"), ("DONE\r\n", "C5 OK\r\n")])
+        let client = IMAPClient(server, timeout: 0.2)
+        try await client.signIn(user: "u", password: "p")
+        let folder = try await client.open(inbox)
+        server.isPatient = true
+        async let first = client.waitForChange(in: folder, seconds: 20)
+        try await until(server, sent: "C4 IDLE")
+        // Until the wait stands: before, `makeRoom` has nothing to end.
+        try await untilWaiting(client)
+        server.holdsDone = true
+        async let room: Void = client.makeRoom()
+        _ = try await first
+        async let second = client.waitForChange(in: folder, seconds: 20)
+        try await until(server, sent: "C5 IDLE")
+        try await untilWaiting(client)
+        server.holdsDone = false
+        await room
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertFalse(server.closed, "a healthy connection")
+        server.say("* 3 EXISTS\r\n")
+        let changed = try await second
+        XCTAssertTrue(changed)
+    }
+
+    private func untilWaiting(_ client: IMAPClient) async throws {
+        let end = Date().addingTimeInterval(20)
+        while await !client.isWaitingNow {
+            guard end.timeIntervalSinceNow > 0 else { throw MailProblem.timedOut }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+    }
+
+    private func until(_ server: ScriptedServer, sent text: String) async throws {
+        let end = Date().addingTimeInterval(20)
+        while !server.sent.contains(text) {
+            guard end.timeIntervalSinceNow > 0 else { throw MailProblem.timedOut }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+    }
+
     func testWaiting() async throws {
         let (client, _, folder) = try await opened([
             ("C4 IDLE\r\n", "+ idling\r\n* 5 EXISTS\r\n"), ("DONE\r\n", "C4 OK\r\n"),
@@ -171,8 +241,8 @@ final class MailClientTests: XCTestCase {
         let client = IMAPClient(server)
         try await client.signIn(user: "u", password: "p")
         let folder = try await client.open(inbox)
-        async let wait = client.waitForChange(in: folder)
-        while !server.sent.contains("IDLE") { try await Task.sleep(nanoseconds: 1_000_000) }
+        async let wait = client.waitForChange(in: folder, seconds: 20)
+        try await until(server, sent: "IDLE")
         let began = Date()
         let found = try await client.search(in: folder)
         XCTAssertEqual(found, [1])
@@ -187,10 +257,10 @@ final class MailClientTests: XCTestCase {
         let client = IMAPClient(server)
         try await client.signIn(user: "u", password: "p")
         let folder = try await client.open(inbox)
-        async let wait = client.waitForChange(in: folder)
-        while !server.sent.contains("IDLE") { try await Task.sleep(nanoseconds: 1_000_000) }
+        async let wait = client.waitForChange(in: folder, seconds: 20)
+        try await until(server, sent: "IDLE")
         let unwanted = Task { try await client.mail(1, in: folder) }
-        while !server.sent.contains("DONE") { try await Task.sleep(nanoseconds: 1_000_000) }
+        try await until(server, sent: "DONE")
         unwanted.cancel()
         async let found = client.search(in: folder)
         server.say("C4 OK\r\n")

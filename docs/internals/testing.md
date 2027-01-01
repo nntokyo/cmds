@@ -18,6 +18,10 @@ password `test`). It sends nothing anywhere. An isolated Debug build talks to it
 `localhost:14993`, `smtp` `localhost:14587`, `starttls` `true`), then `check`, `read`, `send`, each with `certificate`, the path of
 FOLDER's `certificate.der`. Without it the Mac refuses the server's certificate, which is worth a test of its own.
 
+The pane (#1444): start the instance with `CMDS_TEST_MAIL_CERTIFICATE=` that file. `debug.mail_pane` gives what `pane` shows and does one
+thing a person can do. The server's `--mails FOLDER` puts `*.eml` files into the INBOX, for example hostile ones whose addresses lead to a
+listener of yours: nothing may reach it before "Load Pictures", and then only pictures. `--count 50000` fills a large folder.
+
 ## Machine load
 
 Builds and test runs are heavy (Swift compiler, Xcode, the iOS simulator). On a shared Mac:

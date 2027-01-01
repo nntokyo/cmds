@@ -24,7 +24,7 @@ public actor IMAPClient {
     private var number = 0
     /// After an answer that broke the protocol, or one not waited for to its end, nothing on it can be told apart any more.
     private var isUseless = false
-    var timeout = 60.0
+    private let timeout: Double
 
     /// What one command may bring: a server that never comes to an end must not fill the memory or hold the connection for ever.
     var maxBytes = 100 * 1024 * 1024
@@ -42,10 +42,15 @@ public actor IMAPClient {
     /// Others that want the connection while it waits for changes.
     private var others = 0
     private var isWaiting = false
+    /// The wait for changes that has not come to its end, by number.
+    private var wait: Int?
+    private var waits = 0
     private var lastCode = ""
     private var farewell: String?
 
-    public init(_ transport: any MailTransport) { self.transport = transport }
+    public init(_ transport: any MailTransport) { self.init(transport, timeout: 60) }
+
+    init(_ transport: any MailTransport, timeout: Double) { (self.transport, self.timeout) = (transport, timeout) }
 
     // MARK: Signing in
 
@@ -133,7 +138,7 @@ public actor IMAPClient {
             var out: [UInt32] = []
             for case .search(let uids) in try await me.run([.text("UID SEARCH ")] + query.pieces) { out += uids }
             // `6:*` always has the last message in it, also when its number is 5.
-            return out.filter { $0 > query.after ?? 0 }.sorted()
+            return Set(out).filter { $0 > query.after ?? 0 }.sorted()
         }
     }
 
@@ -143,8 +148,26 @@ public actor IMAPClient {
         return try await fetch(uids, in: folder, "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER])")
     }
 
+    /// Only the flags: for mails whose header is known.
+    public func flags(of uids: [UInt32], in folder: Folder) async throws -> [UInt32: Set<String>] {
+        guard !uids.isEmpty else { return [:] }
+        return try await inside(folder) { me in
+            var out: [UInt32: Set<String>] = [:]
+            me.isFetching = true
+            defer { me.isFetching = false }
+            for set in Self.sets(uids) {
+                for case .message(_, let mail) in try await me.run([.text("UID FETCH \(set) (UID FLAGS)")]) {
+                    if let uid = mail.uid, let flags = mail.flags { out[uid] = flags } else { me.hasChanged = true }
+                }
+            }
+            return out
+        }
+    }
+
+    public static let longestMail = 50 * 1024 * 1024
+
     /// A whole mail; one of more than `limit` bytes is cut off there. nil: it is gone.
-    public func mail(_ uid: UInt32, in folder: Folder, limit: Int = 50 * 1024 * 1024) async throws -> Data? {
+    public func mail(_ uid: UInt32, in folder: Folder, limit: Int = IMAPClient.longestMail) async throws -> Data? {
         try await fetch([uid], in: folder, "(UID BODY.PEEK[]<0.\(limit)>)").first { $0.uid == uid }?.sections[""]
     }
 
@@ -204,8 +227,9 @@ public actor IMAPClient {
     /// Waits until something changes in the folder, `seconds` at most (a server may end a wait of 30 minutes), or until the
     /// connection is wanted for something else. False: nothing did. A change that was told since the last wait ends it at once.
     /// Throws `refused` when the server will not wait: then it has to be asked from time to time.
+    /// `isWanted` is asked once a wait could be ended: a `makeRoom` before that is not lost.
     /// One waits at a time: two would end each other's wait without a pause.
-    public func waitForChange(in folder: Folder, seconds: Double = 25 * 60) async throws -> Bool {
+    public func waitForChange(in folder: Folder, seconds: Double = 25 * 60, isWanted: @escaping @Sendable () async -> Bool = { false }) async throws -> Bool {
         try await inside(folder) { me in
             defer { me.hasChanged = false }
             if me.hasChanged { return true }
@@ -213,9 +237,12 @@ public actor IMAPClient {
             try await me.transport.send(Data("\(tag) IDLE\r\n".utf8))
             _ = try await me.untilAsked(tag)
             me.isWaiting = true
-            defer { me.isWaiting = false }
+            me.waits += 1
+            me.wait = me.waits
+            defer { (me.isWaiting, me.wait) = (false, nil) }
             let end = Date().addingTimeInterval(seconds)
-            while !me.hasChanged, me.others == 0, end.timeIntervalSinceNow > 0 {
+            let isOver = await isWanted()
+            while !isOver || !me.isWaiting, !me.hasChanged, me.others == 0, end.timeIntervalSinceNow > 0 {
                 do {
                     switch try await me.next(within: end.timeIntervalSinceNow) {
                     case .status(tag, _, _, let text):
@@ -236,11 +263,25 @@ public actor IMAPClient {
     }
 
     /// Ends a wait for changes for someone who wants the connection.
-    private func makeRoom() async {
-        guard isWaiting else { return }
+    func makeRoom() async {
+        guard isWaiting, let mine = wait else { return }
         isWaiting = false
         // Not cancelled with the task that asks: that would end the connection.
         await Task { [transport] in try? await transport.send(Data("DONE\r\n".utf8)) }.value
+        // The one who waits has given the server minutes. One that does not end the wait now is gone, as after the Mac slept: without this, a
+        // mail that is opened would wait for those minutes too.
+        guard wait == mine else { return }
+        Task { [weak self, timeout] in
+            try? await Task.sleep(for: .seconds(timeout))
+            await self?.endWait(mine)
+        }
+    }
+
+    /// For tests.
+    var isWaitingNow: Bool { isWaiting }
+
+    private func endWait(_ number: Int) {
+        if wait == number { transport.close() }
     }
 
     // MARK: Commands

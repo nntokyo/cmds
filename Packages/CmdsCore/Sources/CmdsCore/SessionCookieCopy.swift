@@ -24,6 +24,10 @@ public struct SessionCookieCopy: Equatable, Sendable {
         installsUpdate ? (atLogout ? 8 : 20) : 3
     }
 
+    /// Before the copy, when macOS' administrator dialog came first (#1463): it stops cmds' main thread, and what pages asked for meanwhile goes out
+    /// when it closes. A sign-in renewed then is to be in the copy: in trials it was with 1 s, and never without.
+    public static let pauseAfterDialog: TimeInterval = 1
+
     public struct Header: Codable, Equatable, Sendable {
         /// Names the copy; its key is kept under it.
         public let id: UUID

@@ -158,6 +158,7 @@ extension ConsoleWorkspaces {
                 case .browser: workspace.browsers += 1
                 case .preview: workspace.previews += 1
                 case .files: workspace.files += 1
+                case .mail: break
                 }
             }
             return workspace

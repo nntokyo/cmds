@@ -23,7 +23,8 @@ struct MailStream {
         }
     }
 
-    var maxLine = 1024 * 1024
+    /// The numbers of all mails of a folder come in one line: this is a million.
+    var maxLine = 8 * 1024 * 1024
     var maxAnswer = 60 * 1024 * 1024
     let hasLiterals: Bool
 

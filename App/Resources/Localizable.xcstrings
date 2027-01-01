@@ -8992,6 +8992,16 @@
         }
       }
     },
+    "Cc: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cc：%@"
+          }
+        }
+      }
+    },
     "Changed since the folders were compared, so it was left as it is. Compare again to sync it.": {
       "localizations": {
         "ja": {
@@ -14351,6 +14361,746 @@
         }
       }
     },
+    "The attachment could not be saved.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付ファイルを保存できませんでした。"
+          }
+        }
+      }
+    },
+    "The attachment could not be shown.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付ファイルを表示できませんでした。"
+          }
+        }
+      }
+    },
+    "The mail accounts could not be read.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールアカウントを読み込めませんでした。"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "やり直す"
+          }
+        }
+      }
+    },
+    "Offline: what is kept on this Mac is shown.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフラインです。この Mac にある分を表示しています。"
+          }
+        }
+      }
+    },
+    "No password is saved for this account. Add the account again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントのパスワードが保存されていません。アカウントを追加し直してください。"
+          }
+        }
+      }
+    },
+    "The mail could not be shown.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールを表示できませんでした。"
+          }
+        }
+      }
+    },
+    "The password could not be read from the Keychain. Refresh to try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードをキーチェーンから読み取れませんでした。更新すると、もう一度試します。"
+          }
+        }
+      }
+    },
+    "The folder changed meanwhile. Choose the mail again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その間にフォルダが変わりました。メールをもう一度選んでください。"
+          }
+        }
+      }
+    },
+    "Back to the list": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一覧に戻る"
+          }
+        }
+      }
+    },
+    "Folders": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ"
+          }
+        }
+      }
+    },
+    "Search at the server": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーで検索"
+          }
+        }
+      }
+    },
+    "End the search": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検索を終える"
+          }
+        }
+      }
+    },
+    "Look for new mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいメールを確認"
+          }
+        }
+      }
+    },
+    "Add Account…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを追加…"
+          }
+        }
+      }
+    },
+    "Remove This Account…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントを削除…"
+          }
+        }
+      }
+    },
+    "macOS Notifications for New Mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新着メールを macOS の通知で知らせる"
+          }
+        }
+      }
+    },
+    "Mail account": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールアカウント"
+          }
+        }
+      }
+    },
+    "Remove the account from cmds?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを cmds から削除しますか？"
+          }
+        }
+      }
+    },
+    "Its password and the mails kept on this Mac are deleted. The mails stay at the server.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードと、この Mac に保存したメールを削除します。サーバーのメールは残ります。"
+          }
+        }
+      }
+    },
+    "Show Older Mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前のメールを表示"
+          }
+        }
+      }
+    },
+    "Nothing found.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "見つかりませんでした。"
+          }
+        }
+      }
+    },
+    "Quick Look: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイックルック：%@"
+          }
+        }
+      }
+    },
+    "Save: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存：%@"
+          }
+        }
+      }
+    },
+    "No mail in this folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このフォルダにメールはありません。"
+          }
+        }
+      }
+    },
+    "(no subject)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（件名なし）"
+          }
+        }
+      }
+    },
+    "(unknown)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（不明）"
+          }
+        }
+      }
+    },
+    "Unread": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未読"
+          }
+        }
+      }
+    },
+    "Flagged": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フラグ付き"
+          }
+        }
+      }
+    },
+    "Has attachments": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付ファイルあり"
+          }
+        }
+      }
+    },
+    "To: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宛先：%@"
+          }
+        }
+      }
+    },
+    "Pictures from the internet are not loaded: they would tell the sender that you read this.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インターネット上の画像は読み込んでいません。読み込むと、開封したことが送信者に伝わります。"
+          }
+        }
+      }
+    },
+    "Load Pictures": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を読み込む"
+          }
+        }
+      }
+    },
+    "Parts of this mail are not shown: it is damaged, too large or nested too deeply.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメールの一部は表示していません。壊れているか、大きすぎるか、入れ子が深すぎます。"
+          }
+        }
+      }
+    },
+    "Open this link?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このリンクを開きますか？"
+          }
+        }
+      }
+    },
+    "No mail selected.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールが選択されていません。"
+          }
+        }
+      }
+    },
+    "%lld mails in this conversation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この会話のメール：%lld 通"
+          }
+        }
+      }
+    },
+    "Quick Look": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クイックルック"
+          }
+        }
+      }
+    },
+    "Save…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存…"
+          }
+        }
+      }
+    },
+    "Your name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前"
+          }
+        }
+      }
+    },
+    "E-mail address": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールアドレス"
+          }
+        }
+      }
+    },
+    "User name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ユーザ名"
+          }
+        }
+      }
+    },
+    "Add a mail account": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールアカウントを追加"
+          }
+        }
+      }
+    },
+    "The password is kept in this Mac’s Keychain. Some providers want an app password.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードはこの Mac のキーチェーンに保存します。アプリ用のパスワードが必要なサービスもあります。"
+          }
+        }
+      }
+    },
+    "Servers": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバー"
+          }
+        }
+      }
+    },
+    "Incoming server (IMAP)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受信サーバー（IMAP）"
+          }
+        }
+      }
+    },
+    "Outgoing server (SMTP)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信サーバー（SMTP）"
+          }
+        }
+      }
+    },
+    "The outgoing server starts with STARTTLS (port 587)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信サーバーは STARTTLS で始める（ポート 587）"
+          }
+        }
+      }
+    },
+    "The e-mail address is not valid.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールアドレスが正しくありません。"
+          }
+        }
+      }
+    },
+    "The user name is not valid.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ユーザ名が正しくありません。"
+          }
+        }
+      }
+    },
+    "The incoming server or its port is not valid.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受信サーバーかポートが正しくありません。"
+          }
+        }
+      }
+    },
+    "The outgoing server or its port is not valid.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信サーバーかポートが正しくありません。"
+          }
+        }
+      }
+    },
+    "The account could not be removed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを削除できませんでした。"
+          }
+        }
+      }
+    },
+    "The mail is no longer at the server.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメールはサーバーにもうありません。"
+          }
+        }
+      }
+    },
+    "Inbox": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受信"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済み"
+          }
+        }
+      }
+    },
+    "Drafts": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書き"
+          }
+        }
+      }
+    },
+    "Archive": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブ"
+          }
+        }
+      }
+    },
+    "Trash": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゴミ箱"
+          }
+        }
+      }
+    },
+    "Junk": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "迷惑メール"
+          }
+        }
+      }
+    },
+    "All Mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのメール"
+          }
+        }
+      }
+    },
+    "The password could not be kept in the Keychain, or the accounts could not be saved.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードをキーチェーンに保存できないか、アカウントを保存できませんでした。"
+          }
+        }
+      }
+    },
+    "The server cannot be reached.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーに接続できません。"
+          }
+        }
+      }
+    },
+    "The server’s certificate is not valid for its name, so cmds did not sign in.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーの証明書が名前と合わないため、サインインしませんでした。"
+          }
+        }
+      }
+    },
+    "There is no connection to the server.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーに接続していません。"
+          }
+        }
+      }
+    },
+    "The server did not answer in time.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーが時間内に応答しませんでした。"
+          }
+        }
+      }
+    },
+    "The server ended the connection.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーが接続を切りました。"
+          }
+        }
+      }
+    },
+    "The server refused the name or the password.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ユーザ名かパスワードがサーバーに受け付けられませんでした。"
+          }
+        }
+      }
+    },
+    "The server does not offer what cmds needs.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds に必要な機能がサーバーにありません。"
+          }
+        }
+      }
+    },
+    "The server refused.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーに断られました。"
+          }
+        }
+      }
+    },
+    "The server gave an answer cmds does not understand.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーの応答を読み取れませんでした。"
+          }
+        }
+      }
+    },
+    "New mail: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新着メール：%lld 通"
+          }
+        }
+      }
+    },
+    "New Mail Pane": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規メールペイン"
+          }
+        }
+      }
+    },
+    "Mail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メール"
+          }
+        }
+      }
+    },
     "New Files Pane": {
       "localizations": {
         "ja": {
@@ -15674,6 +16424,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "右のみ"
+          }
+        }
+      }
+    },
+    "Only the newest %lld are shown.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい順に %lld 件だけを表示しています。"
           }
         }
       }

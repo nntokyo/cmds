@@ -17,6 +17,7 @@ struct PaneSelectorBar: View {
         case .browser: return "globe"
         case .preview: return "doc.richtext"
         case .files: return "folder"
+        case .mail: return "envelope"
         }
     }
 

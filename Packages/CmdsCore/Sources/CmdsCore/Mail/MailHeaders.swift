@@ -158,6 +158,23 @@ public struct MailAddress: Equatable, Hashable, Codable, Sendable {
     public var name: String?
     public var address: String
 
+    /// For a list: the name, else the address.
+    public var label: String { shownName ?? address }
+
+    /// The name as it may stand on the screen. It is whatever the sender wrote: one that looks like an address is none (`bank@bank.example` before
+    /// the real one), and a long or widely spaced one must not push the address out of sight.
+    public var shownName: String? {
+        guard let name, name.rangeOfCharacter(from: Self.atSigns) == nil else { return nil }
+        let words = name.split { $0.isWhitespace || Self.isBlank($0) }.joined(separator: " ")
+        return words.isEmpty ? nil : words.count > 80 ? words.prefix(80) + "…" : words
+    }
+
+    private static let atSigns = CharacterSet(charactersIn: "@\u{FF20}\u{FE6B}")
+    /// Letters that show nothing: Hangul fillers, the blank Braille pattern, joiners and soft hyphens alone.
+    private static func isBlank(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy { [0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800].contains($0.value) || $0.properties.isDefaultIgnorableCodePoint }
+    }
+
     public init(name: String? = nil, address: String) {
         self.name = name
         self.address = address
