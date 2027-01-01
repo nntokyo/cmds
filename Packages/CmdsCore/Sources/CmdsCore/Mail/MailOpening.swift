@@ -17,15 +17,17 @@ public struct MailOpening: Equatable, Sendable {
     private var triesLeft = Self.tries
     /// `MailBox.Snapshot.round` when it was last asked for; nil: the person wants it now.
     private var round: Int?
+    /// A server that does not number its folders for good may mean another mail by the same number on the next connection.
+    private let isNumbered: Bool
 
-    public init(_ snapshot: MailBox.Snapshot) { round = snapshot.round }
+    public init(_ snapshot: MailBox.Snapshot) { (round, isNumbered) = (snapshot.round, snapshot.uidValidity != nil) }
 
     /// The text is there, or there is nothing to get: the mail is gone.
     public mutating func ended() { (state, asksAgain) = (.ended, false) }
 
     public mutating func failed(_ error: Error) {
         state = .failed
-        asksAgain = triesLeft > 0 && MailProblem.endedTheConnection(error)
+        asksAgain = isNumbered && triesLeft > 0 && MailProblem.endedTheConnection(error)
     }
 
     /// The person pressed Try Again.
@@ -60,6 +62,11 @@ public struct MailMarks: Sendable {
         if waiting[place]?[uid] == nil { waiting[place, default: [:]][uid] = Mark() }
     }
 
+    /// The pane has a new box, for this account or another: it counts its rounds from the start.
+    public mutating func startsAnew() {
+        waiting = waiting.mapValues { $0.mapValues { Mark(triesLeft: $0.triesLeft) } }
+    }
+
     /// Those to mark now, once for each time the folder becomes ready. Before that it is not known whether the folder can be written.
     public mutating func next(_ snapshot: MailBox.Snapshot) -> [UInt32] {
         guard snapshot.state == .ready, let place = snapshot.place, var marks = waiting[place] else { return [] }
@@ -80,7 +87,9 @@ public struct MailMarks: Sendable {
 
     /// True: they are not tried again, and the person is told.
     public mutating func failed(_ uids: [UInt32], in place: MailBox.Place, _ error: Error) -> Bool {
-        let given = MailProblem.endedTheConnection(error) ? uids.filter { waiting[place]?[$0]?.triesLeft ?? 0 <= 0 } : uids
+        // Another folder was opened before the mark got there: when this one is shown again. Not where the same number may be another mail then.
+        let waits = place.uidValidity != nil && (MailProblem.endedTheConnection(error) || error as? MailProblem == .folderNotOpen)
+        let given = waits ? uids.filter { waiting[place]?[$0]?.triesLeft ?? 0 <= 0 } : uids
         ended(given, in: place)
         return !given.isEmpty
     }

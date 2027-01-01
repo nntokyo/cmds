@@ -268,7 +268,7 @@ private struct MailReader: View {
                 } else {
                     VStack(spacing: 10) {
                         Text(opened.missing ?? "").multilineTextAlignment(.center).textSelection(.enabled)
-                        if opened.opening.canAskAgain { Button(String(localized: "Try Again")) { model.askForOpened() } }
+                        if opened.opening.canAskAgain { Button(String(localized: "Try Again")) { model.refresh() } }
                     }
                     .foregroundStyle(.secondary).padding().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

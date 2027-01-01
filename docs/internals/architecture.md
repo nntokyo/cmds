@@ -869,7 +869,7 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | The open mail | Connecting | Offline | Ready again |
   |---|---|---|---|
   | On its way | spinner | spinner, until the request fails | spinner |
-  | Lost, timed out, or the server hung up; also chosen before the connection stood | spinner | why, Try Again | asked for; after three times only with Try Again |
+  | Lost, timed out, or the server hung up; also chosen before the connection stood | spinner; after three times why, Try Again | why, Try Again | asked for; after three times only with Try Again |
   | Refused, or not understood | why, Try Again | why, Try Again | why, Try Again |
   | Gone at the server | why | why | why |
 
@@ -1021,9 +1021,9 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
 | Phone chat waiting for the Mac's answer (`ChatStore.action`) | a message, a pick, an own answer or Stop sent; one wait for each | gives up once after 30 s; later only while pieces of a file come from the Mac (30 s after the last one), or 5 s after the app was suspended. It sends nothing again; ends with the answer, a new connection or the giving up | the person sends again |
 | Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
-| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again after a connection that held for a minute; after an end, Refresh in the pane |
+| Mail pane: connecting again, and asking a server that does not tell by itself (`MailBox`) | the connection lost; no IDLE at the server | no count: the wait grows from 5 s to 15 minutes; asked every 5 minutes. A request that finds the connection gone ends the pause. A refused sign-in, an invalid certificate and a Keychain that does not answer end it, and so does the pane's end | the wait is at 5 s again after a connection that held for a minute; after an end, Refresh in the pane |
 | Mail pane: asking again for the open mail, or for its mark as read (`MailOpening`, `MailMarks`) | the connection ended while it was asked for | three times after the first, one for each time the folder is ready again | Try Again, or opening the mail anew |
-| Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot, 60 s after the server was told: one that said nothing by then is gone | the wait came to its end |
+| Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot: a wait that has not ended 60 s after the server was told ends with the connection | the wait came to its end |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds

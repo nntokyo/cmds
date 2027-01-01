@@ -108,6 +108,33 @@ final class MailOpeningTests: XCTestCase {
         XCTAssertEqual(marks.next(at(.ready, 4)), [])
     }
 
+    func testAMarkWaitsForItsFolderAndAnotherBox() throws {
+        var marks = MailMarks()
+        let place = try XCTUnwrap(at(.ready, 0).place)
+        marks.opened(5, in: place)
+        XCTAssertEqual(marks.next(at(.ready, 1)), [5])
+        XCTAssertFalse(marks.failed([5], in: place, MailProblem.folderNotOpen), "another folder was opened meanwhile: nobody is told")
+        XCTAssertEqual(marks.next(at(.ready, 1)), [])
+        marks.startsAnew()
+        XCTAssertEqual(marks.next(at(.ready, 1)), [5], "the first round of the next box, after the account was changed and back")
+    }
+
+    /// Without numbers for good, the same number may be another mail after the connection was lost.
+    func testWhereNumbersAreNotForGood() throws {
+        var snapshot = at(.ready, 1)
+        snapshot.uidValidity = nil
+        var marks = MailMarks(), opening = MailOpening(snapshot)
+        let place = try XCTUnwrap(snapshot.place)
+        marks.opened(5, in: place)
+        XCTAssertEqual(marks.next(snapshot), [5])
+        XCTAssertTrue(marks.failed([5], in: place, MailProblem.lost))
+        opening.failed(MailProblem.lost)
+        snapshot.round = 2
+        XCTAssertEqual(marks.next(snapshot), [])
+        XCTAssertFalse(opening.next(snapshot))
+        XCTAssertTrue(opening.canAskAgain)
+    }
+
     func testAMarkThatFails() throws {
         var marks = MailMarks()
         let place = try XCTUnwrap(at(.ready, 0).place)

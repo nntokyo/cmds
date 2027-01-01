@@ -17,7 +17,7 @@ Accounts that only allow a sign-in in the browser (Google, Microsoft 365) do not
 - The list shows conversations, the newest first. A blue dot marks what you did not read. In a narrow pane the list and the mail take
   turns; the arrow leads back.
 - The menu with the folder's name changes the folder. The search field asks the server; Return searches, Esc ends the search.
-- A mail you open is marked as read; without a connection, as soon as there is one again and the pane is still open. cmds marks nothing else, and does not move or delete mails: use your usual mail program for that. Flags
+- A mail you open is marked as read; without a connection, once there is one again and the pane shows its folder. cmds marks nothing else, and does not move or delete mails: use your usual mail program for that. Flags
   set there are shown.
 - Pictures from the internet are not loaded: they would tell the sender that you read the mail. **Load Pictures** loads those with an `https` address for this mail.
 - A link asks first and shows where it really leads. It opens in a browser pane.

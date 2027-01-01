@@ -36,7 +36,8 @@ private final class ScriptedServer: MailTransport, @unchecked Sendable {
     var isPatient = false
 
     func receive(within seconds: Double) async throws -> Data {
-        while isPatient, lock.withLock({ out.isEmpty && !closed }) { try await Task.sleep(nanoseconds: 1_000_000) }
+        let end = Date().addingTimeInterval(seconds)
+        while isPatient, end.timeIntervalSinceNow > 0, lock.withLock({ out.isEmpty && !closed }) { try await Task.sleep(nanoseconds: 1_000_000) }
         return try lock.withLock {
             guard !out.isEmpty else { throw steps.isEmpty ? MailProblem.lost : MailProblem.timedOut }
             defer { out = Data() }

@@ -206,6 +206,7 @@ final class MailModel: ObservableObject {
         let box = MailBox(account, cache: Self.cache(account), password: { try await MailAccountStore.password(of: account) },
                           connect: Self.connect, changed: { state.yield($0) })
         self.box = box
+        marks.startsAnew()
         updates = Task { [weak self] in
             for await snapshot in states {
                 let conversations = await Task.detached { MailConversation.group(snapshot.entries, in: snapshot.place) }.value
@@ -274,7 +275,8 @@ final class MailModel: ObservableObject {
     func refresh() {
         guard let box else { return reload() }
         problem = nil
-        askForOpened()
+        opened?.opening.again()
+        askAgain()
         switch snapshot.state {
         case .needsPerson, .needsPassword, .passwordUnreadable, .stopped:
             let folder = snapshot.folder
@@ -342,12 +344,6 @@ final class MailModel: ObservableObject {
             return nil
         }
         return conversation.place
-    }
-
-    /// A person wants the open mail again that did not come.
-    func askForOpened() {
-        opened?.opening.again()
-        askAgain()
     }
 
     private func askAgain() {

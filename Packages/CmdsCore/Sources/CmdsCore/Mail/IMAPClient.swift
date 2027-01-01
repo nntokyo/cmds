@@ -264,16 +264,16 @@ public actor IMAPClient {
 
     /// Ends a wait for changes for someone who wants the connection.
     func makeRoom() async {
-        guard isWaiting else { return }
+        guard isWaiting, let mine = wait else { return }
         isWaiting = false
         // Not cancelled with the task that asks: that would end the connection.
         await Task { [transport] in try? await transport.send(Data("DONE\r\n".utf8)) }.value
-        // The one who waits has given the server minutes. One that says nothing now is gone, as after the Mac slept: without this, a mail
-        // that is opened would wait for those minutes too.
-        guard let wait else { return }
+        // The one who waits has given the server minutes. One that does not end the wait now is gone, as after the Mac slept: without this, a
+        // mail that is opened would wait for those minutes too.
+        guard wait == mine else { return }
         Task { [weak self, timeout] in
             try? await Task.sleep(for: .seconds(timeout))
-            await self?.endWait(wait)
+            await self?.endWait(mine)
         }
     }
 
