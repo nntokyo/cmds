@@ -79,6 +79,7 @@ extension MailDebug {
             model.search = text
             model.runSearch()
         }
+        if let link = actions["mailto"].flatMap(URL.init(string:)) { model.write(to: link) }
         if let text = actions["write"] {
             if let kind = actions["answer"], let opened = model.opened { model.answer(kind == "all" ? .all : kind == "forward" ? .forward : .sender, to: opened) } else { model.write() }
             Task {

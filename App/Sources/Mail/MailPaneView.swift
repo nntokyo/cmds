@@ -326,7 +326,9 @@ private struct MailReader: View {
                 if !opened.attachments.isEmpty { attachments(opened.attachments) }
             }
             .alert(String(localized: "Open this link?", comment: "mail pane (#1444)"), isPresented: .init(get: { link != nil }, set: { if !$0 { link = nil } }), presenting: link) { url in
-                if MailPage.opens(url), url.scheme?.lowercased() != "mailto" {
+                if url.scheme?.lowercased() == "mailto" {
+                    Button(String(localized: "New mail", comment: "mail composer (#1445)")) { model.write(to: url) }
+                } else if MailPage.opens(url) {
                     Button(String(localized: "Open", comment: "mail pane (#1444)")) { model.onOpenPage?(url) }
                 }
                 Button(String(localized: "Copy")) {

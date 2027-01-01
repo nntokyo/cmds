@@ -14533,6 +14533,16 @@
         }
       }
     },
+    "No mail was begun: the link is too long, or its recipients are too many, too long or cannot be read.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規メールを開きませんでした。リンクが長すぎるか、宛先が多すぎる、長すぎる、または読み取れません。"
+          }
+        }
+      }
+    },
     "Sent, without a copy": {
       "localizations": {
         "ja": {

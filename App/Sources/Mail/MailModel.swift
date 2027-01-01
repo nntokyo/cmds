@@ -471,6 +471,17 @@ final class MailModel: ObservableObject {
         compose(draft, account)
     }
 
+    /// The mail a `mailto:` link in a mail asks for, after the person saw its address. Nothing is sent.
+    func write(to link: URL) {
+        guard let account else { return }
+        guard var draft = MailDraft(mailto: link, account: account.id) else {
+            problem = String(localized: "No mail was begun: the link is too long, or its recipients are too many, too long or cannot be read.", comment: "mail composer (#1445): a mailto link")
+            return
+        }
+        draft.text += signature(account)
+        compose(draft, account)
+    }
+
     /// `seen`: the mail the button stood at. A menu that is open while another mail is opened must not write to its people.
     func answer(_ kind: MailDraft.Answer, to seen: Opened) {
         guard let account, let opened, opened == seen, opened.conversation.isIn(snapshot.place), let mail = opened.part else { return }

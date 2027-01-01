@@ -103,6 +103,74 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    // MARK: A link to an address
+
+    /// Of a whole link. Cut, a receiver could become another one, so a longer link is none to follow.
+    static let maxLink = 20_000
+    /// As many as a field of ten lines shows at once, also in a narrow pane: a hostile link must not hide one below the edge.
+    static let maxLinkReceivers = 10, maxLinkField = 360, maxLinkSubject = 300
+
+    /// The mail a `mailto:` link (RFC 6068) asks for: receivers, subject and text. Everything else in it is left out,
+    /// above all a file to attach. Nil when `url` is none, too long, or names too many receivers or ones that cannot
+    /// be read. The writer sees each field, and sends it or not.
+    public init?(mailto url: URL, account: UUID) {
+        let link = url.absoluteString
+        guard url.scheme?.lowercased() == "mailto", link.utf8.count <= Self.maxLink, let colon = link.firstIndex(of: ":") else { return nil }
+        self.init(account: account)
+        let parts = link[link.index(after: colon)...].prefix { $0 != "#" }.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        var receivers = ["to": [Self.linked(parts[0])]], words = [String](), texts = [String]()
+        for field in parts.count > 1 ? parts[1].split(separator: "&") : [] {
+            let pair = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2 else { continue }
+            let name = Self.linked(pair[0]).lowercased(), value = Self.linked(pair[1])
+            switch name {
+            case "to", "cc", "bcc": receivers[name, default: []].append(value)
+            case "subject": words = [value]
+            case "body": texts.append(value)
+            default: break
+            }
+        }
+        var count = 0
+        func read(_ name: String) -> String? {
+            let value = (receivers[name] ?? []).joined(separator: ",").split(whereSeparator: \.isNewline).joined(separator: " ")
+            let all = MailAddress.list(value)
+            count += all.count
+            // Without the names: one can look like another address.
+            let field = Self.list(all.map { MailAddress(address: $0.address) })
+            return Self.withoutAddress(value).isEmpty && field.count <= Self.maxLinkField ? field : nil
+        }
+        guard let to = read("to"), let cc = read("cc"), let bcc = read("bcc"), count <= Self.maxLinkReceivers else { return nil }
+        (self.to, self.cc, self.bcc) = (to, cc, bcc)
+        guard !mistakes.contains(where: { if case .address = $0 { true } else { false } }) else { return nil }
+        subject = String(words.joined().split { $0.isWhitespace || MailAddress.isBlank($0) }.joined(separator: " ").prefix(Self.maxLinkSubject))
+        text = Self.withoutGaps(texts.joined(separator: "\n"))
+    }
+
+    /// Without `%…`; a `+` stays one. No control characters and none that turn the direction of a text.
+    private static func linked(_ value: Substring) -> String {
+        let plain = (value.removingPercentEncoding ?? String(value)).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        return String(String.UnicodeScalarView(plain.unicodeScalars.filter {
+            $0 == "\n" || $0 == "\t" || ![.control, .format].contains($0.properties.generalCategory) || $0 == "\u{200D}"
+        }))
+    }
+
+    /// At most two empty lines and eight spaces in a row: words far below or beside the rest would be sent unseen.
+    private static func withoutGaps(_ text: String) -> String {
+        var out = "", blanks = 0, empty = 0
+        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let isEmpty = line.allSatisfy { $0.isWhitespace || MailAddress.isBlank($0) }
+            empty = isEmpty ? empty + 1 : 0
+            guard empty <= 2 else { continue }
+            blanks = 0
+            for character in isEmpty ? "" : line {
+                blanks = character.isWhitespace || MailAddress.isBlank(character) ? blanks + 1 : 0
+                if blanks <= 8 { out.append(character) }
+            }
+            out.append("\n")
+        }
+        return String(out.dropLast())
+    }
+
     // MARK: Its editor
 
     /// It may be changed: not while it waits or goes, and not when it was sent, perhaps or surely.

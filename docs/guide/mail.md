@@ -25,7 +25,9 @@ work, even with an app password: Microsoft no longer lets programs read mail wit
 - A mail you open is marked as read; without a connection, once there is one again and the pane shows its folder. cmds marks nothing else, and does not move or delete mails: use your usual mail program for that. Flags
   set there are shown.
 - Pictures from the internet are not loaded: they would tell the sender that you read the mail. **Load Pictures** loads those with an `https` address for this mail.
-- A link asks first and shows where it really leads. It opens in a browser pane.
+- A link asks first and shows where it really leads. It opens in a browser pane. A link to a mail address begins a new mail with the
+  recipients, subject and text of the link; look at them before you send it. Files the link names are not attached,
+  and a link with more than 10 recipients, with more than fit their field (360 characters), or that is too long or cannot be read begins no mail.
 - Attachments: **Quick Look** for pictures, PDF, text, sound and films, **Save…** for all. cmds never opens one by itself.
 
 New mail in the folder that the pane shows marks the pane; other folders are not watched. For a macOS notification too, turn on **macOS Notifications for New Mail** in the account menu (the person at the
