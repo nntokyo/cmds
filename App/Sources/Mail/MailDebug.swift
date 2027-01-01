@@ -89,6 +89,11 @@ extension MailDebug {
                 if let subject = actions["subject"] { composer.draft.subject = subject }
             }
         }
+        if let text = actions["type"] { model.composer?.draft.text += text }
+        // A file that takes its time, as from a server.
+        if let seconds = actions["slowfile"].flatMap(Double.init) {
+            model.composer?.attach(name: "slow.bin", type: "application/octet-stream") { Thread.sleep(forTimeInterval: seconds); return Data("slow".utf8) }
+        }
         if actions["send"] != nil { model.composer?.send(asked: actions["send"] == "asked") }
         if actions["undosend"] != nil { model.composer?.undo() }
         if actions["close"] != nil { model.composer?.close() }

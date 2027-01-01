@@ -33,6 +33,13 @@ final class MailComposer: ObservableObject {
     @Published private(set) var isClosing = false
     /// So many files were missing when the person said that it may go.
     private var knownMissing = 0
+    /// Files that were chosen and are not in the draft yet, by name.
+    private var attaching: [String] = []
+    private var isDeleting = false
+    /// From here on the disk says how it goes ("sending"): what this knows of it is older.
+    private var isWithSender = false
+    /// cmds ends: nothing is sent any more.
+    private static var isQuitting = false
     private var saving: Task<Void, Never>?
     private var soon: Task<Void, Never>?
     private var sending: Task<Void, Never>?
@@ -77,11 +84,22 @@ final class MailComposer: ObservableObject {
         }
     }
 
-    /// cmds quits: what was typed since the last save.
+    /// cmds quits: what the disk may not have yet. Called once the quit is decided, and at its very end: cmds may wait for other things between.
     static func saveAll() {
-        // cmds may wait for other things before it ends: nothing goes in that time.
+        isQuitting = true
         for composer in open.values { composer.undo() }
-        for composer in open.values where composer.draft.state == .writing && (composer.soon != nil || composer.saveFailed) { try? drafts.save(composer.draft) }
+        // All of them: a save that waits for its turn behind a file is not seen from outside.
+        for composer in open.values where composer.draft.state == .writing && !composer.isWithSender && !composer.isDeleting && !composer.isUntouched {
+            try? drafts.save(composer.draft.atQuit(attaching: composer.attaching))
+        }
+    }
+
+    /// How many mails are only here, because the disk did not take them. Tries once more.
+    static func unsavedCount() -> Int {
+        for composer in open.values where composer.saveFailed && composer.draft.state == .writing && !composer.isWithSender {
+            composer.saveFailed = (try? drafts.save(composer.draft)) == nil
+        }
+        return open.values.filter(\.saveFailed).count
     }
 
     /// Nothing of it may be changed now, by a key or a drop.
@@ -96,13 +114,17 @@ final class MailComposer: ObservableObject {
 
     func attach(name: String, type: String, _ data: @escaping @Sendable () throws -> Data) {
         let before = saving
+        attaching.append(name)
         saving = Task { [weak self] in
             await before?.value
-            guard let draft = self?.draft else { return }
+            defer { if let self, let index = attaching.firstIndex(of: name) { attaching.remove(at: index) } }
             do {
+                // It can take long (a server, iCloud). What was typed meanwhile is saved with it.
+                let content = try await Task.detached { try data() }.value
+                guard let draft = self?.draft else { return }
                 let files = try await Task.detached { () -> [MailDraft.File] in
                     var draft = draft
-                    try Self.drafts.add(try data(), name: name, type: type, to: &draft)
+                    try Self.drafts.add(content, name: name, type: type, to: &draft)
                     return draft.files
                 }.value
                 self?.draft.files = files
@@ -140,7 +162,7 @@ final class MailComposer: ObservableObject {
 
     /// `asked`: the person saw the warnings, or what is said of one that was perhaps sent.
     func send(asked: Bool = false) {
-        guard phase == .writing, !isClosing else { return }
+        guard phase == .writing, !isClosing, !Self.isQuitting else { return }
         problem = nil
         if let mistake = draft.mistakes.first {
             problem = switch mistake {
@@ -150,11 +172,12 @@ final class MailComposer: ObservableObject {
             return
         }
         if !asked {
+            // What the question names: a file that fails while it stands is asked about before the mail goes.
+            knownMissing = draft.missing?.count ?? 0
             if draft.state == .perhapsSent { asksAgain = true; return }
             let warnings = draft.warnings
             if !warnings.isEmpty { asks = warnings; return }
         }
-        knownMissing = draft.missing?.count ?? 0
         sendWasPressed = true
         phase = .waiting
         save()
@@ -179,6 +202,7 @@ final class MailComposer: ObservableObject {
         guard problem == nil else { return backToWriting() }
         // A file that was still being attached when Send was pressed, and is not in it.
         guard (draft.missing?.count ?? 0) == knownMissing else {
+            knownMissing = draft.missing?.count ?? 0
             backToWriting()
             save()
             return asks = draft.warnings
@@ -189,6 +213,8 @@ final class MailComposer: ObservableObject {
                 problem = String(localized: "No password is saved for this account. Add the account again.", comment: "mail pane (#1444)")
                 return backToWriting()
             }
+            guard !Self.isQuitting else { return backToWriting() }
+            isWithSender = true
             switch try await Self.sender.send(id, from: account, password: password, again: draft.state == .perhapsSent) {
             case .sent(isCopied: true): return end()
             case .sent(isCopied: false), .perhapsSent: break
@@ -205,6 +231,7 @@ final class MailComposer: ObservableObject {
         // Gone: its account was removed meanwhile.
         guard let saved = await Task.detached(operation: { Self.drafts.draft(id) }).value else { return end() }
         draft = saved
+        isWithSender = false
         backToWriting()
     }
 
@@ -267,7 +294,7 @@ final class MailComposer: ObservableObject {
         MailModel.draftsChanged()
     }
 
-    private var isUntouched: Bool { draft.goesWithItsEditor(first: first, wasKept: isKept, sendWasPressed: sendWasPressed) }
+    private var isUntouched: Bool { attaching.isEmpty && draft.goesWithItsEditor(first: first, wasKept: isKept, sendWasPressed: sendWasPressed) }
 
     /// The person's own: kept for later, and on the screen until the disk has it. One that nobody wrote in goes.
     func close() {
@@ -326,6 +353,7 @@ final class MailComposer: ObservableObject {
         guard phase != .sending else { return }
         undo()
         soon?.cancel()
+        isDeleting = true
         let (id, before) = (draft.id, saving)
         Task {
             await before?.value

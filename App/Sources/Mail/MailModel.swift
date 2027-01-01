@@ -138,10 +138,15 @@ final class MailModel: ObservableObject {
         await start(account, folder: nil)
     }
 
+    /// Accounts that are being removed: a mail begun now would stay behind, where nobody finds it.
+    private static var leaving: Set<UUID> = []
+
     /// With its password and what is kept of its mails on this Mac; the server keeps them.
     func removeAccount() {
         guard let account else { return }
         Task {
+            Self.leaving.insert(account.id)
+            defer { Self.leaving.remove(account.id) }
             // Another workspace may show it too: it would write its mails down again.
             let users = Self.all.allObjects.filter { $0.account?.id == account.id }
             for user in users { await user.stop() }
@@ -511,7 +516,7 @@ final class MailModel: ObservableObject {
 
     @discardableResult
     private func compose(_ draft: MailDraft, _ account: MailAccount, isKept: Bool = false) -> MailComposer? {
-        guard composer?.phase != .sending else { return nil }
+        guard composer?.phase != .sending, !Self.leaving.contains(account.id) else { return nil }
         let next = MailComposer(draft, from: account)
         next.isKept = isKept
         return show(next)

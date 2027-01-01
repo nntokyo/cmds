@@ -72,7 +72,8 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         let answerTo = MailAddress.list(mail.headers["Reply-To"] ?? "")
         let receivers = MailAddress.list(mail.headers["To"] ?? "")
         // To a mail of one's own: to those it went to.
-        let isOwn = !from.isEmpty && from.allSatisfy { own.contains($0.address.lowercased()) }
+        // Not one that asks for its answer elsewhere: a form on a website writes in one's own name, for a customer.
+        let isOwn = !from.isEmpty && (from + answerTo).allSatisfy { own.contains($0.address.lowercased()) }
         let target = isOwn ? receivers : answerTo.isEmpty ? from : answerTo
         switch answer {
         case .sender: to = Self.list(target)
@@ -111,6 +112,14 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
     /// `first`: as the editor got it; `wasKept`: it was under "Not sent" before.
     public func goesWithItsEditor(first: MailDraft, wasKept: Bool, sendWasPressed: Bool) -> Bool {
         self == first && state == .writing && !wasKept && !sendWasPressed
+    }
+
+    /// As it is saved when cmds ends. `attaching`: files that are not in it yet; they are asked about before it goes.
+    public func atQuit(attaching: [String]) -> MailDraft {
+        guard !attaching.isEmpty else { return self }
+        var draft = self
+        draft.missing = (missing ?? []) + attaching
+        return draft
     }
 
     private static func list(_ addresses: [MailAddress]) -> String {

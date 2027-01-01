@@ -48,6 +48,17 @@ final class MailSendTests: XCTestCase {
         let own = mail("From: ME@a.example\r\nTo: taro@b.example\r\nCc: c@c.example\r\nSubject: x")
         let answer = MailDraft(.all, to: own, account: account, words: words)
         XCTAssertEqual([answer.to, answer.cc], ["taro@b.example", "c@c.example"])
+        // A form on one's website: from and to oneself, the answer to the customer.
+        let form = mail("From: me@a.example\r\nReply-To: customer@x.example\r\nTo: me@a.example\r\nSubject: x")
+        let reply = MailDraft(.all, to: form, account: account, words: words)
+        XCTAssertEqual([reply.to, reply.cc], ["customer@x.example", ""])
+    }
+
+    func testAFileThatWasStillReadAtAQuitIsAskedAbout() {
+        var draft = MailDraft(account: account.id)
+        (draft.to, draft.subject, draft.missing) = ("taro@b.example", "x", ["a.pdf"])
+        XCTAssertEqual(draft.atQuit(attaching: []), draft)
+        XCTAssertEqual(draft.atQuit(attaching: ["b.pdf"]).warnings, [.notAttached(["a.pdf", "b.pdf"])])
     }
 
     func testAnHTMLMailIsQuotedAsText() {

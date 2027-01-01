@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A mail you are writing could not be saved." : {
+      "comment" : "Quit question (#1445)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書いているメールを保存できませんでした。"
+          }
+        }
+      }
+    },
     "Carry On Anew…": {
       "localizations": {
         "ja": {
@@ -137,6 +148,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "アカウント“%@”は、cmdsに登録されていません。"
+          }
+        }
+      }
+    },
+    "The disk does not take it: it may be full. Quitting loses what you wrote since the last save." : {
+      "comment" : "Quit question (#1445)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスクに書き込めません。空きがない可能性があります。終了すると、最後に保存した後に書いた内容が失われます。"
           }
         }
       }
