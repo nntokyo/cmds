@@ -5,7 +5,7 @@ import Foundation
 public struct MailHandover: Equatable, Sendable {
     /// What a question needs. A longer mail is cut, and says so.
     static let maxText = 20_000, maxLine = 500
-    /// As much as the pane shows as a page.
+    /// What `MailText.plain(html:)` reads of a page.
     static let maxHTML = 1_000_000
 
     public var from: String, subject: String, date: String, text: String
@@ -19,7 +19,8 @@ public struct MailHandover: Equatable, Sendable {
         (from, subject, date) = (line("From"), line("Subject"), line("Date"))
         let content = mail.content
         // The page when there is one, as the pane shows it: the text beside it could say something else, unseen.
-        let all = Self.visible(content.html.map { MailText.plain(html: String($0.prefix(Self.maxHTML))) } ?? content.text ?? "")
+        let page = content.html.map { Self.visible(MailText.plain(html: $0, marksQuotes: true)) } ?? ""
+        let all = page.isEmpty ? Self.visible(content.text ?? "") : page
         // What was quoted from older mails was not asked about, and can be long. Answers between the quotes stay.
         var lines: [Substring] = []
         for line in all.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -27,7 +28,9 @@ public struct MailHandover: Equatable, Sendable {
             if Self.startsOriginal(line) { leftQuotes = true; break }
             lines.append(line)
         }
-        let kept = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        var kept = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // All of it is a quote: then that is what was asked about.
+        if kept.isEmpty, leftQuotes { (kept, leftQuotes) = (all.trimmingCharacters(in: .whitespacesAndNewlines), false) }
         text = Self.cut(kept, Self.maxText)
         isShortened = text != kept || isIncomplete || content.isIncomplete || (content.html?.unicodeScalars.count ?? 0) > Self.maxHTML
     }
@@ -61,8 +64,9 @@ public struct MailHandover: Equatable, Sendable {
     private static func withoutMentions(_ text: String) -> String {
         var out = "", before: Character = " "
         for character in text {
+            if before == "$", character.isLetter { out.append(" ") }
             out.append(character)
-            if character == "@" || character == "$", !before.isLetter, !before.isNumber, !"._-+".contains(before) { out.append(" ") }
+            if character == "@", !before.isLetter, !before.isNumber, !"._-+".contains(before) { out.append(" ") }
             before = character
         }
         return out

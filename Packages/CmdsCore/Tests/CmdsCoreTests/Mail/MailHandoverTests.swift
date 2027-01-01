@@ -56,13 +56,25 @@ final class MailHandoverTests: XCTestCase {
     func testThePageAndNotTheTextBesideIt() {
         let handed = mail("From: a@b.example", "--x\r\nContent-Type: text/plain\r\n\r\nunseen order\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>seen</p>\r\n--x--\r\n", type: "multipart/alternative; boundary=x")
         XCTAssertEqual(handed.text, "seen")
+        XCTAssertEqual(mail("From: a@b.example", "--x\r\nContent-Type: text/plain\r\n\r\nin words\r\n--x\r\nContent-Type: text/html\r\n\r\n<img src=a>\r\n--x--\r\n", type: "multipart/alternative; boundary=x").text, "in words")
+    }
+
+    func testQuotesOfAPageAreCutToo() {
+        let html = "text/html; charset=utf-8"
+        let answer = mail("From: a@b.example", "<p>Yes.</p><div>A wrote:<blockquote><p>old</p>1 < 2<blockquote>older</blockquote>still</blockquote></div><p>Bye</p>", type: html)
+        XCTAssertEqual(answer.text, "Yes.\nA wrote:\nBye")
+        XCTAssertTrue(answer.leftQuotes)
+        let all = mail("From: a@b.example", "<blockquote>News</blockquote>", type: html)
+        XCTAssertEqual(all.text, "> News", "nothing else is there")
+        XCTAssertFalse(all.leftQuotes)
+        XCTAssertEqual(MailText.plain(html: "<p>a</p><blockquote>b</blockquote>"), "a\nb", "an answer quotes it as before")
     }
 
     /// What an agent's input takes for the person's own words: a file or a skill to go along.
     func testMentionsLoseTheirMeaning() {
-        let handed = mail("From: a@b.example\r\nSubject: @~/.zshrc", "@/etc/hosts and (@file) $deploy\nwrite to c.d+x@e.example, costs 5$")
+        let handed = mail("From: a@b.example\r\nSubject: @~/.zshrc", "@/etc/hosts and (@file) $deploy a-$b\nwrite to c.d+x@e.example, costs 5$, not $6")
         XCTAssertEqual(handed.subject, "@ ~/.zshrc")
-        XCTAssertEqual(handed.text, "@ /etc/hosts and (@ file) $ deploy\nwrite to c.d+x@e.example, costs 5$")
+        XCTAssertEqual(handed.text, "@ /etc/hosts and (@ file) $ deploy a-$ b\nwrite to c.d+x@e.example, costs 5$, not $6")
         XCTAssertEqual(handed.from, "a@b.example")
     }
 

@@ -6,15 +6,20 @@ public enum MailText {
     // MARK: Text of a page
 
     /// The text of an HTML part: lines at its blocks, no styles, no addresses of links or pictures.
-    static func plain(html: String) -> String {
+    /// `marksQuotes`: lines of a quoted mail begin with "> ", as in a mail without a page.
+    static func plain(html: String, marksQuotes: Bool = false) -> String {
         let blocks: Set = ["br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "ul", "ol", "hr"]
-        var out = "", rest = Substring(html.prefix(1_000_000))
+        var out = "", rest = Substring(html.prefix(1_000_000)), quotes = 0
+        func startLine() { if quotes > 0, out.isEmpty || out.last == "\n" { out += "> " } }
         func add(_ text: Substring) {
             // White space of the source is one space; a line begins without one.
             for character in entities(text) {
                 if character.isWhitespace, character != "\u{A0}" {
                     if let last = out.last, last != " ", last != "\n" { out.append(" ") }
-                } else { out.append(character == "\u{A0}" ? " " : character) }
+                } else {
+                    startLine()
+                    out.append(character == "\u{A0}" ? " " : character)
+                }
             }
         }
         while let open = rest.firstIndex(of: "<") {
@@ -27,10 +32,11 @@ public enum MailText {
             }
             let name = rest.dropFirst().drop { $0 == "/" }.prefix(12).prefix { $0.isLetter || $0.isNumber }.lowercased()
             // Before its end is looked for: else each "<" alone looks through all that is left.
-            if name.isEmpty { out.append("<"); rest = rest.dropFirst(); continue }
+            if name.isEmpty { startLine(); out.append("<"); rest = rest.dropFirst(); continue }
             guard let close = rest.firstIndex(of: ">") else { return finished(out) }
             let isEnd = rest.dropFirst().first == "/"
             rest = rest[rest.index(after: close)...]
+            if marksQuotes, name == "blockquote" { quotes = max(0, quotes + (isEnd ? -1 : 1)) }
             if !isEnd, ["style", "script", "head", "title"].contains(name) {
                 guard let end = rest.range(of: "</\(name)", options: .caseInsensitive) else { return finished(out) }
                 rest = rest[end.lowerBound...]
