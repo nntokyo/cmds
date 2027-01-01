@@ -8,7 +8,8 @@ extension AppController {
     nonisolated static var carryOnFolder: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("carry-on", isDirectory: true) }
 
     func canCarryOn(_ change: AccountSwitch) -> Bool {
-        guard case .offered(let problem?) = change.phase, change.session?.host == nil, let to = change.to, claudeAccounts.account(named: to) != nil else { return false }
+        guard case .offered(let problem?) = change.phase, change.session?.host == nil, let to = change.to, claudeAccounts.account(named: to) != nil,
+              SessionCarryOn.isOffered(from: change.from.flatMap { claudeAccounts.account(named: $0) }) else { return false }
         switch problem {
         case .ownerQuestion, .notShared: return true
         default: return false
@@ -17,7 +18,9 @@ extension AppController {
 
     /// The bar's button: reads the conversation off the main thread, then shows the text. Nothing is written or started yet.
     func openCarryOn(_ pane: Pane) {
-        guard let change = pane.accountSwitch, canCarryOn(change), let to = change.to,
+        // The limit ended while the bar was there: it is made anew, without the button.
+        if let change = pane.accountSwitch, !canCarryOn(change) { return updateResumeBanner(pane) }
+        guard let change = pane.accountSwitch, let to = change.to,
               let session = switchableSession(pane), let window = pane.container.window, window.attachedSheet == nil else { return }
         let words = SessionHandover.Words(
             intro: String(localized: "This work goes on from an earlier session. Look at the present state of the files before you go on.",

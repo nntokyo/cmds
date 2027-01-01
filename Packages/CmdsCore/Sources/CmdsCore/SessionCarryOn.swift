@@ -34,6 +34,10 @@ public enum SessionCarryOn {
         }
     }
 
+    /// Only while the pane's own account is at its limit: a switch a person asked for can stop for the same reasons without one. nil: an account
+    /// that is not set up in cmds, whose limit it does not know.
+    public static func isOffered(from account: ClaudeAccount?, now: Date = Date()) -> Bool { account?.isLimited(at: now) ?? false }
+
     public static func refusal(_ moment: Moment, now: Date = Date()) -> Refusal? {
         if let problem = problem(ofText: moment.text) { return problem }
         guard moment.hasPane else { return .paneGone }

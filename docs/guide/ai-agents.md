@@ -1014,7 +1014,7 @@ panes; SSH panes are never switched.
 
 #### Carry on in a new session
 
-When the next account cannot take the conversation (Claude Code would ask its account question, or the session is not reachable
+When a pane's account is at its limit and the next account cannot take the conversation (Claude Code would ask its account question, or the session is not reachable
 from it), the bar offers **Carry On Anew…**. It shows a text made from the session, which you can change:
 
 - your last three requests and the last answer, shortened;

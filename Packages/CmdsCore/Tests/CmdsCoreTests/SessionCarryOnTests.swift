@@ -18,6 +18,15 @@ final class SessionCarryOnTests: XCTestCase {
         return SessionCarryOn.refusal(moment, now: now)
     }
 
+    func testOfferedOnlyAtTheLimit() {
+        var account = ClaudeAccount(name: "a", configDir: "/h/.claude-a")
+        XCTAssertFalse(SessionCarryOn.isOffered(from: account, now: now))
+        XCTAssertFalse(SessionCarryOn.isOffered(from: nil, now: now))
+        account.limit = .init(kind: .usageLimit, resetsAt: now + 60, detectedAt: now)
+        XCTAssertTrue(SessionCarryOn.isOffered(from: account, now: now))
+        XCTAssertFalse(SessionCarryOn.isOffered(from: account, now: now + 61))
+    }
+
     func testStartIsRefusedWithAReason() {
         XCTAssertNil(moment())
         XCTAssertEqual(moment { $0.text = " \n" }, .emptyText)

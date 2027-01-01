@@ -356,6 +356,7 @@ Claude Code gets the text as its first prompt when it starts, and afterwards the
 
 | State | What the person sees | What may happen | Test |
 |---|---|---|---|
+| A switch stops for the same reasons without a limit, or the limit ended | the bar without the button | nothing | `testOfferedOnlyAtTheLimit`, by hand |
 | The account is at its limit, the next one cannot take the conversation (`ownerQuestion`, `notShared`) | the bar with **Carry On Anew…** | the press reads the record | by hand |
 | The sheet is open | the text, masked | nothing is written or started before Start | `SessionHandoverTests`, by hand |
 | Start, but something is not so any more (`SessionCarryOn.Refusal`, looked at anew) | the reason, and the text | change it, Start, Cancel | `testStartIsRefusedWithAReason` |
