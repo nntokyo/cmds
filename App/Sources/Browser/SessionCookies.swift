@@ -42,6 +42,8 @@ final class SessionCookies {
     private var quitFinished: (() -> Void)?
     /// cmds waits for the copy now. False again before AppKit is told: after a quit by Apple event (the Dock, a logout) AppKit calls `terminate` only then.
     var isAwaitingCopy: Bool { quitFinished != nil }
+    /// The copy is made, or its time is over: nothing holds the quit any more.
+    var isCopyOver: Bool { isSaving && quitFinished == nil }
     /// WebKit has answered; the copy is being written.
     private var isWriting = false
     /// Keeps WebKit awake while cmds waits for its answer (`wakeWebKit`).
@@ -173,7 +175,8 @@ final class SessionCookies {
     /// Nothing here goes through the main queue or a main-actor task: AppKit waits for the answer in a run loop of its own,
     /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
     func saveBeforeQuit(atLogout: Bool, afterDialog: Bool = false, _ finished: @escaping () -> Void) -> Bool {
-        if isSaving { return true }
+        // Once it is over nobody would answer AppKit a second time.
+        if isSaving { return isAwaitingCopy }
         if isAvailable, !isHolder, vault.lock() != nil {
             // The other cmds has ended: its copy is older than what the person did in this one.
             vault.discardFile()

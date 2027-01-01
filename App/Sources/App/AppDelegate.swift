@@ -198,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // A second quit by Apple event comes here without `terminate`: nothing is asked once more.
         if isFinishingQuit { return .terminateLater }
+        if SessionCookies.shared.isCopyOver { return .terminateNow }
         let answer = quitAnswer()
         // The waits below can be cut short (Force Quit, a logout): first the turns whose write was held back (#1279).
         if answer == .terminateNow { controller.saveAgentTurnsIfNeeded(force: true) }

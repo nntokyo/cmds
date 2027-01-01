@@ -136,10 +136,10 @@ final class ScheduleRunner {
         checkDue()
     }
 
-    /// cmds quits: active runs end (nothing more will be typed), the history is saved.
     /// At the end of cmds: a schedule changed after it arms nothing.
     private var isStopped = false
 
+    /// cmds quits: active runs end (nothing more will be typed), the history is saved.
     func stop() {
         isStopped = true
         for run in active { finish(run, .cancelled, .appQuit, notify: false) }
