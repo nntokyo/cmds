@@ -438,6 +438,9 @@ final class MailSendTests: XCTestCase {
             #"text\("[^"]*\b(STORE|MOVE|COPY|EXPUNGE)\b"#: ["IMAPClient.swift"],
             #""mail\.[a-z_]+""#: ["APIServer.swift", "FilesCommands.swift"],
             #""mail_[a-z_]+""#: [],
+            // `mail.open` is the only method there is, and these alone hold the pane's model.
+            #""mail\.(?!open")[^"]*""#: [],
+            #"\bmail[?!]?\.model\b"#: ["APIServer+Debug.swift", "AppController.swift", "Pane.swift"],
             // What would delete for good more than what was copied just before, or a whole folder.
             #"text\("(EXPUNGE|CLOSE|DELETE|UNSELECT|RENAME)\b"#: [],
         ]
