@@ -574,7 +574,7 @@ final class MailSendTests: XCTestCase {
         let ways: [String: Set<String>] = [
             // A mail goes to an agent from its sheet alone (#1446).
             #"\baskAgent\b"#: ["MailPaneView.swift", "MailModel.swift", "MailDebug.swift"],
-            #"\bhandOver\b"#: ["MailHandoverView.swift", "MailModel.swift", "MailDebug.swift", "Pane.swift"],
+            #"\bhandOverMail\b"#: ["MailHandoverView.swift", "MailModel.swift", "MailDebug.swift", "Pane.swift"],
             #"\bonHandOver\b"#: ["MailModel.swift", "Pane.swift"],
             #"\bMailHandover\("#: ["MailModel.swift"],
             #"\bSMTPClient\("#: ["MailAccount.swift", "MailSender.swift", "MailDebug.swift"],
