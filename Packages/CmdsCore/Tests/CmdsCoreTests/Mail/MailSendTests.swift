@@ -20,27 +20,53 @@ final class MailSendTests: XCTestCase {
 
     // MARK: A link to an address
 
+    private func linked(_ link: String) throws -> MailDraft? { MailDraft(mailto: try XCTUnwrap(URL(string: link)), account: account.id) }
+
     func testALinkToAnAddress() throws {
-        func draft(_ link: String) throws -> MailDraft? { MailDraft(mailto: try XCTUnwrap(URL(string: link)), account: account.id) }
-        let full = try XCTUnwrap(draft("MAILTO:a+b@a.example,c@c.example?to=d@d.example&CC=e@e.example&bcc=f@f.example&subject=Caf%C3%A9%20%26%20more&body=one%0D%0Atwo+2"))
-        XCTAssertEqual([full.to, full.cc, full.bcc], ["a+b@a.example,c@c.example, d@d.example", "e@e.example", "f@f.example"])
-        XCTAssertEqual([full.subject, full.text], ["Café & more", "one\ntwo+2"])
+        let full = try XCTUnwrap(linked("MAILTO:a+b@a.example,c@c.example?to=d@d.example&CC=e@e.example&bcc=f@f.example&subject=Caf%C3%A9%20%26%20more&body=one%0D%0Atwo+2&body=three"))
+        XCTAssertEqual([full.to, full.cc, full.bcc], ["a+b@a.example, c@c.example, d@d.example", "e@e.example", "f@f.example"])
+        XCTAssertEqual([full.subject, full.text], ["Café & more", "one\ntwo+2\nthree"])
         XCTAssertEqual(full.mistakes, [])
-        XCTAssertEqual(try draft("mailto:")?.to, "")
-        XCTAssertEqual(try draft("mailto:?to=x@x.example")?.to, "x@x.example")
-        XCTAssertNil(try draft("https://a.example/?to=x@x.example"))
+        XCTAssertEqual(try linked("mailto:")?.to, "")
+        XCTAssertEqual(try linked("mailto:?to=x@x.example")?.to, "x@x.example")
+        XCTAssertNil(try linked("https://a.example/?to=x@x.example"))
     }
 
     func testALinkAddsNoFileAndNoHeader() throws {
-        let link = "mailto:a@a.example?attach=/etc/hosts&attachment=file:///etc/hosts&from=x@x.example&in-reply-to=%3C1@b%3E&subject=hi%0D%0ABcc:%20x@x.example&cc=b@b.example%0D%0AX:%20y&body=a%E2%80%AEb%00c"
-        let draft = try XCTUnwrap(MailDraft(mailto: try XCTUnwrap(URL(string: link)), account: account.id))
+        let draft = try XCTUnwrap(linked("mailto:a@a.example?attach=/etc/hosts&attachment=file:///etc/hosts&from=x@x.example&in-reply-to=%3C1@b%3E&subject=hi%0D%0ABcc:%20x@x.example&body=a%E2%80%AEb%00c"))
         XCTAssertEqual(draft.files, [])
-        XCTAssertEqual([draft.to, draft.bcc, draft.inReplyTo ?? ""], ["a@a.example", "", ""])
+        XCTAssertEqual([draft.to, draft.cc, draft.bcc, draft.inReplyTo ?? ""], ["a@a.example", "", "", ""])
         XCTAssertEqual(draft.subject, "hi Bcc: x@x.example", "one line, seen in its field")
-        XCTAssertFalse(draft.cc.contains("\n"))
         XCTAssertEqual(draft.text, "abc")
-        let long = try XCTUnwrap(MailDraft(mailto: try XCTUnwrap(URL(string: "mailto:a@a.example?body=" + String(repeating: "x", count: 100_000))), account: account.id))
-        XCTAssertEqual(long.text.count, MailDraft.maxLinked)
+        XCTAssertNil(try linked("mailto:a@a.example?cc=b@b.example%0D%0AX:%20y"), "not a receiver")
+    }
+
+    /// Whom it goes to is seen whole: nobody below the edge of a field, and no name that looks like another address.
+    func testALinkHidesNoReceiver() throws {
+        let gap = String(repeating: "%20", count: 3000), filler = String(repeating: "%E3%85%A4", count: 2000)
+        XCTAssertEqual(try linked("mailto:help@shop.example,\(gap)evil@evil.example")?.to, "help@shop.example, evil@evil.example")
+        XCTAssertEqual(try linked("mailto:%22help@shop.example\(gap)%22%20%3Cevil@evil.example%3E")?.to, "evil@evil.example")
+        XCTAssertEqual(try linked("mailto:?bcc=\(filler)%20%3Cevil@evil.example%3E")?.bcc, "evil@evil.example")
+        let many = (0..<11).map { "a\($0)@b.example" }
+        XCTAssertNil(try linked("mailto:" + many.joined(separator: ",")))
+        XCTAssertNil(try linked("mailto:\(many.prefix(6).joined(separator: ","))?cc=\(many.prefix(3).joined(separator: ","))&bcc=x@x.example,y@y.example"), "together")
+        XCTAssertNotNil(try linked("mailto:" + (0..<10).map { "a\($0)@b.example" }.prefix(9).joined(separator: ",")))
+        XCTAssertNil(try linked("mailto:\(String(repeating: "l", count: 200))@a.example,evil@evil.example"), "longer than its field")
+    }
+
+    /// Never cut: `boss@corp.example.com` would become `boss@corp.example.co`.
+    func testALongLinkIsRefusedAtOnce() throws {
+        XCTAssertNil(try linked("mailto:" + String(repeating: "a@a.example,", count: 1665) + "boss@corp.example.com"))
+        let start = Date()
+        XCTAssertNil(try linked("mailto:?" + String(repeating: "to=a@b.c&", count: 200_000)))
+        XCTAssertNil(try linked("mailto:?" + String(repeating: "body=x&", count: 200_000)))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    func testALinkHidesNoWords() throws {
+        let draft = try XCTUnwrap(linked("mailto:a@a.example?subject=%E3%85%A4%20%E2%A0%80&body=Hello\(String(repeating: "%0A", count: 300))I%20agree\(String(repeating: "%20", count: 300))to%20pay%0A%20%20two"))
+        XCTAssertEqual(draft.subject, "", "asked about before it goes")
+        XCTAssertEqual(draft.text, "Hello\n\n\nI agree\(String(repeating: " ", count: 8))to pay\n  two")
     }
 
     // MARK: Answers

@@ -599,9 +599,9 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
   again within a minute, or a fourth time in a row (less than an hour apart), a notice with **Reload** stays instead (in the other frames of a responsive view, their label
   says so; Reload loads them again). The address stays in the address bar and
   `cmds browser url` meanwhile.
-- A page an agent works on is drawn for 20 seconds after each of its calls, also in a workspace that is not shown. For a script that waits
-  for a change, ask for the address with `cmds browser url`, which does not make cmds draw the page, or look only every few minutes: a page read every few seconds
-  costs about 5 % of a processor core all the time.
+- A page an agent works on is drawn for 20 seconds after each call that loads it or looks into it, also in a workspace that is not shown. A script that waits
+  for another address or title can ask with `cmds browser url`, which does not make cmds draw the page; for anything else, look only every few minutes: in our test
+  a page with an animation, read every 3 seconds, cost about 5 % of a processor core all the time.
 
 ### Passwords
 

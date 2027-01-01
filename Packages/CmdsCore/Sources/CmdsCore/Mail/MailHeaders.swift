@@ -171,7 +171,7 @@ public struct MailAddress: Equatable, Hashable, Codable, Sendable {
 
     private static let atSigns = CharacterSet(charactersIn: "@\u{FF20}\u{FE6B}")
     /// Letters that show nothing: Hangul fillers, the blank Braille pattern, joiners and soft hyphens alone.
-    private static func isBlank(_ character: Character) -> Bool {
+    static func isBlank(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { [0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800].contains($0.value) || $0.properties.isDefaultIgnorableCodePoint }
     }
 

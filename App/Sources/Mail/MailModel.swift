@@ -473,7 +473,11 @@ final class MailModel: ObservableObject {
 
     /// The mail a `mailto:` link in a mail asks for, after the person saw its address. Nothing is sent.
     func write(to link: URL) {
-        guard let account, var draft = MailDraft(mailto: link, account: account.id) else { return }
+        guard let account else { return }
+        guard var draft = MailDraft(mailto: link, account: account.id) else {
+            problem = String(localized: "No mail was begun: the link is too long, or it has too many recipients or some that cannot be read.", comment: "mail composer (#1445): a mailto link")
+            return
+        }
         draft.text += signature(account)
         compose(draft, account)
     }
