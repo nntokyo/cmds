@@ -400,12 +400,12 @@ final class MailModel: ObservableObject {
     /// A mail that was opened is read; the pane marks nothing else. Also one that a search found and the list does not hold.
     private func markOpened() {
         guard let box, let place = snapshot.place else { return }
-        let uids = marks.next(snapshot)
+        let uids = marks.next(snapshot), round = snapshot.round
         guard !uids.isEmpty else { return }
         // On its own: they were shown, so also when another is opened next.
         Task {
             do {
-                try await box.setFlag("\\Seen", true, of: uids, in: place)
+                try await box.setFlag("\\Seen", true, of: uids, in: place, round: round)
                 marks.ended(uids, in: place)
                 found = found?.map { conversation in
                     var conversation = conversation

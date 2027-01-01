@@ -181,13 +181,13 @@ final class MailClientTests: XCTestCase {
         async let first = client.waitForChange(in: folder, seconds: 20)
         try await until(server, sent: "C4 IDLE")
         // Until the wait stands: before, `makeRoom` has nothing to end.
-        while await !client.isWaitingNow { try await Task.sleep(nanoseconds: 1_000_000) }
+        try await untilWaiting(client)
         server.holdsDone = true
         async let room: Void = client.makeRoom()
         _ = try await first
         async let second = client.waitForChange(in: folder, seconds: 20)
         try await until(server, sent: "C5 IDLE")
-        while await !client.isWaitingNow { try await Task.sleep(nanoseconds: 1_000_000) }
+        try await untilWaiting(client)
         server.holdsDone = false
         await room
         try await Task.sleep(nanoseconds: 600_000_000)
@@ -195,6 +195,14 @@ final class MailClientTests: XCTestCase {
         server.say("* 3 EXISTS\r\n")
         let changed = try await second
         XCTAssertTrue(changed)
+    }
+
+    private func untilWaiting(_ client: IMAPClient) async throws {
+        let end = Date().addingTimeInterval(20)
+        while await !client.isWaitingNow {
+            guard end.timeIntervalSinceNow > 0 else { throw MailProblem.timedOut }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
     }
 
     private func until(_ server: ScriptedServer, sent text: String) async throws {
