@@ -170,7 +170,7 @@ final class SessionCookies {
     ///
     /// Nothing here goes through the main queue or a main-actor task: AppKit waits for the answer in a run loop of its own,
     /// and when a block of the main queue asked cmds to quit, that queue stands still until the answer is there.
-    func saveBeforeQuit(atLogout: Bool, _ finished: @escaping () -> Void) -> Bool {
+    func saveBeforeQuit(atLogout: Bool, afterDialog: Bool = false, _ finished: @escaping () -> Void) -> Bool {
         if isSaving { return true }
         if isAvailable, !isHolder, vault.lock() != nil {
             // The other cmds has ended: its copy is older than what the person did in this one.
@@ -203,7 +203,8 @@ final class SessionCookies {
         steps?.mark(.asked)
         isSaving = true
         quitFinished = finished
-        let seconds = SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit, atLogout: atLogout)
+        let pause = afterDialog ? SessionCookieCopy.pauseAfterDialog : 0
+        let seconds = pause + SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit, atLogout: atLogout)
         let limit = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.quitFinished != nil else { return }
@@ -213,7 +214,13 @@ final class SessionCookies {
             }
         }
         RunLoop.main.add(limit, forMode: .common)
-        collect(stores[...], found: [], reason: reason)
+        if pause > 0 {
+            RunLoop.main.add(Timer(timeInterval: pause, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.collect(stores[...], found: [], reason: reason) }
+            }, forMode: .common)
+        } else {
+            collect(stores[...], found: [], reason: reason)
+        }
         wakeWebKit(for: seconds)
         return true
     }

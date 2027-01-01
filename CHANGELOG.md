@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Browser panes: a sign-in that a site renews while macOS asks for the password at the end of cmds is carried over the restart too, except at a logout or shutdown (#1463).
+- Browser panes: pressing ⌘Q a second time while cmds quits no longer loses the sign-ins it is just keeping (#1463).
 
 ## [0.183.0] - 2027-01-01
 Codename Tani. Mac only; no iPhone/iPad release.
