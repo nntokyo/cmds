@@ -863,6 +863,18 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | The answer of a search | the newest 200; a line says so when there are more |
   | A link | its real address, in the question before it opens |
   | Marks in the answer of a search | follow the list and what was opened there |
+- **What the open mail still lacks** is one value (`MailOpening`), and the pane asks again by itself when the connection stands. Each row has a
+  test. Asked again once for each time the folder is read anew (`Snapshot.round`), three times at most; Try Again starts the count anew.
+
+  | The open mail | Connecting | Offline | Ready again |
+  |---|---|---|---|
+  | On its way, or chosen before the connection stood | spinner | line, no spinner | asked for |
+  | Lost, timed out, or the server hung up | spinner, the line stays | line | asked for; after three times only with Try Again |
+  | Refused, or not understood | line | line | line, until Try Again |
+  | Gone at the server | line | line | not asked for |
+  | Shown from what is kept, not marked as read yet | the mail | the mail | marked, unless the folder is read-only |
+
+  Whether a folder is read-only counts only while the state is `.ready`; before, it is what the last folder was.
 - **The session file** holds a mail pane as a browser pane without a page, and its account's id and folder in `paneMails`: an older cmds
   can read the session.
 

@@ -263,7 +263,7 @@ private struct MailReader: View {
                     MailWebView(page: page, version: opened.version, remotePictures: opened.showsRemotePictures, onLink: { link = $0 }) {
                         model.problem = String(localized: "The mail could not be shown.", comment: "mail pane (#1444)")
                     }
-                } else if model.problem == nil {
+                } else if opened.opening.shows(model.snapshot) == .waiting {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     Spacer()

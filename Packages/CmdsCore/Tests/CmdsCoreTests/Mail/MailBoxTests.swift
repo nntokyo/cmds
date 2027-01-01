@@ -254,6 +254,23 @@ final class MailBoxTests: XCTestCase {
         await offline.stop()
     }
 
+    /// What a pane asks for again goes by this number (`MailOpening`): one more for a new connection, and for another folder on the same one.
+    func testCountsHowOftenItIsReady() async throws {
+        let store = SmallServer.Store()
+        store.add(1)
+        let box = box(store)
+        await box.start()
+        var now = try await until(box, "ready") { $0.state == .ready }
+        XCTAssertEqual(now.round, 1)
+        store.last?.close()
+        now = try await until(box, "ready again") { $0.state == .ready && $0.round > 1 }
+        XCTAssertEqual(now.round, 2)
+        await box.show(try XCTUnwrap(now.folders.first { $0.use == .trash }))
+        now = try await until(box, "the other folder") { $0.state == .ready && $0.folder?.use == .trash }
+        XCTAssertEqual(now.round, 3)
+        await box.stop()
+    }
+
     func testAnotherFolderAndOlderMails() async throws {
         let store = SmallServer.Store()
         for uid in 1...UInt32(MailBox.page + 50) { store.add(uid) }

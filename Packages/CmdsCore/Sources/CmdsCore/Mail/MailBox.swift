@@ -31,7 +31,10 @@ public actor MailBox {
         public var entries: [MailEntry] = []
         /// Older mails are at the server.
         public var hasOlder = false
+        /// Of this folder only while `state` is `.ready`: before, it is what the last one was.
         public var isReadOnly = false
+        /// Counts how often `state` became `.ready`: a list of states may pass over the time between two.
+        public internal(set) var round = 0
         /// Mails that came since the folder was first read, not read yet.
         public var arrived: [MailEntry] = []
 
@@ -243,7 +246,11 @@ public actor MailBox {
             let began = Date()
             try await read(folder, client)
             guard now.folder?.raw == folder.raw, let open else { continue }
-            now.state = .ready
+            if now.state != .ready {
+                var next = now
+                (next.state, next.round) = (.ready, now.round + 1)
+                now = next
+            }
             guard !isWoken else { continue }
             if await client.canWait {
                 do {
