@@ -277,6 +277,9 @@ public actor IMAPClient {
         }
     }
 
+    /// For tests.
+    var isWaitingNow: Bool { isWaiting }
+
     private func endWait(_ number: Int) {
         if wait == number { transport.close() }
     }

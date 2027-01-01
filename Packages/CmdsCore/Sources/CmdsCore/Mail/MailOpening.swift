@@ -58,7 +58,10 @@ public struct MailMarks: Sendable {
 
     public init() {}
 
-    public mutating func opened(_ uid: UInt32, in place: MailBox.Place) {
+    /// `isSameConnection`: the folder is ready, over the connection that brought the mail. Without numbers for good only then: on another one the
+    /// same number may be another mail.
+    public mutating func opened(_ uid: UInt32, in place: MailBox.Place, isSameConnection: Bool) {
+        guard place.uidValidity != nil || isSameConnection else { return }
         if waiting[place]?[uid] == nil { waiting[place, default: [:]][uid] = Mark() }
     }
 

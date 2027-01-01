@@ -358,6 +358,7 @@ final class MailModel: ObservableObject {
         self.opening?.cancel()
         opened = Opened(entry: entry, conversation: conversation, opening: opening ?? MailOpening(snapshot))
         problem = nil
+        let round = snapshot.round
         self.opening = Task {
             do {
                 guard let data = try await box.mail(entry.uid, in: place) else {
@@ -384,7 +385,7 @@ final class MailModel: ObservableObject {
                 // With the entry as it is by now: it may have been marked elsewhere meanwhile.
                 opened = Opened(entry: opened.entry, conversation: conversation, opening: opened.opening, page: page, attachments: attachments, isIncomplete: isIncomplete, version: version)
                 self.opened = opened
-                if opened.entry.isUnread { marks.opened(entry.uid, in: place) }
+                if opened.entry.isUnread { marks.opened(entry.uid, in: place, isSameConnection: snapshot.state == .ready && snapshot.round == round) }
                 markOpened()
             } catch {
                 guard !Task.isCancelled else { return }

@@ -287,6 +287,26 @@ final class MailBoxTests: XCTestCase {
         await box.stop()
     }
 
+    /// The second of the two questions of a search.
+    func testASearchThatLosesTheConnectionEndsThePause() async throws {
+        let store = SmallServer.Store(), waits = Waits()
+        store.idles = false
+        store.add(1)
+        let box = box(store, waits: waits)
+        await box.start()
+        let now = try await until(box, "ready") { _ in waits.lock.withLock { waits.all.contains(MailBox.askEvery) } }
+        let place = try XCTUnwrap(now.place)
+        store.add(2)
+        store.lock.withLock { store.hold = "UID FETCH" }
+        let search = Task { try await box.search(.init(), in: place) }
+        _ = try await until(box, "asked for the mail the list does not have") { _ in store.last?.isHolding == true }
+        store.last?.close()
+        do { _ = try await search.value; XCTFail("no connection") } catch { XCTAssertEqual(error as? MailProblem, .lost) }
+        store.lock.withLock { store.hold = nil }
+        _ = try await until(box, "ready again") { $0.state == .ready && $0.round == 2 }
+        await box.stop()
+    }
+
     func testAnotherFolderAndOlderMails() async throws {
         let store = SmallServer.Store()
         for uid in 1...UInt32(MailBox.page + 50) { store.add(uid) }
