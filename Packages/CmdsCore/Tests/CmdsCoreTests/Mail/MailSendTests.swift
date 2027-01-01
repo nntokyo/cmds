@@ -340,6 +340,17 @@ final class MailSendTests: XCTestCase {
         XCTAssertNil(drafts.draft(draft.id))
     }
 
+    func testWhatWasTypedAfterThePressIsKept() async throws {
+        let post = Post(), (sender, drafts) = sender(post)
+        var draft = try draft(drafts)
+        try drafts.add(Data("x".utf8), name: "a.txt", type: "text/plain", to: &draft)
+        try drafts.save(draft)
+        let isThere = try await sender.moveToServer(draft.id, from: account, password: "p", hasMore: { true })
+        XCTAssertTrue(isThere)
+        let left = try XCTUnwrap(drafts.draft(draft.id))
+        XCTAssertEqual(try drafts.data(left.files[0], of: left), Data("x".utf8), "with its files")
+    }
+
     /// Half written: without a recipient it goes, with what is no address it does not, because that would be left out.
     func testWhatWouldBeLostKeepsTheDraftHere() async throws {
         let post = Post(), (sender, drafts) = sender(post)

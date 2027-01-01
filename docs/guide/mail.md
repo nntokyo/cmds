@@ -51,7 +51,7 @@ right). Both say only how many mails came.
 - What you write is saved on this Mac about every second while you type. The arrow puts it aside; **Not sent** at the top brings it back, also
   after a restart.
 - Drafts stay on this Mac. To finish one on your phone or in another mail program, press **Move to Drafts at the Server** (the tray with the arrow): it goes to the Drafts
-  folder of your account, with its files and recipients, and leaves this Mac. cmds can show it there, but not change it. The button is there when the account has a Drafts folder and the pane is connected.
+  folder of your account, with its files and recipients, and leaves this Mac. cmds can show it there, but not change it. The button is there when the account has a Drafts folder. If you quit cmds during the move, look in that folder: the draft may be there and on this Mac.
 - **Send** asks first when the subject is empty, when the text speaks of an attachment that is not there, or when the address looks like
   one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When you press the arrow,
   close the pane, choose another account, open another mail from **Not sent**, or quit cmds in those 6 seconds, the mail is not sent and stays a draft

@@ -15248,7 +15248,17 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アカウントの下書きフォルダへ移しましたが、この Mac の下書きを削除できませんでした。"
+            "value": "アカウントの下書きフォルダーへ移しましたが、この Mac の下書きを削除できませんでした。"
+          }
+        }
+      }
+    },
+    "It is in the Drafts folder of your account now, but without what you typed last. This draft is still on this Mac.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントの下書きフォルダーへ移しましたが、最後に入力した分は入っていません。この下書きは Mac に残っています。"
           }
         }
       }
@@ -15268,7 +15278,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アカウントの下書きフォルダへ移しました。この Mac には残っていません。"
+            "value": "アカウントの下書きフォルダーへ移しました。この Mac には残っていません。"
           }
         }
       }
@@ -15278,7 +15288,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "移ったかもしれません。サーバーの返事を最後まで確かめられませんでした。アカウントの下書きフォルダを確かめてください。この Mac の下書きも残っています。"
+            "value": "移ったかもしれません。サーバーの返事を最後まで確かめられませんでした。アカウントの下書きフォルダーを確かめてください。この Mac の下書きも残っています。"
           }
         }
       }
@@ -15308,7 +15318,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アカウントに下書きフォルダがありません。"
+            "value": "アカウントに下書きフォルダーがありません。"
           }
         }
       }

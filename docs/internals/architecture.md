@@ -877,6 +877,9 @@ The parts of the mail pane (#1442) that need no window are in `CmdsCore/Mail` (#
   | An address cmds cannot read, or a file that is not attached | stays: both would be lost without a word |
   | It is being sent, or was perhaps sent | not possible |
   | The pane goes meanwhile | goes on; what fails is under **Not sent** |
+  | cmds quits meanwhile | stays. It may be at the server too, and nothing says so |
+  | It did not go, and the pane is closed without a word typed (an answer, a mail link) | stays: the press makes it the person's own |
+  | The end of a word arrives after the press (Japanese input) | stays, and says that the last words are only here |
 - **What a person sees and does** has one rule each, with a test of its own. Who adds an action or a line adds a row.
 
   | Action | What it is given | When the pane shows another place by then |

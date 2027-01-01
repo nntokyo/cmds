@@ -79,7 +79,8 @@ public actor MailSender {
 
     /// Puts the draft into the account's Drafts folder, to be finished in another program, and takes it off this Mac (#1445). It sends nothing
     /// and deletes nothing at the server. False: nobody knows whether it is there; the draft stays. Throws when it is not there.
-    public func moveToServer(_ id: UUID, from account: MailAccount, password: String) async throws -> Bool {
+    /// `hasMore`: asked before it goes from this Mac; what was typed after the move began is only here, and then it stays, with its files.
+    public func moveToServer(_ id: UUID, from account: MailAccount, password: String, hasMore: @Sendable () async -> Bool = { false }) async throws -> Bool {
         guard !busy.contains(id), let draft = drafts.draft(id), draft.account == account.id, draft.state == .writing else { throw Refusal.notADraft }
         // What is no address is left out of a mail: it would be lost.
         let mistakes = draft.mistakes.filter { $0 != .noRecipient }
@@ -101,7 +102,7 @@ public actor MailSender {
             }
             return true
         }.value
-        if isThere { try? drafts.remove(id) }
+        if isThere, await !hasMore() { try? drafts.remove(id) }
         return isThere
     }
 

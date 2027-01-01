@@ -29,6 +29,8 @@ final class MailComposer: ObservableObject {
     private let first: MailDraft
     /// The text is only here.
     private var saveFailed = false
+    /// What was last given to the disk.
+    private var onDisk: MailDraft?
     /// Put aside, and not yet on the disk.
     @Published private(set) var isClosing = false
     /// So many files were missing when the person said that it may go.
@@ -58,6 +60,8 @@ final class MailComposer: ObservableObject {
     // MARK: The draft
 
     private func changed() {
+        // At the server, and gone from here: nothing brings it back.
+        guard told == nil else { return }
         problem = nil
         // From the first change on, not from the last: who types without a pause has it saved too.
         guard soon == nil else { return }
@@ -76,6 +80,7 @@ final class MailComposer: ObservableObject {
         saving = Task {
             await before?.value
             let draft = draft
+            onDisk = draft
             do {
                 try await Task.detached { try Self.drafts.save(draft) }.value
                 saveFailed = false
@@ -178,7 +183,7 @@ final class MailComposer: ObservableObject {
             let warnings = draft.warnings
             if !warnings.isEmpty { asks = warnings; return }
         }
-        sendWasPressed = true
+        wasPressed = true
         phase = .waiting
         save()
         sending = Task { [weak self] in
@@ -262,6 +267,7 @@ final class MailComposer: ObservableObject {
     func moveToServer() {
         guard phase == .writing, !isClosing, !Self.isQuitting, told == nil, draft.state == .writing else { return }
         problem = nil
+        wasPressed = true
         phase = .moving
         save()
         Task {
@@ -276,14 +282,22 @@ final class MailComposer: ObservableObject {
                 }
                 guard !Self.isQuitting else { return backToWriting() }
                 isWithSender = true
-                defer { isWithSender = false }
-                if try await Self.sender.moveToServer(id, from: account, password: password) {
-                    phase = .writing
-                    guard await Task.detached(operation: { Self.drafts.draft(id) }).value == nil else {
+                let moved = onDisk
+                if try await Self.sender.moveToServer(id, from: account, password: password, hasMore: { await MainActor.run { self.draft != moved } }) {
+                    let isGone = await Task.detached { Self.drafts.draft(id) == nil }.value
+                    isWithSender = false
+                    // The end of a word that was still being converted: it came after the press.
+                    guard draft == moved else {
+                        problem = String(localized: "It is in the Drafts folder of your account now, but without what you typed last. This draft is still on this Mac.", comment: "mail composer (#1445)")
+                        save()
+                        return backToWriting()
+                    }
+                    guard isGone else {
                         problem = String(localized: "It is in the Drafts folder of your account now, but the draft on this Mac could not be deleted.", comment: "mail composer (#1445)")
                         return backToWriting()
                     }
                     told = String(localized: "It is in the Drafts folder of your account now, and no longer on this Mac.", comment: "mail composer (#1445)")
+                    phase = .writing
                     if isLeft { end() } else { MailModel.draftsChanged() }
                     return
                 }
@@ -300,6 +314,7 @@ final class MailComposer: ObservableObject {
             }
             // Gone: its account was removed meanwhile.
             guard await Task.detached(operation: { Self.drafts.draft(id) }).value != nil else { return end() }
+            isWithSender = false
             backToWriting()
         }
     }
@@ -348,7 +363,7 @@ final class MailComposer: ObservableObject {
         MailModel.draftsChanged()
     }
 
-    private var isUntouched: Bool { attaching.isEmpty && draft.goesWithItsEditor(first: first, wasKept: isKept, sendWasPressed: sendWasPressed) }
+    private var isUntouched: Bool { attaching.isEmpty && draft.goesWithItsEditor(first: first, wasKept: isKept, sendWasPressed: wasPressed) }
 
     /// The person's own: kept for later, and on the screen until the disk has it. One that nobody wrote in goes.
     func close() {
@@ -405,7 +420,8 @@ final class MailComposer: ObservableObject {
 
     /// It was a draft before it was opened here.
     var isKept = false
-    private var sendWasPressed = false
+    /// Send, or Move to Drafts at the Server: as much the person's own as a word. What did not go stays.
+    private var wasPressed = false
 
     func delete() {
         guard !isAtServer else { return }
