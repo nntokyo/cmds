@@ -10,7 +10,8 @@
 3. Press **Sign In**. cmds signs in at both servers once and saves the account only when both agree.
 
 The password is kept in this Mac's Keychain. Some providers want an *app password* made on their website instead of your usual one.
-Accounts that only allow a sign-in in the browser (Google, Microsoft 365) do not work without such a password.
+Google accounts need one. Microsoft accounts (Microsoft 365, Outlook.com and others) do not work, also with an app password: Microsoft no longer
+lets programs read mail with a password.
 
 ## Read
 

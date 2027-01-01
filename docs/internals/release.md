@@ -135,6 +135,10 @@ notifications. Check them on the signed build before publishing it.
 2. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION`) in `project.yml`, move the `Unreleased` entries in
    `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD` with a compare link, then `xcodegen generate`.
 3. Run the unit tests ([testing.md](testing.md#unit-tests)).
+   Then compare the version with the privacy page (`site/public/privacy`, `site/public/en/privacy`). Each new connection, each new thing
+   that is sent or kept, and how it is deleted must be there in both languages and go live with the version. When the page changes, also
+   update its "Updated" date, its list of changes and `lastmod` in `site/public/sitemap.xml`. Check the page on the branch you release
+   from: text on the branch of a later version is not published (0.184.0 came out before the page described its mail pane).
 4. Commit the version bump.
 5. `scripts/release/build-dmg.sh` (`--dry-run` prints every step without running it). It
    - builds the Release configuration into `build/dd-release` and keeps its dSYMs in `build/dsyms/X.Y.Z/`
