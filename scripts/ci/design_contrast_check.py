@@ -15,7 +15,7 @@ GROUNDS = ["sky-top", "sky-low", "window", "bar", "header", "raised", "float"]
 TEXTS = ["text", "text-2", "text-3", "horizon", "needs-you", "failed", "done", "notice", "caution"]
 # Foreground, its grounds, its minimum: 4.5 for text, 3 for the edge of a control (WCAG 2.2, 1.4.3 and 1.4.11).
 RULES = [(name, GROUNDS, 4.5) for name in TEXTS]
-RULES += [("edge", GROUNDS, 3.0), ("on-horizon", ["horizon"], 4.5), ("on-needs-you", ["needs-you"], 4.5)]
+RULES += [("edge", GROUNDS, 3.0), ("on-horizon", ["horizon", "text-3"], 4.5), ("on-needs-you", ["needs-you"], 4.5)]
 
 
 def luminance(colour: str) -> float:
@@ -64,7 +64,7 @@ def measure(tokens: dict) -> tuple[list[str], str, int]:
         for name, grounds, minimum in RULES:
             if grounds is not GROUNDS:
                 continue
-            for ground in ("bar", "raised"):
+            for ground in ("bar", "raised", "header"):
                 r = ratio(colours[name], mixed(colours["horizon"], colours[ground], share))
                 count += 1
                 if r < minimum:
