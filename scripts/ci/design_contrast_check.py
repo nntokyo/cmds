@@ -41,6 +41,12 @@ def measure(tokens: dict) -> tuple[list[str], str, int]:
     for mode in ("dark", "light"):
         if set(tokens[mode]) != set(used):
             problems.append(f"{mode}: not the same names as in “use”: {sorted(set(tokens[mode]) ^ set(used))}")
+        problems += [f"{mode}: {n} is {v!r}, not #RRGGBB" for n, v in tokens[mode].items() if not re.fullmatch("#[0-9A-Fa-f]{6}", v)]
+        if not 0 < tokens["tab-light"][mode] < 1:
+            problems.append(f"{mode}: tab-light is not between 0 and 1")
+    unmeasured = set(used) - {name for name, _, _ in RULES} - set(GROUNDS) - {"line"}
+    if unmeasured:
+        problems.append(f"no rule measures {sorted(unmeasured)}")
     if problems:
         return problems, "", 0
     lowest = {}
@@ -55,11 +61,14 @@ def measure(tokens: dict) -> tuple[list[str], str, int]:
     # The bar of tabs of the pane with the keyboard, where the horizon's light lies over it.
     for mode in ("dark", "light"):
         colours, share = tokens[mode], tokens["tab-light"][mode]
-        for name, ground in (("text-2", "bar"), ("text", "raised"), ("horizon", "raised")):
-            r = ratio(colours[name], mixed(colours["horizon"], colours[ground], share))
-            count += 1
-            if r < 4.5:
-                problems.append(f"{mode}: {name} on {ground} under the light is {r:.2f}, needs 4.5")
+        for name, grounds, minimum in RULES:
+            if grounds is not GROUNDS:
+                continue
+            for ground in ("bar", "raised"):
+                r = ratio(colours[name], mixed(colours["horizon"], colours[ground], share))
+                count += 1
+                if r < minimum:
+                    problems.append(f"{mode}: {name} on {ground} under the light is {r:.2f}, needs {minimum:g}")
     for name, use in used.items():
         cells = []
         for mode in ("dark", "light"):
@@ -72,16 +81,22 @@ def measure(tokens: dict) -> tuple[list[str], str, int]:
 
 
 def main() -> int:
-    page = PAGE.read_text()
+    page = PAGE.read_text(encoding="utf-8")
     found = re.search(r'<script type="application/json" id="tokens">(.*?)</script>', page, re.S)
     table = re.search(r"(<!-- contrast:start -->\n)(.*?)(\n<!-- contrast:end -->)", page, re.S)
     if not found or not table:
         print("visual-design.html: no tokens or no contrast table")
         return 1
-    problems, rows, count = measure(json.loads(found[1]))
+    tokens = json.loads(found[1])
+    problems, rows, count = measure(tokens)
+    # The figure repeats the values; the other colour in it is a terminal's background.
+    known = {*tokens["dark"].values(), *tokens["light"].values(), "#282C34"}
+    drawn = set(re.findall(r"#[0-9A-Fa-f]{6}\b", "".join(re.findall(r"<svg.*?</svg>", page, re.S))))
+    if drawn - known:
+        problems.append(f"the figure has colours that are no tokens: {sorted(drawn - known)}")
     if not problems and table[2] != rows:
         if "--write" in sys.argv[1:]:
-            PAGE.write_text(page[:table.start(2)] + rows + page[table.end(2):])
+            PAGE.write_text(page[:table.start(2)] + rows + page[table.end(2):], encoding="utf-8")
             print("table written")
         else:
             problems.append("the contrast table is not what the tokens give: run this with --write")
