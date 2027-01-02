@@ -7,41 +7,41 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.187.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.187.0</link>
-      <sparkle:version>241</sparkle:version>
-      <sparkle:shortVersionString>0.187.0</sparkle:shortVersionString>
+      <title>cmds 0.188.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.188.0</link>
+      <sparkle:version>242</sparkle:version>
+      <sparkle:shortVersionString>0.188.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 01 Jan 2027 22:44:49 GMT</pubDate>
+      <pubDate>Sat, 02 Jan 2027 00:06:17 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.187.0「Tani」：0.186.0 からの変更</h2>
+<h2>0.188.0「Tani」：0.187.0 からの変更</h2>
 <h3>新しい機能</h3>
 <ul>
-<li>メールのペイン：メールに印を付けたり、ほかのフォルダへ移したりできるようになりました（#1472）。一覧のメールを右クリックするか、開いたメールの横の「…」から選びます。
+<li>メールのペイン：書きかけの下書きを、メールのアカウントの下書きフォルダへ移せるようになりました（#1445）。続きを iPhone やほかのメールソフトで書けます。
 <ul>
-<li>選べる操作は、既読・未読、フラグ、アーカイブ、「ゴミ箱に入れる」、「移動」です。一覧で選ぶと会話のメールすべてに、開いたメールの横で選ぶとそのメールだけに効きます。</li>
-<li>移動は 6 秒待ってからサーバーに伝えます。その間は「取り消す」で元に戻せます。</li>
-<li>cmds がメールを完全に削除することはありません。</li>
+<li>下書きの画面の「サーバーの下書きへ移す」（トレイと矢印のボタン）を押したときだけ移します。宛先や添付ファイルも一緒に移ります。</li>
+<li>移した下書きは、この Mac の下書きからは消えます。cmds では読めますが、続きを書くことはできません。</li>
+<li>アカウントに下書きフォルダがないときは、ボタンは出ません。</li>
 </ul></li>
 </ul>
 <p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.187.0 “Tani”: changes since 0.186.0</h2>
+<h2>0.188.0 “Tani”: changes since 0.187.0</h2>
 <h3>Added</h3>
 <ul>
-<li>Mail panes: mark mails and move them to other folders (#1472). Right-click a mail in the list, or use the menu with the three dots beside an open mail.
+<li>Mail panes: move an unfinished draft to the Drafts folder of your mail account (#1445), to finish it on your phone or in another mail program.
 <ul>
-<li>Mark as Read or Unread, Flag, Archive, Move to Trash, Move to. In the list they apply to all mails of the conversation; beside an open mail, to that mail alone.</li>
-<li>A move waits 6 seconds before the server hears of it; Undo keeps the mail where it was.</li>
-<li>cmds never deletes a mail for good.</li>
+<li>Only when you press Move to Drafts at the Server (the tray with the arrow) in the draft. Recipients and attachments go with it.</li>
+<li>The draft then leaves this Mac. cmds can show it, but not continue it.</li>
+<li>Without a Drafts folder in the account there is no button.</li>
 </ul></li>
 </ul>
 <p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>. Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.187.0/cmds-0.187.0.dmg" length="31704423" type="application/octet-stream" sparkle:edSignature="AjTgvIMvWANAifJtfeNB1m6uHdO7Scge4Dhm9xhUltJNW5qU8fnQNmMp89qno3Rwp5xH9byEhfXXVkydZWZkBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.188.0/cmds-0.188.0.dmg" length="31751109" type="application/octet-stream" sparkle:edSignature="wF+71/pOqLHJzrBSxCWVy0tuDunlrt72dg3EY15nK/HveLm3sDnTbt+sxRpabYCSzLpw0HsO4ABgrGjglQIMBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: nzQmdqoU9JKBYG4XqLPQWBNktOfYY31S+V8ibzaDb7WiwFYlhplh8ost5VDky5XVXN3pcqiG+gIFJyGmHKFrBQ==
-length: 3303
+edSignature: na0QeIZTwzzQ7St9V5LXTkPOlLJYFeFwZVVhtY6hwa9Z/KTR6HMAJE7jhawLwXJiqJ/nikW0abnXU1esZEeQCg==
+length: 3232
 -->
