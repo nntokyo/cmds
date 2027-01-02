@@ -355,7 +355,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   would: on `target`'s `zone` (`left`/`right`/`top`/`bottom`/`center`, the middle of that band as laid out now, through
   the content area's hit test), on the sidebar `row` of a workspace, or `outside` the window; without one it reports.
   Returns the pane's workspace, frame, grip frame, terminal grid and whether its terminal has the keyboard (and what
-  the hit test found). With a loop (`while true; do date; sleep 1; done`) and a shell in panes the test created, check after each
+  the hit test found); also `firstResponder` (the keyboard is in this pane) with `responder`, `scrolled` and `topLine`.
+  `scroll` scrolls it to a point, and `script` runs JavaScript in its web view: the next call returns the value (#1480).
+  What each kind of pane must keep: [pane-arrangement.md](pane-arrangement.md). With a loop (`while true; do date; sleep 1; done`) and a shell in panes the test created, check after each
   move that the loop's output goes on (`cmds read`), the shell takes input (`cmds send`, then `tput cols; tput lines`
   matches the new grid), a browser pane keeps its page state (`cmds browser eval`), `cmds top --workspace` lists the
   loop under its new workspace, and session.json after a relaunch has the new layout. The grip's hover and a real

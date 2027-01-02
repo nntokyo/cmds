@@ -58,6 +58,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [internals/maps-detail.md](internals/maps-detail.md) | Diagrams detailed design: syntax subsets, types, layout, links and escaping, files and tests |
 | [internals/terminal-engine.md](internals/terminal-engine.md) | Own terminal engine (#1047, design): what libghostty does for cmds, the `TerminalSurface` boundary, the inventory of `ghostty_*` calls, stages and risks |
 | [internals/localization.md](internals/localization.md) | String Catalogs, adding strings, what stays English, Japanese style |
+| [internals/pane-arrangement.md](internals/pane-arrangement.md) | What each kind of pane answers to each way of moving it, and what must stay |
 | [internals/testing.md](internals/testing.md) | Unit tests, isolated instances, sync and SSH end-to-end tests, device driver, UI tests, machine load |
 | [internals/release.md](internals/release.md) | Versions, signing, building a release |
 | [internals/ci.md](internals/ci.md) | GitHub Actions checks and running them locally, website deploys from a Mac |
