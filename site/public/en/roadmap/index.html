@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap — cmds</title>
-<meta name="description" content="What is planned for cmds: a last 0.x release that fixes bugs, then operations mode, releases and monitoring, issue to release, mail and reports from 1.0 on.">
+<meta name="description" content="What is planned for cmds: a last 0.x release that fixes bugs, then operations mode, releases and monitoring, issue to release, a full mail client and reports from 1.0 on.">
 <link rel="canonical" href="https://cmds.n-n.tokyo/en/roadmap/">
 <link rel="alternate" hreflang="ja" href="https://cmds.n-n.tokyo/roadmap/">
 <link rel="alternate" hreflang="en" href="https://cmds.n-n.tokyo/en/roadmap/">
@@ -16,7 +16,7 @@
 <meta property="og:locale:alternate" content="ja_JP">
 <meta property="og:url" content="https://cmds.n-n.tokyo/en/roadmap/">
 <meta property="og:title" content="The cmds roadmap">
-<meta property="og:description" content="What is planned for cmds: a last 0.x release that fixes bugs, then operations mode, releases and monitoring, issue to release, mail and reports from 1.0 on.">
+<meta property="og:description" content="What is planned for cmds: a last 0.x release that fixes bugs, then operations mode, releases and monitoring, issue to release, a full mail client and reports from 1.0 on.">
 <meta property="og:image" content="https://cmds.n-n.tokyo/img/og-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -46,7 +46,7 @@
 
 <main id="main" class="wrap narrow prose">
   <h1>Roadmap</h1>
-  <p>What comes next in cmds, in the order we plan to build it. First 0.x gets fixes for the bugs we know; new features start with 1.0.</p>
+  <p>What comes next in cmds, in the order we plan to build it. The last 0.x release fixes the bugs we know; after it, new features start with 1.0.</p>
 
   <nav class="toc" aria-label="Contents">
     <ol>
@@ -61,18 +61,18 @@
     </ol>
   </nav>
 
-  <p>The plan may change, and there are no dates. <strong>Apart from “Available now”, nothing on this page is in cmds yet.</strong></p>
+  <p>The plan may change, and there are no dates. <strong>Nothing marked “(planned)” is in cmds yet.</strong></p>
 
   <h2 id="now">Available now</h2>
   <p>Workspaces that show the state of your AI agents, split terminals, browser panes, the iPhone and iPad app and more are out. See the <a href="/en/#features">features</a> and <a href="https://github.com/nntokyo/cmds/releases">all releases on GitHub</a>.</p>
-  <p>There is a mail pane too: it reads mail over IMAP since 0.184.0, and writes and sends it over SMTP since 0.185.0. Only you can send; agents cannot. It was tested with a test mail server, not yet with the mail services of real providers.</p>
+  <p>The Mac app has a mail pane too: it reads mail over IMAP since 0.184.0, and writes and sends it over SMTP since 0.185.0. Only you can send; agents cannot. It signs in with a password (some providers want an app password); Microsoft accounts do not work yet. It was tested with a test mail server, not yet with the mail services of real providers.</p>
 
   <h2 id="tani">The last 0.x release: fixes <span class="note">(planned)</span></h2>
   <p>Its codename is Tani. It closes 0.x with fixes for the bugs we know, and no new features.</p>
   <ul>
     <li>Reordering and moving will work for every kind of pane.</li>
-    <li>Websites will ask you to sign in again less often after an update.</li>
-    <li>An agent that stopped because the connection was lost will no longer be shown as working.</li>
+    <li>We aim to make websites ask you to sign in again less often after an update.</li>
+    <li>An agent that keeps retrying without a network will be shown as having no connection, not just as working.</li>
     <li>The iPhone chat will get fixes, for example for a message that waits without an end when no answer comes.</li>
   </ul>
 
@@ -83,7 +83,7 @@
     <li>Steps only a person can do, such as signing in or paying, will be listed.</li>
     <li>Agents that stopped because the connection was lost will go on by themselves.</li>
   </ul>
-  <p>It will be off at first, so nothing changes if you use cmds only for development.</p>
+  <p>It will be off by default, so nothing changes if you use cmds only for development.</p>
 
   <h2 id="v1-1">1.1: releases and monitoring <span class="note">(planned)</span></h2>
   <p>Releases of your sites and apps will take turns instead of overlapping. After a release, cmds will watch the number of errors; when it rises, cmds will tell you or go back to the version before, with steps you set.</p>
@@ -101,13 +101,13 @@
     <li>Rules that sort new mail</li>
     <li>Search without a connection</li>
     <li>Writing mail with formatted text and pictures</li>
-    <li>Sign-in with a Microsoft account</li>
+    <li>Sign-in with a Microsoft account, if we can meet Microsoft’s conditions</li>
   </ul>
   <p>We will also check it with the mail services of real providers. Still, only you will be able to send.</p>
 
   <h2 id="v1-4">1.4: reports and figures <span class="note">(planned)</span></h2>
   <p>At the times you set, cmds will write a report from the record of the work. You will see issues and due dates of several repositories, and figures read from files, in one place.</p>
-  <p>On the iPhone you will be able to read the reports and answer what agents ask.</p>
+  <p>On the iPhone you will be able to read the reports and answer the decisions they ask for.</p>
 
   <h2 id="wishes">Send a wish</h2>
   <p>Tell us what you miss or what gets in your way: with Help › Send Feedback… in cmds on the Mac, or as an <a href="https://github.com/nntokyo/cmds/issues">issue on GitHub</a>. Both need a GitHub account and are public. For something private, write to <a href="mailto:info@n-n.tokyo">info@n-n.tokyo</a>.</p>
