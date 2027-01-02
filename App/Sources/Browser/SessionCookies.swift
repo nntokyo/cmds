@@ -50,6 +50,8 @@ final class SessionCookies {
     var isCopyOver: Bool { isSaving && quitFinished == nil }
     /// WebKit has answered; the copy is being written.
     private var isWriting = false
+    /// The first copy of this quit has been written, or tried: the second takes its place only once it is complete.
+    private var hasWritten = false
     /// Keeps WebKit awake while cmds waits for its answer (`wakeWebKit`).
     private var wakePage: WKWebView?
     /// The pages of the panes that are open.
@@ -221,15 +223,16 @@ final class SessionCookies {
     func copyAgainAfterDialog() {
         // A first copy still being written past its limit: two writers would take each other's file away. Its end is told in this run loop.
         let written = Date(timeIntervalSinceNow: 3)
-        while isWriting, Date() < written { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
+        // `.modalPanel`: the timers and answers of `.common` come in it, and no question that waits for the usual mode opens and holds the quit.
+        while isWriting, Date() < written { RunLoop.main.run(mode: .modalPanel, before: Date(timeIntervalSinceNow: 0.1)) }
         guard isCopyOver, !isWriting, let asked else { return }
         let stores = BrowserProfiles.openStores(withShared: testChoice == nil)
         guard !stores.isEmpty else { return }
         var isOver = false
         copy(stores, reason: asked.reason, atLogout: asked.atLogout, afterDialog: true) { isOver = true }
-        // Once it is being written the first copy is gone, so that is waited for past the limit too, but not for ever.
+        // One that is being written is waited for past the limit too, as the first is older, but not for ever.
         let end = Date(timeIntervalSinceNow: 30)
-        while !isOver || isWriting, Date() < end { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
+        while !isOver || isWriting, Date() < end { RunLoop.main.run(mode: .modalPanel, before: Date(timeIntervalSinceNow: 0.1)) }
     }
 
     private func copy(_ stores: [(id: UUID?, store: WKWebsiteDataStore)], reason: SessionCookieCopy.Reason, atLogout: Bool, afterDialog: Bool,
@@ -313,16 +316,18 @@ final class SessionCookies {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
             let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: kept)
             let vault = vault
+            let replacing = hasWritten
             isWriting = true
             steps?.mark(.cookiesRead)
             let left = SessionCookieCopy.siteCount(found.map(\.identity)) - SessionCookieCopy.siteCount(copy.cookies.map(\.identity))
             DispatchQueue.global(qos: .userInitiated).async {
                 // Numbers only, never which sites.
                 if left > 0 { NSLog("cmds: short sign-ins of \(left) sites are not kept") }
-                vault.write(copy)
+                vault.write(copy, replacing: replacing)
                 RunLoop.main.perform(inModes: [.common]) {
                     MainActor.assumeIsolated {
                         SessionCookies.shared.isWriting = false
+                        SessionCookies.shared.hasWritten = true
                         SessionCookies.shared.finishQuit(round)
                     }
                 }
@@ -386,6 +391,11 @@ struct QuietVaultKeychain: SessionCookieKeychain {
         item[kSecAttrSynchronizable as String] = false
         item[kSecValueData as String] = data
         return QuietKeychain.run { SecItemAdd(item as CFDictionary, nil) } == errSecSuccess
+    }
+
+    func delete(_ service: String, _ account: String) -> Bool {
+        let status = QuietKeychain.run { SecItemDelete(query(service, account) as CFDictionary) }
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 
     func deleteAll(_ service: String) -> Bool {

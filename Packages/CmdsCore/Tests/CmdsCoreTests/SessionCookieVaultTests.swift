@@ -22,6 +22,12 @@ final class SessionCookieVaultTests: XCTestCase {
             return true
         }
 
+        func delete(_ service: String, _ account: String) -> Bool {
+            if refusesDeletes { return false }
+            items[service]?[account] = nil
+            return true
+        }
+
         func deleteAll(_ service: String) -> Bool {
             if refusesDeletes { return false }
             items[service] = nil
@@ -64,14 +70,59 @@ final class SessionCookieVaultTests: XCTestCase {
         XCTAssertFalse(vault.hasCopy)
     }
 
+    private func copy(value: String?) -> SessionCookieCopy {
+        SessionCookieCopy(header: .init(reason: .quit, build: "1"),
+                          found: value.map { [(.init(store: nil, name: "sid", domain: "example.com", path: "/"), Data($0.utf8))] } ?? [], earlier: [:])
+    }
+
+    private var newFile: URL { directory.appendingPathComponent("copy.new") }
+
     /// At a logout the copy is made once more after the administrator dialog (#1463).
     func testASecondCopyOfOneQuitTakesThePlaceOfTheFirst() throws {
-        vault.write(copy())
-        let second = SessionCookieCopy(header: .init(reason: .quit, build: "1"),
-                                       found: [(.init(store: nil, name: "sid", domain: "example.com", path: "/"), Data("renewed".utf8))], earlier: [:])
-        vault.write(second)
+        vault.write(copy(value: "first"))
+        vault.write(copy(value: "renewed"), replacing: true)
         XCTAssertEqual(keychain.keys, 1)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["copy"])
         XCTAssertEqual(vault.take(build: "1") { .always }.map(\.properties), [Data("renewed".utf8)])
+        XCTAssertFalse(vault.hasCopy)
+        XCTAssertEqual(keychain.keys, 0)
+    }
+
+    func testTheFirstCopyStaysWhenTheSecondFailsOrIsEmpty() throws {
+        let first = [Data("first".utf8)]
+        vault.write(copy(value: "first"))
+        keychain.refusesWrites = true
+        vault.write(copy(value: "renewed"), replacing: true)
+        keychain.refusesWrites = false
+        XCTAssertEqual(vault.take(build: "1") { .always }.map(\.properties), first, "the key was refused")
+
+        vault.write(copy(value: "first"))
+        vault.write(copy(value: nil), replacing: true)
+        XCTAssertEqual(vault.take(build: "1") { .always }.map(\.properties), first, "no cookies")
+
+        vault.write(copy(value: "first"))
+        let newFile = newFile
+        keychain.onWrite = { try? Data("other".utf8).write(to: newFile) }
+        vault.write(copy(value: "renewed"), replacing: true)
+        keychain.onWrite = nil
+        XCTAssertEqual(keychain.keys, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: newFile.path))
+        XCTAssertEqual(vault.take(build: "1") { .always }.map(\.properties), first, "the file was not written")
+    }
+
+    /// cmds is ended while the second copy is written: its key and a part of its file are there.
+    func testAnUnfinishedSecondCopyIsDeletedAndNotUsed() throws {
+        vault.write(copy(value: "first"))
+        keychain.items[try XCTUnwrap(keychain.items.keys.first)]?["second"] = Data("key".utf8)
+        try Data("part".utf8).write(to: newFile)
+        XCTAssertEqual(vault.take(build: "1") { .always }.map(\.properties), [Data("first".utf8)])
+        XCTAssertFalse(vault.hasCopy)
+        XCTAssertEqual(keychain.keys, 0)
+
+        try Data("part".utf8).write(to: newFile)
+        XCTAssertTrue(vault.hasCopy, "the launch looks for it")
+        vault.discardFile()
         XCTAssertFalse(vault.hasCopy)
     }
 

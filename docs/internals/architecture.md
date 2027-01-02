@@ -150,8 +150,9 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   second ⌘Q or `cmds quit` is ignored while the copy is made (`CmdsApplication.terminate`): AppKit would end cmds at once, without it. A quit by Apple event
   (the Dock, a logout) asks the delegate first and calls `terminate` only after the answer, so the flag is down again by then. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy the dialog stays the
   last step. At a logout or shutdown it comes after the copy, when all else is saved, and the copy is made once more when it has closed (`copyAgainAfterDialog`, in
-  `applicationWillTerminate`): if WebKit does not answer then, or cmds is forced to quit at the dialog, the first copy is still there. Writing takes its place,
-  so a write that fails or takes more than 30 s leaves none. Each copy has a number (`SessionCookieRounds`): a limit or an answer of the first does nothing to the second.
+  `applicationWillTerminate`): if WebKit does not answer then, or cmds is forced to quit at the dialog, the first copy is still there. So it is
+  when the second has no cookies or cannot be written: that one goes to `copy.new` with a key of its own, and is renamed over `copy` once it is complete. The run loop there runs in the mode of modal
+  panels, in which no waiting question opens; a quit by Apple event is answered at once, and its `terminate` ignored. Each copy has a number (`SessionCookieRounds`): a limit or an answer of the first does nothing to the second.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`
@@ -1104,6 +1105,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot: a wait that has not ended 60 s after the server was told ends with the connection | the wait came to its end |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 | Claude Code brought back after Ctrl-Z in a pane of **Carry On Anew…** (`SessionCarryOn.command`, in the pane's shell) | Claude Code stopped itself | no count: one `fg` for each stop; ends when nothing is stopped, or when `fg` cannot | the next Ctrl-Z |
+| Quit: the waits for the second copy of sign-ins (`SessionCookies.copyAgainAfterDialog`, #1463) | a logout or shutdown at which the administrator dialog was due | two run loops, 3 s for a first copy still being written and 30 s for the second; in between 1 s of pause | never: cmds ends |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a

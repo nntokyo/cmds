@@ -184,7 +184,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let asks = KeepAwakeManager.shared.asksAtQuit
         KeepAwakeManager.shared.stop()
         // At a logout or shutdown pages went on at that dialog, after the copy of their sign-ins was made.
-        if asks { SessionCookies.shared.copyAgainAfterDialog() }
+        guard asks else { return }
+        SessionCookies.shared.copyAgainAfterDialog()
+        // What changed while that waited.
+        controller.endAllAgentTurns()
+        controller.saveSessionBeforeQuit()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -204,6 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var isFinishingQuit: Bool { isRestoringSleep || Self.isTerminating || SessionCookies.shared.isAwaitingCopy }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // In the run loop of `copyAgainAfterDialog` nobody would reply later. AppKit calls `terminate` next, which is ignored then, and the first quit goes on.
+        if Self.isTerminating { return .terminateNow }
         // A second quit by Apple event comes here without `terminate`: nothing is asked once more.
         if isFinishingQuit { return .terminateLater }
         if SessionCookies.shared.isCopyOver { return .terminateNow }
