@@ -1,11 +1,12 @@
 import Foundation
 
 /// A Codex session read from its rollout file (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`) as chat items
-/// (#593). Only the items Codex reports as completed (`event_msg` / `item_completed`) and a stopped turn
-/// (`turn_aborted`) are used: the person's messages, the agent's messages, the commands it ran, MCP tool calls, web
-/// searches, images it looked at and code reviews. The model's own request copies (`response_item`, which also carry
-/// the instructions and environment Codex adds), reasoning and usage lines are skipped; unknown item types too, so a
-/// newer Codex that adds items still reads.
+/// (#593). Only the items Codex reports as completed (`event_msg` / `item_completed`) and a stopped turn (`turn_aborted`)
+/// are used, and in the records of older versions `user_message` and `agent_message`: the
+/// person's messages, the agent's messages, the commands it ran, its file changes, MCP tool calls, web
+/// searches, images it looked at, code reviews and compactions. The model's own request copies
+/// (`response_item`, which also carry the instructions and environment Codex adds), reasoning and usage lines are
+/// skipped; unknown item types too, so a newer Codex that adds items still reads.
 ///
 /// PRIVACY: like a Claude Code transcript, the file holds the conversation; it is only shown in the chat view, never
 /// logged or kept.
@@ -14,8 +15,8 @@ extension ChatTranscript {
     public mutating func append(codexLine line: some DataProtocol) {
         let data = line as? Data ?? Data(line)
         guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              entry["type"] as? String == "event_msg",
               let payload = entry["payload"] as? [String: Any] else { return }
+        guard entry["type"] as? String == "event_msg" else { return }
         switch payload["type"] as? String {
         case "item_completed":
             guard let item = payload["item"] as? [String: Any] else { return }
@@ -24,6 +25,21 @@ extension ChatTranscript {
                 guard seen.insert("codex:" + id).inserted else { return }
             }
             appendCodexItem(item)
+            codexEcho = items.last
+        case "user_message":
+            // The form of older versions, and of a session begun in an editor: messages without ids, and no tools.
+            // Some versions told the instructions and the environment from the person's words by `kind`.
+            defer { codexEcho = nil }
+            if let kind = payload["kind"] as? String, kind != "plain" { return }
+            let text = (payload["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let images = (payload["images"] as? [Any] ?? []).count + (payload["local_images"] as? [Any] ?? []).count
+            guard !text.isEmpty || images > 0, codexEcho != .prompt(text: text, images: images) else { return }
+            add(.prompt(text: text, images: images))
+        case "agent_message":
+            defer { codexEcho = nil }
+            guard let text = payload["message"] as? String,
+                  codexEcho != .reply(text: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+            appendReply(text)
         case "turn_aborted":
             if let turn = payload["turn_id"] as? String {
                 guard seen.insert("codex-abort:" + turn).inserted else { return }
@@ -65,6 +81,26 @@ extension ChatTranscript {
             add(.tool(ToolCall(id: id, name: "Shell", summary: Self.codexCommand(item["command"]),
                                result: Self.result(item["aggregated_output"] as? String ?? ""),
                                failed: (status != nil && status != "completed") || (exit ?? 0) != 0)))
+        case "FileChange":
+            // One row per file, as Claude Code's edits show.
+            let changes = item["changes"] as? [String: [String: Any]] ?? [:]
+            let failed = (item["status"] as? String).map { $0 != "completed" } ?? false
+            let error = (item["stderr"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? item["stdout"] as? String ?? ""
+            for (index, path) in changes.keys.sorted().enumerated() {
+                let change = changes[path] ?? [:]
+                let name = switch change["type"] as? String {
+                case "add": "Write"
+                case "delete": "Delete"
+                default: "Edit"
+                }
+                let place = (change["move_path"] as? String).map { "\(path) → \($0)" } ?? path
+                add(.tool(ToolCall(id: index == 0 ? id : "\(id)#\(index)", name: name,
+                                   summary: TranscriptText.firstLine(place, maxLength: 200),
+                                   result: failed ? Self.result(error) : "", failed: failed,
+                                   diff: EditDiff.from(codexChange: change))))
+            }
+        case "ContextCompaction":
+            add(.compacted(summary: ""))
         case "McpToolCall":
             let server = item["server"] as? String ?? ""
             let tool = item["tool"] as? String ?? "tool"

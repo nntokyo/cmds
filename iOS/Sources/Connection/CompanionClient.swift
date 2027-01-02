@@ -114,7 +114,7 @@ final class CompanionClient {
     var macHasAssistant: Bool { macFeatures.contains(SyncFeature.assistant) }
     /// The Mac lists its saved passwords and login profiles (`SyncFeature.signIns`): ⋯ › Sign-ins is offered only then.
     var macSharesSignIns: Bool { macFeatures.contains(SyncFeature.signIns) }
-    /// The Mac sends panes' chats (`SyncFeature.chat`, #593): a pane running Claude Code or Antigravity offers Chat.
+    /// The Mac sends panes' chats (`SyncFeature.chat`, #593): a pane running Claude Code, Codex or Antigravity offers Chat.
     var macSendsChats: Bool { macFeatures.contains(SyncFeature.chat) }
     /// The latest request to the Mac's assistant and how it went (`askAssistant`); nil until one is made.
     var assistantExchange: AssistantExchange?

@@ -178,7 +178,8 @@ public struct SyncChatComposer: Codable, Equatable, Sendable {
     public var agent: String
     /// ready (send), question (answer it with `options`), typed (the agent's own input has text), otherMode (Claude
     /// Code's ! or # mode), notAtPrompt (a dialog, a menu, starting up), working (agy while it works), notRunning
-    /// (the agent is not in the foreground). A newer Mac's state reads as notAtPrompt.
+    /// (the agent is not in the foreground), inDoubt (#593: another Codex in the same folder, so the Mac cannot tell
+    /// which conversation is the pane's). A newer Mac's state reads as notAtPrompt.
     public var state: String
     /// The agent works on a turn: Stop is offered.
     public var working: Bool

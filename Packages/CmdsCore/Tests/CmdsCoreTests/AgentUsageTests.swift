@@ -245,6 +245,10 @@ final class CodexRolloutTests: XCTestCase {
         let meta = CodexRollout.sessionMeta(firstLine: Data(Self.lines[0].utf8))
         XCTAssertEqual(meta?.cwd, "/private/tmp/proj")
         XCTAssertNotNil(meta?.timestamp)
+        func terminal(_ name: String) -> Bool? {
+            CodexRollout.sessionMeta(firstLine: Data(#"{"type":"session_meta","payload":{"cwd":"/p","originator":"\#(name)","source":"vscode"}}"#.utf8))?.isTerminal
+        }
+        XCTAssertEqual(["codex-tui", "codex_cli_rs", "codex_vscode", "Codex Desktop", "codex_exec"].map(terminal), [true, true, false, false, false])
         XCTAssertNil(CodexRollout.sessionMeta(firstLine: Data(Self.lines[1].utf8)))
         let path = "/Users/me/.codex/sessions/2026/10/29/rollout-2026-10-29T14-39-13-01a1862b-6622-7b01-ace9-050fb70ff358.jsonl"
         XCTAssertTrue(CodexRollout.isRolloutPath(path))

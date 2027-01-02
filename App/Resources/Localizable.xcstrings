@@ -15433,6 +15433,17 @@
         }
       }
     },
+    "Another Codex runs or ran in the same folder, so cmds cannot tell which conversation is the one in this pane. Show CLI to go on with it.": {
+      "comment": "chat view (#593): why the message box cannot send and the chat is empty; Codex is OpenAI's agent",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じフォルダーで別の Codex が動いている（または動いていた）ため、このペインの会話がどれか分かりません。CLI を表示して続けてください。"
+          }
+        }
+      }
+    },
     "Nothing found.": {
       "localizations": {
         "ja": {
