@@ -1,11 +1,11 @@
-# Checks for every pull request and for master (docs/internals/ci.md). The same jobs run locally with
+# Checks for every pull request, for master and for tenku (docs/internals/ci.md). The same jobs run locally with
 # scripts/ci/run-local.sh when GitHub Actions is unavailable or out of minutes.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, tenku]
   workflow_dispatch:
 
 permissions:

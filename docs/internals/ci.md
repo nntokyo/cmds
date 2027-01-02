@@ -5,7 +5,7 @@
 
 ## Checks (`.github/workflows/ci.yml`)
 
-Run on every pull request, on pushes to `master` and by hand (Actions › CI › Run workflow).
+Run on every pull request, on pushes to `master` and `tenku` ([two lines](release.md#two-lines-until-100)) and by hand (Actions › CI › Run workflow).
 
 | Job | Runner | What it checks |
 |---|---|---|
