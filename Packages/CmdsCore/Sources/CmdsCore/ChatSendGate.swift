@@ -104,7 +104,7 @@ public enum ChatSendGate {
             return true
         }
         // `!` begins a shell command in Codex too.
-        guard message.first != "!" else { return false }
+        guard message.first(where: { !$0.isWhitespace }) != "!" else { return false }
         let window = AgentInputBox.codexRows + max(0, screenRows(of: message, columns: columns) - 1)
         guard verdict(rows: rows, runs: runs, agent: .codex, codexRows: window) == .typed,
               let row = AgentInputBox.codexRow(rows, window: window), !codexShellMode(rows, below: row) else { return false }

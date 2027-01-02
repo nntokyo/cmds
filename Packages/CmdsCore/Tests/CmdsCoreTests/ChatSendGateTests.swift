@@ -186,6 +186,7 @@ final class ChatSendGateTests: XCTestCase {
 
     func testCodexShellCommandIsNotSent() {
         XCTAssertFalse(ChatSendGate.mayPressReturn(rows: codex("› !ls"), agent: .codex, message: "!ls"))
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: codex("›  !ls"), agent: .codex, message: " !ls"))
         // In shell mode already (`!` typed in the CLI), with the same words sent before: they would run as a command.
         let shell = ["› make", "", "• Done.", "", "! make", "", "  gpt-5 default · ~/project      Shell mode"]
         XCTAssertEqual(ChatSendGate.verdict(rows: shell, agent: .codex), .typed)

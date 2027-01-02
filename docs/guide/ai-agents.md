@@ -229,6 +229,7 @@ shell command.
 - **Two Codex in one folder**: newer versions of Codex keep their sessions in a shared background program, and cmds can
   tell only by folder and time which session is whose. When another Codex runs in the same folder, in cmds or in another
   app, the chat stays empty, says so, and sends nothing, until you start Codex in that pane again with no other one there.
+  After you picked an older session in `/resume`, the chat can be empty until you send a message.
 - Stop is told by "esc to interrupt" on the screen or by the moving sign in Codex's title, so a Codex whose title setting
   (`/title`) leaves that sign out shows no Stop while it writes its answer.
 - Older versions of Codex do not record a command you refuse, or a message you stop at once, so those are missing (#593).

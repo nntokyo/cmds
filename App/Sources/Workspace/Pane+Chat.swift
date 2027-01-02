@@ -67,7 +67,7 @@ extension Pane {
     var chatSource: ChatSource? {
         guard kind == .terminal, ssh == nil else { return nil }
         let foreground = foregroundAgent
-        if let path = codexRolloutPath, foreground != .claude { return .codex(path: codexSessionInDoubt ? nil : path) }
+        if let path = codexRolloutPath, foreground != .claude { return .codex(path: codexSessionInDoubt || codexSessionIsOlder ? nil : path) }
         if foreground == .codex { return .codex(path: nil) }
         // The agy running here now: the conversation its status line reports.
         if foreground == .antigravity {

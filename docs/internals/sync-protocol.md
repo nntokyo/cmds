@@ -503,7 +503,7 @@ Antigravity (agy) panes. Code: `CmdsCore/Sync/SyncChat.swift`, `App/Sources/Sync
 - **Pages**: 200 items (the Mac's own chat view draws 60 at a time), fewer when their text passes 256 KB (`SyncChat.page`).
 - **`composer {agent, state, working, question?, options?, ownAnswer?}`**: what the message box may do now, from the agent's
   screen (`ChatSendGate`): `ready`, `question` (its numbered options), `typed`, `otherMode`, `notAtPrompt`, `working`
-  (agy while it works), `notRunning`; an unknown state reads as not at the prompt. `ownAnswer` (#1282): the number of
+  (agy while it works), `notRunning`, `inDoubt` (another Codex in the same folder: no conversation is sent, #593); an unknown state reads as not at the prompt. `ownAnswer` (#1282): the number of
   the option that takes the person's own words, only for Claude Code's selector with one question and one choice
   (`OwnAnswer.question`); an older Mac leaves it out and the phone offers the choices only.
 - **`chatAction {id, paneID, action, text?, number?, label?, question?}`** → **`chatActionResult {id, ok, reason?}`**:

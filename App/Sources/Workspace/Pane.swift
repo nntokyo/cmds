@@ -52,6 +52,8 @@ final class Pane {
     var codexRolloutPath: String?
     /// That file may be another Codex's in the same folder (`CodexSessionDoubt`): the chat does not show it.
     var codexSessionInDoubt = false
+    /// That file has no turn since this Codex began (`CodexSessionDoubt.isOlder`): the chat is empty until the first message, as in a new session.
+    var codexSessionIsOlder = false
     /// The pane was shown as a chat when cmds last saved (`SessionState.WorkspaceState.chatPanes`): the id of the
     /// agent session remembered with it, whose chat comes back once that session runs here again
     /// (`AppController.restoreChatIfWanted`). Cleared when shown, by Show CLI, or when another session runs here.

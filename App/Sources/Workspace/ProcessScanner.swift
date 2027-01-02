@@ -132,6 +132,7 @@ final class ProcessScanner: @unchecked Sendable {
                 paneID: role == .session ? pane : nil,
                 environmentPaneID: role == .service ? candidate.facts.paneID : nil, isService: role == .service,
                 cwd: role == .session ? currentDirectory(pid: candidate.pid) : nil,
+                resumed: candidate.facts.command.flatMap(AgentProcessClassifier.codexResumed),
                 rolloutFiles: rolloutFiles(pid: candidate.pid)))
         }
 

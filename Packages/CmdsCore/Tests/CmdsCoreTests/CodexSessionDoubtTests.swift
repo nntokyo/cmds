@@ -25,9 +25,51 @@ final class CodexSessionDoubtTests: XCTestCase {
 
     func testTheDoubtStaysWhenTheOtherEndsAndGoesWithANewCodex() {
         var doubt = CodexSessionDoubt()
-        _ = doubt.update(panes: [pane("a", 0), pane("b", 60)], daemon: true)
+        for _ in 0..<2 { _ = doubt.update(panes: [pane("a", 0), pane("b", 60)], daemon: true) }
         XCTAssertEqual(doubt.update(panes: [pane("a", 0)], daemon: true), ["a"], "the daemon may still hold b's file")
         XCTAssertEqual(doubt.update(panes: [pane("a", 200)], daemon: true), [], "started again, alone")
+    }
+
+    /// The daemon goes on with the turn of a Codex that was closed; the next one in the folder is not its.
+    func testASessionWithoutATurnSinceTheStartIsNotThisCodexs() {
+        let id = "01a2d472-3fd2-7900-b19e-8dbb14c79b54"
+        func file(created: TimeInterval, turn: TimeInterval?) -> CodexSessionMatcher.File {
+            .init(path: "/s/rollout-2027-01-02T12-30-46-\(id).jsonl", cwd: "/p", created: t0 + created, modified: t0 + 130, hasUsage: true,
+                  turnStarted: turn.map { t0 + $0 })
+        }
+        let new = pane("a", 100)
+        XCTAssertEqual(CodexSessionMatcher.match(panes: [new], files: [file(created: 0, turn: 50)]), ["a": file(created: 0, turn: 50).path])
+        XCTAssertTrue(CodexSessionDoubt.isOlder(file(created: 0, turn: 50), than: new))
+        XCTAssertTrue(CodexSessionDoubt.isOlder(file(created: 0, turn: nil), than: new))
+        XCTAssertFalse(CodexSessionDoubt.isOlder(file(created: 0, turn: 120), than: new), "resumed, and a message sent")
+        XCTAssertFalse(CodexSessionDoubt.isOlder(file(created: 110, turn: nil), than: new), "begun in it")
+        var resumed = new
+        resumed.resumed = AgentProcessClassifier.codexResumed(command: "/opt/bin/codex resume --model x \(id.uppercased())")
+        XCTAssertFalse(CodexSessionDoubt.isOlder(file(created: 0, turn: 50), than: resumed))
+        var untouched = file(created: 0, turn: 50)
+        untouched.modified = t0 + 60
+        XCTAssertEqual(CodexSessionMatcher.match(panes: [resumed], files: [untouched]), ["a": untouched.path], "before its first new message")
+        XCTAssertEqual(CodexSessionMatcher.match(panes: [new], files: [untouched]), [:])
+        XCTAssertNil(AgentProcessClassifier.codexResumed(command: "codex resume --last"))
+        XCTAssertNil(AgentProcessClassifier.codexResumed(command: "codex \(id)"))
+    }
+
+    func testTheStartOfTheLastTurnIsKeptWhenItEnds() {
+        let lines = [#"{"timestamp":"2027-01-02T03:30:50.590Z","type":"event_msg","payload":{"type":"task_started"}}"#,
+                     #"{"timestamp":"2027-01-02T03:31:30.000Z","type":"event_msg","payload":{"type":"task_complete"}}"#]
+        var snapshot = CodexRollout.parse(Data((lines[0] + "\n").utf8)).snapshot
+        snapshot.merge(CodexRollout.parse(Data((lines[1] + "\n").utf8)).snapshot)
+        XCTAssertEqual(snapshot.turnStarted, FlexibleDate.date(from: "2027-01-02T03:30:50.590Z"))
+        XCTAssertNotEqual(snapshot.turnDate, snapshot.turnStarted)
+    }
+
+    /// A `codex exec` between its start and its file.
+    func testOneSeenOnceLeavesNoDoubtBehind() {
+        var doubt = CodexSessionDoubt()
+        for _ in 0..<3 {
+            XCTAssertEqual(doubt.update(panes: [pane("a", 0), pane("b", 60)], daemon: true), ["a", "b"])
+            XCTAssertEqual(doubt.update(panes: [pane("a", 0)], daemon: true), [])
+        }
     }
 
     func testACodexInAnotherAppCounts() {

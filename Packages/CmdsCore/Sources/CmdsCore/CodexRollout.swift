@@ -39,6 +39,8 @@ public enum CodexRollout {
         public var turn: Turn?
         /// When `turn` was written.
         public var turnDate: Date?
+        /// When the last turn read was started.
+        public var turnStarted: Date?
 
         public init() {}
 
@@ -87,6 +89,7 @@ public enum CodexRollout {
                 turn = newer.turn
                 turnDate = newer.turnDate
             }
+            turnStarted = newer.turnStarted ?? turnStarted
             plan = newer.plan ?? plan
             model = newer.model ?? model
             effort = newer.effort ?? effort
@@ -182,13 +185,20 @@ public enum CodexRollout {
         public var id: String?
         public var cwd: String?
         public var timestamp: Date?
+        /// The program the session was begun in (`codex-tui`, `codex_exec`, an editor's or the desktop app's name).
+        public var originator: String?
+
+        /// Begun in the terminal's Codex. The sessions of an editor, of the desktop app and of `codex exec` are not a pane's, whatever
+        /// their folder (#593). `source` does not tell: it is `vscode` for a terminal's session in the daemon too.
+        public var isTerminal: Bool { originator.map { ["codex-tui", "codex_cli_rs"].contains($0) } ?? true }
     }
 
     public static func sessionMeta(firstLine: Data) -> SessionMeta? {
         guard let entry = try? JSONDecoder().decode(MetaLine.self, from: firstLine), entry.type == "session_meta",
               let payload = entry.payload else { return nil }
         return SessionMeta(id: payload.id, cwd: payload.cwd,
-                           timestamp: (payload.timestamp ?? entry.timestamp).flatMap(FlexibleDate.date(from:)))
+                           timestamp: (payload.timestamp ?? entry.timestamp).flatMap(FlexibleDate.date(from:)),
+                           originator: payload.originator)
     }
 
     /// `true` for `…/rollout-<date>-<id>.jsonl`.
@@ -308,6 +318,7 @@ public enum CodexRollout {
         var id: String?
         var cwd: String?
         var timestamp: String?
+        var originator: String?
     }
 
     private static func apply(_ entry: Line, to snapshot: inout Snapshot) {
@@ -318,6 +329,7 @@ public enum CodexRollout {
             if let type = payload.type?.value, turnStartTypes.contains(type) {
                 snapshot.turn = .started
                 snapshot.turnDate = date
+                snapshot.turnStarted = date
                 return
             }
             if let type = payload.type?.value, errorEventTypes.contains(type) {
@@ -512,12 +524,19 @@ public enum CodexSessionMatcher {
         public var cwd: String?
         /// Rollout files the pane's Codex processes hold open.
         public var openFiles: [String]
+        /// The session its Codex was started to go on with (`codex resume <id>`).
+        public var resumed: String?
 
-        public init(paneID: String, started: Date, cwd: String?, openFiles: [String] = []) {
+        public init(paneID: String, started: Date, cwd: String?, openFiles: [String] = [], resumed: String? = nil) {
             self.paneID = paneID
             self.started = started
             self.cwd = cwd
             self.openFiles = openFiles
+            self.resumed = resumed
+        }
+
+        func isResuming(_ file: File) -> Bool {
+            resumed != nil && CodexRollout.sessionID(fromPath: file.path)?.lowercased() == resumed
         }
     }
 
@@ -529,13 +548,16 @@ public enum CodexSessionMatcher {
         public var modified: Date
         /// The file has a usage event (files without one are only taken when a pane holds them).
         public var hasUsage: Bool
+        /// When its last turn was started.
+        public var turnStarted: Date?
 
-        public init(path: String, cwd: String?, created: Date?, modified: Date, hasUsage: Bool) {
+        public init(path: String, cwd: String?, created: Date?, modified: Date, hasUsage: Bool, turnStarted: Date? = nil) {
             self.path = path
             self.cwd = cwd
             self.created = created
             self.modified = modified
             self.hasUsage = hasUsage
+            self.turnStarted = turnStarted
         }
     }
 
@@ -564,7 +586,7 @@ public enum CodexSessionMatcher {
             let owners = open.filter { sameDirectory($0.cwd, file.cwd) }
             let created = file.created ?? file.modified
             let owner = owners.filter { $0.started <= created.addingTimeInterval(startSlack) }.max { $0.started < $1.started }
-                ?? owners.filter { $0.started <= file.modified }.max { $0.started < $1.started }
+                ?? owners.filter { $0.started <= file.modified || $0.isResuming(file) }.max { $0.started < $1.started }
             if let owner { owned[owner.paneID, default: []].append(file) }
         }
         for (paneID, candidates) in owned {
@@ -589,26 +611,37 @@ public enum CodexSessionMatcher {
 /// Panes whose Codex session is only guessed (#593): a daemon writes the session files, and another Codex runs in the same folder, in a
 /// pane or in another app. A wrong guess does little harm in the usage line; in a chat the person would read one conversation and write
 /// into another, so the chat shows none there. The doubt stays while that Codex runs, also once the other one has ended: the daemon
-/// can still hold the other's file.
+/// can still hold the other's file. Another one seen only once leaves none behind: a `codex exec` holds no file for a moment as it
+/// starts and ends.
 public struct CodexSessionDoubt: Sendable {
-    /// The start of the Codex a pane is in doubt for: a new one there begins without it.
-    private var doubted: [String: Date] = [:]
+    /// The start of the Codex a pane is in doubt for (a new one there begins without it), and how often the other was seen, up to 2.
+    private var doubted: [String: (started: Date, seen: Int)] = [:]
 
     public init() {}
 
+    /// A file matched to a Codex only because it was written after that Codex began, although all its turns are older: the daemon goes on
+    /// with the turn of a Codex that was closed (seen, #593), or the session was picked in `/resume` and has no message yet. Not so for
+    /// the session the command names.
+    public static func isOlder(_ file: CodexSessionMatcher.File, than pane: CodexSessionMatcher.Pane) -> Bool {
+        guard pane.openFiles.isEmpty, (file.created ?? file.modified) < pane.started.addingTimeInterval(-CodexSessionMatcher.startSlack) else { return false }
+        if pane.isResuming(file) { return false }
+        return file.turnStarted.map { $0 < pane.started } ?? true
+    }
+
     /// - Parameters:
     ///   - panes: panes running a Codex session process.
-    ///   - outside: the folders of Codex sessions in no pane that hold no file of their own (nil: not known).
+    ///   - outside: the folders of Codex sessions in no pane that hold no file of their own.
     ///   - daemon: a daemon that can hold session files runs.
     /// - Returns: the panes in doubt.
-    public mutating func update(panes: [CodexSessionMatcher.Pane], outside: [String?] = [], daemon: Bool) -> Set<String> {
-        var now: [String: Date] = [:]
+    public mutating func update(panes: [CodexSessionMatcher.Pane], outside: [String] = [], daemon: Bool) -> Set<String> {
+        var now: [String: (started: Date, seen: Int)] = [:]
         // A Codex that holds its own file is known by it.
         let guessed = panes.filter(\.openFiles.isEmpty)
         for pane in guessed {
             let shared = daemon && (guessed.contains { $0.paneID != pane.paneID && CodexSessionMatcher.sameDirectory($0.cwd, pane.cwd) }
                 || outside.contains { CodexSessionMatcher.sameDirectory($0, pane.cwd) })
-            if shared || doubted[pane.paneID] == pane.started { now[pane.paneID] = pane.started }
+            let before = doubted[pane.paneID].flatMap { $0.started == pane.started ? $0.seen : nil } ?? 0
+            if shared || before >= 2 { now[pane.paneID] = (pane.started, min(before + (shared ? 1 : 0), 2)) }
         }
         doubted = now
         return Set(now.keys)
@@ -684,6 +717,13 @@ public enum AgentProcessClassifier {
         "remote-control", "cloud", "apply", "a", "plugin", "agents", "archive", "unarchive", "delete",
         "migrate-rollouts", "queue", "help", "--version", "-V", "--help", "-h",
     ]
+
+    /// The session in `codex … resume … <id>`, from the whole command.
+    public static func codexResumed(command: String) -> String? {
+        let words = command.split(separator: " ")
+        guard let resume = words.firstIndex(of: "resume") else { return nil }
+        return words[words.index(after: resume)...].first { UUID(uuidString: String($0)) != nil }.map { $0.lowercased() }
+    }
 
     public static func codexRole(arguments: [String]) -> CodexRole {
         var rest = Array(arguments.dropFirst())
