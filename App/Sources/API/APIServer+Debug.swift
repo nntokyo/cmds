@@ -1050,13 +1050,11 @@ extension APIServer {
             let look = try params.string("look")
             guard look == nil || look == "light" || look == "dark" else { throw RPCError.invalidParams("look must be light or dark") }
             NSApp.appearance = look.flatMap { NSAppearance(named: $0 == "dark" ? .darkAqua : .aqua) }
-            #if DEBUG
             // `contrast`: as if Increase Contrast were switched, for cmds' own colours and told as the system tells it (#1498).
             if let contrast = try params.bool("contrast") {
                 ChromeColors.testContrast = contrast
                 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: NSWorkspace.shared)
             }
-            #endif
             connection.reply(id: id, result: .bool(true))
         case "debug.window_png":
             // Tests only (#1129): the main window drawn off screen as it is, written to `png` (nothing on the screen
