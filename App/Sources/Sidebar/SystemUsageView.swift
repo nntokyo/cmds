@@ -300,7 +300,7 @@ final class CompactUsageView: NSView {
 }
 
 /// Footer indicator while closing the lid does not sleep the Mac (`SleepDisabled`): moon icon + "Awake (lid closed OK)"
-/// (icon only in the compact rail). Orange because a closed Mac that never sleeps can overheat in a bag.
+/// (icon only in the compact rail). A warning colour because a closed Mac that never sleeps can overheat in a bag.
 /// Clicking it turns the option off (if cmds turned it on) or explains the setting.
 @MainActor
 enum KeepAwakeIndicator {

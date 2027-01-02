@@ -83,9 +83,25 @@ final class StateMarkView: NSImageView {
         isHidden = mark == nil
         guard let mark else { return }
         let small = !mark.calls
-        image = NSImage(systemSymbolName: small ? "circle.fill" : mark.symbol, accessibilityDescription: mark.text)?
+        let symbol = NSImage(systemSymbolName: small ? "circle.fill" : mark.symbol, accessibilityDescription: mark.text)?
             .withSymbolConfiguration(.init(pointSize: small ? pointSize * 0.62 : pointSize, weight: .semibold))
-        contentTintColor = mark.color
+        image = symbol?.filled(with: mark.color)
+    }
+}
+
+extension NSImage {
+    /// The image's shape in `color`, resolved for the appearance it is drawn in. Not a tint: with Increase Contrast the
+    /// system lightens a tint in Dark, and the orange of a question came out as the yellow of a warning (#1498).
+    func filled(with color: NSColor) -> NSImage {
+        let filled = NSImage(size: size, flipped: false) { [self] rect in
+            draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        filled.alignmentRect = alignmentRect
+        filled.accessibilityDescription = accessibilityDescription
+        return filled
     }
 }
 
