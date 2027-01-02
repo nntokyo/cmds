@@ -156,7 +156,8 @@ def main():
     for tree in re.findall(r"^worktree (.+)$", listed, re.M)[1:]:
         git = lambda *args: subprocess.run(["git", "-C", tree, *args], capture_output=True, text=True)
         status = git("status", "--porcelain")
-        if status.returncode == 0 and not status.stdout.strip() and git("merge-base", "--is-ancestor", "HEAD", "origin/master").returncode == 0:
+        merged = any(git("merge-base", "--is-ancestor", "HEAD", f"origin/{line}").returncode == 0 for line in ("master", "tenku"))
+        if status.returncode == 0 and not status.stdout.strip() and merged:
             holds = [n for n in ("dsyms", "release") if os.path.isdir(os.path.join(tree, "build", n))]
             if holds:
                 print(f"STAYS  {tree} (move its build/{' and build/'.join(holds)} to the main checkout first)")

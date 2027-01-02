@@ -39,10 +39,13 @@ Compatibility rules worth keeping:
 
 - Work for 1.0.0 starts on a branch from `tenku`, one issue each, and its pull request has `tenku` as its base. The checks and the
   review are the same as for `master`. `Closes #N` works only on the default branch: close the issue by hand after the merge.
-- A fix for 0.x goes to `master`. Then merge `master` into `tenku`, at the latest before the next pull request for 1.0.0. Never merge
+- `tenku` is created from `master` right after the pull request that adds this section.
+- A fix for 0.x goes to `master`. Then merge `master` into `tenku`, at the latest before the next pull request for 1.0.0. CI runs on
+  every push to `tenku` too. Never merge
   `tenku` into `master` before 1.0.0, and do not copy single commits between them.
-- Guide, reference and `[Unreleased]` for 1.0.0 change on `tenku`, so that the published documents describe the published version.
-- For 1.0.0, `tenku` is merged into `master` with one pull request and then deleted. This section goes with it.
+- Guide, reference, `[Unreleased]`, and the guide and privacy pages of the website for 1.0.0 change on `tenku`, so that the published documents describe the published version.
+- For 1.0.0, `tenku` is merged into `master` with one pull request and then deleted. This section goes with it, and so do the links to it
+  in `AGENTS.md` and the basic design, and `tenku` in `.github/workflows/ci.yml`, `ci.md` and `scripts/release/clean-up.py`.
 
 Why not a hidden switch on `master`: the new look changes the whole window and cannot be hidden, and an urgent 0.x version would carry unfinished code.
 
