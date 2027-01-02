@@ -35,7 +35,7 @@ git submodule update --init && scripts/build-ghostty.sh   # once: GhosttyKit (Zi
 xcodegen generate
 xcodebuild -scheme CmdsApp -derivedDataPath build/dd DEVELOPMENT_TEAM=<your team id> build   # the Mac app
 swift test --package-path Packages/CmdsCore --filter <Test>   # rules, CLI, protocol
-scripts/ci/run-local.sh site links repeats strings secrets    # the light checks
+scripts/ci/run-local.sh site links repeats design strings secrets    # the light checks
 scripts/ci/run-local.sh                                       # every job of CI, and the secrets scan
 ```
 

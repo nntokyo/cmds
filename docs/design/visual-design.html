@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>cmds: visual design</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1c2024;--sub:#5b6470;--line:#d9dee4;--soft:#f4f6f8;--accent:#0b62c4;--warn:#8a4b00;--warnbg:#fff4e2}
+@media (prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e8eaed;--sub:#a3acb7;--line:#343a42;--soft:#1d2126;--accent:#7fb5ff;--warn:#ffc27a;--warnbg:#33260f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,BlinkMacSystemFont,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 80px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+header,main,nav{min-width:0}
+h1{font-size:1.7rem;line-height:1.35;margin:0 0 8px}
+h2{font-size:1.3rem;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:1.05rem;margin:28px 0 8px}
+h2,h3{scroll-margin-top:16px}
+section:first-child>h2{margin-top:0;padding-top:0;border-top:0}
+a{color:var(--accent)}
+.meta{color:var(--sub);font-size:.9rem;margin:0}
+nav{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:.92rem}
+nav ol{margin:4px 0;padding-left:1.4em}
+.scroll{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft)}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:.1em .35em;border-radius:4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px}
+pre code{padding:0;background:none;overflow-wrap:normal}
+.note{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:10px 14px;margin:12px 0}
+figure{margin:16px 0}
+figure svg{display:block;max-width:100%;height:auto;color:var(--fg)}
+figcaption{color:var(--sub);font-size:.88rem;margin-top:6px}
+@media (min-width:980px){.wrap{grid-template-columns:240px minmax(0,1fr)}header{grid-column:1/-1}nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto}}
+td:first-child code{white-space:nowrap}
+@media screen and (max-width:760px){.scroll table{min-width:680px}figure{overflow-x:auto}figure svg{min-width:680px}}
+@media print{nav{display:none}.wrap{display:block}h2{break-after:avoid}table,figure{break-inside:avoid}}
+td i{display:inline-block;width:22px;height:14px;border:1px solid var(--sub);border-radius:3px;margin-right:6px;vertical-align:-2px}
+td i+code{white-space:nowrap}
+/* tokens:start */
+.fig-dark{--bar:#0B1B26;--brass:#B58E62;--edge:#668B9B;--horizon:#52DCD2;--line:#234352;--needs-you:#FFA04D;--raised:#17313F;--sky-low:#13303F;--sky-top:#07141D;--text:#EAF2F2;--text-2:#B0C5CB;--window:#07141D}
+.fig-light{--bar:#EDE9E3;--brass:#86663F;--edge:#6F7672;--horizon:#005D66;--line:#CDC6BA;--needs-you:#8F3900;--raised:#FFFDFA;--sky-low:#F5F0E9;--sky-top:#C3DBE4;--text:#13242C;--text-2:#3B4D55;--window:#E4DFD7}
+/* tokens:end */
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>cmds: visual design</h1>
+<p class="meta">Draft for 1.0.0 (Tenku), <time datetime="2027-01-02">2027-01-02</time>. Nothing here is built yet; 0.x keeps its look. Request: <a href="https://github.com/nntokyo/cmds/issues/1494">#1494</a>. <a href="basic-design.html">Basic design</a>.</p>
+</header>
+<nav aria-label="Contents"><strong>Contents</strong><ol><li><a href="#principles">Principles</a></li><li><a href="#parts">How a state looks</a></li><li><a href="#frames">Frames</a></li><li><a href="#colour">Colour and contrast</a></li><li><a href="#type">Type, space and shape</a></li><li><a href="#motion">Motion and load</a></li><li><a href="#settings">The system’s accessibility settings</a></li><li><a href="#never">What not to do</a></li><li><a href="#sources">Sources</a></li><li><a href="#open">Open points</a></li></ol></nav>
+<main>
+<section aria-labelledby="principles"><h2 id="principles">1. Principles</h2>
+<ol><li><strong>Height tells layers apart.</strong> A surface nearer to the person is lighter, in dark and in light. The sidebar is the sky: its top is the darker end, its meters stand under a horizon line.</li><li><strong>Light is a signal.</strong> The horizon colour marks focus, selection, work in progress, the main action and the fill of a meter. Beyond that there is one line: the horizon above the meters.</li><li><strong>Orange means one thing:</strong> an agent waits for your answer. The website follows with 1.0.0: its download button, focus ring, small headings and step numbers take the horizon colour.</li><li><strong>Precision instead of ornament.</strong> Fine lines, exact alignment, figures in columns. <code>brass</code>, a quiet colour that means nothing by itself, is kept for the small parts of frames and scales. No scan lines, no invented read-outs.</li><li><strong>The light appearance is the sky by day,</strong> chosen and measured by itself, not an inverted dark one.</li></ol>
+<p>What is inside a terminal stays as it is: its theme is the person’s choice. A theme that matches these colours is added as a choice; the default and a theme already chosen stay.</p></section>
+<section aria-labelledby="parts"><h2 id="parts">2. How a state looks</h2>
+<figure><svg viewBox="0 0 1020 302" role="img" aria-label="The main window in dark and light: a line under the selected workspace, bright corners on the pane with the keyboard, a closed orange line around the pane that waits for an answer" font-family="-apple-system,sans-serif"><defs><linearGradient class="fig-dark" id="sdark" x2="0" y2="1"><stop stop-color="var(--sky-top)"/><stop offset=".84" stop-color="var(--sky-low)"/></linearGradient><linearGradient class="fig-light" id="slight" x2="0" y2="1"><stop stop-color="var(--sky-top)"/><stop offset=".84" stop-color="var(--sky-low)"/></linearGradient></defs><g class="fig-dark" transform="translate(1 0)"><rect width="500" height="300" rx="10" fill="var(--window)" stroke="var(--edge)"/><rect x="1" y="1" width="128" height="298" rx="9" fill="url(#sdark)"/><rect x="129" y="1" width="361" height="26" fill="var(--bar)"/><rect x="8" y="34" width="114" height="52" rx="5" fill="var(--raised)"/><path d="M8 86h114" stroke="var(--horizon)" stroke-width="2"/><text x="18" y="54" fill="var(--text)" font-size="12" font-weight="600">my-app</text><text x="18" y="72" fill="var(--horizon)" font-size="11">Working</text><rect x="8" y="94" width="114" height="52" rx="5" fill="none" stroke="var(--needs-you)"/><text x="18" y="114" fill="var(--text)" font-size="12" font-weight="600">api-server</text><text x="18" y="132" fill="var(--needs-you)" font-size="11">Needs Input</text><path d="M1 246h128" stroke="var(--horizon)"/><text x="18" y="268" fill="var(--text-2)" font-size="11">CPU  39%</text><path d="M18 282h94" stroke="var(--brass)"/><path d="M18 281h37" stroke="var(--horizon)" stroke-width="3"/><path d="M133 30h168l8 8v257h-176z" fill="#282C34"/><path d="M133 30h168l8 8v14h-176z" fill="var(--bar)"/><path d="M133 30h90v22h-90z" fill="var(--raised)"/><text x="142" y="45" fill="var(--text)" font-size="11">Claude Code</text><path d="M315 30h168l8 8v257h-176z" fill="#282C34"/><path d="M315 30h168l8 8v14h-176z" fill="var(--bar)"/><text x="324" y="45" fill="var(--needs-you)" font-size="11">Codex · Needs Input</text><g fill="none"><path d="M132.500 52v243.500h177v-256" stroke="var(--line)"/><path d="M149 28.500h150" stroke="var(--horizon)" stroke-width="3" stroke-dasharray="1 4"/><path d="M132.0 29.0H301.2L310.0 37.8V296.0H132.0Z" stroke="none" stroke-width="2"/><path d="M131 29h16M132 29v15M300 29h1.200L310 37.8v5M132 281v15h15M295 296h15v-15" stroke="var(--horizon)" stroke-width="3"/><path d="M314.0 29.0H483.2L492.0 37.8V296.0H314.0Z" stroke="var(--needs-you)" stroke-width="2"/></g></g><g class="fig-light" transform="translate(515 0)"><rect width="500" height="300" rx="10" fill="var(--window)" stroke="var(--edge)"/><rect x="1" y="1" width="128" height="298" rx="9" fill="url(#slight)"/><rect x="129" y="1" width="361" height="26" fill="var(--bar)"/><rect x="8" y="34" width="114" height="52" rx="5" fill="var(--raised)"/><path d="M8 86h114" stroke="var(--horizon)" stroke-width="2"/><text x="18" y="54" fill="var(--text)" font-size="12" font-weight="600">my-app</text><text x="18" y="72" fill="var(--horizon)" font-size="11">Working</text><rect x="8" y="94" width="114" height="52" rx="5" fill="none" stroke="var(--needs-you)"/><text x="18" y="114" fill="var(--text)" font-size="12" font-weight="600">api-server</text><text x="18" y="132" fill="var(--needs-you)" font-size="11">Needs Input</text><path d="M1 246h128" stroke="var(--horizon)"/><text x="18" y="268" fill="var(--text-2)" font-size="11">CPU  39%</text><path d="M18 282h94" stroke="var(--brass)"/><path d="M18 281h37" stroke="var(--horizon)" stroke-width="3"/><path d="M133 30h168l8 8v257h-176z" fill="#282C34"/><path d="M133 30h168l8 8v14h-176z" fill="var(--bar)"/><path d="M133 30h90v22h-90z" fill="var(--raised)"/><text x="142" y="45" fill="var(--text)" font-size="11">Claude Code</text><path d="M315 30h168l8 8v257h-176z" fill="#282C34"/><path d="M315 30h168l8 8v14h-176z" fill="var(--bar)"/><text x="324" y="45" fill="var(--needs-you)" font-size="11">Codex · Needs Input</text><g fill="none"><path d="M132.500 52v243.500h177v-256" stroke="var(--line)"/><path d="M149 28.500h150" stroke="var(--horizon)" stroke-width="3" stroke-dasharray="1 4"/><path d="M132.0 29.0H301.2L310.0 37.8V296.0H132.0Z" stroke="none" stroke-width="2"/><path d="M131 29h16M132 29v15M300 29h1.200L310 37.8v5M132 281v15h15M295 296h15v-15" stroke="var(--horizon)" stroke-width="3"/><path d="M314.0 29.0H483.2L492.0 37.8V296.0H314.0Z" stroke="var(--needs-you)" stroke-width="2"/></g></g></svg><figcaption>Figure 1. The parts that carry meaning, in dark and light. Not final artwork.</figcaption></figure>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Shape</th><th scope="col">Colour</th></tr></thead><tbody><tr><td>Workspace on screen</td><td>Raised row, 2 pt line along its bottom</td><td><code>raised</code>, <code>horizon</code></td></tr><tr><td>Row of a workspace that waits for an answer</td><td>Closed 1 pt ring, its mark and the words</td><td><code>needs-you</code></td></tr><tr><td>Selected row in the palette or a menu</td><td>Filled, with the text in <code>on-horizon</code></td><td><code>horizon</code></td></tr><tr><td>Button</td><td>1 pt edge</td><td><code>raised</code>, <code>edge</code></td></tr><tr><td>Selected tab</td><td>Semibold title, 2 pt line along its bottom</td><td><code>horizon</code> in the pane with the keyboard, else <code>text-2</code></td></tr><tr><td>Meter</td><td>3 pt fill on a 1 pt scale, with the figure beside it; near the limit and at it, a warning sign beside the figure</td><td><code>horizon</code>, in the row of a workspace <code>text-3</code>; then <code>caution</code>, then <code>failed</code>; scale: <code>brass</code></td></tr><tr><td>Control with the keyboard</td><td>2 pt ring, 2 pt away from the control</td><td><code>horizon</code></td></tr></tbody></table></div>
+<p>A selected workspace that waits for an answer has the line and the ring. Panes and cards: <a href="#frames">section 3</a>.</p>
+<p>The seven marks of <code>StateMark</code> keep their symbols and words. What changes: today the sidebar and the rail draw working, idle and stopped as the same small dot and tell them apart by colour and blinking. In 1.0.0 each is drawn with its own symbol everywhere: a dotted circle, a filled dot, an open circle. A state is then never told by colour alone, also when nothing moves.</p></section>
+<section aria-labelledby="frames"><h2 id="frames">3. Frames</h2>
+<p>One set of shapes for every frame that cmds draws: a rectangle with its top trailing corner cut at 45°. <strong>The edges tell the state, the corners tell where the keyboard is.</strong> The corners are thicker and stand apart from the edges, so both can be read at once, also without colour. Cards and the command palette are always cut; a pane only at its header, so one without a bar of tabs or an address bar stays square and a terminal is never clipped.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Token</th><th scope="col">Value</th><th scope="col">For</th></tr></thead><tbody><tr><td><code>frame-line</code></td><td>1 pt</td><td>A frame without meaning</td></tr><tr><td><code>frame-signal</code></td><td>2 pt</td><td>An edge of a pane, a tile or a card that tells something</td></tr><tr><td><code>frame-band</code></td><td>3 pt on each side</td><td>Room of a pane’s frame: 2 for the line, 1 free, which only a bright corner, the scale and the ticks of work take. The same in every state</td></tr><tr><td><code>frame-cut</code></td><td>8 pt in a pane, a tile and a card; 12 in the command palette; 6 in a tab</td><td>The cut corner</td></tr><tr><td><code>frame-fastener</code></td><td>2 pt thick, 8 pt along each edge from a corner; at the cut, its diagonal only</td><td>The corners of a pane or a tile without the keyboard</td></tr><tr><td><code>frame-scale</code></td><td>9 ticks, 1 pt wide, 3 pt high, one every 6 pt; the last one 6 pt before the cut, or 14 before a square corner. They stand on the 1 pt line</td><td>The top edge, while neither a state nor the keyboard draws it, and only when it is at least 160 pt long: on a shorter one it could be read as the ticks of work</td></tr><tr><td><code>frame-ticks</code></td><td>1 pt wide, 3 pt high, one every 5 pt, on whole pixels of the display, so that they stay apart at 1x too</td><td>The top edge of a pane at work, 2 pt clear of what stands at its ends: a fastener, a bright corner or the cut</td></tr><tr><td><code>frame-corner</code></td><td>16 pt long, 3 pt thick</td><td>A bright corner; 4 pt free between it and an edge drawn for a wait, a failure, a finish or a notice</td></tr></tbody></table></div>
+<h3>A pane in each state</h3>
+<div class="scroll"><table><thead><tr><th scope="col">State</th><th scope="col">Edges</th><th scope="col">Colour</th></tr></thead><tbody><tr><td>None</td><td>1 pt line, with the fasteners and the scale</td><td><code>line</code>, <code>brass</code></td></tr><tr><td>Has the keyboard</td><td>Four bright corners, added to the edges of any state below; the top edge is 2 pt as well when the state does not draw it. A still light lies over the bar of tabs, if there is one, as strong as <code>tab-light</code> says (end of this file). Outside tiles, a workspace that shows a single pane has none of this, as today; in tiles, the tile of one pane has all of it on its frame (new)</td><td><code>horizon</code></td></tr><tr><td>At work</td><td>Ticks along the top edge, without a line under them; they stand still</td><td><code>horizon</code></td></tr><tr><td>Waits for an answer</td><td>Closed, 2 pt</td><td><code>needs-you</code></td></tr><tr><td>Failed</td><td>2 pt, open for 28 pt in the middle of each edge</td><td><code>failed</code></td></tr><tr><td>Finished</td><td>Bottom edge 2 pt</td><td><code>done</code></td></tr><tr><td>Notice</td><td>Bottom edge 2 pt, open for 28 pt in the middle</td><td><code>notice</code></td></tr><tr><td>Being moved</td><td>1 pt dashes; the content at 45%. A tab with its name follows the pointer</td><td><code>edge</code></td></tr><tr><td>Would be dropped here</td><td>The area it would take: a 2 pt line in <code>horizon</code> between two of 1 pt in <code>on-horizon</code>, filled with <code>horizon</code> at 22%</td><td><code>horizon</code>, <code>on-horizon</code></td></tr></tbody></table></div>
+<p>Fasteners and scale are like the parts of an instrument and mean nothing. They give way to everything else: no fastener where the keyboard’s corners are, where the frame waits, failed or is being moved, and none at the bottom when it finished or has a notice; no scale when a state or the keyboard draws the top edge. Only panes and tiles have them: none on a card or the command palette, and none on a single pane outside tiles. In a window behind others they take the colour of <code>line</code>. They stand still.</p>
+<p>An edge that a state does not draw stays the 1 pt <code>line</code>. A pane shows one state, the first of: waits, failed, finished, notice, at work (the order of <code>StateMark</code>). Being moved and the area of a drop come on top of it. The mark of the state is also in the bar of tabs or the header of the tile; a pane without one has the frame, and the sidebar the mark and the word. The pulse that an unanswered question has today goes.</p>
+<p>The line lies outside the content, never over it, as a terminal theme can have any colour. Only while a drag lasts, the area of a drop covers content and the pane being moved is dimmed. Today the lines lie over the content, panes are 1 pt apart and tiles 2; with the band both are 6 pt apart. That costs 5 pt at each divider, 4 between tiles and 3 along the outer sides, and a terminal may lose one column or row, once, with the update. No state changes the size of a terminal.</p>
+<h3>Other frames</h3>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Frame</th></tr></thead><tbody><tr><td>Main window</td><td>Title bar, sidebar and bars of tabs are one surface. In a window behind others <code>horizon</code> becomes <code>text-3</code> and the light goes; <code>needs-you</code> and <code>failed</code> stay. In full screen the panes reach the top edge</td></tr><tr><td>Tile</td><td>With one pane: one frame around its header and the pane, with the cut. With several: each pane has its own frame, the tile has none and its header lies above them</td></tr><tr><td>Header</td><td><code>bar</code>, as high as today: 28 pt for a bar of tabs, 24 for a tile</td></tr><tr><td>Divider</td><td>The 6 pt gap itself, in <code>window</code>, without a line; all of it can be grabbed, as wide as today. Under the pointer a 2 pt line in its middle in <code>edge</code>, while it is moved in <code>horizon</code></td></tr><tr><td>Tab</td><td>Cut of 6 pt when selected; <code>header</code> as its ground under the pointer; a 2 pt line in <code>horizon</code> where a dragged tab would go</td></tr><tr><td>Card</td><td>As a pane: <code>line</code>, under the pointer <code>edge</code>, with the keyboard corners and top edge, waiting for an answer closed in <code>needs-you</code>. Other states show by their mark only</td></tr><tr><td>Command palette</td><td>Cut of 12 pt; it has the keyboard, so it has the corners; other edges <code>edge</code></td></tr><tr><td>Popover</td><td>The system’s outline, filled with <code>float</code> up to its tip</td></tr><tr><td>Settings and dialogs of cmds</td><td>The system’s window. Each group inside is a card. The row of icons on top stays the system’s</td></tr><tr><td>Permissions, sign-in, open and save, alerts (also those of cmds, <code>NSAlert</code>)</td><td>The system’s look, unchanged, so that a person can tell them from cmds</td></tr></tbody></table></div>
+<h3>What public AppKit allows</h3>
+<div class="scroll"><table><thead><tr><th scope="col">Part</th><th scope="col">How</th><th scope="col">Limit or risk</th></tr></thead><tbody><tr><td>Window</td><td>As today: <code>.titled</code> with <code>.fullSizeContentView</code> and <code>titlebarAppearsTransparent</code>; <code>titlebarSeparatorStyle = .none</code></td><td>The outline, the shadow and the three buttons stay the system’s. A <code>.borderless</code> window could have any outline, but has no title bar and no buttons, and cannot become key unless it is subclassed; moving, tiling, full screen and VoiceOver would be ours to build. Not done</td></tr><tr><td>Pane in the window’s corner</td><td>macOS 27: <code>cornerConfiguration</code> with <code>.containerConcentric</code>, returned by an override as the property is read-only, and read back from <code>effectiveCornerRadii</code></td><td>macOS 14–26 do not tell the radius: a fixed one is used and can be slightly off</td></tr><tr><td>Panes, tabs, cards</td><td>Our own views; the frame is a few shape layers, one for each colour, above the content that takes no clicks, drawn again only when its state or size changes</td><td>The frame is not seen by VoiceOver: the state has to be in the pane’s accessibility label</td></tr><tr><td>Popover</td><td><code>NSPopover.hasFullSizeContent</code> (macOS 14)</td><td>No cut corner: the outline has no public setting</td></tr><tr><td>Command palette</td><td>Already a borderless panel; the cut is the <code>maskImage</code> of its <code>NSVisualEffectView</code></td><td>The shadow must be computed again with <code>invalidateShadow()</code></td></tr><tr><td>Settings, dialogs</td><td>Cards in the content</td><td>Apple asks to remove custom backgrounds from toolbars: they get in the way of the system’s material</td></tr></tbody></table></div>
+<p>To try on a real build, on macOS 14 and the newest: the three buttons and their menus, moving and double-clicking the title bar, resizing from every edge, full screen, Split View and tiling, Stage Manager, several displays with different scales, keyboard focus, VoiceOver, dimming a terminal that Metal draws, and the load at rest.</p></section>
+<section aria-labelledby="colour"><h2 id="colour">4. Colour and contrast</h2>
+<p>Colours are named by what they are for. Code uses the name, never the value. Text needs at least 4.5:1, and the edge of a control and <code>brass</code> at least 3:1, on all seven surfaces; <code>line</code> carries no meaning and has no minimum. The ratio shown is the lowest one, with the surface it was measured on. Under the light over a bar of tabs, every text colour, <code>edge</code> and <code>brass</code> are measured again.</p>
+<p>Apple asks for 7:1 where possible. <code>text</code> has it on every surface; <code>text-2</code> and <code>text-3</code> keep to 4.5:1 so that they stay behind it, and Increase Contrast raises <code>text-3</code>.</p>
+<p>Checked by <code>scripts/ci/design_contrast_check.py</code>. After a change of the values at the end of this file, run it with <code>--write</code>.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">For</th><th scope="col">Dark</th><th scope="col">Lowest</th><th scope="col">Light</th><th scope="col">Lowest</th><th scope="col">Minimum</th></tr></thead><tbody>
+<!-- contrast:start -->
+<tr><td><code>sky-top</code></td><td>Top of the sidebar, the phone’s list and the website’s first screen</td><td><i style="background:#07141D"></i><code>#07141D</code></td><td>–</td><td><i style="background:#C3DBE4"></i><code>#C3DBE4</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>sky-low</code></td><td>Their lower end, and the ground under the meters</td><td><i style="background:#13303F"></i><code>#13303F</code></td><td>–</td><td><i style="background:#F5F0E9"></i><code>#F5F0E9</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>window</code></td><td>Behind and between the panes; inside a text field</td><td><i style="background:#07141D"></i><code>#07141D</code></td><td>–</td><td><i style="background:#E4DFD7"></i><code>#E4DFD7</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>bar</code></td><td>Title bar, bar of tabs</td><td><i style="background:#0B1B26"></i><code>#0B1B26</code></td><td>–</td><td><i style="background:#EDE9E3"></i><code>#EDE9E3</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>header</code></td><td>Card, sheet; ground of a tab under the pointer</td><td><i style="background:#10242F"></i><code>#10242F</code></td><td>–</td><td><i style="background:#F4F1EC"></i><code>#F4F1EC</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>raised</code></td><td>What is selected; a button</td><td><i style="background:#17313F"></i><code>#17313F</code></td><td>–</td><td><i style="background:#FFFDFA"></i><code>#FFFDFA</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>float</code></td><td>Command palette, menus and popovers of our own</td><td><i style="background:#1B3949"></i><code>#1B3949</code></td><td>–</td><td><i style="background:#FFFDFA"></i><code>#FFFDFA</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>line</code></td><td>Divider without meaning</td><td><i style="background:#234352"></i><code>#234352</code></td><td>–</td><td><i style="background:#CDC6BA"></i><code>#CDC6BA</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>edge</code></td><td>Edge of a control</td><td><i style="background:#668B9B"></i><code>#668B9B</code></td><td>3.31 on float</td><td><i style="background:#6F7672"></i><code>#6F7672</code></td><td>3.23 on sky-top</td><td>3</td></tr>
+<tr><td><code>text</code></td><td>Text</td><td><i style="background:#EAF2F2"></i><code>#EAF2F2</code></td><td>10.69 on float</td><td><i style="background:#13242C"></i><code>#13242C</code></td><td>11.07 on sky-top</td><td>7</td></tr>
+<tr><td><code>text-2</code></td><td>Second line, labels</td><td><i style="background:#B0C5CB"></i><code>#B0C5CB</code></td><td>6.76 on float</td><td><i style="background:#3B4D55"></i><code>#3B4D55</code></td><td>6.12 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>text-3</code></td><td>Shortcuts, units, idle and stopped</td><td><i style="background:#93ADB6"></i><code>#93ADB6</code></td><td>5.14 on float</td><td><i style="background:#4A5C64"></i><code>#4A5C64</code></td><td>4.84 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>horizon</code></td><td>Focus, selection, work in progress, the main action, meters</td><td><i style="background:#52DCD2"></i><code>#52DCD2</code></td><td>7.24 on float</td><td><i style="background:#005D66"></i><code>#005D66</code></td><td>5.28 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>on-horizon</code></td><td>Text on horizon</td><td><i style="background:#02191A"></i><code>#02191A</code></td><td>7.68 on text-3</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>6.98 on text-3</td><td>4.5</td></tr>
+<tr><td><code>needs-you</code></td><td>An agent waits for your answer, nothing else</td><td><i style="background:#FFA04D"></i><code>#FFA04D</code></td><td>6.01 on float</td><td><i style="background:#8F3900"></i><code>#8F3900</code></td><td>5.29 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>on-needs-you</code></td><td>Text on needs-you</td><td><i style="background:#1D0E00"></i><code>#1D0E00</code></td><td>9.31 on needs-you</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>7.62 on needs-you</td><td>4.5</td></tr>
+<tr><td><code>failed</code></td><td>Failed</td><td><i style="background:#FF8F92"></i><code>#FF8F92</code></td><td>5.55 on float</td><td><i style="background:#A31A2B"></i><code>#A31A2B</code></td><td>5.31 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>done</code></td><td>Finished, not seen yet</td><td><i style="background:#97CF86"></i><code>#97CF86</code></td><td>6.70 on float</td><td><i style="background:#2F5719"></i><code>#2F5719</code></td><td>5.83 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>notice</code></td><td>Bell or notice, not seen yet</td><td><i style="background:#B0BEFF"></i><code>#B0BEFF</code></td><td>6.74 on float</td><td><i style="background:#3D46A6"></i><code>#3D46A6</code></td><td>5.55 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>caution</code></td><td>Warnings, and near a limit</td><td><i style="background:#F0CF6A"></i><code>#F0CF6A</code></td><td>8.00 on float</td><td><i style="background:#654600"></i><code>#654600</code></td><td>5.99 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>brass</code></td><td>Fasteners and scale of a quiet frame, scale of a meter</td><td><i style="background:#B58E62"></i><code>#B58E62</code></td><td>4.05 on float</td><td><i style="background:#86663F"></i><code>#86663F</code></td><td>3.65 on sky-top</td><td>3</td></tr>
+<!-- contrast:end -->
+</tbody></table></div></section>
+<section aria-labelledby="type"><h2 id="type">5. Type, space and shape</h2>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Rule</th></tr></thead><tbody><tr><td>Typeface</td><td>The system’s. Figures, paths and keys in its monospaced face, so that columns line up. No font is shipped</td></tr><tr><td>Sizes on the Mac</td><td>11.5 second line, 13 text, 15 section, 20 title; nothing below 11. The sidebar’s text size setting scales them as today</td></tr><tr><td>Sizes on the phone</td><td>The system’s text styles, with Dynamic Type</td></tr><tr><td>Space</td><td>Multiples of 4; 6 between panes</td></tr><tr><td>Corners</td><td>6–7 row and button; frames in <a href="#frames">section 3</a>; windows as the system draws them</td></tr><tr><td>Target</td><td>Mac: 28 by default, 20 at least. Phone: 44</td></tr><tr><td>Icons</td><td>SF Symbols in one weight; <code>text-2</code> unless they carry a state</td></tr></tbody></table></div></section>
+<section aria-labelledby="motion"><h2 id="motion">6. Motion and load</h2>
+<ul><li>Something appears or goes in 0.12–0.18 s. Nothing waits for an animation.</li><li>A frame takes its new state in 0.12 s and then stands still.</li><li>The mark for work moves one step a second at most.</li><li>At rest, which means that no agent works and nobody types, nothing is drawn again: no moving glow, no live blur. Load at rest must not be higher than before (<a href="https://github.com/nntokyo/cmds/issues/1487">#1487</a>); it has not been measured yet, as nothing is built.</li></ul></section>
+<section aria-labelledby="settings"><h2 id="settings">7. The system’s accessibility settings</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Setting</th><th scope="col">What changes</th></tr></thead><tbody><tr><td>Increase Contrast</td><td><code>line</code> becomes <code>edge</code>, <code>text-3</code> becomes <code>text-2</code></td></tr><tr><td>Reduce Transparency</td><td>The sky becomes plain <code>sky-low</code>; the light over the tabs goes</td></tr><tr><td>Reduce Motion</td><td>Nothing fades; the mark for work stands still</td></tr><tr><td>Differentiate Without Colour</td><td>Nothing: every state has its own shape and word (<a href="#parts">section 2</a>)</td></tr></tbody></table></div></section>
+<section aria-labelledby="never"><h2 id="never">8. What not to do</h2>
+<ul><li>Let a frame draw over what a terminal or a page shows, but for the area of a drop and the dimming of a pane being moved.</li><li>Use orange for an action, a brand or a warning.</li><li>Write a colour in place.</li><li>Rebuild a native control for its looks.</li><li>Use artwork, names or motifs that belong to others.</li></ul></section>
+<section aria-labelledby="sources"><h2 id="sources">9. Sources</h2>
+<p>Read on 2027-01-02. They give the limits; the look is our own.</p><div class="scroll"><table><thead><tr><th scope="col">Source</th><th scope="col">What it says</th><th scope="col">What follows here</th></tr></thead><tbody><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/dark-mode">Apple: Dark Mode</a></td><td>At least 4.5:1; aim for 7:1 with colours of your own, above all in small text</td><td><code>text</code> is above 7:1 on every surface</td></tr><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/color">Apple: Color</a></td><td>Do not use one colour for different meanings</td><td>Orange has one meaning; horizon marks what is active or is the main action</td></tr><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/accessibility">Apple: Accessibility</a></td><td>Tell things by more than colour; control sizes per platform</td><td>A shape for each state; the targets in section 5</td></tr><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/motion">Apple: Motion</a></td><td>No needless motion in what people do often</td><td>Section 6</td></tr><tr><td><a href="https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html">WCAG 2.2, 1.4.11</a></td><td>3:1 for what identifies a control or a state</td><td><code>edge</code></td></tr><tr><td><a href="https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html">WCAG 2.2, 2.4.13</a></td><td>Size and contrast of a focus mark</td><td>Controls: a closed 2 pt ring. Panes: 3:1 against the gap, but the line and corners are smaller than the area it asks for (level AAA)</td></tr><tr><td>AppKit: <a href="https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/fullsizecontentview">fullSizeContentView</a>, <a href="https://developer.apple.com/documentation/appkit/nswindow/titlebarappearstransparent">titlebarAppearsTransparent</a>, <a href="https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/borderless">borderless</a>; headers of the macOS 27 SDK</td><td>What a window, a popover and a view’s corners can take</td><td>Section 3</td></tr><tr><td><a href="https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass">Apple: Adopting Liquid Glass</a></td><td>Remove custom backgrounds from toolbars, split views and tab bars where the system draws them</td><td>The toolbar of Settings stays the system’s; the bars of tabs are our own views</td></tr><tr><td><a href="https://ghostty.org/docs/config/reference">Ghostty: configuration</a></td><td>A split without the focus is dimmed by default; contrast and divider can be set</td><td>The terminal keeps its own settings</td></tr><tr><td><a href="https://code.visualstudio.com/api/references/theme-color">VS Code: theme colours</a></td><td>Colours are named by role, with extra borders for high contrast</td><td>Names by role; stronger lines with Increase Contrast</td></tr><tr><td><a href="https://primer.style/product/getting-started/foundations/color-usage/">GitHub Primer: color usage</a></td><td>Use functional tokens, never raw values; text and borders are measured against their grounds</td><td>Section 4</td></tr></tbody></table></div></section>
+<section aria-labelledby="open"><h2 id="open">10. Open points</h2>
+<ul><li>The palette is a provisional choice. Colours are held by role, so another one changes values only.</li><li>Other places where the app uses orange today, such as a failed schedule, a lost SSH connection or a changed file: each takes <code>failed</code> or <code>caution</code>, decided when its screen is built.</li><li>The icon: made together with 1.0.0.</li><li>Load at rest and the look on real displays: measured when the first screen is built, after the last 0.x release.</li></ul></section>
+</main>
+</div>
+<script type="application/json" id="tokens">
+{
+ "use": {
+  "sky-top": "Top of the sidebar, the phone’s list and the website’s first screen",
+  "sky-low": "Their lower end, and the ground under the meters",
+  "window": "Behind and between the panes; inside a text field",
+  "bar": "Title bar, bar of tabs",
+  "header": "Card, sheet; ground of a tab under the pointer",
+  "raised": "What is selected; a button",
+  "float": "Command palette, menus and popovers of our own",
+  "line": "Divider without meaning",
+  "edge": "Edge of a control",
+  "text": "Text",
+  "text-2": "Second line, labels",
+  "text-3": "Shortcuts, units, idle and stopped",
+  "horizon": "Focus, selection, work in progress, the main action, meters",
+  "on-horizon": "Text on horizon",
+  "needs-you": "An agent waits for your answer, nothing else",
+  "on-needs-you": "Text on needs-you",
+  "failed": "Failed",
+  "done": "Finished, not seen yet",
+  "notice": "Bell or notice, not seen yet",
+  "caution": "Warnings, and near a limit",
+  "brass": "Fasteners and scale of a quiet frame, scale of a meter"
+ },
+ "dark": {
+  "sky-top": "#07141D",
+  "sky-low": "#13303F",
+  "window": "#07141D",
+  "bar": "#0B1B26",
+  "header": "#10242F",
+  "raised": "#17313F",
+  "float": "#1B3949",
+  "line": "#234352",
+  "edge": "#668B9B",
+  "text": "#EAF2F2",
+  "text-2": "#B0C5CB",
+  "text-3": "#93ADB6",
+  "horizon": "#52DCD2",
+  "on-horizon": "#02191A",
+  "needs-you": "#FFA04D",
+  "on-needs-you": "#1D0E00",
+  "failed": "#FF8F92",
+  "done": "#97CF86",
+  "notice": "#B0BEFF",
+  "caution": "#F0CF6A",
+  "brass": "#B58E62"
+ },
+ "light": {
+  "sky-top": "#C3DBE4",
+  "sky-low": "#F5F0E9",
+  "window": "#E4DFD7",
+  "bar": "#EDE9E3",
+  "header": "#F4F1EC",
+  "raised": "#FFFDFA",
+  "float": "#FFFDFA",
+  "line": "#CDC6BA",
+  "edge": "#6F7672",
+  "text": "#13242C",
+  "text-2": "#3B4D55",
+  "text-3": "#4A5C64",
+  "horizon": "#005D66",
+  "on-horizon": "#FFFFFF",
+  "needs-you": "#8F3900",
+  "on-needs-you": "#FFFFFF",
+  "failed": "#A31A2B",
+  "done": "#2F5719",
+  "notice": "#3D46A6",
+  "caution": "#654600",
+  "brass": "#86663F"
+ },
+ "tab-light": {
+  "dark": 0.05,
+  "light": 0.094
+ }
+}
+</script>
+</body>
+</html>
