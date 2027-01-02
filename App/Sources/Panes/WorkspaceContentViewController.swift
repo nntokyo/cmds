@@ -89,6 +89,8 @@ final class WorkspaceContentViewController: NSViewController {
         view.addSubview(dropHighlight)
         self.view = view
         subagentObservers = [
+            NotificationCenter.default.publisher(for: PageBehindCover.changed)
+                .sink { [weak self] _ in MainActor.assumeIsolated { self?.hideCovered() } },
             controller.subagentChanges.sink { [weak self] in self?.updateSubagents() },
             NotificationCenter.default.publisher(for: AppSettings.didChange)
                 .sink { [weak self] _ in MainActor.assumeIsolated { self?.updateSubagents() } },
@@ -98,8 +100,13 @@ final class WorkspaceContentViewController: NSViewController {
     // MARK: - Operations view (#1488)
 
     /// Shown in the place of the panes; nil while the panes show. The panes' views stay in the window, hidden at their
-    /// size, so no terminal is resized (its agent's screen would be drawn anew) and none draws meanwhile.
+    /// size, so no terminal is resized (its agent's screen would be drawn anew) and none draws meanwhile. They stay
+    /// unhidden behind it while a page in them must draw (`PageBehindCover`).
     private(set) var coverView: NSView?
+
+    private func hideCovered() {
+        host.isHidden = coverView != nil && !PageBehindCover.pages.contains { $0.isDescendant(of: host) }
+    }
 
     /// Whether `other` is behind the cover.
     func covers(_ other: NSView) -> Bool {
@@ -109,9 +116,10 @@ final class WorkspaceContentViewController: NSViewController {
 
     func cover(with cover: NSView?) {
         guard isViewLoaded, cover !== coverView else { return }
-        coverView?.removeFromSuperview()
+        let old = coverView
         coverView = cover
-        host.isHidden = cover != nil
+        old?.removeFromSuperview()
+        hideCovered()
         guard let cover else { return updateSubagents() }
         singleSubagentStrip.isHidden = true
         cover.translatesAutoresizingMaskIntoConstraints = false
@@ -403,6 +411,7 @@ final class WorkspaceContentViewController: NSViewController {
 
     /// Pane under a point in window coordinates.
     func paneID(atWindowPoint point: NSPoint) -> String? {
+        guard coverView == nil else { return nil }  // a click on the operations view is none on the pane behind it (#1488)
         for pane in visiblePanes {
             if pane.container.convert(pane.container.bounds, to: nil).contains(point) { return pane.id }
         }
@@ -657,6 +666,7 @@ final class WorkspaceContentViewController: NSViewController {
         content.frame = host.bounds
         content.autoresizingMask = [.width, .height]
         host.addSubview(content)
+        hideCovered()
     }
 
     private func makeView(for node: SplitNode, in workspace: Workspace) -> NSView {

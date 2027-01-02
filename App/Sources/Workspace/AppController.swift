@@ -1005,6 +1005,7 @@ final class AppController {
 
     /// Called when the window becomes key / the app becomes active: the visible focused pane is "seen".
     func windowDidBecomeKey() {
+        guard !operationsShown else { return }  // no pane is seen (#1488)
         focusedPane?.failureBehindQuestion = nil
         if let pane = focusedPane, pane.attentionKind?.endsWhenSeen == true {
             clearAttention(pane)
@@ -1015,6 +1016,7 @@ final class AppController {
     // MARK: - Pane callbacks
 
     func paneDidBecomeFocused(_ pane: Pane) {
+        guard !operationsShown else { return }  // nobody clicks or types behind the operations view (#1488)
         guard let workspace = workspace(id: pane.workspaceID), !pane.isClosing else { return }
         guard workspace.focusedPaneID != pane.id || pane.attentionKind?.endsWhenSeen == true || workspace.id != selectedWorkspaceID else { return }
         let changedWorkspace = workspace.id != selectedWorkspaceID

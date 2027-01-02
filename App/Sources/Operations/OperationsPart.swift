@@ -129,7 +129,7 @@ final class OperationsPart: NSObject {
             if let shown = model.shown, Date().timeIntervalSince(shown.at) > Self.refreshInterval * 2 { readingSince = Date() }
             read()
             let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.read() }
+                MainActor.assumeIsolated { self?.read(onTimer: true) }
             }
             timer.tolerance = 0.3
             RunLoop.main.add(timer, forMode: .common)
@@ -150,10 +150,10 @@ final class OperationsPart: NSObject {
         }
     }
 
-    private func read() {
+    private func read(onTimer: Bool = false) {
         guard controller.operationsShown else { return }
         let now = Date()
-        model.show(OperationsList.read(controller, readingSince: readingSince), at: now)
+        model.show(OperationsList.read(controller, readingSince: readingSince, mayShare: onTimer), at: now)
     }
 
     private func go(to pane: String) {
@@ -183,6 +183,11 @@ final class OperationsPart: NSObject {
 /// Takes the keyboard while it is shown: no key goes to a pane behind it.
 final class OperationsCover: NSHostingView<OperationsView> {
     override var acceptsFirstResponder: Bool { true }
+
+    /// Also where it draws nothing: the panes may be unhidden behind it (`PageBehindCover`).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) ?? (!isHidden && frame.contains(point) ? self : nil)
+    }
 }
 
 extension OperationsList {
@@ -190,8 +195,8 @@ extension OperationsList {
     static let switchWordsFrom: CGFloat = 1000
 
     @MainActor
-    static func read(_ controller: AppController, readingSince: Date) -> OperationsList {
-        let members = controller.teamBoard.info(all: false, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
+    static func read(_ controller: AppController, readingSince: Date, mayShare: Bool) -> OperationsList {
+        let members = controller.teamBoard.info(all: false, group: nil, caller: nil, forAgent: false, keepsTimer: false, mayShare: mayShare).members
         let agents = members.map { member -> Agent in
             let pane = member.state == .error ? controller.pane(id: member.pane) : nil
             return Agent(member, busy: pane?.agentActivity == .busy, recovers: pane.map(controller.recovery.willAnswer) ?? false)

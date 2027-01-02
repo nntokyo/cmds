@@ -347,7 +347,7 @@ final class ConsoleViewController: NSViewController {
         talk: { [weak self] pane in self?.talk(to: pane) },
         showPane: { [weak self] pane in self?.go(to: pane) },
         stop: { [weak self] pane in self?.stopTurn(of: pane) },
-        reopen: { [weak self] id in self?.act { try AppController.shared.reopenClosedWorkspace(id) } })
+        reopen: { [weak self] id in self?.act { try AppController.shared.goToPanes { try AppController.shared.reopenClosedWorkspace(id) } } })
 
     #if DEBUG
     /// Tests: the overview drawn from its model now. A window not on screen (a test instance in the background) gets

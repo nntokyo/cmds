@@ -41,7 +41,7 @@ extension BrowserPane {
 
     /// The user sees `view`'s page and works in cmds now.
     static func passkeyPageIsShown(_ view: WKWebView) -> Bool {
-        guard let window = view.window, BrowserPageDelegate.isOnScreen(window), NSApp.isActive, window.isKeyWindow,
+        guard let window = view.window, BrowserPageDelegate.isOnScreen(page: view), NSApp.isActive, window.isKeyWindow,
               window.occlusionState.contains(.visible), !view.isHiddenOrHasHiddenAncestor else { return false }
         return true
     }

@@ -998,11 +998,12 @@ final class SidebarViewController: NSViewController {
 
     @objc private func showChangesClicked(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        ShowChangesAction.run(workspaceID: id, controller: controller, window: view.window)
+        controller.goToPanes { ShowChangesAction.run(workspaceID: id, controller: controller, window: view.window) }
     }
 
     @objc private func newWorktreeClicked(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let workspace = controller.workspace(id: id) else { return }
+        controller.setOperationsShown(false)
         WorktreeSheet.present(in: view.window, controller: controller, directory: workspace.localWorkingDirectory)
     }
 
@@ -1353,7 +1354,7 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
             guard let page = self?.controller.workspace(id: id)?.pullRequest?.page else { return }
             NSWorkspace.shared.open(page)
         }
-        cell.onOpenPort = { [weak self] id, port in self?.controller.openPort(port, workspaceID: id) }
+        cell.onOpenPort = { [weak self] id, port in self?.controller.goToPanes { self?.controller.openPort(port, workspaceID: id) } }
         cell.indent = indent(of: workspace)
         cell.configure(with: workspace, index: globalIndex(of: workspace))
         return cell

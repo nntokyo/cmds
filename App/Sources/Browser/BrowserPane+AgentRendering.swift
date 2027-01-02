@@ -26,6 +26,8 @@ final class AgentRendering {
     /// The pane was closed: a call that was still waiting for its page must not host it again (#1274).
     private var closed = false
     private var endTimer: Timer?
+    /// The page draws also behind the operations view (#1488).
+    private var behindCover: PageBehindCover?
     /// Agent calls still running on the page (`whileAgentWorks`): one longer than `linger` keeps the page rendering until
     /// it returns, and `linger` counts from then.
     private var span = AgentCallSpan()
@@ -45,6 +47,11 @@ final class AgentRendering {
         if self.webView !== webView { end() }
         self.webView = webView
         uncover([webView] + frames)
+        if behindCover == nil {
+            // Hidden in its window until now: it begins to draw.
+            if webView.window != nil, webView.isHiddenOrHasHiddenAncestor { uncoveredAt = ProcessInfo.processInfo.systemUptime }
+            behindCover = PageBehindCover(webView)
+        }
         hostOffScreen(webView)
         endTimer?.invalidate()
         endTimer = Timer.scheduledTimer(withTimeInterval: Self.linger, repeats: false) { [weak self] _ in
@@ -111,6 +118,8 @@ final class AgentRendering {
     func end() {
         endTimer?.invalidate()
         endTimer = nil
+        behindCover?.end()
+        behindCover = nil
         host?.release()
         host = nil
         for page in uncovered.allObjects { Self.setOcclusionDetection(page, enabled: true) }

@@ -27,6 +27,10 @@ extension AssistantController {
         }
         // Not while another utterance is held or finishing (the listen key's): the two would be joined.
         guard dictation == nil, !listener.hasHeld else { return }
+        guard !controller.operationsShown else {
+            speakOnly(String(localized: "Nothing to type into: switch to Development first.", comment: "assistant: the dictation shortcut was pressed while the operations view lies over the panes (#1488)"), muted: true)
+            return
+        }
         guard let pane = controller.focusedPane, pane.terminal != nil else {
             speakOnly(String(localized: "Nothing to type into: select a terminal pane first.", comment: "assistant: the dictation shortcut was pressed without a focused terminal pane (#607)"), muted: true)
             return

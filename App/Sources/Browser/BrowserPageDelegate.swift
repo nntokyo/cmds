@@ -170,6 +170,11 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         return window.isVisible
     }
 
+    /// The user sees `page`: in such a window, and not behind the operations view, where it may go on drawing (#1488).
+    static func isOnScreen(page: NSView) -> Bool {
+        isOnScreen(page.window) && (page.window as? MainWindow)?.content?.covers(page) != true
+    }
+
     // MARK: - New windows
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
@@ -180,7 +185,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         let decision = BrowserNewWindow.decide(isLinkActivation: navigationAction.navigationType == .linkActivated,
                                                hasWindowFeatures: features.contains { $0 != nil },
                                                url: navigationAction.request.url,
-                                               paneOnScreen: Self.isOnScreen(webView.window),
+                                               paneOnScreen: Self.isOnScreen(page: webView),
                                                canOpenPane: pane?.onOpenInNewPane != nil)
         if decision != .refuse, !windowChain.opens(navigationAction.request.url, for: pane) { return nil }
         switch decision {
@@ -337,7 +342,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     }
 
     private func sheetWindow(for webView: WKWebView) -> NSWindow? {
-        guard Self.isOnScreen(webView.window), pane?.responsiveView?.isFollowing(webView) != true else { return nil }
+        guard Self.isOnScreen(page: webView), pane?.responsiveView?.isFollowing(webView) != true else { return nil }
         return webView.window
     }
 

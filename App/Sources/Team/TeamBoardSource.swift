@@ -43,7 +43,9 @@ final class TeamBoardSource {
     /// The board. `all`: terminals too. `forAgent`: the caller is an agent's MCP server, which gets pane text only when
     /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate). `keepsTimer`
     /// false: the caller samples every few seconds itself (the console), so the board's timer is not started for it.
-    func info(all: Bool, group: String?, caller: String?, forAgent: Bool, keepsTimer: Bool = true) -> TeamBoardInfo {
+    /// `mayShare`: a look on a timer, for which another view's sample of the last 2 seconds does; not one after something
+    /// happened.
+    func info(all: Bool, group: String?, caller: String?, forAgent: Bool, keepsTimer: Bool = true, mayShare: Bool = false) -> TeamBoardInfo {
         let now = Date()
         if keepsTimer {
             lastRequest = now
@@ -60,9 +62,9 @@ final class TeamBoardSource {
            now.timeIntervalSince(last.at) < Self.interval {
             sampled = last.members
             at = last.at
-        } else if !keepsTimer, caller == nil, let last = viewSample, now.timeIntervalSince(last.at) >= 0,
+        } else if mayShare, caller == nil, let last = viewSample, now.timeIntervalSince(last.at) >= 0,
                   now.timeIntervalSince(last.at) < Self.viewShare {
-            // Two views open at once (the Dashboard, the console, operations; #1488) read the panes once.
+            // The operations view beside the Dashboard or the console (#1488): the panes are read once.
             sampled = last.members
             at = last.at
         } else {

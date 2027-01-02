@@ -61,6 +61,7 @@ final class OperationsListTests: XCTestCase {
     func testAStateSeenAtTheFirstLookLastsAtLeastThatLong() {
         let list = list([member("before", .working, after: -60), member("first", .working, after: 0), member("seen", .working, after: 3)])
         XCTAssertEqual(list.underWay.map(\.sinceAtLeast), [true, true, false])
+        XCTAssertEqual(list.underWay.map(\.since), [start, start, start.addingTimeInterval(3)], "no longer than it was looked at")
     }
 
     func testOneRowForEachPaneThatInstructionsWaitFor() {
@@ -94,17 +95,23 @@ final class OperationsListTests: XCTestCase {
     func testRecoveryAnswersOnlyWhatItCan() {
         let pane = Recovery.Pane(kind: .claude, local: true, queued: 0, sinceTyping: 1)
         let track = Recovery.Track(errorSince: start)
-        XCTAssertTrue(Recovery.willAnswer(track, pane: pane), "the waits are no reason for no")
-        XCTAssertFalse(Recovery.willAnswer(Recovery.Track(errorSince: start, answered: true), pane: pane))
-        XCTAssertFalse(Recovery.willAnswer(Recovery.Track(errorSince: start, inARow: Recovery.maxInARow), pane: pane))
+        XCTAssertTrue(Recovery.willAnswer(track, pane: pane, inputBox: .empty), "the waits are no reason for no")
+        XCTAssertFalse(Recovery.willAnswer(Recovery.Track(errorSince: start, answered: true), pane: pane, inputBox: .empty))
+        XCTAssertFalse(Recovery.willAnswer(Recovery.Track(errorSince: start, inARow: Recovery.maxInARow), pane: pane, inputBox: .empty))
         var other = pane
         other.kind = .codex
-        XCTAssertFalse(Recovery.willAnswer(track, pane: other))
+        XCTAssertFalse(Recovery.willAnswer(track, pane: other, inputBox: .empty))
         other = pane
         other.local = false
-        XCTAssertFalse(Recovery.willAnswer(track, pane: other))
+        XCTAssertFalse(Recovery.willAnswer(track, pane: other, inputBox: .empty))
         other = pane
         other.workedSinceStart = false
-        XCTAssertFalse(Recovery.willAnswer(track, pane: other))
+        XCTAssertFalse(Recovery.willAnswer(track, pane: other, inputBox: .empty))
+        other = pane
+        other.queued = 1
+        XCTAssertFalse(Recovery.willAnswer(track, pane: other, inputBox: .empty), "the queue types something else first")
+        XCTAssertTrue(Recovery.willAnswer(Recovery.Track(), pane: pane, inputBox: .empty), "not recorded yet")
+        XCTAssertFalse(Recovery.willAnswer(Recovery.Track(), pane: pane, inputBox: .missing), "the rule never sees it")
+        XCTAssertTrue(Recovery.willAnswer(track, pane: pane, inputBox: .missing))
     }
 }

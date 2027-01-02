@@ -1110,14 +1110,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         stack.alignment = .leading
         stack.setFrameSize(stack.fittingSize)
         alert.accessoryView = stack
+        let before = (carryOn.state, resume.indexOfSelectedItem)
         alert.addButton(withTitle: String(localized: "Done"))
         alert.beginSheetModal(for: window) { [weak self] _ in
             guard let self else { return }
-            if (carryOn.state == .on) != RecoveryRunner.enabled {
+            if carryOn.state != before.0, (carryOn.state == .on) != RecoveryRunner.enabled {
                 recoveryCheckbox.state = carryOn.state
                 recoveryToggled()
             }
-            if let mode = modes[safe: resume.indexOfSelectedItem]?.1, mode != AgentResumeSettings.mode { AgentResumeSettings.mode = mode }
+            if resume.indexOfSelectedItem != before.1, let mode = modes[safe: resume.indexOfSelectedItem]?.1, mode != AgentResumeSettings.mode { AgentResumeSettings.mode = mode }
         }
     }
 

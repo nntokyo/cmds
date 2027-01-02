@@ -85,10 +85,14 @@ final class RecoveryRunner {
     /// queued (the operations view, #1488).
     func willAnswer(_ pane: Pane) -> Bool {
         guard Self.enabled else { return false }
-        if let entry = queued[pane.id] { return controller.paneQueue.queue.items.contains { $0.id == entry.item } }
-        guard let track = tracks[pane.id], let group = pane.terminal?.foregroundProcessGroupID,
+        if let entry = queued[pane.id] {
+            return controller.paneQueue.queue.items.contains { $0.id == entry.item } || controller.paneQueue.isTyping(in: pane)
+        }
+        guard let group = pane.terminal?.foregroundProcessGroupID,
               PaneProcessProbe.agentKind(of: group) == .claude else { return false }
-        return Recovery.willAnswer(track, pane: state(of: pane, process: group, now: Date()))
+        // This runner looks once a minute: an error it has not seen yet counts when it can be seen.
+        let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
+        return Recovery.willAnswer(tracks[pane.id] ?? Recovery.Track(), pane: state(of: pane, process: group, now: Date()), inputBox: box)
     }
 
     /// Asked by the queue just before it types a line of this rule: the line still fits (the queue acts within

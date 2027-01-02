@@ -182,7 +182,7 @@ struct CommandPaletteItem {
                 items += commands(in: submenu, path: path + [item.title])
                 continue
             }
-            guard let action = item.action, item.isEnabled, !item.isHidden || item.allowsKeyEquivalentWhenHidden,
+            guard let action = item.action, item.isEnabled,
                   action != #selector(CommandRouter.showCommandPalette(_:)),
                   action != #selector(CommandRouter.selectWorkspace(_:)) else { continue }
             let target = item.target

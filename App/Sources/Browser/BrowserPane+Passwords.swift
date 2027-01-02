@@ -253,7 +253,7 @@ extension BrowserPane {
         guard !usernames.isEmpty else {
             throw RPCError(code: 404, message: "no saved password for \(site.display): the user signs in once in this pane and saves it")
         }
-        guard BrowserPageDelegate.isOnScreen(window) else {
+        guard BrowserPageDelegate.isOnScreen(page: self) else {
             throw RPCError(code: 409, message: "the browser pane is not on screen: ask the user to show it, then try again")
         }
         try checkNoOtherCallRuns()

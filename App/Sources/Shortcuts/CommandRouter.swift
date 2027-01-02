@@ -712,6 +712,9 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         #selector(showShortcuts(_:)), #selector(showGettingStarted(_:)), #selector(showFeedback(_:)),
     ]
 
+    /// Also while the keys are in the console's conversation, which stays in view.
+    private static let findsInChat: Set<Selector> = [#selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:))]
+
     @objc func showDevelopment(_ sender: Any?) { controller.setOperationsShown(false) }
     @objc func showOperations(_ sender: Any?) {
         windowController?.showWindow(nil)
@@ -719,7 +722,8 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if controller.operationsShown, let action = menuItem.action, !Self.worksInOperations.contains(action) { return false }
+        if controller.operationsShown, let action = menuItem.action, !Self.worksInOperations.contains(action),
+           !(keyChat != nil && Self.findsInChat.contains(action)) { return false }
         switch menuItem.action {
         case #selector(showDevelopment(_:)), #selector(showOperations(_:)):
             menuItem.state = (menuItem.action == #selector(showOperations(_:))) == controller.operationsShown ? .on : .off

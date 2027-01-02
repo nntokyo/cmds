@@ -124,14 +124,15 @@ public struct OperationsList: Equatable, Sendable {
     }
 
     /// `readingSince`: when the view began to look. The board knows how long a state lasts only while it is read, so a
-    /// state that was there at the first look may be older. `instructions` are in the order of the queue.
+    /// state that was there at the first look may be older, and what the board knows of it from before may be wrong: only the
+    /// time from the first look on is sure. `instructions` are in the order of the queue.
     public init(agents: [Agent], instructions: [Instruction], schedules: [ScheduleRunning], readingSince: Date) {
         var work: [Row] = [], stopped: [Row] = []
         for agent in agents where agent.member.kind.isAgent {
             let member = agent.member
             func row(_ status: Status, detail: String? = nil) -> Row {
                 Row(id: "agent:\(member.pane)", pane: member.pane, title: member.agent ?? member.kind.rawValue,
-                    workspace: member.workspaceTitle, status: status, since: member.since,
+                    workspace: member.workspaceTitle, status: status, since: max(member.since, readingSince),
                     sinceAtLeast: member.since <= readingSince, detail: detail)
             }
             switch member.state {

@@ -74,7 +74,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let window = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
                                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                 backing: .buffered, defer: false)
-        window.refusesKeys = { [weak content] in content?.covers($0) ?? false }
+        window.content = content
         window.title = "cmds"
         window.titlebarAppearsTransparent = true
         window.appearance = AppSettings.shared.windowAppearance.appearance
@@ -786,11 +786,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 /// The main window. Nothing behind the operations view takes the keyboard (#1488): a pane that is focused by a program, a
 /// page or a search bar would get what the person types, unseen. The focused pane gets it when the view goes.
 final class MainWindow: NSWindow {
-    var refusesKeys: ((NSView) -> Bool)?
+    weak var content: WorkspaceContentViewController?
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
-        if let view = responder as? NSView, refusesKeys?(view) == true { return false }
-        return super.makeFirstResponder(responder)
+        guard let content, let cover = content.coverView else { return super.makeFirstResponder(responder) }
+        let refused = (responder as? NSView).map(content.covers) ?? false
+        // Keys that nobody has go to the view, as after the sidebar's filter or the console closed.
+        if responder == nil || (refused && firstResponder === self) { return super.makeFirstResponder(cover) && !refused }
+        return !refused && super.makeFirstResponder(responder)
     }
 }
 

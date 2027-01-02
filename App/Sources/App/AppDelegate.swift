@@ -388,7 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         windowController.showWindow(nil)
         if controller.focusedPane == nil { controller.createWorkspace() }
-        _ = try? controller.openBrowser(url: url.absoluteString)
+        _ = try? controller.goToPanes { try controller.openBrowser(url: url.absoluteString) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

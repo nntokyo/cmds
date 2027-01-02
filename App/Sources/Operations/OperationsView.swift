@@ -113,10 +113,10 @@ private struct OperationsRow: View {
 
     @ViewBuilder
     private func time(_ since: Date) -> some View {
-        // “At least less than a minute” says nothing.
-        if row.sinceAtLeast, now.timeIntervalSince(since) >= 60 {
-            Text("at least \(DashboardTime.sinceText(since, now: now))",
-                 comment: "Operations view: for how long, when its beginning was not seen; the argument is a time such as 5m")
+        if row.sinceAtLeast {
+            // “At least less than a minute” says nothing.
+            if now.timeIntervalSince(since) >= 60 { Text("at least \(DashboardTime.sinceText(since, now: now))",
+                 comment: "Operations view: for how long, when its beginning was not seen; the argument is a time such as 5m") }
         } else {
             DashboardTime.sinceText(since, now: now)
         }

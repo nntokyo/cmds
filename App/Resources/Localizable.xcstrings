@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Nothing to type into: switch to Development first.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力先がありません。先に「開発」に切り替えてください。"
+          }
+        }
+      }
+    },
     "working": {
       "localizations": {
         "ja": {

@@ -1062,6 +1062,14 @@ extension APIServer {
             if let enabled = try params.bool("enabled") { controller.setOperationsEnabled(enabled) }
             if let seen = try params.bool("seen") { (controller.window?.windowController as? MainWindowController)?.operations?.debugSeen = seen }
             if let on = try params.bool("on") { controller.setOperationsShown(on) }
+            // `click_x`, `click_y` (from the top left): a click as the mouse would make, through the app's own monitors.
+            if let x = try params.int("click_x"), let y = try params.int("click_y"), let window = controller.window {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    NSEvent.mouseEvent(with: type, location: NSPoint(x: Double(x), y: window.frame.height - Double(y)), modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                       eventNumber: 0, clickCount: 1, pressure: 1).map { NSApp.postEvent($0, atStart: false) }
+                }
+            }
             var state = (controller.window?.windowController as? MainWindowController)?.operations?.debugState ?? [:]
             // `steal`: what a program behind the view may try: the focused terminal asks for the keyboard; whether it got it.
             if try params.bool("steal") == true, let view = controller.focusedPane?.terminal?.view { state["stolen"] = .bool(controller.window?.makeFirstResponder(view) ?? false) }
