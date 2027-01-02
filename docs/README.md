@@ -49,6 +49,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [internals/files-sftp.md](internals/files-sftp.md) | Files panes on SSH hosts: the `ssh` command, the SFTP client, connections, transfers, the server's Trash |
 | [internals/orchestration.md](internals/orchestration.md) | Orchestration (design): one manager agent running a team of agent panes; team board, orders, recovery rules, events |
 | [internals/orchestration-detail.md](internals/orchestration-detail.md) | Orchestration detailed design: types, state rules per member kind, `team.status`, files and tests |
+| [internals/decisions-detail.md](internals/decisions-detail.md) | Decisions in operations mode, detailed design (#1491, draft, not built): the file, corrections and deletion, search rules, commands, limits, privacy, tests |
 | [internals/account-switch.md](internals/account-switch.md) | Account switches (#858): what went wrong in a real switch, following Claude Code's session copies, never typing over unsent text, keeping background work and jobs, Codex/agy sign-ins, orchestration across a switch, reconnect backoff |
 | [internals/account-switch-detail.md](internals/account-switch-detail.md) | Detailed design of account switches: lineage, the account question, the input-line rule, notes, backoff, background commands, moving every pane, per-sign-in limits, tests |
 | [internals/devices.md](internals/devices.md) | Device simulators (#861): iOS Simulator and Android Emulator in cmds, screens in panes, apps, screenshots and logs for any agent, simulators only |
