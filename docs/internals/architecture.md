@@ -131,7 +131,7 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   `session-cookies/copy` (AES-GCM; 0600 in a 0700 folder; no backup). Its key, made for each copy, is in the Keychain. At launch
   file and key are deleted **before** a cookie is put back, so a copy works once; age, build and choice are checked by the pure
   type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`
-  refuses a plain `WKWebView` there). Launch and a usual quit each wait 3 s at most, a quit that installs an update 20 s, 8 s at a logout or shutdown (#1392); every failure means "sign in again", never an old
+  refuses a plain `WKWebView` there). Launch and a usual quit each wait 3 s at most, a quit that installs an update 20 s, 8 s at a logout or shutdown (#1392), where a second copy after the dialog adds as much again and 1 s (#1463); every failure means "sign in again", never an old
   sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
   Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
   the copy a missing choice counts as none: nothing is kept until the person chooses again. An
@@ -150,7 +150,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   second ⌘Q or `cmds quit` is ignored while the copy is made (`CmdsApplication.terminate`): AppKit would end cmds at once, without it. A quit by Apple event
   (the Dock, a logout) asks the delegate first and calls `terminate` only after the answer, so the flag is down again by then. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy the dialog stays the
   last step. At a logout or shutdown it comes after the copy, when all else is saved, and the copy is made once more when it has closed (`copyAgainAfterDialog`, in
-  `applicationWillTerminate`): if WebKit does not answer then, or cmds is forced to quit at the dialog, the first copy is still there.
+  `applicationWillTerminate`): if WebKit does not answer then, or cmds is forced to quit at the dialog, the first copy is still there. Writing takes its place,
+  so a write that fails or takes more than 30 s leaves none. Each copy has a number (`SessionCookieRounds`): a limit or an answer of the first does nothing to the second.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`

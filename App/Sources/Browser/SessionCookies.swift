@@ -6,7 +6,7 @@ import WebKit
 /// Carries the undated cookies of browser panes over a restart of cmds (#1314, `SessionCookieCopy`): over the restart of
 /// cmds' own update, and, when the person has chosen so, over every quit. A crash or a forced end carries nothing.
 ///
-/// Written once while cmds quits (`saveBeforeQuit`). At the next launch file and key are deleted first and the cookies put
+/// Written while cmds quits (`saveBeforeQuit`), at a logout or shutdown once more after the administrator dialog. At the next launch file and key are deleted first and the cookies put
 /// back then; until that is done no web page loads (`PaneWebView`, `whenReady`). Whatever fails, and after
 /// the time limit, the pages load without them, as before. Cookies' names and values are never logged.
 @MainActor
@@ -40,6 +40,8 @@ final class SessionCookies {
     /// cmds is ending and waits for the copy.
     private(set) var isSaving = false
     private var quitFinished: (() -> Void)?
+    private var rounds = SessionCookieRounds()
+    private var limit: Timer?
     /// What the copy of this quit was asked with; nil: none was made.
     private var asked: (reason: SessionCookieCopy.Reason, atLogout: Bool)?
     /// cmds waits for the copy now. False again before AppKit is told: after a quit by Apple event (the Dock, a logout) AppKit calls `terminate` only then.
@@ -217,40 +219,44 @@ final class SessionCookies {
     /// sign-in renewed at it would be old at the next launch. So the copy is made once more, in `applicationWillTerminate`: nobody
     /// waits for an answer there, and this returns once it is over. What WebKit does not answer in time leaves the first copy as it is.
     func copyAgainAfterDialog() {
-        // A first copy that is still being written past its limit: two writers would take each other's file away.
+        // A first copy still being written past its limit: two writers would take each other's file away. Its end is told in this run loop.
+        let written = Date(timeIntervalSinceNow: 3)
+        while isWriting, Date() < written { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
         guard isCopyOver, !isWriting, let asked else { return }
         let stores = BrowserProfiles.openStores(withShared: testChoice == nil)
         guard !stores.isEmpty else { return }
         var isOver = false
         copy(stores, reason: asked.reason, atLogout: asked.atLogout, afterDialog: true) { isOver = true }
-        // Not for ever, even if the limit's timer did not come.
+        // Once it is being written the first copy is gone, so that is waited for past the limit too, but not for ever.
         let end = Date(timeIntervalSinceNow: 30)
-        while !isOver, Date() < end { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
+        while !isOver || isWriting, Date() < end { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
     }
 
     private func copy(_ stores: [(id: UUID?, store: WKWebsiteDataStore)], reason: SessionCookieCopy.Reason, atLogout: Bool, afterDialog: Bool,
                       _ finished: @escaping () -> Void) {
         steps?.mark(.asked)
         quitFinished = finished
+        let round = rounds.begin()
         let pause = afterDialog ? SessionCookieCopy.pauseAfterDialog : 0
         let seconds = pause + SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit, atLogout: atLogout)
         let limit = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.quitFinished != nil else { return }
+                guard let self, self.rounds.isRunning(round) else { return }
                 self.steps?.mark(self.isWriting ? .limitInWriting : .limitInWebKit)
                 NSLog("cmds: browser sign-ins are not kept: \(self.isWriting ? "the copy was not written" : "WebKit did not answer") in time")
-                self.finishQuit()
+                self.finishQuit(round)
             }
         }
+        self.limit = limit
         RunLoop.main.add(limit, forMode: .common)
         if pause > 0 {
             RunLoop.main.add(Timer(timeInterval: pause, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { self?.collect(stores[...], found: [], reason: reason) }
+                MainActor.assumeIsolated { self?.collect(stores[...], found: [], reason: reason, round: round) }
             }, forMode: .common)
         } else {
-            collect(stores[...], found: [], reason: reason)
+            collect(stores[...], found: [], reason: reason, round: round)
         }
-        wakeWebKit(for: seconds)
+        wakeWebKit(for: seconds, round: round)
     }
 
     /// Two seconds after the pages last did something macOS gives WebKit's network process the lowest priority (seen on macOS
@@ -258,7 +264,7 @@ final class SessionCookies {
     /// one, for all stores, as they share the process: any page there is, apart from its own scripts. Without one an
     /// empty page is made, with a store of its own in memory; that can hold the main thread, so WebKit has been asked before, but for the
     /// pause after the dialog (#1463).
-    private func wakeWebKit(for seconds: TimeInterval, withOpenPage: Bool = true) {
+    private func wakeWebKit(for seconds: TimeInterval, round: SessionCookieRounds.Round, withOpenPage: Bool = true) {
         let page: WKWebView
         let open = withOpenPage ? pages.allObjects.first(where: { $0.url != nil && !$0.isLoading }) ?? pages.anyObject : nil
         if let open {
@@ -278,9 +284,9 @@ final class SessionCookies {
                                  in: nil, in: .defaultClient) { [weak self] result in
             MainActor.assumeIsolated {
                 // The page crashed or went elsewhere: the empty one instead, once.
-                guard case .failure = result, let self, self.quitFinished != nil, !self.isWriting else { return }
+                guard case .failure = result, let self, self.rounds.isRunning(round), !self.isWriting else { return }
                 self.steps?.mark(.wakeFailed)
-                if open != nil { self.wakeWebKit(for: seconds, withOpenPage: false) }
+                if open != nil { self.wakeWebKit(for: seconds, round: round, withOpenPage: false) }
             }
         }
     }
@@ -299,9 +305,10 @@ final class SessionCookies {
 
     /// The undated cookies of one store after the other, then the file.
     private func collect(_ stores: ArraySlice<(id: UUID?, store: WKWebsiteDataStore)>,
-                         found: [(identity: SessionCookieCopy.Identity, properties: Data?)], reason: SessionCookieCopy.Reason) {
+                         found: [(identity: SessionCookieCopy.Identity, properties: Data?)], reason: SessionCookieCopy.Reason,
+                         round: SessionCookieRounds.Round) {
         // After the limit cmds is ending: half a copy helps nobody.
-        guard quitFinished != nil else { return }
+        guard rounds.isRunning(round) else { return }
         guard let (id, store) = stores.first else {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
             let copy = SessionCookieCopy(header: .init(reason: reason, build: build), found: found, earlier: kept)
@@ -313,10 +320,10 @@ final class SessionCookies {
                 // Numbers only, never which sites.
                 if left > 0 { NSLog("cmds: short sign-ins of \(left) sites are not kept") }
                 vault.write(copy)
-                RunLoop.main.perform(inModes: [.common]) { 
+                RunLoop.main.perform(inModes: [.common]) {
                     MainActor.assumeIsolated {
                         SessionCookies.shared.isWriting = false
-                        SessionCookies.shared.finishQuit()
+                        SessionCookies.shared.finishQuit(round)
                     }
                 }
                 CFRunLoopWakeUp(CFRunLoopGetMain())
@@ -327,7 +334,7 @@ final class SessionCookies {
             MainActor.assumeIsolated {
                 self.steps?.mark(.storeRead)
                 let found = found + SessionCookieCopy.found(in: cookies, store: id)
-                self.collect(stores.dropFirst(), found: found, reason: reason)
+                self.collect(stores.dropFirst(), found: found, reason: reason, round: round)
             }
         }
     }
@@ -336,10 +343,12 @@ final class SessionCookies {
     func mark(_ step: SessionCookieSteps.Step) { steps?.mark(step) }
 
     /// Once: the copy is written, or the time is over.
-    private func finishQuit() {
+    private func finishQuit(_ round: SessionCookieRounds.Round) {
         // The limit was first when this comes from the writer.
-        guard let finished = quitFinished else { return }
+        guard rounds.end(round), let finished = quitFinished else { return }
         quitFinished = nil
+        limit?.invalidate()
+        limit = nil
         steps?.mark(.told)
         // Letting an empty page go took less than 0.01 s in four quits, at a load of 28 to 323 (#1392).
         wakePage = nil
