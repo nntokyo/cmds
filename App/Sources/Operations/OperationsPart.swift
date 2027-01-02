@@ -188,6 +188,15 @@ final class OperationsCover: NSHostingView<OperationsView> {
     override func hitTest(_ point: NSPoint) -> NSView? {
         super.hitTest(point) ?? (!isHidden && frame.contains(point) ? self : nil)
     }
+
+    /// Takes drops to refuse them: AppKit would offer one to a view behind that is registered for it, as a page is.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        registerForDraggedTypes([.fileURL, .URL, .string, .html, .png, .tiff])
+    }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { [] }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { false }
 }
 
 extension OperationsList {

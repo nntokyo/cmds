@@ -100,12 +100,19 @@ final class WorkspaceContentViewController: NSViewController {
     // MARK: - Operations view (#1488)
 
     /// Shown in the place of the panes; nil while the panes show. The panes' views stay in the window, hidden at their
-    /// size, so no terminal is resized (its agent's screen would be drawn anew) and none draws meanwhile. They stay
-    /// unhidden behind it while a page in them must draw (`PageBehindCover`).
+    /// size, so no terminal is resized (its agent's screen would be drawn anew) and none draws meanwhile. Only a
+    /// pane whose page must draw is unhidden behind it meanwhile (`PageBehindCover`).
     private(set) var coverView: NSView?
 
     private func hideCovered() {
-        host.isHidden = coverView != nil && !PageBehindCover.pages.contains { $0.isDescendant(of: host) }
+        let pages = PageBehindCover.pages.filter { $0.isDescendant(of: host) }
+        host.isHidden = coverView != nil && pages.isEmpty
+        // The other panes stay hidden: a terminal there would get the mouse's moves and drops. Every pane is set, so that
+        // one which left `host` does not stay hidden. `SplitContainerView` gives a hidden pane its size all the same.
+        for container in controller.workspaces.flatMap({ $0.panes.values.map(\.container) }) {
+            let hidden = coverView != nil && container.isDescendant(of: host) && !pages.contains { $0.isDescendant(of: container) }
+            if container.isHidden != hidden { container.isHidden = hidden }
+        }
     }
 
     /// Whether `other` is behind the cover.

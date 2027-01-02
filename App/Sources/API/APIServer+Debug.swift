@@ -1071,6 +1071,8 @@ extension APIServer {
                 }
             }
             var state = (controller.window?.windowController as? MainWindowController)?.operations?.debugState ?? [:]
+            state["drawn"] = .array(controller.workspaces.flatMap { $0.panes.values }
+                .filter { $0.container.window != nil && !$0.container.isHiddenOrHasHiddenAncestor }.map(\.id).sorted().map { .string($0) })
             // `steal`: what a program behind the view may try: the focused terminal asks for the keyboard; whether it got it.
             if try params.bool("steal") == true, let view = controller.focusedPane?.terminal?.view { state["stolen"] = .bool(controller.window?.makeFirstResponder(view) ?? false) }
             state["window"] = .string(controller.window.map { NSStringFromRect($0.frame) } ?? "")
