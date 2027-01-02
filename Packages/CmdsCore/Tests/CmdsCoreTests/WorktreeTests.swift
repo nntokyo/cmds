@@ -119,6 +119,9 @@ final class WorktreeTests: XCTestCase {
         XCTAssertNil(found(sibling))
         XCTAssertNil(found(repo))
         XCTAssertNil(WorktreePaths.record(containing: tree, in: []))
+        // A recorded worktree inside another one: the inner one.
+        let inner = WorktreeRecord(path: nested, repository: repo, branch: "y", base: "origin/master")
+        XCTAssertEqual(WorktreePaths.record(containing: nested + "/c", in: [record, inner])?.path, nested)
     }
 
     // MARK: - Parsing

@@ -119,7 +119,7 @@ public enum WorktreePaths {
     }
 
     /// The record of the worktree a local directory is in, or nil. Asked for every workspace at each listing, so a
-    /// directory outside every record's folder costs one `realpath` and no search for its `.git` (#1487).
+    /// directory outside every record's folder is only resolved, without a search for its `.git` (#1487).
     public static func record(containing directory: String, in records: [WorktreeRecord]) -> WorktreeRecord? {
         guard !records.isEmpty else { return nil }
         let path: String
