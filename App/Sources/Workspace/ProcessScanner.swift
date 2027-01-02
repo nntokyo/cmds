@@ -32,6 +32,8 @@ final class ProcessScanner: @unchecked Sendable {
         var paneID: String?
         /// Codex processes only.
         var codexRole: AgentProcessClassifier.CodexRole?
+        /// `codex resume <id>`.
+        var codexResumed: String?
         /// Executable and arguments (`ScannedProcess.command`), one character longer than `ProcessEntry.maxCommandLength`
         /// at most so that `ProcessList.build` still sees it was cut.
         var command: String?
@@ -132,7 +134,7 @@ final class ProcessScanner: @unchecked Sendable {
                 paneID: role == .session ? pane : nil,
                 environmentPaneID: role == .service ? candidate.facts.paneID : nil, isService: role == .service,
                 cwd: role == .session ? currentDirectory(pid: candidate.pid) : nil,
-                resumed: candidate.facts.command.flatMap(AgentProcessClassifier.codexResumed),
+                resumed: candidate.facts.codexResumed,
                 rolloutFiles: rolloutFiles(pid: candidate.pid)))
         }
 
@@ -230,6 +232,7 @@ final class ProcessScanner: @unchecked Sendable {
         let arguments = Array(parsed.arguments.prefix(Self.classifiedArguments))
         if AgentProcessClassifier.agent(executablePath: parsed.executable, arguments: arguments) == .codex {
             facts.codexRole = AgentProcessClassifier.codexRole(arguments: arguments)
+            facts.codexResumed = AgentProcessClassifier.codexResumed(arguments: parsed.arguments)
         }
         let command = parsed.arguments.isEmpty ? parsed.executable : parsed.arguments.joined(separator: " ")
         if !command.isEmpty { facts.command = String(command.prefix(ProcessEntry.maxCommandLength + 1)) }

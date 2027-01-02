@@ -44,14 +44,15 @@ final class CodexSessionDoubtTests: XCTestCase {
         XCTAssertFalse(CodexSessionDoubt.isOlder(file(created: 0, turn: 120), than: new), "resumed, and a message sent")
         XCTAssertFalse(CodexSessionDoubt.isOlder(file(created: 110, turn: nil), than: new), "begun in it")
         var resumed = new
-        resumed.resumed = AgentProcessClassifier.codexResumed(command: "/opt/bin/codex resume --model x \(id.uppercased())")
+        resumed.resumed = AgentProcessClassifier.codexResumed(arguments: ["/opt/bin/codex", "resume", "--model", "x", id.uppercased()])
         XCTAssertFalse(CodexSessionDoubt.isOlder(file(created: 0, turn: 50), than: resumed))
         var untouched = file(created: 0, turn: 50)
         untouched.modified = t0 + 60
         XCTAssertEqual(CodexSessionMatcher.match(panes: [resumed], files: [untouched]), ["a": untouched.path], "before its first new message")
         XCTAssertEqual(CodexSessionMatcher.match(panes: [new], files: [untouched]), [:])
-        XCTAssertNil(AgentProcessClassifier.codexResumed(command: "codex resume --last"))
-        XCTAssertNil(AgentProcessClassifier.codexResumed(command: "codex \(id)"))
+        XCTAssertNil(AgentProcessClassifier.codexResumed(arguments: ["codex", "resume", "--last"]))
+        XCTAssertNil(AgentProcessClassifier.codexResumed(arguments: ["codex", id]))
+        XCTAssertNil(AgentProcessClassifier.codexResumed(arguments: ["codex", "resume the work of \(id)"]), "a prompt")
     }
 
     /// After `/resume` of an older session the pane's earlier one must not come back in its place: the older one is picked, and not shown.

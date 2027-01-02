@@ -720,11 +720,10 @@ public enum AgentProcessClassifier {
         "migrate-rollouts", "queue", "help", "--version", "-V", "--help", "-h",
     ]
 
-    /// The session in `codex … resume … <id>`, from the whole command.
-    public static func codexResumed(command: String) -> String? {
-        let words = command.split(separator: " ")
-        guard let resume = words.firstIndex(of: "resume") else { return nil }
-        return words[words.index(after: resume)...].first { UUID(uuidString: String($0)) != nil }.map { $0.lowercased() }
+    /// The session in `codex [options] resume [options] <id>`: both are whole arguments, never words of a prompt.
+    public static func codexResumed(arguments: [String]) -> String? {
+        guard let resume = arguments.firstIndex(of: "resume") else { return nil }
+        return arguments[arguments.index(after: resume)...].first { UUID(uuidString: $0) != nil }?.lowercased()
     }
 
     public static func codexRole(arguments: [String]) -> CodexRole {
