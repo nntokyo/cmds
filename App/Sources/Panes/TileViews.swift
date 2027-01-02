@@ -40,6 +40,8 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
     private let header = TileHeaderView()
     private let body = NSView()
     private let ring = AttentionRingView()
+    /// The pane whose ground the frame lies on.
+    private weak var front: PaneContainerView?
     /// Cards of the workspace's subagents under the terminal (collapsed when there are none or they are off).
     private let subagentStrip = SubagentStripView()
     private var subagentStripHeight: NSLayoutConstraint!
@@ -139,9 +141,25 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
         header.update(with: workspace, active: active, zoomed: zoomed)
         let mark = AgentActivityStyle.mark(for: workspace)
         ring.mark = mark?.calls == true ? mark : nil
-        let appearance = workspace.focusedPane?.container.ringAppearance
-        if ring.appearance?.name != appearance?.name { ring.appearance = appearance }
+        if front !== workspace.focusedPane?.container {
+            front?.onRingAppearance = nil
+            front = workspace.focusedPane?.container
+            front?.onRingAppearance = { [weak self] in self?.updateRingPart() }
+        }
+        updateRingPart()
         ring.state = ring.mark == nil ? .off : .attention
+    }
+
+    /// The frame shows on the terminal as on the header above it and the strip below, which have the window's colours.
+    private func updateRingPart() {
+        var area = body.frame.insetBy(dx: -12, dy: 0) // with the glow outside
+        if subagentStrip.isHidden { area.origin.y -= 12; area.size.height += 12 }
+        ring.part = front?.ringAppearance.map { (area, $0) }
+    }
+
+    override func layout() {
+        super.layout()
+        updateRingPart()
     }
 
     /// Subagent cards (empty list or `shown == false` collapses the strip).

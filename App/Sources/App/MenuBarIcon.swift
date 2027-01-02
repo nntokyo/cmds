@@ -139,7 +139,7 @@ enum MenuBarIcon {
     /// the colour for Light, the one that is strong enough on white.
     private static func drawSymbol(_ name: String, color: NSColor, highlighted: Bool, in rect: NSRect) {
         guard highlighted, let light = NSAppearance(named: .aqua) else {
-            symbol(name, colors: [ChromeColors.onHorizon, color])?.draw(in: rect)
+            symbol(name, colors: [color == ChromeColors.needsYou ? ChromeColors.onNeedsYou : ChromeColors.onHorizon, color])?.draw(in: rect)
             return
         }
         light.performAsCurrentDrawingAppearance { symbol(name, colors: [color, .white])?.draw(in: rect) }

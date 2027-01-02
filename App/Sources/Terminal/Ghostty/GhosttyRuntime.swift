@@ -16,9 +16,9 @@ final class GhosttyRuntime {
 
     private(set) var app: ghostty_app_t?
     private var config: ghostty_config_t?
-    /// Whether the theme's background is dark, for surfaces that were not told otherwise. Static: libghostty tells it
-    /// while `shared` is still being made.
-    private(set) static var groundIsDark: Bool?
+    /// The theme's background, for surfaces that were not told their own. Static: libghostty tells it while `shared` is
+    /// still being made.
+    private(set) static var themeGround: UInt32?
     private var observers: [NSObjectProtocol] = []
     /// Addresses of views that currently own a live `ghostty_surface_t`. Used to validate
     /// userdata pointers before dereferencing them (callbacks may be delivered asynchronously).
@@ -275,19 +275,23 @@ final class GhosttyRuntime {
         }
     }
 
-    /// Whether the background of `config` is dark.
-    private static func isDarkGround(_ config: ghostty_config_t?) -> Bool? {
+    /// The background of `config` as 0xRRGGBB.
+    private static func ground(of config: ghostty_config_t?) -> UInt32? {
         guard let config else { return nil }
         var color = ghostty_config_color_s()
         let key = "background"
         guard ghostty_config_get(config, &color, key, UInt(key.utf8.count)) else { return nil }
-        return ColorRole.isDark(red: color.r, green: color.g, blue: color.b)
+        return rgb(color.r, color.g, color.b)
+    }
+
+    private static func rgb(_ red: UInt8, _ green: UInt8, _ blue: UInt8) -> UInt32 {
+        UInt32(red) << 16 | UInt32(green) << 8 | UInt32(blue)
     }
 
     @MainActor
     private static func handleAction(target: ghostty_target_s, action: ghostty_action_s) -> Bool {
         if target.tag == GHOSTTY_TARGET_APP, action.tag == GHOSTTY_ACTION_CONFIG_CHANGE {
-            groundIsDark = isDarkGround(action.action.config_change.config)
+            themeGround = ground(of: action.action.config_change.config)
             return true
         }
         // App-targeted actions (quit, new window, ...) belong to the app shell: report unhandled.
@@ -420,13 +424,14 @@ final class GhosttyRuntime {
             return true
 
         case GHOSTTY_ACTION_CONFIG_CHANGE:
-            view.groundIsDark = isDarkGround(action.action.config_change.config)
+            view.themeGround = ground(of: action.action.config_change.config)
             return true
 
         case GHOSTTY_ACTION_COLOR_CHANGE:
             let change = action.action.color_change
             if change.kind == GHOSTTY_ACTION_COLOR_KIND_BACKGROUND {
-                view.groundIsDark = ColorRole.isDark(red: change.r, green: change.g, blue: change.b)
+                let color = rgb(change.r, change.g, change.b)
+                view.programGround = color == view.themeGround ?? themeGround ? nil : color // a reset names the theme's
             }
             return true
 

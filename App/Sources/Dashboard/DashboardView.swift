@@ -1376,7 +1376,7 @@ private func usageColor(percent: Double?, pressure: Int? = nil) -> Color {
     if let percent, percent >= 95 { return Color.failed }
     if pressure == 2 { return Color.caution }
     if let percent, percent >= 80 { return Color.caution }
-    return percent == nil ? .secondary : Color.done
+    return percent == nil ? .secondary : Color.horizon
 }
 
 extension MemberState {
@@ -1388,9 +1388,10 @@ extension MemberState {
         switch self {
         case .asks: Color.needsYou
         case .error: Color.failed
+        // Work the user need not look at: the same signal, fainter, so that the bar still shows the parts.
         case .working: Color.horizon
-        case .background: .teal
-        case .switching: .purple
+        case .background: Color.horizon.opacity(0.6)
+        case .switching: Color.horizon.opacity(0.35)
         case .idle: .secondary
         case .stopped: .gray
         }

@@ -39,7 +39,8 @@ enum ChromeColors {
                                          .accessibilityHighContrastVibrantLight, .accessibilityHighContrastVibrantDark]
         let match = appearance.bestMatch(from: [.aqua, .darkAqua] + high)
         let value = role.value(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua,
-                               increasedContrast: match.map(high.contains) ?? false)
+                               increasedContrast: match.map(high.contains) ?? false
+                                   || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
         return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
                        blue: CGFloat(value & 0xFF) / 255, alpha: 1)
     }

@@ -100,7 +100,7 @@ tiles, the menu bar, the widget, the dashboard and on the phone; **Help › What
 | **Needs Input** (入力待ち) | orange question mark | an agent asks for a permission or an answer and waits (Claude Code's `Notification` hook; not its "waiting for your input" notice at an empty prompt, which is Idle). **Among these marks, orange means this only** |
 | **Failed** (失敗) | red cross | a long command or a scheduled run failed, an agent could not be resumed, or a program reported an error (`cmds notify --level error`), until you have seen the pane. Also, until an answer comes, a Claude Code agent on this Mac that only repeats a request that fails (no network, no answer from the API), while its pane is not scrolled back. The dashboard also shows an agent whose last turn ended in an error as Failed |
 | **Done** (完了) | green tick | the turn ended (`Stop`) or a long command finished, until you have seen the pane |
-| **Notice** (お知らせ) | violet-blue bell | a bell or a program's notification, until you have seen the pane |
+| **Notice** (お知らせ) | violet-blue bell (blue in the widget and on the phone) | a bell or a program's notification, until you have seen the pane |
 | **Working** (作業中) | spinner (pulsing dot in the rail) | the agent is busy |
 | **Idle** (待機) | grey dot | the agent waits for the next prompt |
 | **Stopped** (停止) | no mark, grey text | the agent that ran here exited |

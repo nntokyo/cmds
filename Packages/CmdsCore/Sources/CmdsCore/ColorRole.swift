@@ -1,7 +1,8 @@
 import Foundation
 
 /// The colours of cmds' own surfaces, marks and lines, each named by what it is for (#1498). This is the only place that
-/// holds their values: a view asks for a role through `ChromeColors`. `ColorRoleTests` measures every pair that is drawn.
+/// holds their values: a view asks for a role through `ChromeColors`. `ColorRoleTests` measures every pair whose colour
+/// says something; the track of a meter is decoration (the amount is also in figures).
 ///
 /// System parts (buttons, switches, the selection of text) are not in here: they keep the system's colours and the
 /// user's accent colour.
@@ -53,8 +54,8 @@ public enum ColorRole: String, CaseIterable, Sendable {
     public static let activeHeaderShare = 0.16
 
     /// Whether the values for Dark show better than those for Light on this ground (a terminal's background).
-    public static func isDark(red: UInt8, green: UInt8, blue: UInt8) -> Bool {
-        let parts = [red, green, blue].map { pow((Double($0) / 255 + 0.055) / 1.055, 2.4) }
+    public static func isDark(_ ground: UInt32) -> Bool {
+        let parts = [16, 8, 0].map { pow((Double((ground >> $0) & 0xFF) / 255 + 0.055) / 1.055, 2.4) }
         return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2] < 0.18
     }
 

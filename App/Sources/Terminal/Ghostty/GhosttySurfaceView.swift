@@ -12,9 +12,14 @@ import GhosttyKit
 final class GhosttySurfaceView: NSView {
     private(set) var surface: ghostty_surface_t?
     weak var owner: GhosttyTerminalSurface?
-    /// Whether the background is dark (its theme, or what a program set); nil until libghostty says so.
-    var groundIsDark: Bool? {
-        didSet { if groundIsDark != oldValue { (superview as? PaneContainerView)?.updateRing() } }
+    /// The background as 0xRRGGBB: the theme's, and what a program set over it, which stays when the theme changes. Nil
+    /// until libghostty says so.
+    var themeGround: UInt32? { didSet { groundChanged(from: programGround ?? oldValue) } }
+    var programGround: UInt32? { didSet { groundChanged(from: oldValue ?? themeGround) } }
+    var ground: UInt32? { programGround ?? themeGround }
+
+    private func groundChanged(from old: UInt32?) {
+        if ground != old { (superview as? PaneContainerView)?.updateRing() }
     }
     /// Launched with `waitAfterCommand`: libghostty keeps the surface when the command exits.
     private(set) var waitsAfterCommand = false

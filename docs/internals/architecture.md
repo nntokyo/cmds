@@ -381,9 +381,9 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   for the rows whose workspace changed (the others follow the next usage sample). A row is filled in again in full when
   its appearance or its window changes, and every row when the system colours change.
   Colours (#1498): `CmdsCore/ColorRole.swift` holds the value of each role for Dark, Light and Increase Contrast, and
-  `ChromeColors` makes an `NSColor` of it. What cmds draws itself names a role, never a colour; `ColorRoleTests` measures
-  the contrast of every pair. Buttons, switches and the selection of text stay with the system and the accent colour.
-  The frame of a terminal pane or tile takes the set that shows on the terminal's own background
+  `ChromeColors` makes an `NSColor` of it. The surfaces, frames and marks of the main window name a role, never a colour; body
+  text and the grounds of content keep the system's label colours. `ColorRoleTests` measures the contrast. Buttons, switches and the selection of text stay with the system and the accent colour.
+  The frame of a terminal pane, and the part of a tile's frame beside the terminal, takes the set that shows on the terminal's own background
   (`PaneContainerView.ringAppearance`), which need not match the window's: a dark terminal in a light window is usual.
   The agent lines' tooltip changes with every status report, so it is made only when it is about to show or VoiceOver
   asks for it (`ToolTipLabel`, #1185); the footer's account-limit tooltips are built again only when what they say

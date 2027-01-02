@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CmdsCore
 
-/// Contrast of every pair that is drawn (WCAG 2.2, 1.4.3 and 1.4.11): 4.5 for text and marks, 3 for the edge of a control.
+/// Contrast of every pair whose colour says something (WCAG 2.2, 1.4.3 and 1.4.11): 4.5 for text and marks, 3 for the edge of a control.
 @Suite struct ColorRoleTests {
     private static let grounds: [ColorRole] = [.skyTop, .skyLow, .window, .bar, .header, .raised, .float]
     private static let texts: [ColorRole] = [.text, .text2, .text3, .horizon, .needsYou, .failed, .done, .notice, .caution]
@@ -16,7 +16,7 @@ import Testing
         }
         for ground in Self.grounds {
             for role in Self.texts { check(role, on: value(ground), "\(ground)", atLeast: role == .text ? 7 : 4.5) }
-            for role in [ColorRole.edge, .brass] { check(role, on: value(ground), "\(ground)", atLeast: 3) }
+            check(.edge, on: value(ground), "\(ground)", atLeast: 3)
             if increased { check(.line, on: value(ground), "\(ground)", atLeast: 3) }
         }
         check(.onHorizon, on: value(.horizon), "horizon", atLeast: 4.5)
@@ -35,7 +35,7 @@ import Testing
     /// The frame round a terminal takes the set that shows on the terminal's own background: 3 or more on usual themes.
     @Test(arguments: [0x282C34, 0x000000, 0x1E1E2E, 0x002B36, 0x3B4252, 0xFFFFFF, 0xFDF6E3, 0xEFF1F5] as [UInt32])
     func frameShowsOnTheTerminal(ground: UInt32) {
-        let dark = ColorRole.isDark(red: UInt8(ground >> 16), green: UInt8(ground >> 8 & 0xFF), blue: UInt8(ground & 0xFF))
+        let dark = ColorRole.isDark(ground)
         #expect(dark == (ground < 0x800000))
         for role in [ColorRole.horizon, .needsYou, .failed, .done, .notice] {
             #expect(Self.ratio(role.value(dark: dark), ground) >= 3)
