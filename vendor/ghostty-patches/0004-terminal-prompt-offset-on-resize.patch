@@ -19,6 +19,12 @@ of a wrapped line, as each of its rows has the mark. Without this the prompt
 above is taken for the start after narrow and wide again, and cleared, or only
 a part of the prompt is.
 
+A prompt also begins a line of its own. After output without a newline zsh
+prints a mark and blanks up to the next row and draws its prompt there, so the
+row counted as the rest of the output and was joined with it or cleared.
+Nothing is cleared when there is output between the cursor and the nearest
+mark: that is the mark of an earlier prompt.
+
 diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
 index 0afec0d29..27a2d292b 100644
 --- a/src/terminal/PageList.zig
@@ -36,10 +42,43 @@ index 0afec0d29..27a2d292b 100644
          var x: usize = 0;
          while (x < cols_len) {
 diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
-index 90554e360..8f64e757f 100644
+index 90554e360..c25d69d27 100644
 --- a/src/terminal/Screen.zig
 +++ b/src/terminal/Screen.zig
-@@ -2170,6 +2170,15 @@ pub inline fn resize(
+@@ -1670,6 +1670,32 @@ pub fn cursorResetWrap(self: *Screen) void {
+     }
+ }
+ 
++/// Makes the cursor's row the start of a line of its own, if the row above
++/// wraps into it.
++///
++/// After output without a newline at its end zsh prints a mark and blanks up
++/// to the next row, returns and draws its prompt there (PROMPT_SP). The row
++/// would count as the rest of the output: reflow would join the two, and a
++/// prompt that is cleared for a redraw would take the output with it.
++///
++/// Also when the mark comes after the prompt's text (`133;P;k=i`, sent when
++/// the line editor starts): joined with a row above it, the mark would be lost.
++fn cursorUnwrapFromAbove(self: *Screen) void {
++    const page_row = self.cursor.page_row;
++    if (!page_row.wrap_continuation) return;
++    page_row.wrap_continuation = false;
++
++    const above = self.cursor.page_pin.up(1) orelse return;
++    const row = above.rowAndCell().row;
++    row.wrap = false;
++
++    // A spacer head is only valid at the end of a row that wraps.
++    const cells = above.cells(.all);
++    const last = cells[cells.len - 1 ..];
++    if (last[0].wide == .spacer_head)
++        self.clearCells(above.node.page(), row, last);
++}
++
+ /// Options for scrolling the viewport of the terminal grid. The reason
+ /// we have this in addition to PageList.Scroll is because we have additional
+ /// scroll behaviors that are not part of the PageList.Scroll enum.
+@@ -2170,6 +2196,15 @@ pub inline fn resize(
      };
      defer if (saved_cursor_pin) |p| self.pages.untrackPin(p);
  
@@ -55,7 +94,7 @@ index 90554e360..8f64e757f 100644
      // A cursor style and hyperlink are partly stored in the page containing
      // the cursor. Their IDs only have meaning within that page, and the page
      // keeps reference counts for them. Resizing can replace or destroy the
-@@ -2267,6 +2276,8 @@ pub inline fn resize(
+@@ -2267,6 +2302,8 @@ pub inline fn resize(
      // same default styling they had with the previous ordering.
      self.clearPromptForRedraw(opts.prompt_redraw);
  
@@ -64,7 +103,7 @@ index 90554e360..8f64e757f 100644
      // Restore the cursor style.
      self.cursor.style = cursor_style;
      self.manualStyleUpdate() catch |err| {
-@@ -2358,6 +2369,81 @@ pub inline fn resize(
+@@ -2358,6 +2395,95 @@ pub inline fn resize(
      }
  }
  
@@ -78,11 +117,25 @@ index 90554e360..8f64e757f 100644
 +/// The first row of the prompt that `pin` is in. Reflow gives each row of a
 +/// wrapped line the mark of the line, so the nearest row marked as a prompt
 +/// can be the middle of one.
++///
++/// Null if there is output between the two: then the nearest mark is the one
++/// of an earlier prompt, and nothing from there on is the shell's to redraw.
 +fn promptStart(pin: Pin) ?Pin {
 +    var it = pin.promptIterator(.left_up, null);
 +    var start = it.next() orelse return null;
-+    while (start.rowAndCell().row.wrap_continuation)
-+        start = start.up(1) orelse break;
++    while (start.rowAndCell().row.wrap_continuation) {
++        const above = start.up(1) orelse break;
++        // Not of the same line when it was marked: output, or the part of a
++        // prompt that the shell drew before its mark.
++        if (above.rowAndCell().row.semantic_prompt == .none) break;
++        start = above;
++    }
++
++    var row = pin.left(pin.x);
++    while (!row.eql(start)) : (row = row.up(1) orelse return null) {
++        const cell = row.rowAndCell().cell;
++        if (cell.hasText() and cell.semantic_content == .output) return null;
++    }
 +    return start;
 +}
 +
@@ -146,7 +199,7 @@ index 90554e360..8f64e757f 100644
  fn clearPromptForRedraw(
      self: *Screen,
      redraw: osc.semantic_prompt.Redraw,
-@@ -2390,11 +2476,7 @@ fn clearPromptForRedraw(
+@@ -2390,15 +2516,9 @@ fn clearPromptForRedraw(
  
              .true => {
                  const start = start: {
@@ -155,15 +208,29 @@ index 90554e360..8f64e757f 100644
 -                        null,
 -                    );
 -                    break :start it.next() orelse {
+-                        // This should never happen because promptIterator should always
+-                        // find a prompt if we already verified our row is some kind of
+-                        // prompt.
+-                        log.warn("cursor on prompt line but promptIterator found no prompt", .{});
 +                    break :start promptStart(self.cursor.page_pin.*) orelse {
-                         // This should never happen because promptIterator should always
-                         // find a prompt if we already verified our row is some kind of
-                         // prompt.
++                        // No mark, or output in between: nothing is the
++                        // shell's to redraw.
+                         break :prompt;
+                     };
+                 };
+@@ -3042,6 +3162,7 @@ pub fn cursorSetSemanticContent(self: *Screen, t: union(enum) {
+ 
+         .prompt => |kind| {
+             self.semantic_prompt.seen = true;
++            if (kind == .initial) self.cursorUnwrapFromAbove();
+             cursor.semantic_content = .prompt;
+             cursor.semantic_content_clear_eol = false;
+             cursor.page_row.semantic_prompt = switch (kind) {
 diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
-index 15ea8aebc..30b6fe636 100644
+index 15ea8aebc..b812ddfd7 100644
 --- a/src/terminal/stream_terminal.zig
 +++ b/src/terminal/stream_terminal.zig
-@@ -7782,3 +7782,138 @@ test "full reset drops kitty clipboard grants" {
+@@ -7782,3 +7782,282 @@ test "full reset drops kitty clipboard grants" {
      try testing.expect(!S.last_read_granted);
      try s.handler.kitty_clipboard_grants.grant(testing.allocator, "pw", .read, false);
  }
@@ -281,6 +348,150 @@ index 15ea8aebc..30b6fe636 100644
 +        try prompt.resize(true, &.{cols});
 +        try prompt.expect(TestPrompt.ps1 ++ "cd foo\n");
 +    }
++}
++
++test "resize: output without a newline at its end stays above the prompt" {
++    const Size = struct { TestPrompt.CellCountInt, TestPrompt.CellCountInt };
++    for ([_][]const Size{
++        &.{.{ 12, 20 }}, // narrower
++        &.{.{ 60, 20 }}, // wider
++        &.{.{ 20, 24 }}, // only higher
++        &.{ .{ 12, 20 }, .{ 60, 20 }, .{ 20, 20 } },
++    }) |sizes| {
++        // The last one wraps, and ends with a wide character that does not
++        // fit at the end of the row.
++        for ([_][]const u8{ "foo", "a long line of output without an end", "1234567890123456789\u{3042}" }) |last| {
++            var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++            defer t.deinit(testing.allocator);
++            var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++            defer s.deinit();
++
++            const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "run" };
++            earlier.draw();
++            s.nextSlice("\r\n\x1b]133;C\x07one\r\ntwo\r\n");
++            s.nextSlice(last);
++            // What zsh prints before its prompt (PROMPT_SP).
++            s.nextSlice("\x1b]133;D\x07%                   \r \r\x1b[J");
++            const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line" };
++            prompt.draw();
++
++            for (sizes) |size| {
++                const up = prompt.rows(t.cols);
++                try t.resize(testing.allocator, .{ .cols = size[0], .rows = size[1] });
++                s.nextSlice("\r");
++                for (0..up) |_| s.nextSlice("\x1b[A");
++                s.nextSlice("\x1b[J");
++                prompt.draw();
++
++                // Without the blanks zsh put behind its mark.
++                const text = try t.plainStringUnwrapped(testing.allocator);
++                defer testing.allocator.free(text);
++                var found: std.ArrayList(u8) = .empty;
++                defer found.deinit(testing.allocator);
++                var lines = std.mem.splitScalar(u8, text, '\n');
++                while (lines.next()) |line| {
++                    try found.appendSlice(testing.allocator, std.mem.trimEnd(u8, line, " "));
++                    try found.append(testing.allocator, '\n');
++                }
++                const expected = try std.fmt.allocPrint(
++                    testing.allocator,
++                    TestPrompt.ps1 ++ "run\none\ntwo\n{s}%\n" ++ TestPrompt.ps1 ++ "{s}\n",
++                    .{ last, prompt.line },
++                );
++                defer testing.allocator.free(expected);
++                try testing.expectEqualStrings(expected, found.items);
++            }
++        }
++    }
++}
++
++test "resize: a prompt marked after its text keeps the output above" {
++    const Size = struct { TestPrompt.CellCountInt, TestPrompt.CellCountInt };
++    for ([_]Size{ .{ 12, 20 }, .{ 60, 20 }, .{ 20, 24 } }) |size| {
++        // Behind output without a newline, and a prompt that wraps by itself.
++        for ([_]struct { []const u8, []const u8 }{
++            .{ "foo%                   \r \r\x1b[J", "p> " },
++            .{ "foo\r\n", "a/long/folder/name > " },
++        }) |case| {
++            var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++            defer t.deinit(testing.allocator);
++            var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++            defer s.deinit();
++
++            const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "run" };
++            earlier.draw();
++            s.nextSlice("\r\n\x1b]133;C\x07one\r\ntwo\r\n");
++            s.nextSlice(case[0]);
++            s.nextSlice("\x1b]133;D\x07");
++            s.nextSlice(case[1]);
++            s.nextSlice("\x1b]133;P;k=i\x07\x1b]133;B\x07text");
++
++            const up = (case[1].len + "text".len) / 20;
++            try t.resize(testing.allocator, .{ .cols = size[0], .rows = size[1] });
++            s.nextSlice("\r");
++            for (0..up) |_| s.nextSlice("\x1b[A");
++            s.nextSlice("\x1b[J");
++            s.nextSlice(case[1]);
++            s.nextSlice("text");
++
++            const text = try t.plainStringUnwrapped(testing.allocator);
++            defer testing.allocator.free(text);
++            try testing.expect(std.mem.startsWith(u8, text, TestPrompt.ps1 ++ "run\none\ntwo\nfoo"));
++            try testing.expect(std.mem.endsWith(u8, text, "text"));
++        }
++    }
++}
++
++test "resize: a wrapped prompt drawn again without its mark keeps the output above" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    // The mark comes once, when the line editor starts.
++    const ps1 = "a/long/folder/name > ";
++    s.nextSlice("\x1b]133;C\x07foo%                   \r \r\x1b[J\x1b]133;D\x07" ++ ps1);
++    s.nextSlice("\x1b]133;P;k=i\x07\x1b]133;B\x07text");
++    for ([_]TestPrompt.CellCountInt{ 24, 20, 24 }) |height| {
++        try t.resize(testing.allocator, .{ .cols = 20, .rows = height });
++        s.nextSlice("\r\x1b[A\x1b[J" ++ ps1 ++ "text");
++        const text = try t.plainStringUnwrapped(testing.allocator);
++        defer testing.allocator.free(text);
++        try testing.expect(std.mem.startsWith(u8, text, "foo%"));
++        try testing.expect(std.mem.endsWith(u8, text, ps1 ++ "text"));
++    }
++}
++
++test "resize: input without a prompt's mark does not clear the output above" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "run" };
++    earlier.draw();
++    s.nextSlice("\r\n\x1b]133;C\x07one\r\ntwo\r\n\x1b]133;D\x07? \x1b]133;B\x07text");
++    for ([_]TestPrompt.CellCountInt{ 12, 60, 20 }) |cols| {
++        try t.resize(testing.allocator, .{ .cols = cols, .rows = 20 });
++        const text = try t.plainStringUnwrapped(testing.allocator);
++        defer testing.allocator.free(text);
++        try testing.expectEqualStrings(TestPrompt.ps1 ++ "run\none\ntwo\n? text", text);
++    }
++}
++
++test "semantic prompt: a prompt right below a wide character that did not fit" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 5, .rows = 5 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    s.nextSlice("1234\u{3042}\r\x1b]133;A\x07\x1b[Kp> ");
++    const screen = t.screens.active;
++    const head = screen.pages.pin(.{ .active = .{ .x = 4, .y = 0 } }).?.rowAndCell();
++    try testing.expect(!head.row.wrap);
++    try testing.expectEqual(.narrow, head.cell.wide);
++    const row = screen.pages.pin(.{ .active = .{ .x = 0, .y = 1 } }).?.rowAndCell().row;
++    try testing.expect(!row.wrap_continuation);
 +}
 +
 +test "resize: narrow and wide again before the shell redraws its prompt" {
