@@ -99,6 +99,31 @@ final class WorktreeTests: XCTestCase {
         XCTAssertNil(WorktreePaths.workingTreeRoot(of: root))
     }
 
+    func testRecordOfADirectoryIsTheOneOfItsOwnWorkingTree() throws {
+        let fm = FileManager.default
+        let tree = root + "/trees/x", sibling = root + "/trees/x-2", nested = tree + "/vendor/other"
+        for folder in [tree + "/a/b", sibling, nested + "/c"] {
+            try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        for folder in [tree, sibling, nested] { try Data().write(to: URL(fileURLWithPath: folder + "/.git")) }
+        let record = WorktreeRecord(path: tree, repository: repo, branch: "x", base: "origin/master")
+        func found(_ directory: String) -> String? { WorktreePaths.record(containing: directory, in: [record])?.path }
+        XCTAssertEqual(found(tree), tree)
+        XCTAssertEqual(found(tree + "/a/b"), tree)
+        XCTAssertEqual(found(tree + "/a/deleted"), tree, "a folder that is gone counts by its path")
+        let link = root + "/link"
+        try fm.createSymbolicLink(atPath: link, withDestinationPath: tree + "/a")
+        XCTAssertEqual(found(link + "/b"), tree)
+        // Inside the worktree's folder, but another repository's working tree; a name that only starts the same; outside.
+        XCTAssertNil(found(nested + "/c"))
+        XCTAssertNil(found(sibling))
+        XCTAssertNil(found(repo))
+        XCTAssertNil(WorktreePaths.record(containing: tree, in: []))
+        // A recorded worktree inside another one: the inner one.
+        let inner = WorktreeRecord(path: nested, repository: repo, branch: "y", base: "origin/master")
+        XCTAssertEqual(WorktreePaths.record(containing: nested + "/c", in: [record, inner])?.path, nested)
+    }
+
     // MARK: - Parsing
 
     func testParseWorktreeList() {
