@@ -1,11 +1,11 @@
 import Foundation
 
 /// A Codex session read from its rollout file (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`) as chat items
-/// (#593). Only the items Codex reports as completed (`event_msg` / `item_completed`) and a stopped turn
-/// (`turn_aborted`) are used: the person's messages, the agent's messages, the commands it ran, MCP tool calls, web
-/// searches, images it looked at and code reviews. The model's own request copies (`response_item`, which also carry
-/// the instructions and environment Codex adds), reasoning and usage lines are skipped; unknown item types too, so a
-/// newer Codex that adds items still reads.
+/// (#593). Only the items Codex reports as completed (`event_msg` / `item_completed`), a stopped turn (`turn_aborted`)
+/// and the line of a compacted conversation are used: the person's messages, the agent's messages, the commands it ran,
+/// its file changes, MCP tool calls, web searches, images it looked at and code reviews. The model's own request copies
+/// (`response_item`, which also carry the instructions and environment Codex adds), reasoning and usage lines are
+/// skipped; unknown item types too, so a newer Codex that adds items still reads.
 ///
 /// PRIVACY: like a Claude Code transcript, the file holds the conversation; it is only shown in the chat view, never
 /// logged or kept.
@@ -14,8 +14,12 @@ extension ChatTranscript {
     public mutating func append(codexLine line: some DataProtocol) {
         let data = line as? Data ?? Data(line)
         guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              entry["type"] as? String == "event_msg",
               let payload = entry["payload"] as? [String: Any] else { return }
+        if entry["type"] as? String == "compacted" {
+            add(.compacted(summary: payload["message"] as? String ?? ""))
+            return
+        }
+        guard entry["type"] as? String == "event_msg" else { return }
         switch payload["type"] as? String {
         case "item_completed":
             guard let item = payload["item"] as? [String: Any] else { return }
@@ -65,6 +69,24 @@ extension ChatTranscript {
             add(.tool(ToolCall(id: id, name: "Shell", summary: Self.codexCommand(item["command"]),
                                result: Self.result(item["aggregated_output"] as? String ?? ""),
                                failed: (status != nil && status != "completed") || (exit ?? 0) != 0)))
+        case "FileChange":
+            // One row per file, as Claude Code's edits show.
+            let changes = item["changes"] as? [String: [String: Any]] ?? [:]
+            let failed = item["status"] as? String != "completed"
+            let error = (item["stderr"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? item["stdout"] as? String ?? ""
+            for (index, path) in changes.keys.sorted().enumerated() {
+                let change = changes[path] ?? [:]
+                let name = switch change["type"] as? String {
+                case "add": "Write"
+                case "delete": "Delete"
+                default: "Edit"
+                }
+                let place = (change["move_path"] as? String).map { "\(path) → \($0)" } ?? path
+                add(.tool(ToolCall(id: index == 0 ? id : "\(id)#\(index)", name: name,
+                                   summary: TranscriptText.firstLine(place, maxLength: 200),
+                                   result: failed ? Self.result(error) : "", failed: failed,
+                                   diff: EditDiff.from(codexChange: change))))
+            }
         case "McpToolCall":
             let server = item["server"] as? String ?? ""
             let tool = item["tool"] as? String ?? "tool"

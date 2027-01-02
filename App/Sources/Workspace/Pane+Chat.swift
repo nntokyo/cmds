@@ -59,9 +59,6 @@ enum ChatSource: Equatable {
         }
     }
 
-    /// Codex in the chat view. Off in 0.70.0: its replies, approvals and Stop could not be checked against the real
-    /// Codex before the release (the test account was at its usage limit), so only Claude Code is offered (#593).
-    static let codexEnabled = false
 }
 
 extension Pane {
@@ -71,10 +68,8 @@ extension Pane {
     var chatSource: ChatSource? {
         guard kind == .terminal, ssh == nil else { return nil }
         let foreground = foregroundAgent
-        if ChatSource.codexEnabled {
-            if let path = codexRolloutPath, foreground != .claude { return .codex(path: path) }
-            if foreground == .codex { return .codex(path: nil) }
-        }
+        if let path = codexRolloutPath, foreground != .claude { return .codex(path: path) }
+        if foreground == .codex { return .codex(path: nil) }
         // The agy running here now: the conversation its status line reports.
         if foreground == .antigravity {
             let usage = agentUsage?.agent == .antigravity ? agentUsage : nil
@@ -132,7 +127,8 @@ extension Pane {
     }
 
     /// The agent works on a turn now: its state says so and its screen shows "esc to interrupt" (the state alone can
-    /// stay busy for a while after a turn was stopped, and Esc at rest opens Claude Code's rewind menu).
+    /// stay busy for a while after a turn was stopped, and Esc at rest opens Claude Code's rewind menu). Codex (0.165.0)
+    /// takes that line away while it writes its answer: then the spinner in its title tells.
     var chatAgentWorking: Bool { chatAgentWorking(on: chatScreen()) }
 
     private func chatAgentWorking(on screen: ChatScreen?) -> Bool {
@@ -140,7 +136,8 @@ extension Pane {
         // agy's last line says "esc to cancel" while it works ("? for shortcuts" at rest).
         if screen.agent == .antigravity { return ChatSendGate.antigravityWorking(rows: screen.rows) }
         guard agentActivity == .busy else { return false }
-        return PaneReadiness.showsWorking(screen: screen.rows.joined(separator: "\n"))
+        if PaneReadiness.showsWorking(screen: screen.rows.joined(separator: "\n")) { return true }
+        return screen.agent == .codex && agentSignals.titleSaysWorking(at: Date())
     }
 
     /// After the paste: whether Return may send `message` (`ChatSendGate.mayPressReturn`).

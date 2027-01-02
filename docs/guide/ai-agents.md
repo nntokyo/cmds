@@ -220,8 +220,12 @@ number. The same goes for an agy started with a command (`cmds new -- agy`). Its
 are not answered: the box says agy is not at its prompt, and Show CLI answers them there. A tap that could not be
 pressed (the question changed on screen) says so on the phone. The file's format is agy's own (not documented); steps cmds does not know are skipped.
 
-Codex is not offered yet: its chat is built (it reads Codex's session file and types into its `›` input) but is turned
-off until it has been checked against the real Codex (`ChatSource.codexEnabled`) (#593).
+**Codex** panes show as a chat too: cmds reads Codex's session file and types into its `›` input. Prompts, replies,
+commands, edits as coloured diffs, MCP calls, web searches, interruptions and compactions show. Codex's questions before it runs something show as
+buttons. While it works, Stop shows, and a message you send joins the turn that is running, as in the CLI. Stop is told
+by "esc to interrupt" on the screen or by the moving sign in Codex's title, so a Codex whose title setting leaves that
+sign out (`/title`) shows no Stop while it writes its answer. Older versions of Codex do
+not record a command you refuse, or a message you stop at once, so those are missing in the chat (#593).
 
 ### Usage and limits (status line)
 

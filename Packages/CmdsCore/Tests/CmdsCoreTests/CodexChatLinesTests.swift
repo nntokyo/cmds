@@ -82,4 +82,44 @@ final class CodexChatLinesTests: XCTestCase {
         XCTAssertTrue(ChatTranscriptReader.mayBeCodexChat(Data(lines[1].utf8)))
         XCTAssertFalse(ChatTranscriptReader.mayBeCodexChat(Data(lines[0].utf8)))
     }
+
+    /// As Codex 0.165.0 wrote it for one patch (#593): a row per file, with its diff.
+    func testFileChangesShowPerFileWithTheirDiff() throws {
+        let items = transcript([completed(#"""
+        {"type":"FileChange","id":"call1","changes":{
+        "/p/up.txt":{"type":"update","unified_diff":"@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n@@ -9,2 +9,3 @@\n nine\n-ten\n\\ No newline at end of file\n+TEN\n+eleven\n","move_path":null},
+        "/p/mv.txt":{"type":"update","unified_diff":"@@ -1,2 +1,2 @@\n m1\n-m2\n+M2\n","move_path":"/p/moved.txt"},
+        "/p/del.txt":{"type":"delete","content":"x\n"},
+        "/p/new.txt":{"type":"add","content":"one\n\ntwo\n"}},
+        "status":"completed","stdout":"Success.","stderr":""}
+        """#.replacingOccurrences(of: "\n", with: ""))]).items
+        let calls = items.compactMap { item -> ChatTranscript.ToolCall? in if case .tool(let call) = item { call } else { nil } }
+        XCTAssertEqual(calls.map(\.name), ["Delete", "Edit", "Write", "Edit"])
+        XCTAssertEqual(calls.map(\.summary), ["/p/del.txt", "/p/mv.txt → /p/moved.txt", "/p/new.txt", "/p/up.txt"])
+        XCTAssertEqual(Set(calls.map(\.id)).count, 4, "a row is opened by its id")
+        XCTAssertEqual(calls.map(\.failed), [false, false, false, false])
+        XCTAssertEqual(calls[0].diff?.lines, [.removed("x")])
+        XCTAssertEqual(calls[1].diff?.lines, [.same("m1"), .removed("m2"), .added("M2")])
+        XCTAssertEqual(calls[2].diff?.lines, [.added("one"), .added(""), .added("two")])
+        XCTAssertEqual(calls[2].diff?.isNewFile, true)
+        XCTAssertEqual(calls[3].diff?.lines, [.same("one"), .removed("two"), .added("TWO"), .same("three"), .gap,
+                                              .same("nine"), .removed("ten"), .added("TEN"), .added("eleven")])
+    }
+
+    func testAFileChangeThatFailedSaysWhyAndAnUnknownOneStillShows() {
+        let items = transcript([
+            completed(#"{"type":"FileChange","id":"f1","changes":{"/p/a":{"type":"update","unified_diff":""}},"status":"failed","stdout":"","stderr":"no match"}"#),
+            completed(#"{"type":"FileChange","id":"f2","changes":{"/p/b":{"type":"later"}},"status":"completed"}"#),
+        ]).items
+        XCTAssertEqual(items, [
+            .tool(.init(id: "f1", name: "Edit", summary: "/p/a", result: "no match", failed: true, diff: EditDiff(changes: []))),
+            .tool(.init(id: "f2", name: "Edit", summary: "/p/b", result: "")),
+        ])
+    }
+
+    func testACompactedConversationShows() {
+        let line = #"{"timestamp":"2027-01-02T00:00:00Z","type":"compacted","payload":{"message":"The summary.","replacement_history":[]}}"#
+        XCTAssertTrue(ChatTranscriptReader.mayBeCodexChat(Data(line.utf8)))
+        XCTAssertEqual(transcript([line]).items, [.compacted(summary: "The summary.")])
+    }
 }

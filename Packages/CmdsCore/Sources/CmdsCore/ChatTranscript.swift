@@ -465,7 +465,8 @@ public final class ChatTranscriptReader: @unchecked Sendable {
     /// The Codex events a chat shows (`append(codexLine:)`): everything else, such as request copies, is skipped
     /// unparsed.
     private static let codexEvents = [Data(#""item_completed""#.utf8), Data(#""turn_aborted""#.utf8),
-                                      Data(#""task_started""#.utf8), Data(#""task_complete""#.utf8)]
+                                      Data(#""task_started""#.utf8), Data(#""task_complete""#.utf8),
+                                      Data(#""type":"compacted""#.utf8)]
 
     static func mayBeCodexChat(_ line: Data) -> Bool {
         codexEvents.contains { line.range(of: $0) != nil }

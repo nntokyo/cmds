@@ -484,11 +484,11 @@ new browser panes (⋯ › Sign-ins). Code: `CmdsCore/Sync/SyncSignIns.swift`, `
 ## Chat
 
 A phone and Mac that both list `"chat"` (`SyncFeature.chat`, #593) show a pane's agent conversation as a chat on the
-phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Antigravity (agy) panes; Codex stays off
-(`ChatSource.codexEnabled`). Code: `CmdsCore/Sync/SyncChat.swift`, `App/Sources/Sync/SyncServer+Chat.swift`,
+phone, as the Mac's chat view does (View › Show as Chat): Claude Code, Codex (since 0.190.0) and
+Antigravity (agy) panes. Code: `CmdsCore/Sync/SyncChat.swift`, `App/Sources/Sync/SyncServer+Chat.swift`,
 `iOS/Sources/Connection/ChatStore.swift`, `iOS/Sources/Views/ChatPaneView.swift`.
 
-- **`PaneInfo.chat`**: the agent of a terminal pane that has a chat (`claude`, `antigravity`); absent otherwise. The
+- **`PaneInfo.chat`**: the agent of a terminal pane that has a chat (`claude`, `codex`, `antigravity`); absent otherwise. The
   phone offers Terminal / Chat for those panes.
 - **`requestChat {paneID, before?, follow?}`** → **`chat {paneID, session, total, start, items, reset?, composer?}`**.
   Without `before`: the latest page (`reset: true`), then the Mac reads the session file again every second and sends

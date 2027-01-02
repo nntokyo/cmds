@@ -61,7 +61,8 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   release after 0.50.0 on the Mac): a header with the group's name, how many workspaces it has and, in orange, how
   many need you; collapsed as on the Mac. Tap a header to open or close it on the phone (the Mac's sidebar stays as
   it is).
-- **Chat** (#593, with a cmds release after 0.139.0 on the Mac): a pane running Claude Code or Antigravity has
+- **Chat** (#593, with a cmds release after 0.139.0 on the Mac): a pane running Claude Code, Codex
+  (0.190.0 or later on the Mac) or Antigravity has
   **Terminal / Chat** at the top. Chat shows the conversation as the Mac's chat view does (View › Show as Chat): your
   messages, the agent's replies, its tool calls (tap one for its result) and its thinking, the latest 200 items first
   and **Show Earlier** for more. Write in the message box and tap the arrow: the Mac sends it as its own chat view
