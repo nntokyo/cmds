@@ -15233,6 +15233,96 @@
         }
       }
     },
+    "Move to Drafts at the Server": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーの下書きへ移す"
+          }
+        }
+      }
+    },
+    "It is in the Drafts folder of your account now, but the draft on this Mac could not be deleted.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントの下書きフォルダーへ移しましたが、この Mac の下書きを削除できませんでした。"
+          }
+        }
+      }
+    },
+    "It is in the Drafts folder of your account now, but without what you typed last. This draft is still on this Mac.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントの下書きフォルダーへ移しましたが、最後に入力した分は入っていません。この下書きは Mac に残っています。"
+          }
+        }
+      }
+    },
+    "Moving to Drafts…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書きへ移しています…"
+          }
+        }
+      }
+    },
+    "It is in the Drafts folder of your account now, and no longer on this Mac.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントの下書きフォルダーへ移しました。この Mac には残っていません。"
+          }
+        }
+      }
+    },
+    "Perhaps moved: the server gave no clear answer. Look in the Drafts folder of your account. The draft is still on this Mac too.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移ったかもしれません。サーバーの返事を最後まで確かめられませんでした。アカウントの下書きフォルダーを確かめてください。この Mac の下書きも残っています。"
+          }
+        }
+      }
+    },
+    "Some files are not attached. Attach them again, or press Done beside their names, before you move the draft.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付できていないファイルがあります。もう一度添付するか、ファイル名の横の「完了」を押してから移してください。"
+          }
+        }
+      }
+    },
+    "Not moved.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移せませんでした。"
+          }
+        }
+      }
+    },
+    "The account has no Drafts folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントに下書きフォルダーがありません。"
+          }
+        }
+      }
+    },
     "Nothing found.": {
       "localizations": {
         "ja": {

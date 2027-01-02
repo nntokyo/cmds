@@ -226,6 +226,8 @@ final class MailSendTests: XCTestCase {
     private final class Post: @unchecked Sendable {
         let lock = NSLock()
         var cut: String?, refuse: String?, mails: [String] = [], sent: [String] = [], connections = 0, hasSent = true, copies = false
+        /// The Drafts folder; `hangsUp`: the connection ends once the mail is in it, without an answer. `isBlind`: and no new one is taken.
+        var hasDrafts = true, hangsUp = false, isBlind = false, appends: [String] = []
         /// Run when the text of a mail begins to come in.
         var onData: (@Sendable () -> Void)?
         func with<Value>(_ work: () -> Value) -> Value { lock.withLock(work) }
@@ -270,7 +272,7 @@ final class MailSendTests: XCTestCase {
                 isClosed = true
                 return
             }
-            if let refuse = post.with({ post.refuse }), !inData, line.contains(refuse) { return say("550 no") }
+            if let refuse = post.with({ post.refuse }), !inData, literal == nil, line.contains(refuse) { return say(isOutgoing ? "550 no" : "\(line.prefix { $0 != " " }) NO not now") }
             if isOutgoing {
                 if inData {
                     guard line == "." else { mail += line + "\n"; return }
@@ -285,7 +287,7 @@ final class MailSendTests: XCTestCase {
             }
             if let tag = literal {
                 mail += line + "\n"
-                if mail.contains("the text") { literal = nil; post.with { post.sent.append(mail) }; say("\(tag) OK") }
+                if mail.contains("the text") { literal = nil; post.with { post.sent.append(mail) }; if post.with({ post.hangsUp }) { isClosed = true } else { say("\(tag) OK") } }
                 return
             }
             let words = line.components(separatedBy: " ")
@@ -293,13 +295,14 @@ final class MailSendTests: XCTestCase {
             lastTag = words[0]
             let rest = words.dropFirst().joined(separator: " ")
             if rest.hasPrefix("AUTHENTICATE"), words.count < 4 { return say("+ ") }
-            if rest.hasPrefix("LIST") { say("* LIST () \"/\" INBOX"); if post.with({ post.hasSent }) { say("* LIST (\\Sent) \"/\" Sent") } }
+            if rest.hasPrefix("LIST") { say("* LIST () \"/\" INBOX"); if post.with({ post.hasSent }) { say("* LIST (\\Sent) \"/\" Sent") }
+                if post.with({ post.hasDrafts }) { say("* LIST (\\Drafts) \"/\" Drafts") } }
             if rest.hasPrefix("SELECT") { say("* 0 EXISTS\r\n* OK [UIDVALIDITY 1]") }
             if rest.hasPrefix("UID SEARCH") {
                 let id = rest.components(separatedBy: "\"").first { $0.hasPrefix("<") } ?? "?"
                 say("* SEARCH" + (post.with { post.sent.contains { $0.contains(id) } } ? " 1" : ""))
             }
-            if rest.hasPrefix("APPEND") { literal = words[0]; mail = ""; return say("+ go") }
+            if rest.hasPrefix("APPEND") { post.with { post.appends.append(rest) }; literal = words[0]; mail = ""; return say("+ go") }
             say("\(words[0]) OK")
         }
         private var lastTag = ""
@@ -308,7 +311,8 @@ final class MailSendTests: XCTestCase {
     private func sender(_ post: Post) -> (MailSender, MailDrafts) {
         let drafts = MailDrafts(support: support)
         return (MailSender(drafts, connect: { server in
-            post.with { post.connections += 1 }
+            let count = post.with { () -> Int in post.connections += 1; return post.connections }
+            if count > 1, post.with({ post.isBlind }) { throw MailProblem.cannotConnect("down") }
             return Line(post, server.host == "out")
         }, sleep: { _ in }), drafts)
     }
@@ -318,6 +322,102 @@ final class MailSendTests: XCTestCase {
         (draft.to, draft.bcc, draft.subject, draft.text) = ("taro@b.example", "secret@b.example", "s", "the text")
         try drafts.save(draft)
         return draft
+    }
+
+    // MARK: To the Drafts folder (a test per row of the table in docs/internals/architecture.md)
+
+    func testADraftGoesToTheServerAndLeavesTheMac() async throws {
+        let post = Post(), (sender, drafts) = sender(post)
+        var draft = try draft(drafts)
+        try drafts.add(Data("x".utf8), name: "a.txt", type: "text/plain", to: &draft)
+        try drafts.save(draft)
+        let isThere = try await sender.moveToServer(draft.id, from: account, password: "p")
+        XCTAssertTrue(isThere)
+        XCTAssertEqual(post.appends.count, 1)
+        XCTAssertTrue(post.appends[0].hasPrefix("APPEND \"Drafts\" (\\Seen \\Draft) "), post.appends[0])
+        XCTAssertEqual(post.mails, [], "nothing is sent")
+        XCTAssertTrue(post.sent[0].contains("Bcc: secret@b.example"), "who stands under Bcc is not lost")
+        XCTAssertNil(drafts.draft(draft.id))
+    }
+
+    func testWhatWasTypedAfterThePressIsKept() async throws {
+        let post = Post(), (sender, drafts) = sender(post)
+        var draft = try draft(drafts)
+        try drafts.add(Data("x".utf8), name: "a.txt", type: "text/plain", to: &draft)
+        try drafts.save(draft)
+        let isThere = try await sender.moveToServer(draft.id, from: account, password: "p", hasMore: { true })
+        XCTAssertTrue(isThere)
+        let left = try XCTUnwrap(drafts.draft(draft.id))
+        XCTAssertEqual(try drafts.data(left.files[0], of: left), Data("x".utf8), "with its files")
+    }
+
+    /// Half written: without a recipient it goes, with what is no address it does not, because that would be left out.
+    func testWhatWouldBeLostKeepsTheDraftHere() async throws {
+        let post = Post(), (sender, drafts) = sender(post)
+        var draft = try draft(drafts)
+        (draft.to, draft.bcc) = ("", "")
+        try drafts.save(draft)
+        let isThere = try await sender.moveToServer(draft.id, from: account, password: "p")
+        XCTAssertTrue(isThere)
+        for change in [{ $0.to = "taro" }, { $0.cc = "a@b.example, hana" }, { $0.missing = ["big.mov"] }] as [(inout MailDraft) -> Void] {
+            var draft = MailDraft(account: account.id)
+            draft.text = "the text"
+            change(&draft)
+            try drafts.save(draft)
+            do { _ = try await sender.moveToServer(draft.id, from: account, password: "p"); XCTFail("moved") } catch { XCTAssertTrue(error is MailSender.Refusal) }
+            XCTAssertEqual(drafts.draft(draft.id), draft)
+        }
+        XCTAssertEqual(post.appends.count, 1)
+    }
+
+    func testTheServerSaysNoOrHasNoDraftsFolder() async throws {
+        for hasDrafts in [true, false] {
+            let post = Post(), (sender, drafts) = sender(post)
+            (post.hasDrafts, post.refuse) = (hasDrafts, hasDrafts ? "APPEND" : nil)
+            let draft = try draft(drafts)
+            do { _ = try await sender.moveToServer(draft.id, from: account, password: "p"); XCTFail("moved") } catch {
+                if hasDrafts { XCTAssertEqual(error as? MailProblem, .refused("not now")) } else { XCTAssertEqual(error as? MailSender.Refusal, .noDraftsFolder) }
+            }
+            XCTAssertEqual(drafts.draft(draft.id)?.text, "the text")
+            XCTAssertEqual(post.sent, [])
+        }
+    }
+
+    /// The connection ends: looked for once over a new one. Found, it is there; else nobody knows and the draft stays. Never put there twice by itself.
+    func testTheConnectionEndsWhileADraftGoes() async throws {
+        for (cut, hangsUp, isBlind, isThere) in [("APPEND", false, false, false), (nil, true, false, true), (nil, true, true, false)] as [(String?, Bool, Bool, Bool)] {
+            let post = Post(), (sender, drafts) = sender(post)
+            (post.cut, post.hangsUp, post.isBlind) = (cut, hangsUp, isBlind)
+            let draft = try draft(drafts)
+            let answer = try await sender.moveToServer(draft.id, from: account, password: "p")
+            XCTAssertEqual(answer, isThere)
+            XCTAssertEqual(drafts.draft(draft.id) == nil, isThere)
+            XCTAssertLessThanOrEqual(post.sent.count, 1)
+            XCTAssertEqual(post.mails, [])
+        }
+        // Before the mail is handed over it is not there.
+        for cut in ["AUTHENTICATE", "LIST"] {
+            let post = Post(), (sender, drafts) = sender(post)
+            post.cut = cut
+            let draft = try draft(drafts)
+            do { _ = try await sender.moveToServer(draft.id, from: account, password: "p"); XCTFail("moved") } catch {}
+            XCTAssertNotNil(drafts.draft(draft.id))
+        }
+    }
+
+    /// One that was perhaps sent, or that is being sent, stays what it is.
+    func testOnlyADraftGoesToTheServer() async throws {
+        let post = Post(), (sender, drafts) = sender(post)
+        for state in [MailDraft.State.sending, .perhapsSent, .sent] {
+            var draft = try draft(drafts)
+            draft.state = state
+            try drafts.save(draft)
+            do { _ = try await sender.moveToServer(draft.id, from: account, password: "p"); XCTFail("moved") } catch { XCTAssertEqual(error as? MailSender.Refusal, .notADraft) }
+        }
+        XCTAssertEqual(post.appends, [])
+        // A mail that is sent never names those under Bcc.
+        let bytes = try draft(drafts).message(from: account) { _ in Data() }.data()
+        XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("secret@"))
     }
 
     func testSentOnceWithOneCopy() async throws {
@@ -475,6 +575,7 @@ final class MailSendTests: XCTestCase {
             #"\bSMTPClient\("#: ["MailAccount.swift", "MailSender.swift", "MailDebug.swift"],
             #"\bMailSender\("#: ["MailComposer.swift"],
             #"\bsender\.send\("#: ["MailComposer.swift"],
+            #"\.moveToServer\("#: ["MailComposer.swift", "MailDebug.swift"],
             #"\bMailComposer\b"#: ["MailComposer.swift", "MailModel.swift", "AppDelegate.swift"],
             #"\bcomposer\??\.send\(|\bmodel\.composer\b"#: ["MailComposer.swift", "MailPaneView.swift", "MailDebug.swift"],
             #""mail\.[a-z_]+""#: ["APIServer.swift", "FilesCommands.swift"],

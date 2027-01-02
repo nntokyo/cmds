@@ -49,7 +49,9 @@ right). Both say only how many mails came.
   Mails are plain text, with the mail you answer quoted below. **Forward Mail** also attaches the files of that mail; remove those you do not want to send. **Signature…** in the account menu adds a signature.
 - Separate addresses with commas. Attach files with the paper clip or by dropping them above the text, 18 MB together.
 - What you write is saved on this Mac about every second while you type. The arrow puts it aside; **Not sent** at the top brings it back, also
-  after a restart. Drafts are not at the server.
+  after a restart.
+- Drafts stay on this Mac. To finish one on your phone or in another mail program, press **Move to Drafts at the Server** (the tray with the arrow): it goes to the Drafts
+  folder of your account, with its files and recipients, and leaves this Mac. cmds can show it there, but not change it. The button is there when the account has a Drafts folder. If you quit cmds during the move, look in that folder: the draft may be there and on this Mac.
 - **Send** asks first when the subject is empty, when the text speaks of an attachment that is not there, or when the address looks like
   one nobody reads. Then the mail waits 6 seconds: **Undo** takes it back. When you press the arrow,
   close the pane, choose another account, open another mail from **Not sent**, or quit cmds in those 6 seconds, the mail is not sent and stays a draft

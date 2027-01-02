@@ -44,10 +44,10 @@ struct MailPaneView: View {
                     HStack(spacing: 0) {
                         MailList(model: model).frame(width: min(max(space.size.width * 0.38, 260), 420))
                         Divider()
-                        if let composer = model.composer { MailComposerView(composer: composer).id(composer.draft.id) } else { MailReader(model: model) }
+                        if let composer = model.composer { MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id) } else { MailReader(model: model) }
                     }
                 } else if let composer = model.composer {
-                    MailComposerView(composer: composer).id(composer.draft.id)
+                    MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id)
                 } else if model.selection != nil {
                     MailReader(model: model)
                 } else {

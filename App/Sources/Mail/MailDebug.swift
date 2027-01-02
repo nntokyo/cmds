@@ -104,6 +104,7 @@ extension MailDebug {
             model.composer?.attach(name: "slow.bin", type: "application/octet-stream") { Thread.sleep(forTimeInterval: seconds); return Data("slow".utf8) }
         }
         if actions["send"] != nil { model.composer?.send(asked: actions["send"] == "asked") }
+        if actions["toserver"] != nil { model.composer?.moveToServer() }
         if actions["undosend"] != nil { model.composer?.undo() }
         if actions["close"] != nil { model.composer?.close() }
         if actions["resume"] != nil, let draft = model.drafts.first { model.resume(draft) }
