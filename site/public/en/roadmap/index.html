@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap — cmds</title>
+<meta name="description" content="What is planned for cmds: a last 0.x release that fixes bugs, then operations mode, releases and monitoring, issue to release, a full mail client and reports from 1.0 on.">
+<link rel="canonical" href="https://cmds.n-n.tokyo/en/roadmap/">
+<link rel="alternate" hreflang="ja" href="https://cmds.n-n.tokyo/roadmap/">
+<link rel="alternate" hreflang="en" href="https://cmds.n-n.tokyo/en/roadmap/">
+<link rel="alternate" hreflang="x-default" href="https://cmds.n-n.tokyo/en/roadmap/">
+<meta name="theme-color" content="#111317">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="cmds">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:url" content="https://cmds.n-n.tokyo/en/roadmap/">
+<meta property="og:title" content="The cmds roadmap">
+<meta property="og:description" content="What is planned for cmds: a last 0.x release that fixes bugs, then operations mode, releases and monitoring, issue to release, a full mail client and reports from 1.0 on.">
+<meta property="og:image" content="https://cmds.n-n.tokyo/img/og-en.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The cmds window: workspaces with agent state in the sidebar, terminals and a browser on the right.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/site-2.css">
+<script src="/assets/analytics-3.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/en/"><img src="/img/icon-256.png" alt="" width="32" height="32">cmds</a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/en/#features">Features</a>
+      <a href="/en/#iphone">iPhone</a>
+      <a href="/en/guide/">How to use</a>
+      <a href="/en/roadmap/" aria-current="page">Roadmap</a>
+      <a href="/en/#download">Download</a>
+      <a class="lang" href="/roadmap/" hreflang="ja" lang="ja">日本語</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap narrow prose">
+  <h1>Roadmap</h1>
+  <p>What comes next in cmds, in the order we plan to build it. The last 0.x release fixes the bugs we know; after it, new features start with 1.0.</p>
+
+  <nav class="toc" aria-label="Contents">
+    <ol>
+      <li><a href="#now">Available now</a></li>
+      <li><a href="#tani">The last 0.x release: fixes</a></li>
+      <li><a href="#v1-0">1.0: operations mode</a></li>
+      <li><a href="#v1-1">1.1: releases and monitoring</a></li>
+      <li><a href="#v1-2">1.2: from issue to release</a></li>
+      <li><a href="#v1-3">1.3: mail for every day</a></li>
+      <li><a href="#v1-4">1.4: reports and figures</a></li>
+      <li><a href="#wishes">Send a wish</a></li>
+    </ol>
+  </nav>
+
+  <p>The plan may change, and there are no dates. <strong>Nothing marked “(planned)” is in cmds yet.</strong></p>
+
+  <h2 id="now">Available now</h2>
+  <p>Workspaces that show the state of your AI agents, split terminals, browser panes, the iPhone and iPad app and more are out. See the <a href="/en/#features">features</a> and <a href="https://github.com/nntokyo/cmds/releases">all releases on GitHub</a>.</p>
+  <p>The Mac app has a mail pane too: it reads mail over IMAP since 0.184.0, and writes and sends it over SMTP since 0.185.0. Only you can send; agents cannot. It signs in with a password (some providers want an app password); Microsoft accounts do not work yet. It was tested with a test mail server, not yet with the mail services of real providers.</p>
+
+  <h2 id="tani">The last 0.x release: fixes <span class="note">(planned)</span></h2>
+  <p>Its codename is Tani. It closes 0.x with fixes for the bugs we know, and no new features.</p>
+  <ul>
+    <li>Reordering and moving will work for every kind of pane.</li>
+    <li>We aim to make websites ask you to sign in again less often after an update.</li>
+    <li>An agent that keeps retrying without a network will be shown as having no connection, not just as working.</li>
+    <li>The iPhone chat will get fixes, for example for a message that waits without an end when no answer comes.</li>
+  </ul>
+
+  <h2 id="v1-0">1.0: operations mode <span class="note">(planned)</span></h2>
+  <p>The codename of 1.x is Tenku. Its first release will add operations mode: one screen that shows who waits for what.</p>
+  <ul>
+    <li>Requests to agents and their answers, and decisions with their reasons, will be kept so that you can find them later.</li>
+    <li>Steps only a person can do, such as signing in or paying, will be listed.</li>
+    <li>Agents that stopped because the connection was lost will go on by themselves.</li>
+  </ul>
+  <p>It will be off by default, so nothing changes if you use cmds only for development.</p>
+
+  <h2 id="v1-1">1.1: releases and monitoring <span class="note">(planned)</span></h2>
+  <p>Releases of your sites and apps will take turns instead of overlapping. After a release, cmds will watch the number of errors; when it rises, cmds will tell you or go back to the version before, with steps you set.</p>
+  <p>It will also tell a site that is down from a Mac that is offline.</p>
+
+  <h2 id="v1-2">1.2: from issue to release <span class="note">(planned)</span></h2>
+  <p>Choose a GitHub issue, and cmds will prepare a place to work and an agent. You will follow the pull request, CI, the review and the release in one flow.</p>
+  <p>When CI fails, you will be able to hand the lines that explain it to an agent. Heavy builds and tests will take turns.</p>
+
+  <h2 id="v1-3">1.3: mail for every day <span class="note">(planned)</span></h2>
+  <p>The mail pane of today should be able to take the place of your usual mail program. Planned additions:</p>
+  <ul>
+    <li>Notices of new mail in every folder, not only the open one</li>
+    <li>One inbox for all your accounts</li>
+    <li>Rules that sort new mail</li>
+    <li>Search without a connection</li>
+    <li>Writing mail with formatted text and pictures</li>
+    <li>Sign-in with a Microsoft account, if we can meet Microsoft’s conditions</li>
+  </ul>
+  <p>We will also check it with the mail services of real providers. Still, only you will be able to send.</p>
+
+  <h2 id="v1-4">1.4: reports and figures <span class="note">(planned)</span></h2>
+  <p>At the times you set, cmds will write a report from the record of the work. You will see issues and due dates of several repositories, and figures read from files, in one place.</p>
+  <p>On the iPhone you will be able to read the reports and make the decisions they ask you for.</p>
+
+  <h2 id="wishes">Send a wish</h2>
+  <p>Tell us what you miss or what gets in your way: with Help › Send Feedback… in cmds on the Mac, or as an <a href="https://github.com/nntokyo/cmds/issues">issue on GitHub</a>. Both need a GitHub account and are public. For something private, write to <a href="mailto:info@n-n.tokyo">info@n-n.tokyo</a>.</p>
+  <p>The <a href="https://github.com/nntokyo/cmds/milestones">milestones on GitHub</a> show how far each version is.</p>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>
+      <p>Operated by N.N. LLC (合同会社N.N.)<br>Contact: <a href="mailto:info@n-n.tokyo">info@n-n.tokyo</a></p>
+      <p>© 2026 N.N. LLC. cmds is open source software under the GPL-3.0.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="/en/">Home</a>
+      <a href="/en/guide/">How to use</a>
+      <a href="/en/privacy/">Privacy policy</a>
+      <a href="/en/privacy/#analytics">Analytics settings</a>
+      <a href="/roadmap/" hreflang="ja" lang="ja">日本語</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

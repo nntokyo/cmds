@@ -173,7 +173,9 @@ notifications. Check them on the signed build before publishing it.
    version, size, SHA-256, date and GitHub links in `site/public/index.html`, `site/public/en/index.html` and the guide
    pages at the new release (from the DMG itself, after make-appcast.sh: it checks the DMG against the feed; the date
    is today in UTC, `--date` for another day, `--check` to only compare). It stops without writing when a page lacks
-   one of those fields. Commit the pages with the appcast, then deploy (below). Installed copies (0.2.0 and later)
+   one of those fields. When the version ends a [milestone](https://github.com/nntokyo/cmds/milestones), or the plan changed, also update the
+   roadmap pages (`site/public/roadmap`, `site/public/en/roadmap`) and their `lastmod` in `site/public/sitemap.xml`: move what is out to
+   “Available now”. Commit the pages with the appcast, then deploy (below). Installed copies (0.2.0 and later)
    get the update in groups, the last ones up to about 30 hours later ([Phased rollout](#phased-rollout)).
 11. Once the new feed is live, delete the version's branches (`release/X.Y.Z`, `pub/X.Y.Z`, `site/X.Y.Z`). For each, first check that
    `git ls-remote origin refs/tags/vX.Y.Z` shows the same hash as `git rev-parse vX.Y.Z`, then, after `git fetch`, that

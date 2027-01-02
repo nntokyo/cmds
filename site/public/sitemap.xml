@@ -42,4 +42,18 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://cmds.n-n.tokyo/en/privacy/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://cmds.n-n.tokyo/en/privacy/"/>
   </url>
+  <url>
+    <loc>https://cmds.n-n.tokyo/roadmap/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://cmds.n-n.tokyo/roadmap/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://cmds.n-n.tokyo/en/roadmap/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cmds.n-n.tokyo/en/roadmap/"/>
+  </url>
+  <url>
+    <loc>https://cmds.n-n.tokyo/en/roadmap/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://cmds.n-n.tokyo/roadmap/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://cmds.n-n.tokyo/en/roadmap/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cmds.n-n.tokyo/en/roadmap/"/>
+  </url>
 </urlset>
