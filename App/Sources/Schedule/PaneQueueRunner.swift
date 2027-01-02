@@ -155,6 +155,16 @@ final class PaneQueueRunner {
         tellEnded(item, .cancelled, typedAt: nil)
     }
 
+    /// What waits, for the operations view (#1488).
+    func instructions() -> [OperationsList.Instruction] {
+        queue.items.map { item in
+            let pane = pane(tag: item.paneTag)
+            return OperationsList.Instruction(id: item.id, paneTag: item.paneTag, pane: pane?.id,
+                                              workspace: pane.flatMap { controller.workspace(id: $0.workspaceID)?.displayTitle },
+                                              text: item.text, createdAt: item.createdAt, hold: pane == nil ? .paneNotFound : holds[item.paneTag])
+        }
+    }
+
     func list() -> PaneQueueList {
         let formatter = ISO8601DateFormatter()
         let waiting = queue.items.map { item -> PaneQueueList.Entry in

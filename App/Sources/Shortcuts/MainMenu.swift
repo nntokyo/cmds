@@ -104,10 +104,23 @@ enum MainMenu {
         return menu
     }
 
+    private static var operationsItems: [NSMenuItem] = []
+    static func showOperationsItems(_ shown: Bool) {
+        for item in operationsItems { item.isHidden = !shown }
+    }
+
     private static func viewMenu(_ router: CommandRouter) -> NSMenu {
         let menu = NSMenu(title: String(localized: "View"))
         menu.addItem(item("Command Palette…", #selector(CommandRouter.showCommandPalette(_:)), "p", [.command, .shift], target: router))
         menu.addItem(.separator())
+        // Only while operations mode is on (#1488); no keys of their own.
+        let views = [item("Development", #selector(CommandRouter.showDevelopment(_:)), "", target: router),
+                     item("Operations", #selector(CommandRouter.showOperations(_:)), "", target: router), NSMenuItem.separator()]
+        for view in views {
+            view.isHidden = !AppController.operationsEnabled
+            menu.addItem(view)
+        }
+        operationsItems = views
         menu.addItem(item("Toggle Sidebar", #selector(CommandRouter.toggleSidebar(_:)), "b", target: router))
         menu.addItem(item("Toggle Console", #selector(CommandRouter.toggleConsole(_:)), "0", [.command, .option], target: router))
         menu.addItem(item("Compact Sidebar", #selector(CommandRouter.toggleCompactSidebar(_:)), "s", [.command, .control], target: router))

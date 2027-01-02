@@ -58,7 +58,11 @@ final class WorkspaceContentViewController: NSViewController {
     override func loadView() {
         let view = ContentDropView()
         view.registerForDraggedTypes([.cmdsWorkspace, .cmdsPane])
-        view.onUpdate = { [weak self] info in self?.dragUpdated(info) ?? [] }
+        view.onUpdate = { [weak self] info in
+            // Behind the operations view there is no place to drop (#1488).
+            guard let self, coverView == nil else { return [] }
+            return dragUpdated(info)
+        }
         view.onExit = { [weak self] in
             self?.dropHighlight.show(nil)
             self?.clearTabDropMarks()
@@ -91,6 +95,40 @@ final class WorkspaceContentViewController: NSViewController {
         ]
     }
 
+    // MARK: - Operations view (#1488)
+
+    /// Shown in the place of the panes; nil while the panes show. The panes' views stay in the window, hidden at their
+    /// size, so no terminal is resized (its agent's screen would be drawn anew) and none draws meanwhile.
+    private(set) var coverView: NSView?
+
+    /// Whether `other` is behind the cover.
+    func covers(_ other: NSView) -> Bool {
+        guard let coverView, isViewLoaded else { return false }
+        return other.isDescendant(of: view) && !other.isDescendant(of: coverView)
+    }
+
+    func cover(with cover: NSView?) {
+        guard isViewLoaded, cover !== coverView else { return }
+        coverView?.removeFromSuperview()
+        coverView = cover
+        host.isHidden = cover != nil
+        guard let cover else { return updateSubagents() }
+        singleSubagentStrip.isHidden = true
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        // The cover takes the size of the panes; its own content must never size the window (and so the terminals).
+        for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+            cover.setContentHuggingPriority(.init(1), for: axis)
+            cover.setContentCompressionResistancePriority(.init(1), for: axis)
+        }
+        view.addSubview(cover, positioned: .above, relativeTo: singleSubagentStrip)
+        NSLayoutConstraint.activate([
+            cover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+    }
+
     // MARK: - Subagents (Settings › Agents › Show subagents)
 
     /// Under the single workspace (Show subagents: Everywhere).
@@ -109,7 +147,7 @@ final class WorkspaceContentViewController: NSViewController {
             }
         }
         let single = !tiling && display == .everywhere ? controller.selectedWorkspace?.subagents ?? [] : []
-        singleSubagentStrip.isHidden = single.isEmpty
+        singleSubagentStrip.isHidden = single.isEmpty || coverView != nil
         singleSubagentStripHeight.constant = single.isEmpty ? 0 : SubagentStripView.height
         singleSubagentStrip.update(single)
         sizeOffscreenPanesSoon()  // a workspace's strip coming or going changes its height when shown

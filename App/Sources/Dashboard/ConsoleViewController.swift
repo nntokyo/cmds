@@ -276,7 +276,7 @@ final class ConsoleViewController: NSViewController {
     /// chat. A pane closed meanwhile: a beep, and it goes from the lists.
     func go(to paneID: String) {
         do {
-            try AppController.shared.focusPane(id: paneID)
+            try AppController.shared.goToPanes { try AppController.shared.focusPane(id: paneID) }
             if let pane = AppController.shared.pane(id: paneID), pane.chatView != nil {
                 try AppController.shared.setChatShown(pane, false)
             }
@@ -332,7 +332,7 @@ final class ConsoleViewController: NSViewController {
     /// What the overview's workspace cards do; the sidebar's own prompts for naming and closing (the same questions,
     /// on this window).
     private(set) lazy var workspaceActions = ConsoleWorkspaces.Actions(
-        go: { [weak self] id in self?.act { try AppController.shared.selectWorkspace(id: id) } },
+        go: { [weak self] id in self?.act { try AppController.shared.goToPanes { try AppController.shared.selectWorkspace(id: id) } } },
         rename: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.promptRename(workspaceID: id) } },
         moveToGroup: { [weak self] id, group in self?.act { try AppController.shared.setGroup(group, for: [id]) } },
         newGroup: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.promptNewGroup(for: [id]) } },

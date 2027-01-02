@@ -1056,6 +1056,27 @@ extension APIServer {
                 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: NSWorkspace.shared)
             }
             connection.reply(id: id, result: .bool(true))
+        case "debug.operations":
+            // Tests only (#1488): `enabled` as the setting, `on` as the switch, `seen` as if no window covered it; `menu`: the titles of the commands that
+            // can be used now.
+            if let enabled = try params.bool("enabled") { controller.setOperationsEnabled(enabled) }
+            if let seen = try params.bool("seen") { (controller.window?.windowController as? MainWindowController)?.operations?.debugSeen = seen }
+            if let on = try params.bool("on") { controller.setOperationsShown(on) }
+            var state = (controller.window?.windowController as? MainWindowController)?.operations?.debugState ?? [:]
+            // `steal`: what a program behind the view may try: the focused terminal asks for the keyboard; whether it got it.
+            if try params.bool("steal") == true, let view = controller.focusedPane?.terminal?.view { state["stolen"] = .bool(controller.window?.makeFirstResponder(view) ?? false) }
+            state["window"] = .string(controller.window.map { NSStringFromRect($0.frame) } ?? "")
+            if try params.bool("menu") == true {
+                func usable(_ menu: NSMenu) -> [String] {
+                    menu.update()
+                    return menu.items.flatMap { item -> [String] in
+                        if let submenu = item.submenu { return submenu === NSApp.servicesMenu ? [] : usable(submenu) }
+                        return item.isEnabled && !item.isHidden && !item.isSeparatorItem ? [item.title] : []
+                    }
+                }
+                state["menu"] = .array((NSApp.mainMenu.map(usable) ?? []).map { .string($0) })
+            }
+            connection.reply(id: id, result: .object(state))
         case "debug.window_png":
             // Tests only (#1129): the main window drawn off screen as it is, written to `png` (nothing on the screen
             // changes), to check the whole window with the app in Light and in Dark. Terminals (Metal) and the

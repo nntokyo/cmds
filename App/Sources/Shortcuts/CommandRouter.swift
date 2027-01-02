@@ -30,16 +30,19 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func newWorkspace(_ sender: Any?) {
         windowController?.showWindow(nil)
         controller.createWorkspace()
+        controller.setOperationsShown(false)
     }
 
     @objc func newSSHWorkspace(_ sender: Any?) {
         windowController?.showWindow(nil)
+        controller.setOperationsShown(false)
         SSHConnectSheet.present(in: windowController?.window, controller: controller)
     }
 
     /// ⌥⌘N: a workspace in a new git worktree of the selected workspace's repository (WorktreeSheet).
     @objc func newWorktreeWorkspace(_ sender: Any?) {
         windowController?.showWindow(nil)
+        controller.setOperationsShown(false)
         WorktreeSheet.present(in: windowController?.window, controller: controller,
                               directory: controller.selectedWorkspace?.localWorkingDirectory)
     }
@@ -81,12 +84,13 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     /// File › New Agent on Local Model… (#1121): an agent started through `ollama launch` on a model of the model server.
     @objc func newAgentOnLocalModel(_ sender: Any?) {
         windowController?.showWindow(nil)
+        controller.setOperationsShown(false)
         controller.newAgentOnLocalModel()
     }
 
     /// The workspace closed last, opened again as it was (#1118).
     @objc func reopenClosedWorkspace(_ sender: Any?) {
-        do { try controller.reopenClosedWorkspace() } catch { NSSound.beep() }
+        do { try controller.goToPanes { _ = try controller.reopenClosedWorkspace() } } catch { NSSound.beep() }
     }
 
     // MARK: Find and command palette
@@ -166,9 +170,10 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func selectWorkspace(_ sender: NSMenuItem) {
         let event = NSApp.currentEvent
         controller.workspaceNumberPressed(sender.tag, isRepeat: event?.type == .keyDown && event?.isARepeat == true)
+        controller.setOperationsShown(false)
     }
-    @objc func nextWorkspace(_ sender: Any?) { controller.selectAdjacentWorkspace(offset: 1) }
-    @objc func previousWorkspace(_ sender: Any?) { controller.selectAdjacentWorkspace(offset: -1) }
+    @objc func nextWorkspace(_ sender: Any?) { controller.goToPanes { controller.selectAdjacentWorkspace(offset: 1) } }
+    @objc func previousWorkspace(_ sender: Any?) { controller.goToPanes { controller.selectAdjacentWorkspace(offset: -1) } }
     @objc func renameWorkspace(_ sender: Any?) { windowController?.sidebar.promptRename() }
 
     // MARK: Workspace order and groups (#525)
@@ -586,10 +591,10 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func toggleZoom(_ sender: Any?) {
         if controller.isTiling { controller.toggleTileZoom() } else { try? controller.toggleZoom() }
     }
-    @objc func toggleTileAll(_ sender: Any?) { controller.toggleTileAll() }
-    @objc func tileSelected(_ sender: Any?) { controller.restoreTileSelection() }
-    @objc func showSingleWorkspace(_ sender: Any?) { try? controller.setTiling(.off) }
-    @objc func jumpToAttention(_ sender: Any?) { controller.jumpToNextAttention() }
+    @objc func toggleTileAll(_ sender: Any?) { controller.goToPanes { controller.toggleTileAll() } }
+    @objc func tileSelected(_ sender: Any?) { controller.goToPanes { controller.restoreTileSelection() } }
+    @objc func showSingleWorkspace(_ sender: Any?) { try? controller.goToPanes { try controller.setTiling(.off) } }
+    @objc func jumpToAttention(_ sender: Any?) { controller.goToPanes { controller.jumpToNextAttention() } }
     /// ⌃⇧⌘ + arrow: moves the active tile (beeps at the edge).
     @objc func moveTileLeft(_ sender: Any?) { moveTile(.left) }
     @objc func moveTileRight(_ sender: Any?) { moveTile(.right) }
@@ -690,8 +695,35 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
 
     // MARK: Validation
 
+    /// What works while the operations view lies over the panes (#1488): all else would act on a pane that nobody sees.
+    /// A new command that needs no pane is added here on purpose.
+    private static let worksInOperations: Set<Selector> = [
+        #selector(showDevelopment(_:)), #selector(showOperations(_:)), #selector(showCommandPalette(_:)),
+        #selector(newWorkspace(_:)), #selector(newSSHWorkspace(_:)), #selector(newWorktreeWorkspace(_:)),
+        #selector(newAgentOnLocalModel(_:)), #selector(reopenClosedWorkspace(_:)), #selector(selectWorkspace(_:)),
+        #selector(nextWorkspace(_:)), #selector(previousWorkspace(_:)), #selector(jumpToAttention(_:)),
+        #selector(toggleTileAll(_:)), #selector(tileSelected(_:)), #selector(showSingleWorkspace(_:)),
+        #selector(findInAllTerminals(_:)), #selector(filterWorkspaces(_:)),
+        #selector(toggleSidebar(_:)), #selector(toggleCompactSidebar(_:)), #selector(toggleShortRows(_:)),
+        #selector(toggleConsole(_:)), #selector(toggleWorkspaceUsage(_:)), #selector(toggleGroupByProject(_:)),
+        #selector(makeGroupsFromProjects(_:)), #selector(setAgentResumeMode(_:)), #selector(setSubagentDisplay(_:)),
+        #selector(resumeAllAgentSessions(_:)), #selector(exportWorkspaces(_:)), #selector(importWorkspaces(_:)),
+        #selector(showTransfers(_:)), #selector(showPermissionQuestions(_:)), #selector(showMarks(_:)),
+        #selector(showShortcuts(_:)), #selector(showGettingStarted(_:)), #selector(showFeedback(_:)),
+    ]
+
+    @objc func showDevelopment(_ sender: Any?) { controller.setOperationsShown(false) }
+    @objc func showOperations(_ sender: Any?) {
+        windowController?.showWindow(nil)
+        controller.setOperationsShown(true)
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if controller.operationsShown, let action = menuItem.action, !Self.worksInOperations.contains(action) { return false }
         switch menuItem.action {
+        case #selector(showDevelopment(_:)), #selector(showOperations(_:)):
+            menuItem.state = (menuItem.action == #selector(showOperations(_:))) == controller.operationsShown ? .on : .off
+            return AppController.operationsEnabled
         case #selector(find(_:)):
             return keyChat != nil || focusedTerminalPane != nil || focusedBrowser != nil || focusedPreview?.canFind == true
         case #selector(findInProject(_:)):

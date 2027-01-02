@@ -63,6 +63,7 @@ App/Sources/Files/RemoteEdits.swift	2	copy watched until the edit ends; upload 1
 App/Sources/Mail/MailComposer.swift	2	one shots: a draft is saved 1 s after the first change that is not saved, and a mail is sent 6 s after Send, for Undo; both cancelled by the end of the composer
 App/Sources/Mail/MailModel.swift	2	one shot: a move goes to the server 6 s after it was chosen, for Undo; before another folder is shown, 5 s at most for the answer to a move
 App/Sources/Mail/MailDebug.swift	2	tests only: waits 2.5 s at most for the composer to open; a file that takes the asked seconds to read, once
+App/Sources/Operations/OperationsPart.swift	2	table: operations view; one pending look 0.3 s after the workspaces changed
 App/Sources/Panes/ChatComposerView.swift	1	one shot: Stop shown again after 3 s if the agent still works
 App/Sources/Panes/ChatCopyControls.swift	1	one shot: the copy icon comes back after 1.2 s
 App/Sources/Panes/ChatTranscriptView.swift	2	1 s timer while in a window, no reads out of view; Stop check 0.2 s, 3 s at most

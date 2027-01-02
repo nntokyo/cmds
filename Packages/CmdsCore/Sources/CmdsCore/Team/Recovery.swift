@@ -117,6 +117,13 @@ public enum Recovery {
         return track.sent.filter { now.timeIntervalSince($0) < window }.count < maxPerWindow
     }
 
+    /// Whether the rule will answer the current error by itself, now or when its waits are over (the setting is on): what
+    /// the operations view says about a stopped agent (#1488). Unlike `shouldAnswer`, a wait (the first minutes, the
+    /// hourly limit, somebody typing) is no reason for no.
+    public static func willAnswer(_ track: Track, pane: Pane) -> Bool {
+        pane.kind == .claude && pane.local && pane.workedSinceStart && !track.answered && track.inARow < maxInARow
+    }
+
     /// The line was queued for the current error.
     public static func answered(_ track: inout Track, at now: Date) {
         track.answered = true

@@ -140,6 +140,24 @@ Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill
 - [Kept instructions](queue.md): hand an agent work for when it is free; `cmds idle` lists panes with nothing in progress.
 - `cmds stall notice` tells one pane when another is stuck.
 
+## Operations mode
+
+Settings › Agents › Orchestration › **Operations mode** (off by default) adds the switch **Development | Operations** to the
+title bar, and both to the View menu. In a narrow window the switch shows two icons. cmds always starts in Development.
+
+**Operations** lies over the panes. The sidebar and the console stay, and everything in the panes goes on as before.
+
+- **Stopped**: agents whose turn ended in an error, those that need you first, each with what it needs: tell it to go on, sign
+  in again, or wait for a usage limit. "cmds tells it to go on" means that [the setting below](#carrying-on-after-an-error) will do it.
+  A command that failed in a terminal is not listed.
+- **Under way**: agents at work, account switches, schedules that run, and [instructions that wait](queue.md) with the reason.
+
+A click on a row goes to its pane and back to Development, as do the sidebar, a notification and the commands for workspaces.
+Commands that act on a pane are off meanwhile, no key reaches a pane, and a pane you cannot see does not count as seen: its
+mark stays. An agent or `cmds` that changes the focus does not change what you look at.
+
+The view reads the board every 3 seconds while you can see it, and not at all otherwise.
+
 ## Dashboard
 
 **Window › Dashboard** (⇧⌘0) shows the same board as a picture, for taking in everything within half a minute, and

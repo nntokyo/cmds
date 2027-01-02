@@ -220,7 +220,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private var isSeen: Bool {
         guard let window else { return false }
-        return window.occlusionState.contains(.visible) || TerminalEngineProvider.measuresUnseen
+        return !isHiddenOrHasHiddenAncestor && (window.occlusionState.contains(.visible) || TerminalEngineProvider.measuresUnseen)
     }
 
     /// A terminal nobody sees keeps no images, tens of megabytes each time (libghostty frees its frames too), and no
@@ -703,6 +703,19 @@ final class VTTerminalView: NSView, NSTextInputClient {
     override func otherMouseDragged(with event: NSEvent) {
         setLinkHover(nil)
         reportMotion(event)
+    }
+
+    /// Hidden in the window while the operations view takes the place of the panes (#1488).
+    override func viewDidHide() {
+        super.viewDidHide()
+        session.show(isSeen)
+        freeIfUnseen()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        session.show(isSeen)
+        needsDisplay = true
     }
 
     override func viewDidMoveToWindow() {

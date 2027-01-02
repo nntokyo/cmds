@@ -207,6 +207,11 @@ final class AppController {
     /// Opt-in automatic compaction (#865).
     private(set) lazy var contextWatch = ContextWatchRunner(controller: self)
     private(set) lazy var recovery = RecoveryRunner(controller: self)
+    /// The operations view lies over the panes (#1488; `OperationsPart`): no pane counts as seen or takes the keyboard.
+    /// Set by `setOperationsShown` only.
+    var operationsShown = false
+    var onOperationsShown: (() -> Void)?
+    var onOperationsEnabled: (() -> Void)?
     let subagentSubject = PassthroughSubject<Void, Never>()
     /// Fires on the main actor when subagent cards changed (current action, tokens, elapsed time). Adding or
     /// dropping a subagent is a pane change in `changes` instead.
@@ -1324,7 +1329,7 @@ final class AppController {
 
     // MARK: - Internals
 
-    private var isWindowKey: Bool { NSApp.isActive && window?.isKeyWindow == true }
+    var isWindowKey: Bool { NSApp.isActive && window?.isKeyWindow == true }
 
     /// A command ended in `pane` (shell integration): a long one in a pane you are not looking at lights its ring and
     /// notifies, as a program's own notification would (`LongCommand`).
@@ -1350,7 +1355,7 @@ final class AppController {
     }
 
     func isVisiblyFocused(_ pane: Pane) -> Bool {
-        isWindowKey && pane.workspaceID == selectedWorkspaceID && focusedPane === pane
+        isWindowKey && !operationsShown && pane.workspaceID == selectedWorkspaceID && focusedPane === pane
     }
 
     func makeWorkspace() -> Workspace {
@@ -1469,6 +1474,7 @@ final class AppController {
 
     /// The person looks at the pane: a question stays until it is answered (#1358).
     func attentionSeen(_ pane: Pane) {
+        guard !operationsShown else { return }  // the panes are covered (#1488)
         pane.failureBehindQuestion = nil
         if pane.attentionKind?.endsWhenSeen == true { clearAttention(pane) }
     }

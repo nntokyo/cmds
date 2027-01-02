@@ -60,8 +60,14 @@ final class TeamBoardSource {
            now.timeIntervalSince(last.at) < Self.interval {
             sampled = last.members
             at = last.at
+        } else if !keepsTimer, caller == nil, let last = viewSample, now.timeIntervalSince(last.at) >= 0,
+                  now.timeIntervalSince(last.at) < Self.viewShare {
+            // Two views open at once (the Dashboard, the console, operations; #1488) read the panes once.
+            sampled = last.members
+            at = last.at
         } else {
             sampled = sample(now: now, caller: caller)
+            if !keepsTimer, caller == nil { viewSample = (now, sampled) }
         }
         let members = sampled.filter { member in
             (all || member.kind.isAgent) && (group == nil || member.group == group)
@@ -259,6 +265,10 @@ final class TeamBoardSource {
 
     /// The board timer's last sample, and when.
     private var timerSample: (at: Date, members: [TeamMember])?
+    /// The last sample a view asked for, and for how long it serves another one: shorter than the 3 seconds between a
+    /// view's own looks, so that no view sees its own last sample again.
+    private var viewSample: (at: Date, members: [TeamMember])?
+    private static let viewShare: TimeInterval = 2
 
     private func member(_ pane: Pane, terminal: TerminalSurface, workspace: Workspace, controller: AppController,
                         watched: Date, caller: String?, now: Date) -> TeamMember {

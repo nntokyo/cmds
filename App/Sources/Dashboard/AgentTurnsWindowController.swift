@@ -62,7 +62,7 @@ final class AgentTurnsWindowController: NSWindowController, NSWindowDelegate {
 
     private func go(to paneID: String) {
         do {
-            try AppController.shared.focusPane(id: paneID)
+            try AppController.shared.goToPanes { try AppController.shared.focusPane(id: paneID) }
             AppController.shared.window?.makeKeyAndOrderFront(nil)
         } catch {
             NSSound.beep()
