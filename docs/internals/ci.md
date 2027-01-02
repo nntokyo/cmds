@@ -67,7 +67,7 @@ git switch master && git pull --ff-only && scripts/ci/deploy-site.sh
 4. looks into the DMG the pages name for the files the terminal needs (`scripts/release/check-app-resources.sh`, #1315);
    with `--way-back` it only warns about missing ones;
 5. deploys hosting target `cmds` of project `startup-project-4f8f8` with your `firebase login`;
-6. checks the live site with `scripts/ci/check-live.sh`: the appcast and the four main pages are byte for byte the
+6. checks the live site with `scripts/ci/check-live.sh`: the appcast and the six main pages are byte for byte the
    checkout's, and `latest.json` / `SHA256SUMS` name the same release.
 
 `--dry-run` stops before deploying. `scripts/ci/check-live.sh` on its own compares the live site with the checkout

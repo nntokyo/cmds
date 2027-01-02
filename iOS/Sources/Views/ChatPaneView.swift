@@ -253,6 +253,8 @@ struct ChatPaneView: View {
             return String(localized: "Claude Code's input is in another mode (such as ! for shell commands). Switch to Terminal to leave it.")
         case "working": return String(localized: "\(name) is working. Wait for it, or Stop it.")
         case "notRunning": return String(localized: "\(name) is not running in this pane.")
+        case "inDoubt":
+            return String(localized: "Another Codex runs or ran in the same folder, so the Mac cannot tell which conversation is the one in this pane. Switch to Terminal to go on with it.")
         default: return String(localized: "\(name) is not at its prompt. Switch to Terminal to see what it shows.")
         }
     }

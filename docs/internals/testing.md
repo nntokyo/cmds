@@ -256,7 +256,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
   `open` with `project: true` opens Find in Project (#1368) instead; its results come later, so ask again with `state`.
 - `debug.chat {pane, show?, click_tool?, earlier?, later?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?, text_size?, find?, find_next?, keys?, copy_buttons?, hover?, export?, context_menu?, context_pick?}` (DEBUG builds, #593): a
-  Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
+  Claude Code, Codex or Antigravity pane's chat view: `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
   tool call by id as a click does (`thinking`: the first thinking shown; the state's `kinds` has `images N` and
   `thinking`), `earlier` as Show Earlier, `later` as Show Later (#1280), `type` sets the message box's text, `send` presses Return
   in it (`sent`), `pick` clicks an option of the agent's question, `stop` clicks Stop; returns `composer` (`blocked`,
@@ -436,8 +436,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   window's keys are) beside. Close a pane with `pane.close` while `keys_in_console` is true: the keys must stay in the
   console (a pane of the selected workspace, the selected workspace itself, an agent's pane exiting). The test window is
   not in view, so the console's timer does not read: `tab: "chat"` reads the agents again, as a tick would. To see a
-  chat that cannot be shown, report a `sleep` in a terminal as Codex (`agent.report` with its pid and
-  `{"agent":"codex"}`). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call
+  chat that cannot be shown, take an agent's pane in an SSH workspace (`Pane.chatSource` is nil
+  there). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call
   reads the transcript first. Delete the isolated suite afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
   Its overview's workspaces (#1152): `tab: "overview"` gives `workspaces` (each workspace's group, panes by kind,
   agents, programs, last command), and `ws_do` runs what a card's menu items and buttons do (docs/reference/api.md).
@@ -446,8 +446,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   a long name, and the console at 300 and 640 pt, in both appearances. An agent without a real
   CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless `ws_command`
   (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the zoom stays; your
-  terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it is starting;
-  not for `codex`, whose conversation the chat cannot show); 15 seconds after it is typed with no agent in the tab
+  terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it is starting); 15 seconds after it is typed with no agent in the tab
   (`echo ok` ends at once), the chat stops waiting and says the agent is not running, with Show Pane; `cmds read --pane
   <started_in>` shows it ran; a second Start while one waits gives `error` ("already starting"). To keep a Start
   waiting, make the new shell slow to get ready (a login shell that sleeps), or watch `starting` for the 30 seconds

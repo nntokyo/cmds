@@ -32,6 +32,8 @@ final class ProcessScanner: @unchecked Sendable {
         var paneID: String?
         /// Codex processes only.
         var codexRole: AgentProcessClassifier.CodexRole?
+        /// `codex resume <id>`.
+        var codexResumed: String?
         /// Executable and arguments (`ScannedProcess.command`), one character longer than `ProcessEntry.maxCommandLength`
         /// at most so that `ProcessList.build` still sees it was cut.
         var command: String?
@@ -126,12 +128,13 @@ final class ProcessScanner: @unchecked Sendable {
             guard let role = candidate.facts.codexRole, role != .utility else { continue }
             var pane = candidate.facts.paneID.flatMap { knownPanes.contains($0) ? $0 : nil }
             if pane == nil, candidate.facts.environment != .foreign { pane = candidate.tty.flatMap { paneByTTY[$0] } }
-            if role == .session && pane == nil { continue } // a session in another terminal app or instance
+            // A session in another terminal app or instance (no pane) only counts as one more in its folder (`CodexSessionDoubt`).
             codexProcesses.append(CodexProcess(
                 pid: candidate.pid, started: Date(timeIntervalSince1970: Double(candidate.start) / 1_000_000),
                 paneID: role == .session ? pane : nil,
                 environmentPaneID: role == .service ? candidate.facts.paneID : nil, isService: role == .service,
                 cwd: role == .session ? currentDirectory(pid: candidate.pid) : nil,
+                resumed: candidate.facts.codexResumed,
                 rolloutFiles: rolloutFiles(pid: candidate.pid)))
         }
 
@@ -229,6 +232,7 @@ final class ProcessScanner: @unchecked Sendable {
         let arguments = Array(parsed.arguments.prefix(Self.classifiedArguments))
         if AgentProcessClassifier.agent(executablePath: parsed.executable, arguments: arguments) == .codex {
             facts.codexRole = AgentProcessClassifier.codexRole(arguments: arguments)
+            facts.codexResumed = AgentProcessClassifier.codexResumed(arguments: parsed.arguments)
         }
         let command = parsed.arguments.isEmpty ? parsed.executable : parsed.arguments.joined(separator: " ")
         if !command.isEmpty { facts.command = String(command.prefix(ProcessEntry.maxCommandLength + 1)) }

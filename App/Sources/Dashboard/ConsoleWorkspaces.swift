@@ -122,11 +122,11 @@ extension ConsoleWorkspaces {
             var seen = Set<String>()
             var agents = own.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in
                 // The agents whose turn the chat's Stop can end (Esc once their screen says they work; checked again on
-                // the click): Claude Code and Antigravity on this Mac. Not Codex, whose screen the chat does not read,
-                // nor a subagent's run after the turn (`background`). Also a turn that only repeats a failed request (#1481).
+                // the click): Claude Code, Codex and Antigravity on this Mac. Not a subagent's run after the turn
+                // (`background`). Also a turn that only repeats a failed request (#1481).
                 let pane = controller.pane(id: member.pane)
                 let works = member.state == .working || (member.state == .error && pane?.agentActivity == .busy)
-                let canStop = works && (member.kind == .claude || member.kind == .antigravity)
+                let canStop = works && [.claude, .codex, .antigravity].contains(member.kind)
                     && pane?.ssh == nil && !stopped.contains(member.pane)
                 return Agent(id: member.pane, name: member.agent ?? member.program ?? member.kind.rawValue,
                              state: member.state, since: member.since,
