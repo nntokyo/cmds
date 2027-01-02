@@ -28,6 +28,24 @@ Compatibility rules worth keeping:
   of changing. A newer CLI talks to an older app where it can (`cmds export --legacy`).
 - `session.json` must keep decoding sessions written by older builds (new fields are optional).
 
+## Two lines until 1.0.0
+
+0.192.0 is the last planned 0.x version for the Mac. Until 1.0.0 is published there are two lines:
+
+| Branch | Takes | Published |
+|---|---|---|
+| `master` | Fixes for 0.x only, and what the website and the phone app need now | Yes, as 0.192.1 and so on, when a fix is urgent |
+| `tenku` | Everything for 1.0.0: operations mode ([#1482](https://github.com/nntokyo/cmds/issues/1482)) and the new look ([#1494](https://github.com/nntokyo/cmds/issues/1494)) | No, not before 1.0.0 |
+
+- Work for 1.0.0 starts on a branch from `tenku`, one issue each, and its pull request has `tenku` as its base. The checks and the
+  review are the same as for `master`. `Closes #N` works only on the default branch: close the issue by hand after the merge.
+- A fix for 0.x goes to `master`. Then merge `master` into `tenku`, at the latest before the next pull request for 1.0.0. Never merge
+  `tenku` into `master` before 1.0.0, and do not copy single commits between them.
+- Guide, reference and `[Unreleased]` for 1.0.0 change on `tenku`, so that the published documents describe the published version.
+- For 1.0.0, `tenku` is merged into `master` with one pull request and then deleted. This section goes with it.
+
+Why not a hidden switch on `master`: the new look changes the whole window and cannot be hidden, and an urgent 0.x version would carry unfinished code.
+
 ## Signing
 
 | Target | Debug | Release |

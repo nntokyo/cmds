@@ -95,6 +95,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 
 ## How it is published
 
+Until 1.0.0, `master` takes only fixes for 0.x; work for 1.0.0 is branched from `tenku` and merged into it
+([Two lines](docs/internals/release.md#two-lines-until-100)).
+
 Merging publishes nothing. The Mac app is released from a maintainer's Mac: build, notarize, GitHub release, then the signed
 feed on the website ([release.md](docs/internals/release.md)). The phone app goes through App Store review. The website is
 deployed by hand ([ci.md](docs/internals/ci.md#website-deploy-from-a-mac)). An installed cmds checks once a day and installs an
