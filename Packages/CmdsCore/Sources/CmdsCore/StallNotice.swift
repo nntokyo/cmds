@@ -131,6 +131,7 @@ public enum StallNotice {
         public init(hold: PaneQueueHold?) {
             switch hold {
             case .busy: self = .busy
+            case .noConnection: self = .networkError
             case .needsInput, .choiceOnScreen, .noInputBox: self = .needsInput
             case .typedInput: self = .typedInput
             case .agentNotRunning: self = .noAgent

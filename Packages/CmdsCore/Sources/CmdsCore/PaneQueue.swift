@@ -280,6 +280,8 @@ public struct PaneQueue: Codable, Equatable, Sendable {
 public enum PaneQueueHold: String, Codable, Sendable {
     /// The agent is working (or a subagent is, or its screen has not settled yet).
     case busy
+    /// The agent has no connection and repeats its request (`AgentTurnError.retrying`, #1481).
+    case noConnection
     /// The agent asks for input or permission (its hook says so).
     case needsInput
     /// A numbered choice is on screen (a permission prompt, a question) (#824).
@@ -313,6 +315,7 @@ public enum PaneQueueHold: String, Codable, Sendable {
     public var english: String {
         switch self {
         case .busy: return "the agent is working"
+        case .noConnection: return "the agent has no connection and keeps trying"
         case .needsInput: return "the agent asks for input or permission"
         case .choiceOnScreen: return "the agent shows a numbered choice (a permission prompt or a question)"
         case .noInputBox: return "the agent's input box is not on screen (a dialog, or a screen cmds cannot read)"
@@ -386,7 +389,7 @@ public enum PaneQueueTiming {
     /// What `hold` means for the next look at the pane (`PaneLooks`), with the `agent` seen and what it reports.
     public static func obstacle(_ hold: PaneQueueHold, agent: AgentKind?, report: PaneLooks.Report) -> PaneLooks.Obstacle {
         switch hold {
-        case .busy:
+        case .busy, .noConnection:
             // Else a working line on screen, or a screen that has to settle. The Antigravity CLI reports no turns: only its
             // screen tells.
             let works = report.activity == .busy || report.subagentRunning
@@ -452,7 +455,7 @@ public enum PaneQueueTiming {
         guard o.agent.map(typesInto) ?? false else { return .otherProgram }
         if o.accountSwitchInProgress || o.resumeQueued { return .otherInput }
         // Before a schedule run: that one waits for the agent too, or the agent works on what it sent (#1402).
-        if o.activity == .busy || o.workingOnScreen || o.subagentRunning { return .busy }
+        if o.activity == .busy || o.workingOnScreen || o.subagentRunning { return o.noConnection ? .noConnection : .busy }
         if o.otherInputInProgress { return .otherInput }
         // The screen first: it is what a person sees, and what tells a misreading apart (#818).
         if o.choiceOnScreen { return .choiceOnScreen }

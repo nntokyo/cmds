@@ -447,6 +447,9 @@ extension Pane {
             }
             o.choiceOnScreen = ScheduleRunTiming.showsChoice(screen: screen)
             o.workingOnScreen = PaneReadiness.showsWorking(screen: screen)
+            if o.agent == .claude, agentActivity == .busy {
+                o.noConnection = AgentTurnError.retrying(kind: .claude, screen: screen)?.kind == .network
+            }
             if o.agent == .antigravity {
                 // agy's screen as the chat view reads it (#841): its box between rules, empty and in the normal mode;
                 // "esc to cancel" while it works; a numbered question, a dialog or a menu keeps the text back.

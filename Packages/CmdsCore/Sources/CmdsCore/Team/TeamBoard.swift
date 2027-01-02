@@ -77,8 +77,14 @@ public enum TeamBoard {
                 // pane, a process not read yet) nothing is known beyond "not seen working".
                 return Reading(state: o.foreground == .shell ? .stopped : .idle)
             }
-            // A working agent is working, whatever an older limit line on screen says.
-            if o.activity == .busy { return Reading(state: .working) }
+            // A working agent is working, whatever an older limit line on screen says; but not one that only repeats a
+            // request that fails (#1481).
+            if o.activity == .busy {
+                if let error = AgentTurnError.retrying(kind: o.kind, screen: o.screen) {
+                    return Reading(state: .error, error: error)
+                }
+                return Reading(state: .working)
+            }
             if o.kind == .claude, ClaudeLimitDetector.detect(screen: o.screen, ignoring: o.handledLimitLines) != nil {
                 let line = ClaudeLimitDetector.hitLines(screen: o.screen).subtracting(o.handledLimitLines).first
                 return Reading(state: .error, error: TurnError(kind: .limit, line: line.map { cut(AgentTurnError.stripMarks($0)) }))

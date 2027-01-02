@@ -100,11 +100,13 @@ final class StallNoticeRunner {
             for pane in erring.keys where errorSince[pane] == nil { errorSince[pane] = now }
         }
         // With the recovery rule on (#904), API and network errors are told only once it has had its turn: the rule's
-        // line comes at 3 minutes and may wait up to its hold limit.
+        // line comes at 3 minutes and may wait up to its hold limit. Not for a turn that still tries by itself (#1481):
+        // the rule types nothing there.
         let recovering = RecoveryRunner.enabled
         let errors = erring.map { pane, kind in
             StallNotice.Erring(pane: pane, seconds: Int(now.timeIntervalSince(errorSince[pane] ?? now)), kind: kind)
-        }.filter { !recovering || !Recovery.answers($0.kind) || TimeInterval($0.seconds) >= Recovery.afterError + Recovery.holdLimit + 60 }
+        }.filter { !recovering || !Recovery.answers($0.kind) || controller.pane(id: $0.pane)?.agentActivity == .busy
+            || TimeInterval($0.seconds) >= Recovery.afterError + Recovery.holdLimit + 60 }
         // Context use (#865): the board keeps the hysteresis, so `cmds team` and the notice agree.
         let full = settings.contextNotice
             ? (reading?.context ?? [:]).map { StallNotice.Full(pane: $0.key, percent: $0.value) } : []
