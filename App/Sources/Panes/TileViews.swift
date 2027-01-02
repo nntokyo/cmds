@@ -141,11 +141,9 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
         header.update(with: workspace, active: active, zoomed: zoomed)
         let mark = AgentActivityStyle.mark(for: workspace)
         ring.mark = mark?.calls == true ? mark : nil
-        if front !== workspace.focusedPane?.container {
-            front?.onRingAppearance = nil
-            front = workspace.focusedPane?.container
-            front?.onRingAppearance = { [weak self] in self?.updateRingPart() }
-        }
+        // Set each time, never cleared: a pane that moved to another tile tells that one (#1498).
+        front = workspace.focusedPane?.container
+        front?.onRingAppearance = { [weak self] in self?.updateRingPart() }
         updateRingPart()
         ring.state = ring.mark == nil ? .off : .attention
     }
@@ -184,6 +182,17 @@ private final class TileHeaderView: NSView {
     /// The mouse moved a few points with the button down: start dragging the tile.
     var onBeginDrag: ((NSEvent) -> Void)?
     private var mouseDownPoint: NSPoint?
+    private var active = false {
+        didSet { if active != oldValue { needsDisplay = true } }
+    }
+
+    /// With Increase Contrast the titles of all tiles are equally strong: a line marks the tile with the keyboard.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard active, ChromeColors.increasesContrast(effectiveAppearance) else { return }
+        ChromeColors.horizon.setFill()
+        NSRect(x: 0, y: isFlipped ? bounds.height - 2 : 0, width: bounds.width, height: 2).fill()
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -229,6 +238,7 @@ private final class TileHeaderView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func update(with workspace: Workspace, active: Bool, zoomed: Bool) {
+        self.active = active
         let title = workspace.displayTitle
         if titleLabel.stringValue != title { titleLabel.stringValue = title }
         titleLabel.textColor = active ? ChromeColors.text : ChromeColors.text2

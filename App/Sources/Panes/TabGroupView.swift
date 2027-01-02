@@ -248,8 +248,8 @@ final class TabBarView: NSView, NSDraggingSource {
         if selected {
             (active ? ChromeColors.raised : ChromeColors.header).setFill()
             rect.fill()
-            if active {
-                ChromeColors.horizon.setFill()
+            if active || ChromeColors.increasesContrast(effectiveAppearance) {
+                (active ? ChromeColors.horizon : ChromeColors.edge).setFill()
                 NSRect(x: rect.minX, y: 0, width: rect.width, height: 2).fill()
             }
         } else if hoveredIndex == index {

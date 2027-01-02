@@ -1351,7 +1351,7 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        guard rows[safe: row]?.workspaceID != nil else { return nil }
+        if case .group? = rows[safe: row] { return nil } // takes no drop
         if let view = tableView.makeView(withIdentifier: SidebarRowView.identifier, owner: nil) as? SidebarRowView { return view }
         let view = SidebarRowView()
         view.identifier = SidebarRowView.identifier

@@ -303,6 +303,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   stays parked and is dropped after 10 s (two candidates, also for the last try); `debug.terminal_key {key: "j"}` into the pane
   after a parked `PermissionRequest` keeps it from notifying; a stream of hooks for a folder with no Codex pane keeps `parked` ≤ 32 and
   `debug.perf`'s `metadata.agentScan` count at one per 2 s.
+- `debug.mac_appearance {look?, contrast?}`: cmds as with the Mac in `light` or `dark` (omitted: as the Mac has it). `contrast` (DEBUG
+  builds, #1498): cmds' own colours as if Increase Contrast were switched on or off while it runs, with the notification macOS would
+  send, to this app only. The system's own controls do not follow it; start the app with the argument `-increaseContrast 1` for those.
 - `debug.menubar_animation {action?, dir?}` (DEBUG builds, #638): whether the menu bar item's spinner and the
   assistant's pulse run (`spinner`, `pulse`, `unseen`, `item`), the timer's frame time (`interval`:
   0.15 s with the menu open; while the assistant's dot pulses 0.15 s with cmds in front and 0.3 s behind other apps, #1157;

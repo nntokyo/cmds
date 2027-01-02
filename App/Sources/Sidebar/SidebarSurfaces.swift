@@ -14,7 +14,7 @@ final class SidebarGroundView: NSView {
     }
 }
 
-/// A row of the sidebar: the selected one in cmds' own colours, not in the user's accent colour (#1498), a little bluer
+/// A row of the sidebar, also the header of a named group (a workspace can be dropped on it): the selected one in cmds' own colours, not in the user's accent colour (#1498), a little bluer
 /// while the list has the keyboard. Its texts and marks keep their own colours.
 final class SidebarRowView: NSTableRowView {
     static let identifier = NSUserInterfaceItemIdentifier("workspaceRow")
@@ -31,7 +31,7 @@ final class SidebarRowView: NSTableRowView {
     /// onto either.
     override func drawBackground(in dirtyRect: NSRect) {
         super.drawBackground(in: dirtyRect)
-        guard isSelected || isTargetForDropOperation else { return }
+        guard isSelected && !isGroupRowStyle || isTargetForDropOperation else { return }
         (isEmphasized || isTargetForDropOperation ? ChromeColors.activeHeader : ChromeColors.raised).setFill()
         // The shape of the system's own selection in a source list: rows selected one under the other are one piece.
         let radius: CGFloat = if #available(macOS 26, *) { 8 } else { 5 }
@@ -44,11 +44,13 @@ final class SidebarRowView: NSTableRowView {
         NSGraphicsContext.saveGraphicsState()
         bounds.clip()
         NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius).fill()
+        // The fill alone is faint (1.2:1 to 1.4:1): with Increase Contrast the selected row has the frame too.
+        if isTargetForDropOperation || ChromeColors.increasesContrast(effectiveAppearance) {
+            ChromeColors.horizon.setStroke()
+            let frame = NSBezierPath(roundedRect: shape.insetBy(dx: 1, dy: 1), xRadius: radius - 1, yRadius: radius - 1)
+            frame.lineWidth = 2
+            frame.stroke()
+        }
         NSGraphicsContext.restoreGraphicsState()
-        guard isTargetForDropOperation else { return }
-        ChromeColors.horizon.setStroke()
-        let frame = NSBezierPath(roundedRect: shape.insetBy(dx: 1, dy: 1), xRadius: radius - 1, yRadius: radius - 1)
-        frame.lineWidth = 2
-        frame.stroke()
     }
 }

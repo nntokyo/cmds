@@ -10,6 +10,7 @@ enum ChromeColors {
     static let header = role(.header)
     static let raised = role(.raised)
     static let line = role(.line)
+    static let edge = role(.edge)
     static let text = role(.text)
     static let text2 = role(.text2)
     static let text3 = role(.text3)
@@ -34,15 +35,35 @@ enum ChromeColors {
 
     private static func role(_ role: ColorRole) -> NSColor { NSColor(name: nil) { resolved(role, $0) } }
 
-    private static func resolved(_ role: ColorRole, _ appearance: NSAppearance) -> NSColor {
+    #if DEBUG
+    /// `debug.mac_appearance`: as if Increase Contrast were on or off. Nil: as the Mac has it.
+    nonisolated(unsafe) static var testContrast: Bool?
+    #endif
+
+    /// Whether Increase Contrast is on. Also asked of the system: an appearance set by name (the main window's) does not say it.
+    static func increasesContrast(_ appearance: NSAppearance) -> Bool {
+        #if DEBUG
+        if let testContrast { return testContrast }
+        #endif
         let high: [NSAppearance.Name] = [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
                                          .accessibilityHighContrastVibrantLight, .accessibilityHighContrastVibrantDark]
         let match = appearance.bestMatch(from: [.aqua, .darkAqua] + high)
+        return match.map(high.contains) ?? false || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+
+    private static func resolved(_ role: ColorRole, _ appearance: NSAppearance) -> NSColor {
         let value = role.value(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua,
-                               increasedContrast: match.map(high.contains) ?? false
-                                   || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+                               increasedContrast: increasesContrast(appearance))
         return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
                        blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}
+
+extension NSView {
+    /// Draws this view and everything in it again: after Increase Contrast was switched, which leaves the appearance's name as it is.
+    func redrawAll() {
+        needsDisplay = true
+        subviews.forEach { $0.redrawAll() }
     }
 }
 

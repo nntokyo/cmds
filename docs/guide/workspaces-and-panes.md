@@ -106,7 +106,7 @@ tiles, the menu bar, the widget, the dashboard and on the phone; **Help › What
 | **Stopped** (停止) | no mark, grey text | the agent that ran here exited |
 
 What cmds draws itself (the chosen workspace and tab, the pane with the keyboard, work in progress, frames and marks) has
-fixed colours, one set for Dark and one for Light, stronger with **Increase Contrast** on. Buttons, switches and selected
+fixed colours, one set for Dark and one for Light, stronger with **Increase Contrast** on (the selected workspace then also has a frame). Buttons, switches and selected
 text are the system's: they follow your accent colour.
 
 The state comes from, newest first: the [Claude Code hooks](ai-agents.md#notifications-hooks) (`Notification`, `Stop`,

@@ -25,6 +25,16 @@ import Testing
         for role in Self.texts { check(role, on: header, "the header of the tile with the keyboard", atLeast: 4.5) }
     }
 
+    /// With Increase Contrast the selected row's frame and the line of a selected tab show on both sides of them, where the
+    /// fills alone (1.2 to 1.4) and the texts do not tell it.
+    @Test(arguments: [true, false])
+    func selectionShowsWithIncreaseContrast(dark: Bool) {
+        func value(_ role: ColorRole) -> UInt32 { role.value(dark: dark, increasedContrast: true) }
+        let active = Self.mix(value(.horizon), over: value(.bar), share: ColorRole.activeHeaderShare)
+        for ground in [value(.skyTop), value(.skyLow), value(.raised), active] { #expect(Self.ratio(value(.horizon), ground) >= 3) }
+        for ground in [value(.bar), value(.header)] { #expect(Self.ratio(value(.edge), ground) >= 3) }
+    }
+
     /// Orange says one thing only, and a notice is not work in progress.
     @Test(arguments: [true, false])
     func statesHaveTheirOwnColour(dark: Bool) {
