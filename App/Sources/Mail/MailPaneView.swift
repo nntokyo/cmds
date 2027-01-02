@@ -22,6 +22,7 @@ struct MailPaneView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $model.addsAccount) { MailAccountForm(model: model, cancels: true).frame(width: 460, height: 520) }
+        .sheet(item: $model.handover) { MailHandoverView(model: model, sheet: $0) }
     }
 
     private var mailbox: some View {
@@ -335,6 +336,9 @@ private struct MailReader: View {
                             .menuStyle(.borderlessButton).fixedSize().disabled(opened.part == nil)
                             .help(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
                             .accessibilityLabel(String(localized: "Reply to All or Forward", comment: "mail composer (#1445)"))
+                        Button { model.askAgent(about: opened) } label: { Image(systemName: "bubble.left.and.text.bubble.right") }
+                            .buttonStyle(.borderless).help(String(localized: "Ask an Agent About This Mail", comment: "a mail for an agent (#1446)"))
+                            .accessibilityLabel(String(localized: "Ask an Agent About This Mail", comment: "a mail for an agent (#1446)")).disabled(opened.part == nil)
                         // This mail alone, not the others of its conversation.
                         Menu { MailActions(model: model, conversation: MailConversation(opened.entry, in: opened.conversation.place)) } label: { Image(systemName: "ellipsis.circle") }
                             .menuStyle(.borderlessButton).fixedSize()

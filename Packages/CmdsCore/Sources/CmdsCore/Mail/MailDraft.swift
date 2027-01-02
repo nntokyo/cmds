@@ -86,7 +86,7 @@ public struct MailDraft: Codable, Equatable, Identifiable, Sendable {
         let old = mail.headers.text("Subject") ?? ""
         subject = Self.subject(old, forward: answer == .forward)
         let content = mail.content
-        let body = content.text ?? content.html.map(MailText.plain(html:)) ?? ""
+        let body = content.text ?? content.html.map { MailText.plain(html: $0) } ?? ""
         // Said in the mail itself: the person sees it before it goes, and so does who gets it.
         let isShort = body.unicodeScalars.count > Self.maxQuoted || content.isIncomplete
         let quoted = String(String.UnicodeScalarView(body.unicodeScalars.prefix(Self.maxQuoted))).trimmingCharacters(in: .newlines) + (isShort ? "\n\(words.shortened)" : "")

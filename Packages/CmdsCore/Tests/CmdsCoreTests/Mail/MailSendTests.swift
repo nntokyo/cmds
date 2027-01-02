@@ -572,6 +572,11 @@ final class MailSendTests: XCTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { root.deleteLastPathComponent() }
         let ways: [String: Set<String>] = [
+            // A mail goes to an agent from its sheet alone (#1446).
+            #"\baskAgent\b"#: ["MailPaneView.swift", "MailModel.swift", "MailDebug.swift"],
+            #"\bhandOverMail\b"#: ["MailHandoverView.swift", "MailModel.swift", "MailDebug.swift", "Pane.swift"],
+            #"\bonHandOver\b"#: ["MailModel.swift", "Pane.swift"],
+            #"\bMailHandover\("#: ["MailModel.swift"],
             #"\bSMTPClient\("#: ["MailAccount.swift", "MailSender.swift", "MailDebug.swift"],
             #"\bMailSender\("#: ["MailComposer.swift"],
             #"\bsender\.send\("#: ["MailComposer.swift"],
@@ -613,7 +618,7 @@ final class MailSendTests: XCTestCase {
     func testNothingElseHoldsAMail() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { root.deleteLastPathComponent() }
-        let types = #"\bMail(Drafts?|Entry|Box|Cache|Conversation|Message|Part|Client|Sender|Attachments|Page|WebView|Text|Address|Search|Model|Composer)\b"#
+        let types = #"\bMail(Drafts?|Entry|Box|Cache|Conversation|Message|Part|Client|Sender|Attachments|Page|WebView|Text|Address|Search|Model|Composer|Handover|HandoverSheet)\b"#
         let logs = #"NSLog|\bprint\(|os_log|\bmailLog\.|\bLogger\("#
         var users: Set<String> = [], lines: [String] = [], count = 0
         for folder in ["App/Sources", "Packages/CmdsCore/Sources", "Packages/CmdsSSH/Sources", "iOS/Sources", "Widget/Sources", "Shared"] {

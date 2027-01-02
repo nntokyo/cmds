@@ -106,6 +106,8 @@ final class VTTerminalSurface: TerminalSurface {
     func sendText(_ text: String) { deliver(text, typed: false) }
     func typeText(_ text: String) { deliver(text, typed: true) }
 
+    var takesPastesWhole: Bool? { session.takesPastesWhole }
+
     func pasteText(_ text: String) {
         guard !closed, !text.isEmpty else { return }
         // The session scrolls back to the output (libghostty's paste always does).

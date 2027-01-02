@@ -91,6 +91,8 @@ protocol TerminalSurface: AnyObject {
     /// The whole text as one paste, line breaks included (bracketed when the program asks for it, so an agent's input
     /// keeps them instead of taking each as Return). The caller drops control characters (`ChatMessageText`).
     func pasteText(_ text: String)
+    /// Whether the program takes a paste as one piece; nil: the engine does not tell.
+    var takesPastesWhole: Bool? { get }
     /// Makes the terminal the first responder.
     func focus()
     /// Plain text of the visible screen (rows joined by "\n").
@@ -171,6 +173,8 @@ extension TerminalSurface {
         let text = visibleText()
         return (text, text.utf8.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 })
     }
+
+    var takesPastesWhole: Bool? { nil }
 
     /// An instruction for an agent (a schedule's prompt, a queued instruction) as one paste, line breaks kept inside
     /// it; control characters that would act as keys are dropped (`ChatMessageText.pasteable`). Not Return (#762).

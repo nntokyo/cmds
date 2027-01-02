@@ -387,6 +387,9 @@ public final class VTSession: @unchecked Sendable {
         }
     }
 
+    /// The program asked for pastes in a frame (mode 2004): line breaks in them are not Return.
+    public var takesPastesWhole: Bool { lock.withLock { terminal.bracketedPaste } }
+
     /// The program wants to be told of pastes (mode 5522), and gets no text then.
     public var reportsPastes: Bool { lock.withLock { terminal.clipboard.reportsPastes } }
 

@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.189.0] - 2027-01-02
+
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Added
+
+- Ask an agent about an open mail: cmds shows what the agent gets and whose service that is, and puts it into the agent's input, marked as somebody else's words.
+  Only when you press the button, one mail, without attachments; you send it yourself (#1446).
+
 ## [0.188.0] - 2027-01-02
 
 Codename Tani. Mac only; no iPhone/iPad release.

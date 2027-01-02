@@ -119,7 +119,7 @@ def imap(connection, box, options):
             say("* OK [UIDVALIDITY 1] ids")
             done("[READ-WRITE] open")
         elif name == "APPEND":
-            box.add(words[0].decode(), words[-1], words[1].decode().split())
+            box.add(words[0].decode(), words[-1], words[1].decode().split() if len(words) > 2 else [])
             done()
         elif folder is None:
             say(f"{tag} BAD open a folder first")
