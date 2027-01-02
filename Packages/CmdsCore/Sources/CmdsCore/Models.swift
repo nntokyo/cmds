@@ -3,7 +3,7 @@ import Foundation
 /// Snapshot types shared by the socket API, the CLI and the iOS companion.
 /// The macOS app owns the live state; these are value copies sent over the wire.
 
-public enum PaneKind: String, Codable, Sendable {
+public enum PaneKind: String, Codable, CaseIterable, Sendable {
     case terminal
     case browser
     /// A local file shown with Quick Look (Markdown and diffs rendered by cmds). `PaneInfo.file` is its path.

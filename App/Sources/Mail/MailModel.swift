@@ -62,6 +62,8 @@ final class MailModel: ObservableObject {
 
     /// The title or the saved place changed.
     var onStateChange: (() -> Void)?
+    /// The list is on screen again after an open mail had its place (a narrow pane, #1480).
+    var onListShown: (() -> Void)?
     /// So many mails came.
     var onArrival: ((Int) -> Void)?
     var onOpenPage: ((URL) -> Void)?

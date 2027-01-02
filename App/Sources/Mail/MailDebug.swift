@@ -73,6 +73,7 @@ extension MailDebug {
     static func pane(_ model: MailModel, _ actions: [String: String]) -> JSONValue {
         func row(_ name: String) -> MailConversation? { actions[name].flatMap(Int.init).flatMap { model.shown[safe: $0] } }
         if let row = row("open") { model.selection = row.id }
+        if actions["back"] != nil { model.selection = nil }
         if actions["pictures"] != nil { model.showRemotePictures() }
         if let name = actions["folder"], let folder = model.snapshot.folders.first(where: { $0.name == name }) { model.show(folder) }
         if let account = actions["account"].flatMap(Int.init).flatMap({ model.accounts[safe: $0] }) { model.choose(account) }

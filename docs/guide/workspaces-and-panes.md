@@ -188,7 +188,7 @@ browser, preview, files), title and, when it calls, the mark of its [state](#age
 - **Right-click a tab** for Close Tab, Close Other Tabs, Close Tabs to the Right (both ask first when they would end
   several terminals), Duplicate Tab (the same page with its device size, responsive view and file watch; the same
   file; the same folder with its hidden-files and Follow Terminal settings; a terminal in the same directory with the
-  same Claude account), Reload Page and Move to New Workspace.
+  same Claude account; not for a mail pane: a workspace opens one), Reload Page and Move to New Workspace.
 - **Suspended tabs** (Settings › Browser › Suspend background tabs; after 30 minutes by default, or never): a browser
   tab not shown and not used for that long is unloaded to save memory (its web view and process are replaced) and
   loads again when shown or used (back / forward history is lost). Never a page with changed form fields (also in
@@ -214,7 +214,7 @@ Export Workspaces…), show a group's panes side by side instead. The iPhone sho
 
 A pane can move within its workspace, to another workspace or into a new one. It stays the same pane: its id,
 the processes in a terminal (dev servers, agent sessions) and its scrollback, a browser's page, a preview or files
-pane's place, its agent state and attention ring all go with it. A workspace left without panes closes, as when its
+pane's place, a playing video, an unsent mail, its agent state and attention ring all go with it. A workspace left without panes closes, as when its
 last pane is closed.
 
 - **Drag**: move the mouse to the top edge of a pane; a small grip appears in the middle. Drag it

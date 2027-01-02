@@ -437,7 +437,7 @@ final class TabBarView: NSView, NSDraggingSource {
         add(String(localized: "Close Other Tabs"), .closeOthers, enabled: tabs.count > 1)
         add(String(localized: "Close Tabs to the Right"), .closeToTheRight, enabled: index < tabs.count - 1)
         menu.addItem(.separator())
-        add(String(localized: "Duplicate Tab"), .duplicate)
+        add(String(localized: "Duplicate Tab"), .duplicate, enabled: PaneArrangement.duplicateTab.answer(for: tab.kind) == .works)
         if tab.kind == .browser { add(String(localized: "Reload Page"), .reload) }
         add(String(localized: "Move to New Workspace"), .moveToNewWorkspace)
         return menu
