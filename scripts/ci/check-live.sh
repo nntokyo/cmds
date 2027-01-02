@@ -11,7 +11,7 @@ check() {
   ok=0
   curl -fsS "$base/download/appcast.xml" -o "$tmp/appcast.xml" || return 1
   cmp -s "$tmp/appcast.xml" site/public/download/appcast.xml || { echo "live appcast.xml differs from the checkout"; ok=1; }
-  for page in "" en/ guide/ en/guide/; do
+  for page in "" en/ guide/ en/guide/ roadmap/ en/roadmap/; do
     curl -fsS "$base/$page" -o "$tmp/page.html" || return 1
     cmp -s "$tmp/page.html" "site/public/${page}index.html" || { echo "live /$page differs from the checkout"; ok=1; }
   done

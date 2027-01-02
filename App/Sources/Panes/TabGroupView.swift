@@ -221,22 +221,22 @@ final class TabBarView: NSView, NSDraggingSource {
     // MARK: Drawing
 
     override func draw(_ dirtyRect: NSRect) {
-        ChromeColors.tabBar.setFill()
+        ChromeColors.bar.setFill()
         bounds.fill()
         for index in visible where tabs.indices.contains(index) { drawTab(tabs[index], at: index) }
         if let overflow = overflowRect {
-            let color = hoveredIndex == -2 ? NSColor.labelColor : NSColor.secondaryLabelColor
+            let color = hoveredIndex == -2 ? ChromeColors.text : ChromeColors.text2
             drawSymbol("chevron.down", in: NSRect(x: overflow.midX - 5, y: overflow.midY - 5, width: 10, height: 10), color: color)
         }
         // +
         let plus = plusRect
-        let plusColor = hoveredIndex == -1 ? NSColor.labelColor : NSColor.secondaryLabelColor
+        let plusColor = hoveredIndex == -1 ? ChromeColors.text : ChromeColors.text2
         drawSymbol("plus", in: NSRect(x: plus.midX - 6, y: plus.midY - 6, width: 12, height: 12), color: plusColor)
         // Bottom line under the inactive tabs.
         ChromeColors.line.setFill()
         NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
         if let dropIndex {
-            NSColor.controlAccentColor.setFill()
+            ChromeColors.horizon.setFill()
             NSRect(x: min(CGFloat(dropIndex - visible.lowerBound) * tabWidth, bounds.width - 2) - 1, y: 3, width: 3,
                    height: bounds.height - 6).fill()
         }
@@ -246,18 +246,18 @@ final class TabBarView: NSView, NSDraggingSource {
         let rect = tabRect(index)
         let selected = tab.paneID == selectedID
         if selected {
-            (active ? ChromeColors.tabActive : ChromeColors.tabSelected).setFill()
+            (active ? ChromeColors.raised : ChromeColors.header).setFill()
             rect.fill()
-            if active {
-                NSColor.controlAccentColor.setFill()
+            if active || ChromeColors.increasesContrast(effectiveAppearance) {
+                (active ? ChromeColors.horizon : ChromeColors.edge).setFill()
                 NSRect(x: rect.minX, y: 0, width: rect.width, height: 2).fill()
             }
         } else if hoveredIndex == index {
-            ChromeColors.tabHovered.setFill()
+            ChromeColors.header.setFill()
             rect.fill()
         }
         // Separator.
-        ChromeColors.tabSeparator.setFill()
+        ChromeColors.line.setFill()
         NSRect(x: rect.maxX - 1, y: 6, width: 1, height: rect.height - 12).fill()
 
         let narrow = rect.width < Self.titleMinWidth
@@ -270,12 +270,12 @@ final class TabBarView: NSView, NSDraggingSource {
                       respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
         } else {
             drawSymbol(Self.symbol(for: tab.kind), in: iconRect,
-                       color: tab.mark?.color ?? (selected ? .labelColor : .secondaryLabelColor))
+                       color: tab.mark?.color ?? (selected ? ChromeColors.text : ChromeColors.text2))
         }
         if let mark = tab.mark {
             // Its shape on a corner of the icon, on the bar's colour so that it stands out from the icon.
             let badge = NSRect(x: iconRect.maxX - 6, y: iconRect.minY - 4, width: 10, height: 10)
-            NSColor.windowBackgroundColor.setFill()
+            ChromeColors.bar.setFill()
             NSBezierPath(ovalIn: badge.insetBy(dx: -1, dy: -1)).fill()
             drawSymbol(mark.symbol, in: badge, color: mark.color)
         }
@@ -285,7 +285,7 @@ final class TabBarView: NSView, NSDraggingSource {
         paragraph.lineBreakMode = .byTruncatingTail
         let title = NSAttributedString(string: tab.title.isEmpty ? Self.defaultTitle(tab.kind) : tab.title, attributes: [
             .font: NSFont.systemFont(ofSize: 11.5, weight: selected ? .medium : .regular),
-            .foregroundColor: selected ? NSColor.labelColor : NSColor.secondaryLabelColor,
+            .foregroundColor: selected ? ChromeColors.text : ChromeColors.text2,
             .paragraphStyle: paragraph,
         ])
         let textHeight: CGFloat = 15
@@ -297,7 +297,7 @@ final class TabBarView: NSView, NSDraggingSource {
                 ChromeColors.hover.setFill()
                 NSBezierPath(roundedRect: close, xRadius: 4, yRadius: 4).fill()
             }
-            drawSymbol("xmark", in: close.insetBy(dx: 4, dy: 4), color: .secondaryLabelColor)
+            drawSymbol("xmark", in: close.insetBy(dx: 4, dy: 4), color: ChromeColors.text2)
         }
     }
 
@@ -437,7 +437,7 @@ final class TabBarView: NSView, NSDraggingSource {
         add(String(localized: "Close Other Tabs"), .closeOthers, enabled: tabs.count > 1)
         add(String(localized: "Close Tabs to the Right"), .closeToTheRight, enabled: index < tabs.count - 1)
         menu.addItem(.separator())
-        add(String(localized: "Duplicate Tab"), .duplicate)
+        add(String(localized: "Duplicate Tab"), .duplicate, enabled: PaneArrangement.duplicateTab.answer(for: tab.kind) == .works)
         if tab.kind == .browser { add(String(localized: "Reload Page"), .reload) }
         add(String(localized: "Move to New Workspace"), .moveToNewWorkspace)
         return menu

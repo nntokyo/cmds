@@ -58,6 +58,7 @@ final class PaneContainerView: NSView {
         content.removeFromSuperview()
         content = view
         pin(view, below: overlay ?? banner ?? ring)
+        updateRing()
     }
 
     func setOverlay(_ view: NSView?) {
@@ -65,6 +66,7 @@ final class PaneContainerView: NSView {
         overlay?.removeFromSuperview()
         overlay = view
         if let view { pin(view, below: banner ?? ring) }
+        updateRing()
     }
 
     /// Slim bar along the top edge (agent session resume offer); above content and overlay, below the ring.
@@ -168,7 +170,23 @@ final class PaneContainerView: NSView {
         if subview !== ring, ring.superview === self { addSubview(ring, positioned: .above, relativeTo: nil) }
     }
 
-    private func updateRing() {
+    /// The appearance whose colours show on the pane's content: of a terminal by its theme, which need not match the
+    /// window's (dark terminals in a light window); else nil, the window's.
+    var ringAppearance: NSAppearance? {
+        guard overlay == nil, let terminal = content as? GhosttySurfaceView,
+              let ground = terminal.ground ?? GhosttyRuntime.themeGround else { return nil }
+        return NSAppearance(named: ColorRole.isDark(ground) ? .darkAqua : .aqua)
+    }
+
+    /// `ringAppearance` changed: the frame of a tile follows its pane.
+    var onRingAppearance: (() -> Void)?
+
+    func updateRing() {
+        let appearance = ringAppearance
+        if ring.appearance?.name != appearance?.name {
+            ring.appearance = appearance
+            onRingAppearance?()
+        }
         ring.state = attention ? .attention : (showsFocus ? .focused : .off)
     }
 }
@@ -185,6 +203,15 @@ final class AttentionRingView: NSView {
         didSet { if mark != oldValue, state == .attention { apply() } }
     }
 
+    /// The part of the frame that lies on another ground than the rest (the terminal in a tile), and the appearance whose
+    /// colours show there.
+    var part: (area: NSRect, appearance: NSAppearance)? {
+        didSet {
+            if part?.area != oldValue?.area || part?.appearance.name != oldValue?.appearance.name, state == .attention { apply() }
+        }
+    }
+
+    private var partLayers: [CALayer] = []
     private var ringColor: NSColor { (mark ?? .notice).color }
     private static let pulseKey = "cmds.pulse"
     /// The attention ring pulses only while its window is seen (also from another app: it calls the eye, #1158).
@@ -216,9 +243,55 @@ final class AttentionRingView: NSView {
         if window != nil { apply() }
     }
 
+    private func light(_ layer: CALayer, as appearance: NSAppearance) {
+        layer.borderWidth = 2.5
+        appearance.performAsCurrentDrawingAppearance {
+            layer.borderColor = ringColor.cgColor
+            layer.shadowColor = ringColor.cgColor
+        }
+        layer.shadowRadius = 6
+        layer.shadowOffset = .zero
+        layer.shadowOpacity = 0.9
+    }
+
+    override func layout() {
+        super.layout()
+        updatePart()
+    }
+
+    /// Lit with a `part` in other colours: the frame is drawn by two layers, the second one cut to `part`, and not by the
+    /// view's own layer, whose border would lie over them.
+    private func updatePart() {
+        let match: [NSAppearance.Name] = [.aqua, .darkAqua]
+        guard let layer, state == .attention, let part,
+              part.appearance.bestMatch(from: match) != effectiveAppearance.bestMatch(from: match) else {
+            partLayers.forEach { $0.removeFromSuperlayer() }
+            partLayers = []
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if partLayers.isEmpty {
+            partLayers = [CALayer(), CALayer()]
+            partLayers[1].mask = CALayer()
+            partLayers[1].mask?.backgroundColor = .black
+            partLayers.forEach { layer.addSublayer($0) }
+        }
+        for (piece, appearance) in zip(partLayers, [effectiveAppearance, part.appearance]) {
+            piece.frame = bounds
+            piece.cornerRadius = layer.cornerRadius
+            light(piece, as: appearance)
+        }
+        partLayers[1].mask?.frame = part.area
+        layer.borderWidth = 0
+        layer.shadowOpacity = 0
+        CATransaction.commit()
+    }
+
     private func apply() {
         guard let layer else { return }
         layer.removeAnimation(forKey: Self.pulseKey)
+        updatePart()
         switch state {
         case .off:
             layer.borderWidth = 0
@@ -227,18 +300,11 @@ final class AttentionRingView: NSView {
             layer.borderWidth = 1
             // Resolved for the view's appearance (the main window's), not the app's (#1129).
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.45).cgColor
+                layer.borderColor = ChromeColors.horizon.cgColor
             }
             layer.shadowOpacity = 0
         case .attention:
-            layer.borderWidth = 2.5
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer.borderColor = ringColor.cgColor
-                layer.shadowColor = ringColor.cgColor
-            }
-            layer.shadowRadius = 6
-            layer.shadowOffset = .zero
-            layer.shadowOpacity = 0.9
+            if partLayers.isEmpty { light(layer, as: effectiveAppearance) }
             guard visibility.isLive, mark == .question else { return }
             let pulse = CABasicAnimation(keyPath: "opacity")
             pulse.fromValue = 1.0

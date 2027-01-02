@@ -17,7 +17,7 @@ final class SSHNoAnswerBannerView: NSVisualEffectView {
         LayerColors.set(self, border: .separatorColor)
         let icon = NSImageView(image: NSImage(systemSymbolName: "wifi.exclamationmark", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        icon.contentTintColor = .systemOrange
+        icon.contentTintColor = ChromeColors.caution
         icon.setContentHuggingPriority(.required, for: .horizontal)
         let text = String(localized: "No answer from \(host) for \(seconds) s. The connection may be lost.",
                           comment: "SSH pane banner (#919): the host did not echo a key")

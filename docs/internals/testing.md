@@ -256,7 +256,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
   `open` with `project: true` opens Find in Project (#1368) instead; its results come later, so ask again with `state`.
 - `debug.chat {pane, show?, click_tool?, earlier?, later?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?, text_size?, find?, find_next?, keys?, copy_buttons?, hover?, export?, context_menu?, context_pick?}` (DEBUG builds, #593): a
-  Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
+  Claude Code, Codex or Antigravity pane's chat view: `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
   tool call by id as a click does (`thinking`: the first thinking shown; the state's `kinds` has `images N` and
   `thinking`), `earlier` as Show Earlier, `later` as Show Later (#1280), `type` sets the message box's text, `send` presses Return
   in it (`sent`), `pick` clicks an option of the agent's question, `stop` clicks Stop; returns `composer` (`blocked`,
@@ -303,6 +303,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   stays parked and is dropped after 10 s (two candidates, also for the last try); `debug.terminal_key {key: "j"}` into the pane
   after a parked `PermissionRequest` keeps it from notifying; a stream of hooks for a folder with no Codex pane keeps `parked` ≤ 32 and
   `debug.perf`'s `metadata.agentScan` count at one per 2 s.
+- `debug.mac_appearance {look?, contrast?}`: cmds as with the Mac in `light` or `dark` (omitted: as the Mac has it). `contrast` (DEBUG
+  builds, #1498): cmds' own colours as if Increase Contrast were switched on or off while it runs, with the notification macOS would
+  send, to this app only. The system's own controls do not follow it; start the app with the argument `-increaseContrast 1` for those.
 - `debug.menubar_animation {action?, dir?}` (DEBUG builds, #638): whether the menu bar item's spinner and the
   assistant's pulse run (`spinner`, `pulse`, `unseen`, `item`), the timer's frame time (`interval`:
   0.15 s with the menu open; while the assistant's dot pulses 0.15 s with cmds in front and 0.3 s behind other apps, #1157;
@@ -355,7 +358,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   would: on `target`'s `zone` (`left`/`right`/`top`/`bottom`/`center`, the middle of that band as laid out now, through
   the content area's hit test), on the sidebar `row` of a workspace, or `outside` the window; without one it reports.
   Returns the pane's workspace, frame, grip frame, terminal grid and whether its terminal has the keyboard (and what
-  the hit test found). With a loop (`while true; do date; sleep 1; done`) and a shell in panes the test created, check after each
+  the hit test found); also `firstResponder` (the keyboard is in this pane) with `responder`, `scrolled` and `topLine`.
+  `scroll` scrolls it to a point, and `script` runs JavaScript in its web view: the next call returns the value (#1480).
+  What each kind of pane must keep: [pane-arrangement.md](pane-arrangement.md). With a loop (`while true; do date; sleep 1; done`) and a shell in panes the test created, check after each
   move that the loop's output goes on (`cmds read`), the shell takes input (`cmds send`, then `tput cols; tput lines`
   matches the new grid), a browser pane keeps its page state (`cmds browser eval`), `cmds top --workspace` lists the
   loop under its new workspace, and session.json after a relaunch has the new layout. The grip's hover and a real
@@ -436,8 +441,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   window's keys are) beside. Close a pane with `pane.close` while `keys_in_console` is true: the keys must stay in the
   console (a pane of the selected workspace, the selected workspace itself, an agent's pane exiting). The test window is
   not in view, so the console's timer does not read: `tab: "chat"` reads the agents again, as a tick would. To see a
-  chat that cannot be shown, report a `sleep` in a terminal as Codex (`agent.report` with its pid and
-  `{"agent":"codex"}`). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call
+  chat that cannot be shown, take an agent's pane in an SSH workspace (`Pane.chatSource` is nil
+  there). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call
   reads the transcript first. Delete the isolated suite afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
   Its overview's workspaces (#1152): `tab: "overview"` gives `workspaces` (each workspace's group, panes by kind,
   agents, programs, last command), and `ws_do` runs what a card's menu items and buttons do (docs/reference/api.md).
@@ -446,8 +451,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   a long name, and the console at 300 and 640 pt, in both appearances. An agent without a real
   CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless `ws_command`
   (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the zoom stays; your
-  terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it is starting;
-  not for `codex`, whose conversation the chat cannot show); 15 seconds after it is typed with no agent in the tab
+  terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it is starting); 15 seconds after it is typed with no agent in the tab
   (`echo ok` ends at once), the chat stops waiting and says the agent is not running, with Show Pane; `cmds read --pane
   <started_in>` shows it ran; a second Start while one waits gives `error` ("already starting"). To keep a Start
   waiting, make the new shell slow to get ready (a login shell that sleeps), or watch `starting` for the 30 seconds

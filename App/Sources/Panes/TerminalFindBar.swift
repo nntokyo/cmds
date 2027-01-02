@@ -83,7 +83,7 @@ final class TerminalFindBar: NSVisualEffectView, NSTextFieldDelegate {
 
     /// Red text for a regular expression that does not compile.
     func setInvalid(_ invalid: Bool) {
-        field.textColor = invalid ? .systemRed : .labelColor
+        field.textColor = invalid ? ChromeColors.failed : .labelColor
     }
 
     private static func toggle(title: String, tip: String) -> NSButton {
@@ -155,7 +155,7 @@ final class TerminalFindMarker: NSView {
         wantsLayer = true
         layer?.borderWidth = 2
         layer?.cornerRadius = 3
-        LayerColors.set(self, background: NSColor.systemOrange.dynamicAlpha(0.25), border: .systemOrange)
+        LayerColors.set(self, background: ChromeColors.caution.dynamicAlpha(0.25), border: ChromeColors.caution)
         setAccessibilityIdentifier("terminal-find-marker")
     }
 

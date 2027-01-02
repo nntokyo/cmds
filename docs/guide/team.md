@@ -62,7 +62,7 @@ The queue types it only at an empty input box, never over a question or a permis
 | `asks/permission` | it asks to run a tool, edit a file or run a command. **Only you answer it**, at the pane: nothing cmds or another agent sends goes in while it shows | — |
 | `asks/question` | Claude Code asks you to pick an answer (its AskUserQuestion choice: `Ask · …` above the options). The table's last column shows the question and its options. A manager agent may answer it with `cmds team answer` (below). A permission prompt is never read as one | — |
 | `asks/unknown` | a prompt cmds cannot place, treated as a permission prompt | — |
-| `error/api`, `error/network`, `error/login`, `error/limit` | the last turn ended in an API error (5xx, overloaded), a network error, an expired sign-in or a usage or rate limit. Claude Code: read from its screen. Codex: from its session file (the error its last turn ended with, until a new turn starts; anything that is not a limit, sign-in or connection problem, such as an unknown model, shows as `error/api` with Codex's message). The Antigravity CLI: not yet | — |
+| `error/api`, `error/network`, `error/login`, `error/limit` | the last turn ended in an API error (5xx, overloaded), a network error, an expired sign-in or a usage or rate limit. Claude Code: read from its screen. Codex: from its session file (the error its last turn ended with, until a new turn starts; anything that is not a limit, sign-in or connection problem, such as an unknown model, shows as `error/api` with Codex's message). The Antigravity CLI: not yet. Also a Claude Code turn that still runs but only repeats a request that fails (no network, no answer from the API): `for` then counts from when the board first saw it, and it is `working` again once an answer comes | — |
 | `error/exit N` | — | the last command failed; it clears when another command finishes |
 | `idle` | waits for the next instruction | the shell waits at its prompt |
 | `stopped` | the agent exited; its shell is back | — |
@@ -116,7 +116,7 @@ Rules for when the note is delivered:
 
 ### Carrying on after an error
 
-Settings › Agents › Orchestration › **Carry on after API and network errors** (off by default; in the app only): a Claude Code agent that the board has shown as `error/api` or `error/network` for 3 minutes (checked once a minute, so 3 to 4) gets "Please carry on from where you stopped." through its queue, once per error, at most 3 times an hour per pane and at most 6 times in a row (until the pane was 30 minutes without an error, or you typed in it). Only an error of the agent running now counts (it must have worked since it started), and only while its input box is on screen (not while the pane is scrolled back). Like every queued line it goes in only at an empty input box, never over a prompt, and not when you have typed in the pane in the 3 minutes before; just before it is typed it is checked again, and dropped when the error is gone, you typed or the agent worked meanwhile. With the stall notice on, these errors are told to its pane only if they last 14 minutes, after the rule has had its turn. `error/login` and `error/limit` are left to you and to [account switching](ai-agents.md#when-an-account-hits-its-limit).
+Settings › Agents › Orchestration › **Carry on after API and network errors** (off by default; in the app only): a Claude Code agent that the board has shown as `error/api` or `error/network` for 3 minutes (checked once a minute, so 3 to 4) gets "Please carry on from where you stopped." through its queue, once per error, at most 3 times an hour per pane and at most 6 times in a row (until the pane was 30 minutes without an error, or you typed in it). Only an error of the agent running now counts (it must have worked since it started), not one of a turn that still tries by itself, and only while its input box is on screen (not while the pane is scrolled back). Like every queued line it goes in only at an empty input box, never over a prompt, and not when you have typed in the pane in the 3 minutes before; just before it is typed it is checked again, and dropped when the error is gone, you typed or the agent worked meanwhile. With the stall notice on, these errors are told to its pane only if they last 14 minutes, after the rule has had its turn. For a turn that still tries by itself the rule does nothing, so the notice comes at its usual time. `error/login` and `error/limit` are left to you and to [account switching](ai-agents.md#when-an-account-hits-its-limit).
 
 ## Answering a question: `cmds team answer`
 
@@ -158,7 +158,7 @@ is where you manage all your workspaces:
   - below, a short row per agent: its state, its name in the workspace (Claude 1, Claude 2), its account or local
     model, cost, queued instructions and for how long, the question or last line, and a thin bar of its context.
     The ones that ask or failed come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
-    Talk in Chat in the console). **Stop** shows while a Claude Code or Antigravity agent works on this Mac;
+    Talk in Chat in the console). **Stop** shows while a Claude Code, Codex or Antigravity agent works on this Mac;
   - a workspace with an agent that asks has an orange frame, one with a failed agent a red one, and both say how many;
   - without agents, a card says what runs in its terminals, or how long ago a command last finished there (with its
     exit code when it failed);
@@ -209,7 +209,7 @@ talk to the model itself, without an agent. See [Local models](local-models.md#c
 
 Its **Overview** lists every workspace as the Dashboard window does (there is no separate Workspaces tab; a console
 that showed it opens on the overview). In the console a click on an agent talks to it in the Chat tab (or goes to its
-pane, as above); **Stop** ends the turn of a Claude Code or Antigravity agent at work on this Mac, as the chat's Stop
+pane, as above); **Stop** ends the turn of a Claude Code, Codex or Antigravity agent at work on this Mac, as the chat's Stop
 does (Esc, once: the button is back after a few seconds if the agent still works).
 
 A workspace card's **…** button, or a right click on it, goes to the workspace, renames it, moves it to a group (a

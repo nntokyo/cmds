@@ -444,7 +444,7 @@ struct LocalModelChatView: View {
                 Label {
                     Text(note).foregroundStyle(.secondary)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.caution)
                 }
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -589,7 +589,7 @@ private struct LocalChatBubble: View {
                         .padding(.horizontal, 9)
                         .padding(.vertical, 6)
                         .background(RoundedRectangle(cornerRadius: 9)
-                            .fill(mine ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.07)))
+                            .fill(mine ? Color.horizon.opacity(0.22) : Color.primary.opacity(0.07)))
                         .contextMenu { copyButton }
                 }
                 footer
@@ -638,7 +638,7 @@ private struct LocalChatBubble: View {
                 Text(message.error ?? String(localized: "The reply failed.", comment: "console chat with a local model (#1121): a reply that failed without a reason"))
                     .foregroundStyle(.secondary)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.caution)
             }
             .font(.caption)
         } else if message.role == .assistant, !writing, let tokens = message.replyTokens, tokens > 0 {

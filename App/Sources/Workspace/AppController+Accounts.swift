@@ -299,16 +299,29 @@ extension AppController {
 
     // MARK: Detecting limits
 
+    /// False wherever the screen cannot tell (scrolled back, `ssh`, no Claude Code any more), so that it never stays (#1481).
+    private func setAgentRetrying(_ pane: Pane, _ retrying: Bool) {
+        guard retrying != pane.agentRetrying else { return }
+        pane.agentRetrying = retrying
+        emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
+    }
+
     /// From the metadata scan: the screens of local panes running Claude Code.
     func scanClaudeLimits(now: Date = Date()) {
         endOffers(now: now)
         // Not a local model's agent (#1121): text on its screen says nothing about an account.
-        for pane in workspaces.flatMap(\.orderedPanes) where pane.kind == .terminal && pane.ssh == nil && !pane.isClosing
-            && pane.localModel == nil {
-            guard pane.agentUsage?.agent == .claude || (pane.claudeAccount != nil && pane.agentActivity != .none),
-                  let terminal = pane.terminal else { continue }
+        for pane in workspaces.flatMap(\.orderedPanes) {
+            guard pane.kind == .terminal, pane.ssh == nil, !pane.isClosing, pane.localModel == nil,
+                  pane.agentUsage?.agent == .claude || (pane.claudeAccount != nil && pane.agentActivity != .none),
+                  let terminal = pane.terminal else {
+                setAgentRetrying(pane, false)
+                continue
+            }
             // Scrolled up, the view shows old lines, not what Claude Code says now: looked at once it is back (#1216).
-            if let bar = terminal.scrollbar(), bar.offset + bar.rows < bar.total { continue }
+            if let bar = terminal.scrollbar(), bar.offset + bar.rows < bar.total {
+                setAgentRetrying(pane, false)
+                continue
+            }
             // Read again only after Claude Code wrote to its terminal (#1158); what is done with it is the same.
             // In one read where it gives the same answers, else row by row (#1179).
             let screen = pane.limitScreenCache.value(terminal) {
@@ -319,6 +332,7 @@ extension AppController {
                     }
                 }
             }
+            setAgentRetrying(pane, pane.agentActivity == .busy && AgentTurnError.retrying(kind: .claude, screen: screen) != nil)
             let found = PerfProbe.measure("claudeLimits.detect") { () -> ClaudeLimitHit? in
                 pane.seenLimitLines.look(at: now, counts: ClaudeLimitDetector.hitCounts(screen: screen, memo: pane.limitLineMemo))
                 if carriesLimitLines(pane, screen: screen) { return nil }

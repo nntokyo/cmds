@@ -181,7 +181,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppSettings.shared.removeEmptyIsolatedSuite()
         CLIInstaller.shared.stop()
         // Last: may show macOS's administrator dialog to restore lid-close sleep, unless it was shown before (#1463).
+        let asks = KeepAwakeManager.shared.asksAtQuit
         KeepAwakeManager.shared.stop()
+        // At a logout or shutdown pages went on at that dialog, after the copy of their sign-ins was made.
+        guard asks else { return }
+        SessionCookies.shared.copyAgainAfterDialog()
+        // What changed while that waited.
+        controller.endAllAgentTurns()
+        controller.saveSessionBeforeQuit()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -198,9 +205,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var isRestoringSleep = false
     /// The quit is decided, and its last steps run: nothing asks or ends cmds a second time.
-    var isFinishingQuit: Bool { isRestoringSleep || SessionCookies.shared.isAwaitingCopy }
+    var isFinishingQuit: Bool { isRestoringSleep || Self.isTerminating || SessionCookies.shared.isAwaitingCopy }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // In the run loop of `copyAgainAfterDialog` nobody would reply later. AppKit calls `terminate` next, which is ignored then, and the first quit goes on.
+        if Self.isTerminating { return .terminateNow }
         // A second quit by Apple event comes here without `terminate`: nothing is asked once more.
         if isFinishingQuit { return .terminateLater }
         if SessionCookies.shared.isCopyOver { return .terminateNow }
@@ -212,7 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // macOS' administrator dialog that restores lid-close sleep waits for the person, and pages go on meanwhile: before the copy below, which
         // would be old by then (#1463). The session first, as the dialog can stand for long, and no schedule starts between it and the end: from
-        // here on nothing refuses the quit. Without a copy, and at a logout or shutdown, the dialog stays the last step, when all else is saved.
+        // here on nothing refuses the quit. Without a copy, and at a logout or shutdown, the dialog stays the last step, when all else is saved;
+        // `applicationWillTerminate` makes the copy once more after it.
         let asksFirst = answer == .terminateNow && !Self.quitIsLogoutOrShutdown && SessionCookies.shared.copiesAtQuit && KeepAwakeManager.shared.asksAtQuit
         if asksFirst {
             controller.scheduleRunner.stop()

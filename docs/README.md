@@ -41,6 +41,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 |---|---|
 | [design/basic-design.html](design/basic-design.html) | Basic design: purpose, functions, windows, parts, data, outside services, release |
 | [design/detailed-design.html](design/detailed-design.html) | Detailed design: folders, how a request runs, API groups, phone connection, data, typing by itself, logs, tests |
+| [design/visual-design.html](design/visual-design.html) | Visual design for 1.0.0 (draft): principles, colours with measured contrast, type, space, motion, what not to do |
 | [../AGENTS.md](../AGENTS.md) | For coding agents: map, commands, rules, common mistakes |
 | [internals/architecture.md](internals/architecture.md) | Repository layout, targets, key concepts, resource and agent usage, keep-awake implementation |
 | [internals/age-signal.md](internals/age-signal.md) | The iPhone app's age range question and a parent's consent: when it asks, what is kept, limits |
@@ -57,6 +58,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [internals/maps-detail.md](internals/maps-detail.md) | Diagrams detailed design: syntax subsets, types, layout, links and escaping, files and tests |
 | [internals/terminal-engine.md](internals/terminal-engine.md) | Own terminal engine (#1047, design): what libghostty does for cmds, the `TerminalSurface` boundary, the inventory of `ghostty_*` calls, stages and risks |
 | [internals/localization.md](internals/localization.md) | String Catalogs, adding strings, what stays English, Japanese style |
+| [internals/pane-arrangement.md](internals/pane-arrangement.md) | What each kind of pane answers to each way of moving it, and what must stay |
 | [internals/testing.md](internals/testing.md) | Unit tests, isolated instances, sync and SSH end-to-end tests, device driver, UI tests, machine load |
 | [internals/release.md](internals/release.md) | Versions, signing, building a release |
 | [internals/ci.md](internals/ci.md) | GitHub Actions checks and running them locally, website deploys from a Mac |

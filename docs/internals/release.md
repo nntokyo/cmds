@@ -125,7 +125,7 @@ notifications. Check them on the signed build before publishing it.
 > then submit the signed DMG with `notarytool submit … --wait` and staple it, as `build-dmg.sh` does (not tried yet with
 > a DMG made this way). `build-dmg.sh` itself staples only the DMG, not the app inside.
 > Before removing the archive, keep its dSYMs: `scripts/release/keep-dsyms.sh X.Y.Z build/release/cmds.xcarchive`
-> (`build/dsyms/X.Y.Z/`, never deleted; hang reports of that release are symbolicated with them, #714).
+> (`build/dsyms/X.Y.Z/`, never deleted, packed when two newer versions are out; hang reports of that release are symbolicated with them, #714).
 
 0. Run the [upgrade rehearsal](testing.md#upgrade-rehearsal) with this `master`'s Debug build: the running cmds'
    workspaces, panes and login profiles must come back the same.
@@ -173,13 +173,21 @@ notifications. Check them on the signed build before publishing it.
    version, size, SHA-256, date and GitHub links in `site/public/index.html`, `site/public/en/index.html` and the guide
    pages at the new release (from the DMG itself, after make-appcast.sh: it checks the DMG against the feed; the date
    is today in UTC, `--date` for another day, `--check` to only compare). It stops without writing when a page lacks
-   one of those fields. Commit the pages with the appcast, then deploy (below). Installed copies (0.2.0 and later)
+   one of those fields. When the version ends a [milestone](https://github.com/nntokyo/cmds/milestones), or the plan changed, also update the
+   roadmap pages (`site/public/roadmap`, `site/public/en/roadmap`) and their `lastmod` in `site/public/sitemap.xml`: move what is out to
+   “Available now”. Commit the pages with the appcast, then deploy (below). Installed copies (0.2.0 and later)
    get the update in groups, the last ones up to about 30 hours later ([Phased rollout](#phased-rollout)).
 11. Once the new feed is live, delete the version's branches (`release/X.Y.Z`, `pub/X.Y.Z`, `site/X.Y.Z`). For each, first check that
    `git ls-remote origin refs/tags/vX.Y.Z` shows the same hash as `git rev-parse vX.Y.Z`, then, after `git fetch`, that
    `git merge-base --is-ancestor origin/<branch> vX.Y.Z` succeeds. If it fails, the branch has commits the tag lacks: tag its
    head `build/<version>-<build>` and push that tag first. A `pub/` or `site/` branch that `origin/master` holds needs no tag.
    The branch of an unpublished build is deleted the same way, against its `build/` tag.
+12. Clear what the release left. In the main checkout, `python3 -I scripts/release/clean-up.py` lists it, and with `--apply` it removes
+   the archives, apps and disk images of versions before the last two (a disk image only when GitHub has the same file, an archive only when its
+   dSYMs are kept) and packs the older dSYMs in `build/dsyms` (needs `brew install zstd`). It lists merged worktrees without changes: `git worktree remove` each one that no one
+   works in, never with `--force`.
+   A release built in a worktree has its dSYMs and disk image there: move that worktree's `build/dsyms/*` and `build/release/*` to the main
+   checkout first, with `mv -n` so that nothing there is replaced (add the lines of an `index.tsv` to the one there). Then remove `build/dd*`, `build/ci-*` and `Packages/*/.build` of the worktrees used for the release.
 
 ### Automatic updates
 

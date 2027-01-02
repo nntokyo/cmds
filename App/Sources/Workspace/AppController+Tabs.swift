@@ -128,6 +128,9 @@ extension AppController {
     @discardableResult
     func duplicateTab(paneID: String) throws -> PaneInfo {
         let pane = try resolvePane(paneID)
+        guard PaneArrangement.duplicateTab.answer(for: pane.kind) == .works else {
+            throw RPCError.invalidParams("a \(pane.kind.rawValue) pane cannot be duplicated")
+        }
         if let browser = pane.browser {
             let url = browser.currentURL.flatMap { $0.scheme == "about" ? nil : $0.absoluteString } ?? ""
             let info = try newTab(paneID: pane.id, kind: .browser, url: url)

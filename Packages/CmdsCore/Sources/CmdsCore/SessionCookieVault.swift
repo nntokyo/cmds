@@ -13,6 +13,8 @@ public protocol SessionCookieKeychain: Sendable {
     func read(_ service: String, _ account: String) -> SessionCookieKeychainAnswer
     /// Puts `data` in the place of what is there; false: what was there is still there.
     func write(_ service: String, _ account: String, _ data: Data) -> Bool
+    /// True: that item is gone. The others of `service` stay.
+    func delete(_ service: String, _ account: String) -> Bool
     /// True: no item of `service` is left.
     func deleteAll(_ service: String) -> Bool
 }
@@ -26,6 +28,8 @@ public struct SessionCookieVault: Sendable {
 
     private let directory: URL
     private let file: URL
+    /// A second copy of one quit while it is written; then it is renamed over `file`.
+    private let newFile: URL
     /// Lies there once the person has chosen: a choice that is gone from the Keychain then is no choice, not the usual one.
     private let chosen: URL
     private let keyService: String
@@ -38,12 +42,14 @@ public struct SessionCookieVault: Sendable {
         self.keychain = keychain
         self.steps = steps
         file = directory.appendingPathComponent("copy")
+        newFile = directory.appendingPathComponent("copy.new")
         chosen = directory.appendingPathComponent("chosen")
         keyService = "cmds browser sign-in copy (\(namespace))"
         choiceService = "cmds keeps browser sign-ins after quitting (\(namespace))"
     }
 
-    public var hasCopy: Bool { (try? FileManager.default.attributesOfItem(atPath: file.path)) != nil }
+    /// Also one that was not finished: it is never used, only deleted.
+    public var hasCopy: Bool { [file, newFile].contains { (try? FileManager.default.attributesOfItem(atPath: $0.path)) != nil } }
 
     /// Holds the folder for this process: with two cmds on one support folder, the second neither uses nor writes a copy.
     /// The descriptor stays open until the process ends; nil: another one has it, or the folder cannot be made.
@@ -63,7 +69,7 @@ public struct SessionCookieVault: Sendable {
     /// leave a copy for the launch after this one.
     public func take(build: String, now: Date = Date(), choice: () -> Choice?) -> [SessionCookieCopy.Cookie] {
         let data = hasCopy ? try? read() : nil
-        try? FileManager.default.removeItem(at: file)
+        discardFile()
         let choice = choice()
         guard !hasCopy else {
             _ = clear()
@@ -82,10 +88,14 @@ public struct SessionCookieVault: Sendable {
         }
     }
 
-    public func write(_ copy: SessionCookieCopy) {
-        guard clear() else { return mark(.keysNotCleared) }
+    /// `replacing`: this quit has written a copy already (#1463). It stays as it is until the new one is complete, and if that fails or has no
+    /// cookies. Otherwise nothing that lies there is from this quit, and it goes first.
+    public func write(_ copy: SessionCookieCopy, replacing: Bool = false) {
+        guard replacing || clear() else { return mark(.keysNotCleared) }
         guard !copy.cookies.isEmpty else { return mark(.nothingToKeep) }
-        mark(.keysCleared)
+        if !replacing { mark(.keysCleared) }
+        let target = replacing ? newFile : file
+        let account = copy.header.id.uuidString
         let key = SymmetricKey(size: .bits256)
         do {
             let data = try copy.sealed(with: key)
@@ -95,22 +105,30 @@ public struct SessionCookieVault: Sendable {
             }
             mark(.sealed)
             try makeDirectory()
-            guard keychain.write(keyService, copy.header.id.uuidString, key.withUnsafeBytes { Data($0) }) else {
+            guard keychain.write(keyService, account, key.withUnsafeBytes { Data($0) }) else {
                 mark(.keyRefused)
                 return NSLog("cmds: browser sign-ins are not kept: the Keychain did not take the key")
             }
             mark(.keyWritten)
             // Made for the user alone from the start; never over something that is there.
-            let descriptor = Darwin.open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            let descriptor = Darwin.open(target.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
             guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             try handle.write(contentsOf: data)
             try handle.close()
+            if replacing {
+                let earlier = (try? read()).flatMap { try? SessionCookieCopy.header(of: $0) }
+                guard rename(newFile.path, file.path) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+                // A key that stays opens nothing any more, and goes with the next `take`.
+                if let earlier { _ = keychain.delete(keyService, earlier.id.uuidString) }
+            }
             mark(.fileWritten)
         } catch {
             mark(.fileFailed)
             NSLog("cmds: browser sign-ins are not kept: \((error as NSError).domain) \((error as NSError).code)")
-            _ = clear()
+            guard replacing else { return _ = clear() }
+            try? FileManager.default.removeItem(at: newFile)
+            _ = keychain.delete(keyService, account)
         }
     }
 
@@ -126,11 +144,11 @@ public struct SessionCookieVault: Sendable {
     }
 
     /// Deletes the file alone, without asking the Keychain; its key goes with the next `take`.
-    public func discardFile() { try? FileManager.default.removeItem(at: file) }
+    public func discardFile() { for file in [file, newFile] { try? FileManager.default.removeItem(at: file) } }
 
     /// Whether neither a copy nor a key is left.
     private func clear() -> Bool {
-        if hasCopy { try? FileManager.default.removeItem(at: file) }
+        if hasCopy { discardFile() }
         return keychain.deleteAll(keyService) && !hasCopy
     }
 

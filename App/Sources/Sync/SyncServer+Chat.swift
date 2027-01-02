@@ -243,6 +243,9 @@ extension Pane {
         switch verdict {
         case .ready where working && source.agent == .antigravity:
             return SyncChatComposer(agent: agent, state: "working", working: true)
+        case .ready where chatSessionInDoubt:
+            // A phone app older than this says that the agent is not at its prompt, and to look at the terminal.
+            return SyncChatComposer(agent: agent, state: "inDoubt", working: working)
         case .ready:
             return SyncChatComposer(agent: agent, state: "ready", working: working)
         case .question(let question):

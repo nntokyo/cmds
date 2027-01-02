@@ -60,7 +60,7 @@ final class PaneDragHandleView: NSView, NSDraggingSource {
     override func draw(_ dirtyRect: NSRect) {
         let bar = NSRect(x: Self.barInset, y: Self.barTop, width: bounds.width - 2 * Self.barInset,
                          height: Self.barThickness)
-        NSColor.labelColor.withAlphaComponent(hovered || isDragging ? 0.75 : 0.4).setFill()
+        ChromeColors.text.withAlphaComponent(hovered || isDragging ? 0.75 : 0.4).setFill()
         NSBezierPath(roundedRect: bar, xRadius: Self.barThickness / 2, yRadius: Self.barThickness / 2).fill()
     }
 
@@ -116,11 +116,11 @@ final class PaneDragHandleView: NSView, NSDraggingSource {
     /// A rounded label: grip glyph and the title, at most `dragImageMaxWidth` wide.
     static func dragImage(title: String) -> NSImage {
         let text = NSAttributedString(string: "⠿  " + (title.isEmpty ? String(localized: "Pane") : title), attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white,
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: ChromeColors.onHorizon,
         ])
         let size = NSSize(width: min(text.size().width + 20, dragImageMaxWidth), height: dragImageHeight)
         return NSImage(size: size, flipped: false) { rect in
-            NSColor.controlAccentColor.withAlphaComponent(0.85).setFill()
+            ChromeColors.horizon.setFill()
             NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
             text.draw(with: NSRect(x: 10, y: 6, width: rect.width - 20, height: 14),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])

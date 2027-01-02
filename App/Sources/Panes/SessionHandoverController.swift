@@ -36,7 +36,7 @@ final class SessionHandoverController: NSWindowController, NSTextViewDelegate {
             ? String(localized: "Nothing that looks like a key, a password or an e-mail address was found. Check it yourself too.", comment: "handover sheet (#1434)")
             : String(localized: "Places masked because they look like a key, a password or an e-mail address: \(masked). Check the rest yourself.", comment: "handover sheet (#1434)"))
         for label in [note, hidden] { label.textColor = .secondaryLabelColor }
-        problem.textColor = .systemRed
+        problem.textColor = ChromeColors.failed
         problem.isHidden = true
 
         text.string = content

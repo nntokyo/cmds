@@ -49,7 +49,7 @@ struct PaneView: View {
         }
     }
 
-    /// Chat (#593): panes running Claude Code or Antigravity, with a Mac that sends chats.
+    /// Chat (#593): panes running Claude Code, Codex or Antigravity, with a Mac that sends chats.
     /// Kept by the store per pane, so coming back to the pane shows what was chosen (#1028).
     private var showsChat: Bool { client.chats.showsChat.contains(pane.id) }
     private var offersChat: Bool { pane.kind == .terminal && pane.chat != nil && client.macSendsChats }

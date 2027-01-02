@@ -41,18 +41,24 @@ struct MailPaneView: View {
                     .font(.callout).padding(.horizontal, 10).padding(.vertical, 6).background(.quaternary.opacity(0.5))
                     Divider()
                 }
-                if isWide {
-                    HStack(spacing: 0) {
-                        MailList(model: model).frame(width: min(max(space.size.width * 0.38, 260), 420))
-                        Divider()
-                        if let composer = model.composer { MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id) } else { MailReader(model: model) }
-                    }
-                } else if let composer = model.composer {
-                    MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id)
-                } else if model.selection != nil {
-                    MailReader(model: model)
-                } else {
+                // One structure for both widths, and the list stays behind an open mail where there is room for one: each
+                // view keeps its keyboard and its scrolling when the pane gets wider or narrower (#1480).
+                let showsOne = model.composer != nil || model.selection != nil
+                HStack(spacing: 0) {
+                    let hidesList = !isWide && showsOne
                     MailList(model: model)
+                        .frame(minWidth: hidesList ? 260 : nil, maxWidth: isWide ? min(max(space.size.width * 0.38, 260), 420) : .infinity)
+                        .frame(width: hidesList ? 0 : nil, alignment: .leading)
+                        .clipped().opacity(hidesList ? 0 : 1).disabled(hidesList).accessibilityHidden(hidesList)
+                        .onChange(of: hidesList) { _, hidden in if !hidden { model.onListShown?() } }
+                    if isWide { Divider() }
+                    if isWide || showsOne {
+                        if let composer = model.composer {
+                            MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id)
+                        } else {
+                            MailReader(model: model)
+                        }
+                    }
                 }
                 if let move = model.moves.waiting { waiting(move) }
             }
@@ -271,13 +277,13 @@ private struct MailRow: View {
     var body: some View {
         let mail = conversation.last
         HStack(alignment: .top, spacing: 8) {
-            Circle().fill(conversation.isUnread ? Color.accentColor : .clear).frame(width: 8, height: 8).padding(.top, 5)
+            Circle().fill(conversation.isUnread ? Color.horizon : .clear).frame(width: 8, height: 8).padding(.top, 5)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(who(mail)).fontWeight(conversation.isUnread ? .semibold : .regular).lineLimit(1)
                     if conversation.entries.count > 1 { Text("\(conversation.entries.count)").font(.caption).foregroundStyle(.secondary) }
                     Spacer(minLength: 4)
-                    if conversation.isFlagged { Image(systemName: "flag.fill").foregroundStyle(.orange).font(.caption) }
+                    if conversation.isFlagged { Image(systemName: "flag.fill").foregroundStyle(Color.caution).font(.caption) }
                     if conversation.entries.contains(where: \.hasAttachment) { Image(systemName: "paperclip").foregroundStyle(.secondary).font(.caption) }
                     Text(mail.date, format: Calendar.current.isDateInToday(mail.date) ? .dateTime.hour().minute()
                         : Calendar.current.isDate(mail.date, equalTo: Date(), toGranularity: .year) ? .dateTime.month().day() : .dateTime.year().month().day())
@@ -500,7 +506,7 @@ private struct MailAccountForm: View {
             // Not a key of the window: a Return typed in the terminal beside it is the terminal's.
             .onSubmit { if canSignIn { signIn() } }
             HStack {
-                if let problem { Text(problem).foregroundStyle(.red).font(.callout).textSelection(.enabled).lineLimit(5) }
+                if let problem { Text(problem).foregroundStyle(Color.failed).font(.callout).textSelection(.enabled).lineLimit(5) }
                 Spacer()
                 if trying != nil { ProgressView().controlSize(.small) }
                 if cancels || trying != nil {

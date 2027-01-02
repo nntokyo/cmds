@@ -30,6 +30,31 @@ public enum AgentTurnError {
         return nil
     }
 
+    /// The marks Claude Code's spinner row and its replies start with, in the first column.
+    private static let rowMarks: Set<Character> = ["✢", "✳", "✶", "✻", "✽", "·", "*", "∷", "⏺"]
+    private static let retryRow = #"^(.+? · retrying(…| in [0-9hms ]+) · attempt [0-9]+/[0-9]+|No response from the API after [0-9hms ]+ · retrying)"#
+
+    /// Why a turn that still runs gets no further: Claude Code repeats a request that failed, and its spinner row says so
+    /// (`✻ Can't reach the API server … · retrying in 28s · attempt 7/10`, `✻ No response from the API
+    /// after 3m · retrying once, waiting up to 10m`; https://code.claude.com/docs/en/errors). The row
+    /// stays while a repeated request waits for an answer, and the plain spinner (`✢ Thinking… (45s)`) is back with the
+    /// first data. Nil for a slow answer, which shows the plain spinner, and for a usage limit (`ClaudeLimitDetector`'s).
+    public static func retrying(kind: MemberKind, screen: String) -> TurnError? {
+        // Most screens end here: this is read for every working agent, every few seconds.
+        guard kind == .claude, screen.range(of: "retrying", options: [.literal, .backwards]) != nil else { return nil }
+        let rows = screen.components(separatedBy: "\n")
+        let end = AgentInputBox.claudeBox(rows).map { $0.lowerBound - 1 } ?? rows.count
+        // The newest row with a mark: a reply or a plain spinner below an old row means that it is over.
+        guard end > 0, let start = rows[..<end].lastIndex(where: { $0.first.map(rowMarks.contains) ?? false }),
+              rows[start].first != "⏺" else { return nil }
+        // A narrow pane wraps the row onto indented ones.
+        let wrapped = rows[(start + 1)..<end].prefix { $0.hasPrefix("  ") && !$0.contains("⎿") }
+        let line = stripMarks(([rows[start]] + wrapped).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "))
+        guard line.range(of: retryRow, options: .regularExpression) != nil,
+              ClaudeLimitDetector.kind(of: line) == nil else { return nil }
+        return TurnError(kind: claudeKind(of: line) ?? .api, line: TeamBoard.cut(line))
+    }
+
     /// Claude Code prints its own errors as a result row (`⎿  API Error: …`) or a notice of its own, never inside a
     /// reply's text: only those rows are read, so a reply continued below its marker is not mistaken for one.
     /// A tool's own output under `⎿` (curl printing "Connection error") does not count: the row must begin with one of
@@ -47,7 +72,11 @@ public enum AgentTurnError {
             return .login
         }
         if lower.contains("connection error") || lower.contains("went to sleep mid-response")
-            || lower.contains("resend your message") || lower.contains("network error") {
+            || lower.contains("resend your message") || lower.contains("network error")
+            || ["can't reach the api server", "check your internet", "check your network", "connection refused",
+                "connection lost", "no response from the api", "no response from api"].contains(where: lower.contains)
+            || line.range(of: #"\b(ENOTFOUND|EAI_AGAIN|ECONN[A-Z]+|ETIMEDOUT|ENET[A-Z]+|EHOST[A-Z]+)\b"#,
+                          options: .regularExpression) != nil {
             return .network
         }
         if lower.contains("overloaded") { return .api }
@@ -59,7 +88,7 @@ public enum AgentTurnError {
 
     /// `⎿  API Error: …` → `API Error: …`.
     static func stripMarks(_ line: String) -> String {
-        String(line.drop { "⎿⏺✻·│ ".contains($0) })
+        String(line.drop { "⎿⏺✢✳✶✻✽∷·│ ".contains($0) })
     }
 }
 

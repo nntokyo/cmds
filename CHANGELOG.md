@@ -7,6 +7,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.192.0] - 2027-01-03
+
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Changed
+
+- New colours in Dark and Light for the sidebar, the tabs, the pane frames, the meters and the state marks, all from one list of roles. In the state
+  marks, frames and meters of the main window orange now says only that an agent waits for your answer; warnings are yellow and notices violet-blue.
+  With Increase Contrast on, quiet texts and lines are stronger, and the selected workspace has a frame.
+  What cmds draws itself (selection, focus, work in progress, frames, marks) no longer follows your macOS accent colour; buttons, switches and selected
+  text still do (#1498).
+- Listing the workspaces (`cmds ls`, MCP, scripts that ask every second) does less work when cmds has created a worktree: folders outside those
+  worktrees are no longer searched for their repository at every request (#1487).
+
+## [0.191.0] - 2027-01-02
+
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Added
+
+- Website: a roadmap page in Japanese and English, linked from the start pages: what is out, what comes next and where to send a wish (#1483).
+
+### Fixed
+
+- Terminal output above the prompt no longer disappears when a pane becomes very narrow and wide again, nor does output without a newline at its end (#1480).
+- Mail panes: the keyboard, the place in the list and an unsent message stay when the pane is moved or changes its width (#1480).
+- A playing video goes on when its pane, or another one beside it, is moved (#1480).
+- Source files keep the line at the top when the width of their pane changes (#1480).
+- The dashboard counts mail panes too, and Duplicate Tab is off for a mail pane; it opened a terminal before (#1480).
+- Browser panes: a sign-in that a site renews while macOS asks for the administrator password (**Keep Awake With Lid Closed**) is now kept at a logout or shutdown
+  too, if cmds keeps sign-ins at that quit (#1463).
+- A Claude Code agent that has lost its connection and only repeats its request is no longer shown as working: `cmds team` and the dashboard show
+  `error/network` and since when, the sidebar shows Failed, and the stall notice and the queue name the connection. It is shown as working again once an
+  answer comes. A turn that ended because the API could not be reached is now read as `error/network` too, with Claude Code's current texts (#1481).
+
+## [0.190.0] - 2027-01-02
+
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Added
+
+- Codex panes can be shown as a chat (View › Show as Chat), with Codex's questions as buttons and Stop, on the Mac and on the iPhone/iPad (#593).
+
 ## [0.189.0] - 2027-01-02
 
 Codename Tani. Mac only; no iPhone/iPad release.

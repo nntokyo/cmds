@@ -200,6 +200,12 @@ public struct AgentSignals: Equatable, Sendable {
         return hook == .busy || valid(hookAt).map { animatedAt > $0 } ?? true
     }
 
+    /// The title has a working sign now, and it moves (#593). Stricter than `isSpinning`, which goes on for `animationWindow` after the
+    /// sign is gone once a hook or a notice came in: a chat's Stop pressed then would send Esc to an agent at rest.
+    public func titleSaysWorking(at now: Date) -> Bool {
+        titleGlyph == .busy && isSpinning(at: now)
+    }
+
     /// A question the agent asked at `date` is over (#1358): it went on, stopped, or ended. By the same evidence as `activity(at:)`, so a
     /// question is not left behind when the agent's state has moved on.
     public func questionIsOver(since date: Date, at now: Date) -> Bool {

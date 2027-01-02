@@ -101,6 +101,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             PerfProbe.measure("usage.sidebar") { self?.sidebar.updateUsage() }
         }
         installMouseMonitor()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(contrastMayHaveChanged),
+                                                          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(appDidUnhide(_:)),
                                                name: NSApplication.didUnhideNotification, object: nil)
         sidebar.onToggleCompact = { [weak self] in self?.toggleCompactSidebar() }
@@ -744,6 +746,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         controller.windowDidBecomeKey()
         sidebarCatchUp()
     }
+
+    /// Increase Contrast (or another display option) was switched: the quieter texts and the lines have other colours (#1498).
+    @objc private func contrastMayHaveChanged() { window?.contentView?.redrawAll() }
 
     // The window may be seen again (#1170): the occlusion notification can come before the window is visible again
     // (un-minimize, unhide, a window ordered front), so these catch up too, at once and after what is going on now.

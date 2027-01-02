@@ -68,24 +68,24 @@ final class BrowserNoticeView: NSVisualEffectView {
         switch state {
         case .downloading(let name):
             symbol = "arrow.down.circle"
-            tint = .controlAccentColor
+            tint = ChromeColors.horizon
             text = String(localized: "Downloading “\(name)”…")
             buttons.append(button(String(localized: "Cancel"), #selector(cancelClicked)))
         case .finished(let name, _):
             symbol = "checkmark.circle"
-            tint = .systemGreen
+            tint = ChromeColors.done
             text = String(localized: "Downloaded “\(name)” to Downloads")
             buttons.append(button(String(localized: "Show in Finder"), #selector(showClicked), primary: true))
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .failed(let name, let reason):
             symbol = "exclamationmark.triangle"
-            tint = .systemOrange
+            tint = ChromeColors.caution
             text = name.isEmpty ? String(localized: "Download failed: \(reason)")
                 : String(localized: "Download of “\(name)” failed: \(reason)")
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .sharedSignIn(let site, let canMove):
             symbol = "person.2.badge.key"
-            tint = .systemOrange
+            tint = ChromeColors.caution
             text = String(localized: "Shared sign-ins: \(site) is signed in here for every workspace, maybe as another workspace's account.",
                           comment: "browser pane notice; site is e.g. X or Amazon")
             if canMove {
@@ -94,7 +94,7 @@ final class BrowserNoticeView: NSVisualEffectView {
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .signedInElsewhere(let site, let profile):
             symbol = "person.2.badge.key"
-            tint = .controlAccentColor
+            tint = ChromeColors.horizon
             text = profile.map { String(localized: "\(site) is signed in in the login profile “\($0)”, not in this pane's.",
                                         comment: "browser pane notice (#1314); arguments: a site such as X, a profile's name") }
                 ?? String(localized: "\(site) is signed in in the shared sign-ins, not in this pane's login profile.",
@@ -103,7 +103,7 @@ final class BrowserNoticeView: NSVisualEffectView {
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .savePassword(let site, let user, let update):
             symbol = "key"
-            tint = .controlAccentColor
+            tint = ChromeColors.horizon
             let who = user.isEmpty ? site : "\(site) (\(user))"
             text = update ? String(localized: "Update the saved password for \(who)?", comment: "browser pane notice; argument: site and user name")
                 : String(localized: "Save the password for \(who) in the Keychain?", comment: "browser pane notice; argument: site and user name")
@@ -113,18 +113,18 @@ final class BrowserNoticeView: NSVisualEffectView {
             buttons.append(button(String(localized: "Not Now"), #selector(dismissClicked)))
         case .windowsHeld:
             symbol = "macwindow.badge.plus"
-            tint = .systemOrange
+            tint = ChromeColors.caution
             text = String(localized: "This page keeps opening new windows by itself, so cmds opens no more. Click in the page to allow them again.",
                           comment: "browser pane notice (#1230)")
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .passwordProblem(let problem):
             symbol = "key"
-            tint = .systemOrange
+            tint = ChromeColors.caution
             text = problem
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .passkey(let host, _, let refused):
             symbol = "person.badge.key"
-            tint = .systemOrange
+            tint = ChromeColors.caution
             switch refused {
             case .agentWorking:
                 text = String(localized: "\(host) asked for a passkey while an agent was working here, so cmds refused. Sign in yourself.",
@@ -143,32 +143,32 @@ final class BrowserNoticeView: NSVisualEffectView {
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .pointSent(let target):
             symbol = "paperplane"
-            tint = .systemGreen
+            tint = ChromeColors.done
             text = String(localized: "Sent to \(target)", comment: "Point at Element notice; the argument is the terminal's name")
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .pointCopied(let reason):
             symbol = "doc.on.clipboard"
-            tint = .systemOrange
+            tint = ChromeColors.caution
             text = String(localized: "Copied the report: \(reason)",
                           comment: "Point at Element notice when no agent terminal took the report")
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .pointWorking(let target):
             symbol = "hammer"
-            tint = .controlAccentColor
+            tint = ChromeColors.horizon
             text = String(localized: "\(target) is working on it…",
                           comment: "Point at Element notice while the agent works on the report; argument: the terminal's name")
             buttons.append(button(String(localized: "Show Terminal"), #selector(showTerminalClicked)))
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .pointAsking(let target):
             symbol = "questionmark.bubble"
-            tint = .systemOrange
+            tint = ChromeColors.caution
             text = String(localized: "\(target) asks you something",
                           comment: "Point at Element notice when the agent needs an answer; argument: the terminal's name")
             buttons.append(button(String(localized: "Show Terminal"), #selector(showTerminalClicked), primary: true))
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .pointDone(let target, let summary):
             symbol = "checkmark.circle"
-            tint = .systemGreen
+            tint = ChromeColors.done
             text = summary.map { String(localized: "\(target) finished: \($0)",
                                         comment: "Point at Element notice; arguments: the terminal's name, the first line of its reply") }
                 ?? String(localized: "\(target) finished", comment: "Point at Element notice; argument: the terminal's name")
@@ -176,7 +176,7 @@ final class BrowserNoticeView: NSVisualEffectView {
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .agentPointing(let prompt):
             symbol = "scope"
-            tint = .systemRed
+            tint = ChromeColors.failed
             text = prompt.map { String(localized: "The agent asks: \($0) — click the element",
                                        comment: "browser.point notice; argument: the agent's request") }
                 ?? String(localized: "The agent asks you to click an element",

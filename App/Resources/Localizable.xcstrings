@@ -3526,6 +3526,35 @@
         }
       }
     },
+    "%lld mail panes" : {
+      "comment" : "console workspaces (#1118): VoiceOver",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld mail pane"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld mail panes"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メールペイン %lld 個"
+          }
+        }
+      }
+    },
     "Go to this workspace" : {
       "comment" : "console workspaces (#1118): tooltip of a workspace's name",
       "localizations" : {
@@ -15429,6 +15458,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "エージェントの入力欄が空でないか、今は文字を受け付けません。何も渡していません。"
+          }
+        }
+      }
+    },
+    "Another Codex runs or ran in the same folder, so cmds cannot tell which conversation is the one in this pane. Show CLI to go on with it.": {
+      "comment": "chat view (#593): why the message box cannot send and the chat is empty; Codex is OpenAI's agent",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じフォルダーで別の Codex が動いている（または動いていた）ため、このペインの会話がどれか分かりません。CLI を表示して続けてください。"
           }
         }
       }

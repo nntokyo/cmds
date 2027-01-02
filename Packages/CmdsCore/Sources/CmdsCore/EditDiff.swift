@@ -58,6 +58,46 @@ public struct EditDiff: Equatable, Sendable {
         }
     }
 
+    /// A change as Codex records it (its `FileChange` item, #593): `add` and `delete` with the file's text, `update` with a
+    /// unified diff. nil for a type it does not have yet.
+    public static func from(codexChange change: [String: Any]) -> EditDiff? {
+        func cut(_ text: String) -> String { text.count > textLimit ? String(text.prefix(textLimit)) + "\n…" : text }
+        switch change["type"] as? String {
+        case "add":
+            return (change["content"] as? String).map { EditDiff(changes: [Change(old: "", new: cut($0))], isNewFile: true) }
+        case "delete":
+            return (change["content"] as? String).map { EditDiff(changes: [Change(old: cut($0), new: "")]) }
+        case "update":
+            return (change["unified_diff"] as? String).map { EditDiff(changes: hunks(unified: cut($0))) }
+        default:
+            return nil
+        }
+    }
+
+    /// The hunks of a unified diff, each as the lines before and after it. At most 50, as for a MultiEdit.
+    static func hunks(unified diff: String) -> [Change] {
+        var changes: [(old: [Substring], new: [Substring])] = []
+        // Lines end at "\n" only: a "\r" belongs to the line's text ("\r\n" is one Character in Swift).
+        for line in diff.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: true).map(Substring.init) {
+            if line.hasPrefix("@@") {
+                guard changes.count < 50 else { break }
+                changes.append(([], []))
+                continue
+            }
+            guard !changes.isEmpty, let mark = line.unicodeScalars.first else { continue } // the file names above the first hunk
+            let text = Substring(line.unicodeScalars.dropFirst())
+            let last = changes.count - 1
+            switch mark {
+            case "-": changes[last].old.append(text)
+            case "+": changes[last].new.append(text)
+            case "\\": continue // "\ No newline at end of file"
+            case "…": changes[last].old.append(line); changes[last].new.append(line) // cut here
+            default: changes[last].old.append(text); changes[last].new.append(text)
+            }
+        }
+        return changes.map { Change(old: $0.old.map { $0 + "\n" }.joined(), new: $0.new.map { $0 + "\n" }.joined()) }
+    }
+
     public enum Line: Equatable, Sendable {
         case same(String), removed(String), added(String), gap
     }

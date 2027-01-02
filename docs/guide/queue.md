@@ -57,7 +57,7 @@ that the agent draws its screen again. The bar goes away when the box is back; *
 a scheduled prompt. It is there for Claude Code and the Antigravity CLI: for Codex cmds cannot tell a missing box. You are told
 once, until text has gone in again or nothing has waited so for 12 hours.
 
-Reasons: the agent is working; it asks for input or permission; it shows a numbered choice (a permission prompt or a
+Reasons: the agent is working; it has no connection and keeps trying; it asks for input or permission; it shows a numbered choice (a permission prompt or a
 question); its input box is not on screen (a dialog, or a screen cmds cannot read); a person is typing (a key in the last 10 seconds, or Japanese still being composed), or its input box holds typed text; no
 agent runs in the pane (a shell is never typed into: start the agent, the instruction then goes in); another program
 runs in the pane; `ssh` was started in the pane after the instruction was kept (it waits until `ssh` ends); a schedule run, account switch or resume is using the pane (while the agent works, a schedule run is not named: the reason is then that the agent is working); the pane's agent account is at its limit

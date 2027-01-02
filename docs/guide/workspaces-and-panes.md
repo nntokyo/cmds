@@ -22,7 +22,7 @@ Each row shows:
   `Working  自走型売上基盤の対応` — or else the working directory. Long paths keep their last components
   (`…/projects/my-app`); the full directory is in the tooltip;
 - a thin bar along the row's bottom while a program reports its progress (OSC 9;4, as builds, package managers and
-  installers send it to Windows Terminal or Ghostty): the accent colour for the percent done, red for a failure, a
+  installers send it to Windows Terminal or Ghostty): blue for the percent done, red for a failure, a
   sliding segment while how far is unknown, dimmed while paused; a failing pane's report first, else the newest. It goes
   when the program removes it or after 15 s without an update;
 - the git branch and listening ports of the workspace's processes; after a local branch, `±3 ↑1 ↓2`: uncommitted
@@ -66,8 +66,8 @@ With many workspaces:
   choosing a hidden workspace (⌘1…9, next/previous, a notification) opens its group. Drag a row onto a header to join
   that group, between a group's rows to join it there, or to a group's edge to take it out; drag a header to move the
   whole group. **Click a header** (not its triangle) to show the group: its workspaces side by side in the
-  [tiled view](#tiled-view) (the first nine; a group of one shows just that workspace), with the header in the accent
-  colour while it is shown; Esc in the sidebar or ⌃⌘T shows one workspace again (#543). The header's context menu has
+  [tiled view](#tiled-view) (the first nine; a group of one shows just that workspace), with the header in blue
+  while it is shown; Esc in the sidebar or ⌃⌘T shows one workspace again (#543). The header's context menu has
   Show Group, Rename Group…, Move Group Up / Down and Ungroup (its workspaces stay
   where they are). Groups are kept with the session and in exports (`cmds export`); which are collapsed, with the
   session only.
@@ -98,12 +98,16 @@ tiles, the menu bar, the widget, the dashboard and on the phone; **Help › What
 | State | Mark | Means |
 | --- | --- | --- |
 | **Needs Input** (入力待ち) | orange question mark | an agent asks for a permission or an answer and waits (Claude Code's `Notification` hook; not its "waiting for your input" notice at an empty prompt, which is Idle). **Among these marks, orange means this only** |
-| **Failed** (失敗) | red cross | a long command or a scheduled run failed, an agent could not be resumed, or a program reported an error (`cmds notify --level error`), until you have seen the pane. The dashboard also shows an agent whose last turn ended in an error as Failed |
+| **Failed** (失敗) | red cross | a long command or a scheduled run failed, an agent could not be resumed, or a program reported an error (`cmds notify --level error`), until you have seen the pane. Also, until an answer comes, a Claude Code agent on this Mac that only repeats a request that fails (no network, no answer from the API), while its pane is not scrolled back. The dashboard also shows an agent whose last turn ended in an error as Failed |
 | **Done** (完了) | green tick | the turn ended (`Stop`) or a long command finished, until you have seen the pane |
-| **Notice** (お知らせ) | blue bell | a bell or a program's notification, until you have seen the pane |
+| **Notice** (お知らせ) | violet-blue bell (blue in the widget and on the phone) | a bell or a program's notification, until you have seen the pane |
 | **Working** (作業中) | spinner (pulsing dot in the rail) | the agent is busy |
 | **Idle** (待機) | grey dot | the agent waits for the next prompt |
 | **Stopped** (停止) | no mark, grey text | the agent that ran here exited |
+
+What cmds draws itself (the chosen workspace and tab, the pane with the keyboard, work in progress, frames and marks) has
+fixed colours, one set for Dark and one for Light, stronger with **Increase Contrast** on (the selected workspace then also has a frame). Buttons, switches and selected
+text are the system's: they follow your accent colour.
 
 The state comes from, newest first: the [Claude Code hooks](ai-agents.md#notifications-hooks) (`Notification`, `Stop`,
 `UserPromptSubmit`, optionally `PreToolUse`/`PostToolUse`/`SessionEnd`), the spinner glyph agents put in front of the
@@ -188,7 +192,7 @@ browser, preview, files), title and, when it calls, the mark of its [state](#age
 - **Right-click a tab** for Close Tab, Close Other Tabs, Close Tabs to the Right (both ask first when they would end
   several terminals), Duplicate Tab (the same page with its device size, responsive view and file watch; the same
   file; the same folder with its hidden-files and Follow Terminal settings; a terminal in the same directory with the
-  same Claude account), Reload Page and Move to New Workspace.
+  same Claude account; not for a mail pane: a workspace opens one), Reload Page and Move to New Workspace.
 - **Suspended tabs** (Settings › Browser › Suspend background tabs; after 30 minutes by default, or never): a browser
   tab not shown and not used for that long is unloaded to save memory (its web view and process are replaced) and
   loads again when shown or used (back / forward history is lost). Never a page with changed form fields (also in
@@ -214,7 +218,7 @@ Export Workspaces…), show a group's panes side by side instead. The iPhone sho
 
 A pane can move within its workspace, to another workspace or into a new one. It stays the same pane: its id,
 the processes in a terminal (dev servers, agent sessions) and its scrollback, a browser's page, a preview or files
-pane's place, its agent state and attention ring all go with it. A workspace left without panes closes, as when its
+pane's place, a playing video, an unsent mail, its agent state and attention ring all go with it. A workspace left without panes closes, as when its
 last pane is closed.
 
 - **Drag**: move the mouse to the top edge of a pane; a small grip appears in the middle. Drag it
@@ -416,7 +420,7 @@ A pane lights up with a ring when its program sends a desktop notification (OSC 
 or `cmds notify` targets it — unless it is the pane you are looking at. The sidebar row shows the mark of its state and the
 notification text; a macOS notification appears when cmds is in the background, and a connected iPhone gets one too.
 The ring has the colour of the pane's [state](#agent-state): orange and pulsing for a question, else still: red for a failure,
-green for finished work, blue for a notice. Focusing the pane clears the ring; typing in the pane, or its agent working again (see [Agent state](#agent-state)),
+green for finished work, violet-blue for a notice. Focusing the pane clears the ring; typing in the pane, or its agent working again (see [Agent state](#agent-state)),
 also clears the notification text. An agent's **question** (a permission, a choice) is different: its ring stays, also on the
 pane you are looking at, until you answer it, the agent goes on or ends, or you choose **Clear Notification** in the sidebar.
 **Pane › Jump to Next Attention** (⇧⌘U) goes to the questions first, the oldest one first, then to failures, finished work and
@@ -440,7 +444,7 @@ takes `level` too); the API reports it as `notificationLevel` of a workspace.
 ## Browser panes
 
 Browser panes load web pages over https and plain http (WebKit's content is exempt from App Transport Security; the
-app's own connections stay https-only); an orange open lock before the address marks a plain-http page on the internet
+app's own connections stay https-only); a yellow open lock before the address marks a plain-http page on the internet
 (not this Mac or the local network), where what you type is not encrypted. Tab icons of internet pages are never
 fetched from this Mac or the local network, also not through a redirect. **File › Open Browser Split** (⇧⌘B) opens a WebKit browser to the right of the focused pane with the address bar
 focused. ⌘L focuses the address bar, ⌘R reloads, ⌘[ / ⌘] go back / forward. From a terminal:
@@ -565,8 +569,8 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 - On a very busy Mac, cmds can take up to 20 seconds to keep them when it installs an update. Let it finish: after a Force Quit you sign
   in again.
 - If you use **Keep Awake With Lid Closed**, macOS asks for the administrator password at the end of a quit. cmds keeps the sign-ins
-  after that, so one that a site renews meanwhile is kept too. At a logout or shutdown the password comes last: a sign-in renewed while
-  it waits can be lost (#1463).
+  after that, so one that a site renews meanwhile is kept too. At a logout or shutdown it keeps them before that, and
+  once more after it (#1463).
 - The copy is encrypted, readable only by your Mac user, left out of backups, and used once: it is deleted before a sign-in
   is put back, or when it is too old at the next launch. A site you signed out of before cmds quit stays signed out.
 - A short cookie is carried on for 7 days at most with the same value, counted from the first restart it was kept over. When the
@@ -1199,7 +1203,7 @@ While you work in other apps, the cmds icon in the menu bar shows at a glance wh
 
 - **Orange badge** with a number: workspaces where an agent asks for a permission or an answer (Needs Input). What failed,
   finished or rang has its mark in the menu, without a number on the icon.
-- **Blue badge** (your accent colour) with a number, circled by an arc: workspaces whose state is Working (one that also has something
+- **Blue badge** with a number, circled by an arc: workspaces whose state is Working (one that also has something
   you have not seen shows that instead, and is not counted). The arc
   turns while the menu is open and stands still while it is closed; the badge goes away when no workspace is shown as Working.
 - **Red dot** on the icon: an account limit is at 95 % or more, or memory pressure is critical (the tooltip says
@@ -1208,7 +1212,7 @@ While you work in other apps, the cmds icon in the menu bar shows at a glance wh
 
 Its menu starts with ring charts: CPU and memory (coloured by memory pressure), then per agent the Claude Code /
 Codex account limits (5-hour, 7-day, …) with the time to their reset (`in 2h10m`, or the day and time when it is more
-than a day away) — green, orange from 80 %, red from 95 %. Below them it lists every workspace where an agent ran,
+than a day away) — blue, yellow from 80 %, red from 95 %. Below them it lists every workspace where an agent ran,
 with a mark for its state (the marks of [Agent state](#agent-state), a turning arc while working) and, in small
 type, the agent and what it is doing or asking — for those that need you, since when (`3 min ago`). Those that need
 you come first; choosing one (or ⌘1…⌘9 while the menu is open) opens the reply panel on it (below); hold ⌥ to bring

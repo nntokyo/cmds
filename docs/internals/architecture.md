@@ -42,7 +42,7 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 | `scripts` | `build-ghostty.sh` (GhosttyKit with cmds' libghostty patches), `l10n-sync.sh` (String Catalog sync), `check-links.py` (Markdown link check). |
 | `vendor/ghostty` | Ghostty source (submodule, pinned upstream revision). `vendor/GhosttyKit.xcframework` is a symlink/copy of `vendor/ghostty/macos/GhosttyKit.xcframework` (ignored); build steps in the [README](../../README.md#build-from-source). |
 | `vendor/ghostty-patches` | cmds' patches on libghostty (exact screen points above the viewport, `ghostty_surface_scrollbar` with the rows pruned from the scrollback, `ghostty_surface_read_text_vt`, and
-`ghostty_surface_prompt_state`: the shell integration's prompt state at the cursor for queued shell commands), applied for the build only by `scripts/build-ghostty.sh`. |
+`ghostty_surface_prompt_state`: the shell integration's prompt state at the cursor for queued shell commands; the output above a prompt stays when the shell redraws it after a resize, #1480), applied for the build only by `scripts/build-ghostty.sh`. |
 
 The Xcode project is generated from `project.yml` with `xcodegen generate` (do not commit `cmds.xcodeproj`).
 Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `cmds.app/Contents/Resources/bin/cmds`),
@@ -131,7 +131,7 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   `session-cookies/copy` (AES-GCM; 0600 in a 0700 folder; no backup). Its key, made for each copy, is in the Keychain. At launch
   file and key are deleted **before** a cookie is put back, so a copy works once; age, build and choice are checked by the pure
   type. Until then no page loads: the browser's sources use `PaneWebView`, which holds its first load (`repeats_check.py`
-  refuses a plain `WKWebView` there). Launch and a usual quit each wait 3 s at most, a quit that installs an update 20 s, 8 s at a logout or shutdown (#1392); every failure means "sign in again", never an old
+  refuses a plain `WKWebView` there). Launch and a usual quit each wait 3 s at most, a quit that installs an update 20 s, 8 s at a logout or shutdown (#1392), where a second copy after the dialog adds as much again and 1 s, up to 30 s only while it is being written (#1463); every failure means "sign in again", never an old
   sign-in. The choice is in the Keychain, not in the settings file, so that no command, socket method or MCP tool sets it.
   Another program of the user can delete it or write over it; cmds cannot read it then, and with the marker `chosen` beside
   the copy a missing choice counts as none: nothing is kept until the person chooses again. An
@@ -148,8 +148,11 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   The dialog that restores lid-close sleep waits for the person, so a quit shows it before the copy is made (#1463): pages go on meanwhile, and a cookie
   that a site renews then is copied too, also one that goes out as the dialog closes (1 s of pause, `SessionCookieCopy.pauseAfterDialog`). A
   second ⌘Q or `cmds quit` is ignored while the copy is made (`CmdsApplication.terminate`): AppKit would end cmds at once, without it. A quit by Apple event
-  (the Dock, a logout) asks the delegate first and calls `terminate` only after the answer, so the flag is down again by then. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy, and at a
-  logout or shutdown, the dialog stays the last step.
+  (the Dock, a logout) asks the delegate first and calls `terminate` only after the answer, so the flag is down again by then. Who forces cmds to quit at that dialog loses the copy and the record of the turns still open. Without a copy the dialog stays the
+  last step. At a logout or shutdown it comes after the copy, when all else is saved, and the copy is made once more when it has closed (`copyAgainAfterDialog`, in
+  `applicationWillTerminate`): if WebKit does not answer then, or cmds is forced to quit at the dialog, the first copy is still there. So it is
+  when the second has no cookies or cannot be written: that one goes to `copy.new` with a key of its own, and is renamed over `copy` once it is complete. The run loop there runs in the mode of modal
+  panels, in which no waiting question opens; a quit by Apple event is answered at once, and its `terminate` ignored. Each copy has a number (`SessionCookieRounds`): a limit or an answer of the first does nothing to the second.
   Isolated instances and Debug builds carry nothing over; `CMDS_TEST_SESSION_COOKIES=afterUpdates|always|never` turns it on in an
   isolated one, for its login profiles only, never for the shared data.
 - **Signed out here, signed in there** (#1314; `Browser/BrowserPane+SharedSignIn.swift`): for the sites of `SharedSignIn.sites`
@@ -376,7 +379,12 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   (`WorkspaceCellView.Model`, with the sidebar settings read once per refresh) with the one it applied and sets only the
   labels, attributed strings and tooltips that differ; the usage and agent lines and the row heights are made again only
   for the rows whose workspace changed (the others follow the next usage sample). A row is filled in again in full when
-  its background (selection), its appearance or its window changes, and every row when the system accent colour changes.
+  its appearance or its window changes, and every row when the system colours change.
+  Colours (#1498): `CmdsCore/ColorRole.swift` holds the value of each role for Dark, Light and Increase Contrast, and
+  `ChromeColors` makes an `NSColor` of it. The surfaces, frames and marks of the main window name a role, never a colour; body
+  text and the grounds of content keep the system's label colours. `ColorRoleTests` measures the contrast. Buttons, switches and the selection of text stay with the system and the accent colour.
+  The frame of a terminal pane, and the part of a tile's frame beside the terminal, takes the set that shows on the terminal's own background
+  (`PaneContainerView.ringAppearance`), which need not match the window's: a dark terminal in a light window is usual.
   The agent lines' tooltip changes with every status report, so it is made only when it is about to show or VoiceOver
   asks for it (`ToolTipLabel`, #1185); the footer's account-limit tooltips are built again only when what they say
   changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole minutes to the reset,
@@ -1032,7 +1040,7 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
   - **Caveat**: if cmds crashes or is killed, the lid keeps not sleeping the Mac until cmds starts again (and the
     user restores) or the user runs `sudo pmset -a disablesleep 0`. A closed laptop that never sleeps keeps running in
     a bag: it can overheat and drain the battery.
-  - Status: the sidebar footer shows "Awake (lid closed OK)" (orange, a moon icon in the compact rail) whenever
+  - Status: the sidebar footer shows "Awake (lid closed OK)" (yellow, a moon icon in the compact rail) whenever
     `SleepDisabled` is 1; `cmds stats` has an `awake` line, `system.stats` a `keepAwake` object. `pmset -g` is re-read
     every 60 s (unprivileged).
   - Isolated instances (`CMDS_SUPPORT_DIR`) hold the idle assertion (settings in memory only) but never prompt or run
@@ -1102,6 +1110,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Mail pane: ending a wait for changes that is in the way (`IMAPClient.makeRoom`) | a mail, a mark or a search wants the connection while it waits | one shot: a wait that has not ended 60 s after the server was told ends with the connection | the wait came to its end |
 | Phone asking for earlier output (`CompanionClient.historyWaits`) | a request without an answer | no count: the wait grows from 3 s (Bluetooth: 10 s) to 60 s | an answer, a new connection, or the pane shown again |
 | Claude Code brought back after Ctrl-Z in a pane of **Carry On Anew…** (`SessionCarryOn.command`, in the pane's shell) | Claude Code stopped itself | no count: one `fg` for each stop; ends when nothing is stopped, or when `fg` cannot | the next Ctrl-Z |
+| Quit: the waits for the second copy of sign-ins (`SessionCookies.copyAgainAfterDialog`, #1463) | a logout or shutdown at which the administrator dialog was due | two run loops, 3 s for a first copy still being written and 30 s for the second; in between 1 s of pause | never: cmds ends |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a
@@ -1161,7 +1170,7 @@ second from a background queue:
 
 Look at the main thread (`com.apple.main-thread`) in the sample to see what it waited on. Release builds are
 stripped: cmds' own frames read `???  (in cmds)` unless the build's dSYM is around. Every release keeps its dSYMs in
-`build/dsyms/<version>/` (`scripts/release/keep-dsyms.sh`, #714); `sample` finds them through Spotlight, and
+`build/dsyms/<version>/` (`scripts/release/keep-dsyms.sh`, #714); `sample` finds them through Spotlight (not the packed ones of older versions, `build/dsyms/<version>.tar.zst`), and
 `python3 scripts/symbolicate-hang.py <report>` names the frames left over. Builds released before 0.76.0 have no kept
 dSYM. To try it,
 `debug.block_main {seconds}` holds the main thread of a DEBUG build.

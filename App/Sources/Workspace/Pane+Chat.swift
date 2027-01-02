@@ -58,10 +58,6 @@ enum ChatSource: Equatable {
         default: .claude
         }
     }
-
-    /// Codex in the chat view. Off in 0.70.0: its replies, approvals and Stop could not be checked against the real
-    /// Codex before the release (the test account was at its usage limit), so only Claude Code is offered (#593).
-    static let codexEnabled = false
 }
 
 extension Pane {
@@ -71,10 +67,8 @@ extension Pane {
     var chatSource: ChatSource? {
         guard kind == .terminal, ssh == nil else { return nil }
         let foreground = foregroundAgent
-        if ChatSource.codexEnabled {
-            if let path = codexRolloutPath, foreground != .claude { return .codex(path: path) }
-            if foreground == .codex { return .codex(path: nil) }
-        }
+        if let path = codexRolloutPath, foreground != .claude { return .codex(path: codexSessionInDoubt || codexSessionIsOlder ? nil : path) }
+        if foreground == .codex { return .codex(path: nil) }
         // The agy running here now: the conversation its status line reports.
         if foreground == .antigravity {
             let usage = agentUsage?.agent == .antigravity ? agentUsage : nil
@@ -132,7 +126,8 @@ extension Pane {
     }
 
     /// The agent works on a turn now: its state says so and its screen shows "esc to interrupt" (the state alone can
-    /// stay busy for a while after a turn was stopped, and Esc at rest opens Claude Code's rewind menu).
+    /// stay busy for a while after a turn was stopped, and Esc at rest opens Claude Code's rewind menu). Codex (0.165.0)
+    /// takes that line away while it writes its answer: then the spinner in its title tells.
     var chatAgentWorking: Bool { chatAgentWorking(on: chatScreen()) }
 
     private func chatAgentWorking(on screen: ChatScreen?) -> Bool {
@@ -140,7 +135,8 @@ extension Pane {
         // agy's last line says "esc to cancel" while it works ("? for shortcuts" at rest).
         if screen.agent == .antigravity { return ChatSendGate.antigravityWorking(rows: screen.rows) }
         guard agentActivity == .busy else { return false }
-        return PaneReadiness.showsWorking(screen: screen.rows.joined(separator: "\n"))
+        if PaneReadiness.showsWorking(screen: screen.rows.joined(separator: "\n")) { return true }
+        return screen.agent == .codex && agentSignals.titleSaysWorking(at: Date())
     }
 
     /// After the paste: whether Return may send `message` (`ChatSendGate.mayPressReturn`).
@@ -149,6 +145,9 @@ extension Pane {
         return ChatSendGate.mayPressReturn(rows: screen.rows, runs: screen.runs, agent: screen.agent, message: message,
                                            columns: terminal?.gridSize?.cols)
     }
+
+    /// The chat cannot show this Codex's conversation (`codexSessionInDoubt`), so it does not write into it either.
+    var chatSessionInDoubt: Bool { codexSessionInDoubt && chatSource?.agent == .codex }
 
     /// What the chat's message box may do now: send only at the agent's idle prompt (`ChatSendGate`); its question
     /// as buttons; Stop while it works. One read of the screen; `reusingScreen` as `chatScreen`.
@@ -167,6 +166,9 @@ extension Pane {
             // A question it asks during the turn would take the Return (Claude Code and Codex queue the message).
             state.blocked = String(localized: "\(name) is working. Wait for it, or Stop it.",
                                    comment: "chat view (#593): why the message box cannot send while Antigravity works; %@ is the agent")
+        case .ready where chatSessionInDoubt:
+            state.blocked = String(localized: "Another Codex runs or ran in the same folder, so cmds cannot tell which conversation is the one in this pane. Show CLI to go on with it.",
+                                   comment: "chat view (#593): why the message box cannot send and the chat is empty; Codex is OpenAI's agent")
         case .ready:
             break
         case .question(let question):
@@ -205,7 +207,7 @@ extension AppController {
         }
         guard pane.chatView == nil else { return }
         guard let source = pane.chatSource else {
-            throw RPCError.invalidParams("no local Claude Code session in pane \(pane.id)")
+            throw RPCError.invalidParams("no local agent session in pane \(pane.id)")
         }
         // No file yet (a new Claude Code session before its first message): an empty chat that waits for it.
         showChat(pane, source: source, path: source.path)

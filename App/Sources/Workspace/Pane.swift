@@ -50,6 +50,10 @@ final class Pane {
     /// The session file of the Codex running here (`CodexWatchResult.paths`), nil when none runs: what its chat view
     /// shows (#593). Not saved.
     var codexRolloutPath: String?
+    /// That file may be another Codex's in the same folder (`CodexSessionDoubt`): the chat does not show it.
+    var codexSessionInDoubt = false
+    /// That file has no turn since this Codex began (`CodexSessionDoubt.isOlder`): the chat is empty until the first message, as in a new session.
+    var codexSessionIsOlder = false
     /// The pane was shown as a chat when cmds last saved (`SessionState.WorkspaceState.chatPanes`): the id of the
     /// agent session remembered with it, whose chat comes back once that session runs here again
     /// (`AppController.restoreChatIfWanted`). Cleared when shown, by Show CLI, or when another session runs here.
@@ -78,6 +82,8 @@ final class Pane {
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()
     var agentActivity: AgentActivity = .none
+    /// The busy agent only repeats a request that fails (`AgentTurnError.retrying`), read by the usage-limit scan (#1481).
+    var agentRetrying = false
     /// An agent was seen here in this run.
     var agentEverSeen = false
     /// Claude Code subagents of the agent here, by start (AppController+Subagents). Not saved.

@@ -310,7 +310,7 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
         }
         if button.isEnabled != state.enabled { button.isEnabled = state.enabled }
         let on = state.item.state == .on
-        let tint: NSColor = on ? .controlAccentColor : .secondaryLabelColor
+        let tint: NSColor = on ? ChromeColors.horizon : .secondaryLabelColor
         if button.contentTintColor != tint { button.contentTintColor = tint }
         let value: String? = on ? String(localized: "On", comment: "Title bar button state (#953)") : nil
         if (button.accessibilityValue() as? String) != value { button.setAccessibilityValue(value) }
@@ -388,7 +388,7 @@ final class PaneTitleButtons: NSTitlebarAccessoryViewController {
         let shown = (contextualEntries + fixedEntries).filter { !$0.button.isHidden && $0.button.superview?.isHidden != true }
             .map { entry in
                 (title: entry.button.accessibilityLabel() ?? "", enabled: entry.button.isEnabled,
-                 on: entry.button.contentTintColor == .controlAccentColor)
+                 on: entry.button.contentTintColor == ChromeColors.horizon)
             }
         let overflow = overflow.compactMap { menuItem(for: $0.action)?.title }
         let more = moreMenu().items.map { $0.isSeparatorItem ? "—" : $0.title }

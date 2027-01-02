@@ -9,7 +9,7 @@ enum ShortRowsNotice {
                               target: Opener.shared, action: #selector(Opener.open(_:)))
         button.isBordered = false
         button.bezelStyle = .inline
-        button.contentTintColor = .secondaryLabelColor
+        button.contentTintColor = ChromeColors.text2
         applyTextSize(to: button)
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true

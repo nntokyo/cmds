@@ -100,4 +100,21 @@ final class AgentSpinnerFrameTests: XCTestCase {
         XCTAssertFalse(signals.isSpinning(at: t0 + 2))
         XCTAssertEqual(signals.activity(at: t0 + 2), .needsInput)
     }
+
+    /// Codex 0.165.0 takes "esc to interrupt" off its screen while it writes its answer (#593): the chat's Stop goes by
+    /// the sign in the title, only while it is there and moves. Seen with the real Codex: after a question the turn had
+    /// ended, `isSpinning` still said yes, and Stop went to the agent at rest.
+    func testTitleSaysWorkingOnlyWhileTheSignIsThereAndMoves() {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        var signals = AgentSignals()
+        XCTAssertFalse(signals.titleSaysWorking(at: t0))
+        signals.hook = .needsInput // it asked before
+        signals.hookAt = t0 - 1
+        signals.noteSpinnerFrame(.busy, at: t0)
+        XCTAssertTrue(signals.titleSaysWorking(at: t0 + 1))
+        XCTAssertFalse(signals.titleSaysWorking(at: t0 + AgentSignals.animationWindow), "a sign left standing")
+        signals.titleGlyph = nil // the turn has ended: the title is the folder's name alone
+        XCTAssertTrue(signals.isSpinning(at: t0 + 1))
+        XCTAssertFalse(signals.titleSaysWorking(at: t0 + 1))
+    }
 }

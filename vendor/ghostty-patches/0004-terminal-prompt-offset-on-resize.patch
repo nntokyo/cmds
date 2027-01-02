@@ -1,0 +1,515 @@
+From: RYO <info@n-n.tokyo>
+Subject: [PATCH] terminal: keep the output above a prompt the shell redraws after
+ a resize
+
+After SIGWINCH zsh, bash and others redraw their prompt: they move up by
+the number of rows they drew at the old width, erase, and draw again.
+Reflow changes the number of rows first. When the screen gets wider, the
+prompt has fewer rows than the shell expects: it moves past the start of
+its prompt and erases the output above it. When the screen gets
+narrower it leaves rows of the old prompt behind.
+
+The prompt's rows are cleared before the redraw anyway (the shell said
+with OSC 133 that it redraws them), so the cursor can be put as many
+rows below the start of the prompt as it was before the resize.
+
+Reflow also has to keep where a prompt starts: rows that are joined keep the
+mark of the first one, and the search for the start goes on to the first row
+of a wrapped line, as each of its rows has the mark. Without this the prompt
+above is taken for the start after narrow and wide again, and cleared, or only
+a part of the prompt is.
+
+A prompt also begins a line of its own. After output without a newline zsh
+prints a mark and blanks up to the next row and draws its prompt there, so the
+row counted as the rest of the output and was joined with it or cleared.
+Nothing is cleared when there is output between the cursor and the nearest
+mark: that is the mark of an earlier prompt.
+
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 0afec0d29..27a2d292b 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -1756,7 +1756,10 @@ const ReflowCursor = struct {
+             self.new_rows -= 1;
+         }
+ 
+-        self.copyRowMetadata(src_row);
++        // A wrapped row that goes on in the destination row of the row before
++        // leaves that row its metadata: it is still where the prompt starts.
++        if (!src_row.wrap_continuation or (self.x == 0 and !self.pending_wrap))
++            self.copyRowMetadata(src_row);
+ 
+         var x: usize = 0;
+         while (x < cols_len) {
+diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
+index 90554e360..c25d69d27 100644
+--- a/src/terminal/Screen.zig
++++ b/src/terminal/Screen.zig
+@@ -1670,6 +1670,32 @@ pub fn cursorResetWrap(self: *Screen) void {
+     }
+ }
+ 
++/// Makes the cursor's row the start of a line of its own, if the row above
++/// wraps into it.
++///
++/// After output without a newline at its end zsh prints a mark and blanks up
++/// to the next row, returns and draws its prompt there (PROMPT_SP). The row
++/// would count as the rest of the output: reflow would join the two, and a
++/// prompt that is cleared for a redraw would take the output with it.
++///
++/// Also when the mark comes after the prompt's text (`133;P;k=i`, sent when
++/// the line editor starts): joined with a row above it, the mark would be lost.
++fn cursorUnwrapFromAbove(self: *Screen) void {
++    const page_row = self.cursor.page_row;
++    if (!page_row.wrap_continuation) return;
++    page_row.wrap_continuation = false;
++
++    const above = self.cursor.page_pin.up(1) orelse return;
++    const row = above.rowAndCell().row;
++    row.wrap = false;
++
++    // A spacer head is only valid at the end of a row that wraps.
++    const cells = above.cells(.all);
++    const last = cells[cells.len - 1 ..];
++    if (last[0].wide == .spacer_head)
++        self.clearCells(above.node.page(), row, last);
++}
++
+ /// Options for scrolling the viewport of the terminal grid. The reason
+ /// we have this in addition to PageList.Scroll is because we have additional
+ /// scroll behaviors that are not part of the PageList.Scroll enum.
+@@ -2170,6 +2196,15 @@ pub inline fn resize(
+     };
+     defer if (saved_cursor_pin) |p| self.pages.untrackPin(p);
+ 
++    // Where the shell's prompt starts and how many rows below it the cursor
++    // is, as the shell knows it: see restorePromptOffset.
++    const prompt_offset: ?PromptOffset = offset: {
++        const start, const rows = self.promptOffset(opts.prompt_redraw) orelse
++            break :offset null;
++        break :offset .{ .start = try self.pages.trackPin(start), .rows = rows };
++    };
++    defer if (prompt_offset) |v| self.pages.untrackPin(v.start);
++
+     // A cursor style and hyperlink are partly stored in the page containing
+     // the cursor. Their IDs only have meaning within that page, and the page
+     // keeps reference counts for them. Resizing can replace or destroy the
+@@ -2267,6 +2302,8 @@ pub inline fn resize(
+     // same default styling they had with the previous ordering.
+     self.clearPromptForRedraw(opts.prompt_redraw);
+ 
++    if (prompt_offset) |v| self.restorePromptOffset(v);
++
+     // Restore the cursor style.
+     self.cursor.style = cursor_style;
+     self.manualStyleUpdate() catch |err| {
+@@ -2358,6 +2395,95 @@ pub inline fn resize(
+     }
+ }
+ 
++const PromptOffset = struct {
++    /// The first row of what the shell redraws.
++    start: *Pin,
++    /// The rows from there down to the cursor.
++    rows: size.CellCountInt,
++};
++
++/// The first row of the prompt that `pin` is in. Reflow gives each row of a
++/// wrapped line the mark of the line, so the nearest row marked as a prompt
++/// can be the middle of one.
++///
++/// Null if there is output between the two: then the nearest mark is the one
++/// of an earlier prompt, and nothing from there on is the shell's to redraw.
++fn promptStart(pin: Pin) ?Pin {
++    var it = pin.promptIterator(.left_up, null);
++    var start = it.next() orelse return null;
++    while (start.rowAndCell().row.wrap_continuation) {
++        const above = start.up(1) orelse break;
++        // Not of the same line when it was marked: output, or the part of a
++        // prompt that the shell drew before its mark.
++        if (above.rowAndCell().row.semantic_prompt == .none) break;
++        start = above;
++    }
++
++    var row = pin.left(pin.x);
++    while (!row.eql(start)) : (row = row.up(1) orelse return null) {
++        const cell = row.rowAndCell().cell;
++        if (cell.hasText() and cell.semantic_content == .output) return null;
++    }
++    return start;
++}
++
++/// The first row of what the shell redraws after a resize, and the number of
++/// rows from there to the cursor. Null if the cursor isn't at a prompt.
++fn promptOffset(
++    self: *const Screen,
++    redraw: osc.semantic_prompt.Redraw,
++) ?struct { Pin, size.CellCountInt } {
++    if (redraw == .false or self.cursor.semantic_content == .output) return null;
++
++    const cursor = self.cursor.page_pin.*;
++    const first = promptStart(cursor) orelse return null;
++
++    var rows: size.CellCountInt = 0;
++    var pin = cursor.left(cursor.x);
++    while (!pin.eql(first)) {
++        // With `.last` the shell redraws the last line of its prompt and the
++        // input: the nearest line that begins with prompt text.
++        if (redraw == .last) {
++            const rac = pin.rowAndCell();
++            if (!rac.row.wrap_continuation and
++                rac.cell.semantic_content == .prompt) break;
++        }
++        // A prompt that is taller than the screen: the shell can't go back to
++        // its start either.
++        if (rows >= self.cursor.y) return null;
++        pin = pin.up(1) orelse return null;
++        rows += 1;
++    }
++
++    return .{ pin, rows };
++}
++
++/// Puts the cursor as many rows below the start of the prompt as it was
++/// before a resize.
++///
++/// A shell redraws its prompt after SIGWINCH by moving up the rows it drew at
++/// the old width. Reflow changes that number. With fewer rows than the shell
++/// expects it would go past the start of its prompt, and erase the output
++/// above it; with more rows it would leave blank rows behind.
++fn restorePromptOffset(self: *Screen, offset: PromptOffset) void {
++    if (offset.start.garbage) return;
++    const start = self.pages.pointFromPin(.active, offset.start.*) orelse return;
++    const x = self.cursor.x;
++    const bottom = self.pages.rows - 1;
++    const y = start.active.y + offset.rows;
++
++    if (y > bottom) {
++        // Without scrollback the rows at the top would be lost.
++        if (self.no_scrollback) return;
++        self.cursorAbsolute(x, bottom);
++        for (0..y - bottom) |_| self.cursorDownScroll() catch |err| {
++            log.warn("no room to redraw the prompt err={}", .{err});
++            return;
++        };
++    } else self.cursorAbsolute(x, @intCast(y));
++    self.cursor.pending_wrap = false;
++}
++
+ fn clearPromptForRedraw(
+     self: *Screen,
+     redraw: osc.semantic_prompt.Redraw,
+@@ -2390,15 +2516,9 @@ fn clearPromptForRedraw(
+ 
+             .true => {
+                 const start = start: {
+-                    var it = self.cursor.page_pin.promptIterator(
+-                        .left_up,
+-                        null,
+-                    );
+-                    break :start it.next() orelse {
+-                        // This should never happen because promptIterator should always
+-                        // find a prompt if we already verified our row is some kind of
+-                        // prompt.
+-                        log.warn("cursor on prompt line but promptIterator found no prompt", .{});
++                    break :start promptStart(self.cursor.page_pin.*) orelse {
++                        // No mark, or output in between: nothing is the
++                        // shell's to redraw.
+                         break :prompt;
+                     };
+                 };
+@@ -3042,6 +3162,7 @@ pub fn cursorSetSemanticContent(self: *Screen, t: union(enum) {
+ 
+         .prompt => |kind| {
+             self.semantic_prompt.seen = true;
++            if (kind == .initial) self.cursorUnwrapFromAbove();
+             cursor.semantic_content = .prompt;
+             cursor.semantic_content_clear_eol = false;
+             cursor.page_row.semantic_prompt = switch (kind) {
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index 15ea8aebc..b812ddfd7 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -7782,3 +7782,282 @@ test "full reset drops kitty clipboard grants" {
+     try testing.expect(!S.last_read_granted);
+     try s.handler.kitty_clipboard_grants.grant(testing.allocator, "pw", .read, false);
+ }
++
++/// A shell that redraws its prompt after a resize: what it prints was
++/// recorded from zsh 5.9 and bash, with the marks of the shell integration.
++const TestPrompt = struct {
++    const CellCountInt = @import("size.zig").CellCountInt;
++
++    t: *Terminal,
++    s: *Stream,
++    options: []const u8,
++    line: []const u8 = "unsent text unsent text unsent text",
++
++    const ps1 = "user@host ~ % ";
++
++    /// The rows the shell moves up: what it drew at `cols`.
++    fn rows(self: TestPrompt, cols: usize) usize {
++        return (ps1.len + self.line.len) / cols;
++    }
++
++    fn draw(self: TestPrompt) void {
++        self.s.nextSlice("\x1b]133;A;");
++        self.s.nextSlice(self.options);
++        self.s.nextSlice("\x07" ++ ps1 ++ "\x1b]133;B\x07");
++        self.s.nextSlice(self.line);
++    }
++
++    /// Resized to each of `widths` before the shell answers, then the answer.
++    fn resize(self: TestPrompt, clear: bool, widths: []const CellCountInt) !void {
++        const up = self.rows(self.t.cols);
++        for (widths) |cols| try self.t.resize(
++            testing.allocator,
++            .{ .cols = cols, .rows = self.t.rows },
++        );
++        self.s.nextSlice(if (clear) "\r" else "\r\x1b[K");
++        for (0..up) |_| self.s.nextSlice("\x1b[A");
++        if (clear) self.s.nextSlice("\x1b[J");
++        self.draw();
++    }
++
++    fn expect(self: TestPrompt, output: []const u8) !void {
++        const text = try self.t.plainStringUnwrapped(testing.allocator);
++        defer testing.allocator.free(text);
++        const expected = try std.fmt.allocPrint(
++            testing.allocator,
++            "{s}{s}{s}",
++            .{ output, ps1, self.line },
++        );
++        defer testing.allocator.free(expected);
++        try testing.expectEqualStrings(expected, text);
++    }
++};
++
++test "resize: a shell that redraws its prompt keeps the output above" {
++    for ([_]struct { []const u8, bool }{
++        .{ "cl=line", true }, // zsh
++        .{ "redraw=last;cl=line", false }, // bash
++    }) |shell| {
++        // The prompt in the middle of the screen, and at its bottom.
++        for ([_]TestPrompt.CellCountInt{ 20, 6 }) |height| {
++            var t: Terminal = try .init(testing.io, testing.allocator, .{
++                .cols = 60,
++                .rows = height,
++                .max_scrollback_bytes = 1024 * 1024,
++            });
++            defer t.deinit(testing.allocator);
++            var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++            defer s.deinit();
++
++            s.nextSlice("\x1b]133;C\x07one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n\x1b]133;D\x07");
++            const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = shell[0] };
++            prompt.draw();
++            for ([_]TestPrompt.CellCountInt{ 20, 12, 60, 20, 60, 12, 30, 60 }) |cols|
++                try prompt.resize(shell[1], &.{cols});
++
++            // At the bottom, a part of the output is in the scrollback.
++            const text = try t.screens.active.dumpStringAllocUnwrapped(testing.allocator, .{ .screen = .{} });
++            defer testing.allocator.free(text);
++            try testing.expectEqualStrings(
++                "one\ntwo\nthree\nfour\nfive\n" ++ TestPrompt.ps1 ++ "unsent text unsent text unsent text",
++                std.mem.trimEnd(u8, text, "\n "),
++            );
++        }
++    }
++}
++
++test "resize: several sizes before the shell redraws its prompt" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 60, .rows = 20 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    s.nextSlice("\x1b]133;C\x07one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n\x1b]133;D\x07");
++    const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line" };
++    prompt.draw();
++    try prompt.resize(true, &.{ 40, 20, 12 });
++    try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
++    try prompt.resize(true, &.{ 20, 45, 60 });
++    try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
++}
++
++test "resize: a command without output above the prompt stays" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 60, .rows = 20 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "cd foo" };
++    earlier.draw();
++    s.nextSlice("\r\n\x1b]133;C\x07\x1b]133;D\x07");
++    const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line" };
++    prompt.draw();
++    for ([_]TestPrompt.CellCountInt{ 12, 60, 20, 30, 12, 60 }) |cols| {
++        try prompt.resize(true, &.{cols});
++        try prompt.expect(TestPrompt.ps1 ++ "cd foo\n");
++    }
++}
++
++test "resize: output without a newline at its end stays above the prompt" {
++    const Size = struct { TestPrompt.CellCountInt, TestPrompt.CellCountInt };
++    for ([_][]const Size{
++        &.{.{ 12, 20 }}, // narrower
++        &.{.{ 60, 20 }}, // wider
++        &.{.{ 20, 24 }}, // only higher
++        &.{ .{ 12, 20 }, .{ 60, 20 }, .{ 20, 20 } },
++    }) |sizes| {
++        // The last one wraps, and ends with a wide character that does not
++        // fit at the end of the row.
++        for ([_][]const u8{ "foo", "a long line of output without an end", "1234567890123456789\u{3042}" }) |last| {
++            var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++            defer t.deinit(testing.allocator);
++            var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++            defer s.deinit();
++
++            const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "run" };
++            earlier.draw();
++            s.nextSlice("\r\n\x1b]133;C\x07one\r\ntwo\r\n");
++            s.nextSlice(last);
++            // What zsh prints before its prompt (PROMPT_SP).
++            s.nextSlice("\x1b]133;D\x07%                   \r \r\x1b[J");
++            const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line" };
++            prompt.draw();
++
++            for (sizes) |size| {
++                const up = prompt.rows(t.cols);
++                try t.resize(testing.allocator, .{ .cols = size[0], .rows = size[1] });
++                s.nextSlice("\r");
++                for (0..up) |_| s.nextSlice("\x1b[A");
++                s.nextSlice("\x1b[J");
++                prompt.draw();
++
++                // Without the blanks zsh put behind its mark.
++                const text = try t.plainStringUnwrapped(testing.allocator);
++                defer testing.allocator.free(text);
++                var found: std.ArrayList(u8) = .empty;
++                defer found.deinit(testing.allocator);
++                var lines = std.mem.splitScalar(u8, text, '\n');
++                while (lines.next()) |line| {
++                    try found.appendSlice(testing.allocator, std.mem.trimEnd(u8, line, " "));
++                    try found.append(testing.allocator, '\n');
++                }
++                const expected = try std.fmt.allocPrint(
++                    testing.allocator,
++                    TestPrompt.ps1 ++ "run\none\ntwo\n{s}%\n" ++ TestPrompt.ps1 ++ "{s}\n",
++                    .{ last, prompt.line },
++                );
++                defer testing.allocator.free(expected);
++                try testing.expectEqualStrings(expected, found.items);
++            }
++        }
++    }
++}
++
++test "resize: a prompt marked after its text keeps the output above" {
++    const Size = struct { TestPrompt.CellCountInt, TestPrompt.CellCountInt };
++    for ([_]Size{ .{ 12, 20 }, .{ 60, 20 }, .{ 20, 24 } }) |size| {
++        // Behind output without a newline, and a prompt that wraps by itself.
++        for ([_]struct { []const u8, []const u8 }{
++            .{ "foo%                   \r \r\x1b[J", "p> " },
++            .{ "foo\r\n", "a/long/folder/name > " },
++        }) |case| {
++            var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++            defer t.deinit(testing.allocator);
++            var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++            defer s.deinit();
++
++            const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "run" };
++            earlier.draw();
++            s.nextSlice("\r\n\x1b]133;C\x07one\r\ntwo\r\n");
++            s.nextSlice(case[0]);
++            s.nextSlice("\x1b]133;D\x07");
++            s.nextSlice(case[1]);
++            s.nextSlice("\x1b]133;P;k=i\x07\x1b]133;B\x07text");
++
++            const up = (case[1].len + "text".len) / 20;
++            try t.resize(testing.allocator, .{ .cols = size[0], .rows = size[1] });
++            s.nextSlice("\r");
++            for (0..up) |_| s.nextSlice("\x1b[A");
++            s.nextSlice("\x1b[J");
++            s.nextSlice(case[1]);
++            s.nextSlice("text");
++
++            const text = try t.plainStringUnwrapped(testing.allocator);
++            defer testing.allocator.free(text);
++            try testing.expect(std.mem.startsWith(u8, text, TestPrompt.ps1 ++ "run\none\ntwo\nfoo"));
++            try testing.expect(std.mem.endsWith(u8, text, "text"));
++        }
++    }
++}
++
++test "resize: a wrapped prompt drawn again without its mark keeps the output above" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    // The mark comes once, when the line editor starts.
++    const ps1 = "a/long/folder/name > ";
++    s.nextSlice("\x1b]133;C\x07foo%                   \r \r\x1b[J\x1b]133;D\x07" ++ ps1);
++    s.nextSlice("\x1b]133;P;k=i\x07\x1b]133;B\x07text");
++    for ([_]TestPrompt.CellCountInt{ 24, 20, 24 }) |height| {
++        try t.resize(testing.allocator, .{ .cols = 20, .rows = height });
++        s.nextSlice("\r\x1b[A\x1b[J" ++ ps1 ++ "text");
++        const text = try t.plainStringUnwrapped(testing.allocator);
++        defer testing.allocator.free(text);
++        try testing.expect(std.mem.startsWith(u8, text, "foo%"));
++        try testing.expect(std.mem.endsWith(u8, text, ps1 ++ "text"));
++    }
++}
++
++test "resize: input without a prompt's mark does not clear the output above" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 20, .rows = 20 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "run" };
++    earlier.draw();
++    s.nextSlice("\r\n\x1b]133;C\x07one\r\ntwo\r\n\x1b]133;D\x07? \x1b]133;B\x07text");
++    for ([_]TestPrompt.CellCountInt{ 12, 60, 20 }) |cols| {
++        try t.resize(testing.allocator, .{ .cols = cols, .rows = 20 });
++        const text = try t.plainStringUnwrapped(testing.allocator);
++        defer testing.allocator.free(text);
++        try testing.expectEqualStrings(TestPrompt.ps1 ++ "run\none\ntwo\n? text", text);
++    }
++}
++
++test "semantic prompt: a prompt right below a wide character that did not fit" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 5, .rows = 5 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    s.nextSlice("1234\u{3042}\r\x1b]133;A\x07\x1b[Kp> ");
++    const screen = t.screens.active;
++    const head = screen.pages.pin(.{ .active = .{ .x = 4, .y = 0 } }).?.rowAndCell();
++    try testing.expect(!head.row.wrap);
++    try testing.expectEqual(.narrow, head.cell.wide);
++    const row = screen.pages.pin(.{ .active = .{ .x = 0, .y = 1 } }).?.rowAndCell().row;
++    try testing.expect(!row.wrap_continuation);
++}
++
++test "resize: narrow and wide again before the shell redraws its prompt" {
++    for ([_]struct { []const u8, bool }{
++        .{ "cl=line", true }, // zsh
++        .{ "redraw=last;cl=line", false }, // bash
++    }) |shell| {
++        var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 30, .rows = 20 });
++        defer t.deinit(testing.allocator);
++        var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++        defer s.deinit();
++
++        s.nextSlice("\x1b]133;C\x07one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n\x1b]133;D\x07");
++        const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = shell[0] };
++        prompt.draw();
++        try prompt.resize(shell[1], &.{ 12, 60 });
++        try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
++        try prompt.resize(shell[1], &.{ 20, 12, 30 });
++        try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
++    }
++}

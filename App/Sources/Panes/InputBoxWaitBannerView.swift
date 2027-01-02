@@ -17,7 +17,7 @@ final class InputBoxWaitBannerView: NSVisualEffectView {
         LayerColors.set(self, border: .separatorColor)
         let icon = NSImageView(image: NSImage(systemSymbolName: "text.cursor", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        icon.contentTintColor = .systemOrange
+        icon.contentTintColor = ChromeColors.caution
         icon.setContentHuggingPriority(.required, for: .horizontal)
         label.font = .systemFont(ofSize: 12)
         label.isSelectable = false

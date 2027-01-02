@@ -7,41 +7,37 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.189.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.189.0</link>
-      <sparkle:version>243</sparkle:version>
-      <sparkle:shortVersionString>0.189.0</sparkle:shortVersionString>
+      <title>cmds 0.192.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.192.0</link>
+      <sparkle:version>246</sparkle:version>
+      <sparkle:shortVersionString>0.192.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 02 Jan 2027 00:50:21 GMT</pubDate>
+      <pubDate>Sat, 02 Jan 2027 16:37:43 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.189.0「Tani」：0.188.0 からの変更</h2>
-<h3>新しい機能</h3>
+<h2>0.192.0「Tani」：0.191.0 からの変更</h2>
+<h3>変更</h3>
 <ul>
-<li>メールのペイン：開いているメールについて、同じワークスペースのエージェント（Claude Code、Codex、Antigravity）に聞けるようになりました（#1446）。メールの横の「このメールについてエージェントに聞く」（吹き出しのボタン）から使います。
-<ul>
-<li>渡す前に、渡す相手、そのサービスの会社名、渡す文のすべてを表示します。「入力欄に入れる」を押すまで、何も渡しません。</li>
-<li>文は、ほかの人が書いたものという印を付けて入力欄に入ります。質問を書き足し、自分で Return を押すと送信されます。</li>
-<li>添付ファイルとほかのメールは渡しません。エージェントが自分でメールを読んだり送ったりする機能はありません。</li>
-</ul></li>
+<li>サイドバー、タブ、ペインの枠、メーター、状態の印の色を新しくしました。暗い外観と明るい外観の両方です。メインウィンドウの状態の印・枠・メーターでは、オレンジは「エージェントが回答を待っている」ことだけを示します。注意は黄色、お知らせは青紫です（#1498）。</li>
+<li>選択中の印、作業中の印、枠など、cmds が自分で描く物は、Mac のアクセントカラーに合わせて変わらなくなりました。ボタン、スイッチ、選択した文字の色は、これまでどおり Mac のアクセントカラーのままです（#1498）。</li>
+<li>Mac の設定で「コントラストを上げる」をオンにすると、控えめな文字と線が濃くなり、選択中のワークスペースに枠が付きます（#1498）。</li>
+<li>cmds でワークツリーを作ってある時に、ワークスペースの一覧を調べる処理を軽くしました（#1487）。</li>
 </ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.189.0 “Tani”: changes since 0.188.0</h2>
-<h3>Added</h3>
+<p>これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
+<h2>0.192.0 “Tani”: changes since 0.191.0</h2>
+<h3>Changed</h3>
 <ul>
-<li>Mail panes: ask an agent of the same workspace (Claude Code, Codex or Antigravity) about the open mail (#1446), with Ask an Agent About This Mail, the speech bubbles beside it.
-<ul>
-<li>You see who gets it, the company behind that agent, and all of the text first. Nothing is handed over before you press Put into the Input.</li>
-<li>The text goes into the agent's input, marked as somebody else's words. You add your question and press Return yourself.</li>
-<li>No attachments and no other mails. Agents still cannot read or send mail by themselves.</li>
-</ul></li>
+<li>New colours for the sidebar, the tabs, the pane frames, the meters and the state marks, in Dark and Light. In the state marks, frames and meters of the main window, orange now says only that an agent waits for your answer; warnings are yellow and notices violet-blue (#1498).</li>
+<li>What cmds draws itself (selection, work in progress, frames, marks) no longer follows your Mac's accent colour. Buttons, switches and selected text still do (#1498).</li>
+<li>With Increase Contrast on, quiet texts and lines are stronger, and the selected workspace has a frame (#1498).</li>
+<li>Listing the workspaces does less work when cmds has created a worktree (#1487).</li>
 </ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>. Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
+<p>Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.189.0/cmds-0.189.0.dmg" length="31786255" type="application/octet-stream" sparkle:edSignature="DYGi1Xh9QHOIhZHlYClvw3PSSDhcEsLpHqpGhO4sjZ1c/eSQgz4hkHe5QvYh2QtpmDy0SoM2zwsHpwaZkV/zCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.192.0/cmds-0.192.0.dmg" length="31823579" type="application/octet-stream" sparkle:edSignature="8wEzSLbQ6ql8alIgZnEZ6H5x4xMBVDafeHsRlaFoaQgxywVBth/RrMfDTVBLJba2dZg8rQYWDkAJdyJm8v+cDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: XFll9U+LlwVbEb7MRIuY9c4rUj4+bzHYRT2cbNu8f3UfNhvldpzVJlbjLJip5OiMSceo3oXYDtoResvUwmc3DQ==
-length: 3543
+edSignature: bULqnBd7qXA2FRq+umlBT6E0S65xEDajDfq7Yv/8PSbj/DOdQoKk0zFiE5Wzw/gLUVnejGDH2NQX0xC78JHIDw==
+length: 3587
 -->

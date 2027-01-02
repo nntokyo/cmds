@@ -31,7 +31,7 @@ struct ConsoleWorkspaces: Equatable {
         /// What calls the person, as in the sidebar (#1364).
         var mark: StateMark?
         /// Panes by kind, in the order its card shows them.
-        var terminals = 0, browsers = 0, previews = 0, files = 0
+        var terminals = 0, browsers = 0, previews = 0, files = 0, mails = 0
         var agents: [Agent]
         /// Programs running in its terminals that are not agents (a dev server, a build), by name.
         var programs: [String]
@@ -122,10 +122,12 @@ extension ConsoleWorkspaces {
             var seen = Set<String>()
             var agents = own.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in
                 // The agents whose turn the chat's Stop can end (Esc once their screen says they work; checked again on
-                // the click): Claude Code and Antigravity on this Mac. Not Codex, whose screen the chat does not read,
-                // nor a subagent's run after the turn (`background`).
-                let canStop = member.state == .working && (member.kind == .claude || member.kind == .antigravity)
-                    && controller.pane(id: member.pane)?.ssh == nil && !stopped.contains(member.pane)
+                // the click): Claude Code, Codex and Antigravity on this Mac. Not a subagent's run after the turn
+                // (`background`). Also a turn that only repeats a failed request (#1481).
+                let pane = controller.pane(id: member.pane)
+                let works = member.state == .working || (member.state == .error && pane?.agentActivity == .busy)
+                let canStop = works && [.claude, .codex, .antigravity].contains(member.kind)
+                    && pane?.ssh == nil && !stopped.contains(member.pane)
                 return Agent(id: member.pane, name: member.agent ?? member.program ?? member.kind.rawValue,
                              state: member.state, since: member.since,
                              detail: member.question?.heading ?? member.error?.label ?? member.last, canStop: canStop)
@@ -158,7 +160,7 @@ extension ConsoleWorkspaces {
                 case .browser: workspace.browsers += 1
                 case .preview: workspace.previews += 1
                 case .files: workspace.files += 1
-                case .mail: break
+                case .mail: workspace.mails += 1
                 }
             }
             return workspace
@@ -245,6 +247,7 @@ struct PaneCounts: View {
             ("globe", workspace.browsers, String(localized: "\(workspace.browsers) browser panes", comment: "console workspaces (#1118): VoiceOver")),
             ("doc.text", workspace.previews, String(localized: "\(workspace.previews) preview panes", comment: "console workspaces (#1118): VoiceOver")),
             ("folder", workspace.files, String(localized: "\(workspace.files) files panes", comment: "console workspaces (#1118): VoiceOver")),
+            ("envelope", workspace.mails, String(localized: "\(workspace.mails) mail panes", comment: "console workspaces (#1118): VoiceOver")),
         ].filter { $0.count > 0 }
         HStack(spacing: 10) {
             ForEach(counts, id: \.symbol) { item in
@@ -346,7 +349,7 @@ struct ShellLine: View {
                     .monospacedDigit()
                 if let exit = workspace.lastExit, exit != 0 {
                     Text(verbatim: "exit \(exit)")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.failed)
                 }
             }
             .font(.caption2)
@@ -565,7 +568,7 @@ extension ConsoleWorkspaces {
             var object: [String: JSONValue] = [
                 "id": .string(workspace.id), "title": .string(workspace.title), "selected": .bool(workspace.selected),
                 "terminals": .number(Double(workspace.terminals)), "browsers": .number(Double(workspace.browsers)),
-                "previews": .number(Double(workspace.previews)), "files": .number(Double(workspace.files)),
+                "previews": .number(Double(workspace.previews)), "files": .number(Double(workspace.files)), "mails": .number(Double(workspace.mails)),
                 "programs": .array(workspace.programs.map(JSONValue.string)), "can_start": .bool(workspace.canStart),
                 "attention": .bool(workspace.attention),
                 "agents": .array(workspace.agents.map { agent in
