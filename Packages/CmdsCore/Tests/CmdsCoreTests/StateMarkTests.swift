@@ -23,6 +23,7 @@ final class StateMarkTests: XCTestCase {
         XCTAssertEqual(StateMark.of(calls: [.finished], activity: .working), .finished)
         XCTAssertEqual(StateMark.of(calls: [.notice], activity: nil), .notice)
         XCTAssertEqual(StateMark.of(calls: [], activity: .working), .working)
+        XCTAssertEqual(StateMark.of(calls: [], activity: .failing), .failure)
         XCTAssertEqual(StateMark.of(calls: [], activity: .idle), .idle)
         XCTAssertEqual(StateMark.of(calls: [], activity: .stopped), .stopped)
     }

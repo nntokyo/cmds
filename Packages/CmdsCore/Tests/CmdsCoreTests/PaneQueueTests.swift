@@ -302,6 +302,17 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(PaneQueueHold.accountLimited.rawValue, "accountLimited")
     }
 
+    /// A working agent without a connection is told as that, and is looked at as rarely as one at work (#1481).
+    func testAnAgentWithoutAConnectionSaysSo() {
+        var o = idle()
+        (o.activity, o.noConnection) = (.busy, true)
+        XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .hold(.noConnection))
+        XCTAssertEqual(T.obstacle(.noConnection, agent: .claude, report: .init(activity: .busy)), .work)
+        XCTAssertEqual(StallNotice.Reason(hold: .noConnection), .networkError)
+        o.noConnection = false
+        XCTAssertEqual(T.step(phase: .waiting, observation: o, elapsed: 0), .hold(.busy))
+    }
+
     /// What a hold means for the next look (`PaneLooks`).
     func testWhatAHoldMeansForTheNextLook() {
         func obstacle(_ hold: PaneQueueHold, _ agent: AgentKind? = .claude, _ activity: AgentActivity = .idle,

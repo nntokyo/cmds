@@ -180,6 +180,61 @@ final class TeamBoardTests: XCTestCase {
         }
     }
 
+    // MARK: a turn that only repeats its request (#1481). The rows are Claude Code 2.1.358's, from a server that cannot be
+    // reached, one that never answers, and one that takes 40 seconds.
+
+    private static let offline = "✻ Can't reach the API server — check your internet or DNS (ENOTFOUND) · retrying in 28s · attempt 7/10"
+
+    func testABusyAgentWithoutAConnectionIsAnErrorUntilDataComes() {
+        func read(_ rows: [String]) -> TeamBoard.Reading { TeamBoard.read(agent(screen: claude(["❯ hello"] + rows), activity: .busy)) }
+        let offline = read([Self.offline])
+        XCTAssertEqual(offline.state, .error)
+        XCTAssertEqual(offline.error?.kind, .network)
+        XCTAssertEqual(offline.error?.line?.hasPrefix("Can't reach the API server"), true)
+        // Back again: the plain spinner, then the reply; also with the old row still above.
+        for rows in [["✢ Bloviating… (45s)", "  ⎿  Tip: Use /btw to ask a side question without interrupting Claude"],
+                     [Self.offline, "✢ Bloviating… (45s)"], [Self.offline, "⏺ Done."]] {
+            XCTAssertEqual(read(rows).state, .working, rows.joined(separator: " / "))
+        }
+    }
+
+    func testASlowAnswerIsWork() {
+        for row in ["· Gesticulating…", "✽ Gesticulating… (35s)", "✶ Drizzling… (4m 10s)"] {
+            XCTAssertEqual(TeamBoard.read(agent(screen: claude(["❯ hello", row]), activity: .busy)).state, .working, row)
+        }
+    }
+
+    func testRetryRows() {
+        func kind(_ rows: [String], _ agent: MemberKind = .claude) -> TurnError.Kind? {
+            AgentTurnError.retrying(kind: agent, screen: claude(["❯ hello"] + rows))?.kind
+        }
+        XCTAssertEqual(kind(["✻ Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED) · retrying in 7s · attempt 5/10"]), .network)
+        // No reason named yet, and a request that waits for its answer again.
+        XCTAssertEqual(kind(["✻ API error · retrying… · attempt 1/10"]), .api)
+        XCTAssertEqual(kind(["✻ No response from the API after 3m · retrying once, waiting up to 10m",
+                             "  A proxy or gateway that buffers streaming responses can cause this · set CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to change",
+                             "  the first wait"]), .network)
+        // Narrow panes wrap the row.
+        XCTAssertEqual(kind(["✻ Can't reach the API server — check your internet or DNS", "  (ENOTFOUND) · retrying in 5s · attempt 4/10"]), .network)
+        XCTAssertEqual(kind(["✻ Can't reach the API server — check", "  your internet or DNS (ENOTFOUND) ·", "  retrying in 2s · attempt 3/10"]), .network)
+        // A usage limit is the limit detector's.
+        XCTAssertNil(kind(["✻ You've hit your session limit · retrying in 5s · attempt 1/10"]))
+        // Text about it: a reply, a tool's output, the prompt itself, and another agent's screen.
+        XCTAssertNil(kind(["⏺ The log says: API error · retrying in 5s · attempt 1/10"]))
+        XCTAssertNil(kind(["✢ Thinking… (5s)", "  ⎿  API error · retrying in 5s · attempt 1/10"]))
+        XCTAssertNil(AgentTurnError.retrying(kind: .claude, screen: ["⏺ Done.", rule, "❯ API error · retrying in 5s · attempt 1/10", rule].joined(separator: "\n")))
+        XCTAssertNil(kind([Self.offline], .codex))
+    }
+
+    /// The turn gave up: the row Claude Code 2.1.358 leaves begins with `∷`.
+    func testAConnectionErrorThatEndedTheTurn() {
+        for row in ["∷ API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)",
+                    "∷ API Error: No response from API (waited 3m, then 10m on the retry). If a proxy or gateway on your network",
+                    "∷ API Error: Connection lost mid-response. The response above may be incomplete."] {
+            XCTAssertEqual(TeamBoard.read(agent(screen: claude(["❯ hello", row]))).error?.kind, .network, row)
+        }
+    }
+
     func testRepliesAndToolOutputAboutErrorsAreNotErrors() {
         for body in [["⏺ Fixed the connection error in fetch() and the overloaded operator.", "  Run /login first if asked."],
                      ["⏺ Checking the endpoint.", "⏺ Bash(curl -s localhost:3000)", "  ⎿  curl: (7) Connection error"]] {

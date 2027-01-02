@@ -42,7 +42,7 @@ enum AgentActivityStyle {
     /// Nil when nothing calls and no agent ran in the workspace in this run (plain shells get no mark).
     static func mark(for workspace: Workspace) -> StateMark? {
         let activity: StateMark.Activity? = switch workspace.agentActivity {
-        case .busy: .working
+        case .busy: workspace.agentRetrying ? .failing : .working
         case .needsInput: .asks
         case .idle: .idle
         case .none: workspace.hadAgent ? .stopped : nil
