@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A Claude Code agent that has lost its connection and only repeats its request is no longer shown as working: `cmds team` and the dashboard show
   `error/network` and since when, the sidebar shows Failed, and the stall notice and the queue name the connection. It is shown as working again once an
   answer comes. A turn that ended because the API could not be reached is now read as `error/network` too, with Claude Code's current texts (#1481).
+- Listing the workspaces (`cmds list`, MCP, scripts that ask every second) does less work when cmds has created a worktree: folders outside it are no longer
+  searched for their repository at every request (#1487).
 
 ## [0.190.0] - 2027-01-02
 
