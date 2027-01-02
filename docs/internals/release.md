@@ -187,7 +187,7 @@ notifications. Check them on the signed build before publishing it.
    dSYMs are kept) and packs the older dSYMs in `build/dsyms` (needs `brew install zstd`). It lists merged worktrees without changes: `git worktree remove` each one that no one
    works in, never with `--force`.
    A release built in a worktree has its dSYMs and disk image there: move that worktree's `build/dsyms/*` and `build/release/*` to the main
-   checkout first. Then remove `build/dd*`, `build/ci-*` and `Packages/*/.build` of the worktrees used for the release.
+   checkout first, with `mv -n` so that nothing there is replaced (add the lines of an `index.tsv` to the one there). Then remove `build/dd*`, `build/ci-*` and `Packages/*/.build` of the worktrees used for the release.
 
 ### Automatic updates
 
