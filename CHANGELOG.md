@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Terminal output above the prompt no longer disappears when a pane becomes very narrow and wide again (#1480).
+- Terminal output above the prompt no longer disappears when a pane becomes very narrow and wide again, nor does output without a newline at its end (#1480).
 - Mail panes: the keyboard, the place in the list and an unsent message stay when the pane is moved or changes its width (#1480).
 - A playing video goes on when its pane, or another one beside it, is moved (#1480).
 - Source files keep the line at the top when the width of their pane changes (#1480).
