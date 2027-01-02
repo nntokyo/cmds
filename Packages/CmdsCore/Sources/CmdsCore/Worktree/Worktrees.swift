@@ -118,6 +118,21 @@ public enum WorktreePaths {
         return canonicalPath
     }
 
+    /// The record of the worktree a local directory is in, or nil. Asked for every workspace at each listing, so a
+    /// directory outside every record's folder costs one `realpath` and no search for its `.git` (#1487).
+    public static func record(containing directory: String, in records: [WorktreeRecord]) -> WorktreeRecord? {
+        guard !records.isEmpty else { return nil }
+        let path: String
+        if let resolved = realpath(directory, nil) {
+            path = String(cString: resolved)
+            free(resolved)
+        } else {
+            path = canonical(directory)
+        }
+        guard records.contains(where: { isInside(path, $0.path) }), let root = workingTreeRoot(of: path) else { return nil }
+        return records.first { $0.path == root }
+    }
+
     /// The working tree a local directory belongs to: the nearest folder upwards with a `.git` entry (file or folder).
     /// Reads only the file system (no git process).
     public static func workingTreeRoot(of directory: String) -> String? {
