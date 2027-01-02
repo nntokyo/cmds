@@ -8,6 +8,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     let controller: AppController
     let sidebar: SidebarViewController
     let content: WorkspaceContentViewController
+    private(set) var operations: OperationsPart?
     private let splitViewController = NSSplitViewController()
     private let sidebarItem: NSSplitViewItem
     /// The console at the right (#1118), in its own split with the workspace: the sidebar's split and its saved width
@@ -70,9 +71,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // isolated instance has its own), so the menu, a drag of its edge and a launch agree on them.
         if !isolated { splitViewController.splitView.autosaveName = "cmds.sidebar" }
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
+                                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                backing: .buffered, defer: false)
+        window.content = content
         window.title = "cmds"
         window.titlebarAppearsTransparent = true
         window.appearance = AppSettings.shared.windowAppearance.appearance
@@ -407,7 +409,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let start = max(sidebar, window.standardWindowButton(.zoomButton)?.frame.maxX ?? 0) + PaneTitleButtons.titleMargin
         // Seen on macOS 27 only; for an older macOS the title is taken to be centred, as cmds did before #1423.
         let centred = if #available(macOS 27, *) { false } else { true }
-        return TitleBarRoom(window: window.frame.width, start: start, margin: PaneTitleButtons.titleMargin, centred: centred)
+        return TitleBarRoom(window: window.frame.width - (operations?.width ?? 0), start: start, margin: PaneTitleButtons.titleMargin, centred: centred)
     }
 
     private static func titleWidth(_ line: String) -> Double {
@@ -415,7 +417,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// The window was resized, or the sidebar shown, hidden or resized, also while no event follows.
-    @objc private func titleRoomChanged(_ notification: Notification) { paneButtons?.setNeedsRefresh() }
+    @objc private func titleRoomChanged(_ notification: Notification) {
+        if let window { operations?.fit(windowWidth: window.frame.width) }
+        paneButtons?.setNeedsRefresh()
+    }
 
     private struct TitleFit: Equatable {
         let text: TitleBarText
@@ -448,6 +453,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                                                name: NSSplitView.didResizeSubviewsNotification, object: splitViewController.splitView)
         window.addTitlebarAccessoryViewController(buttons)
         paneButtons = buttons
+        let operations = OperationsPart(controller: controller, content: content, window: window)
+        operations.onSwitchChanged = { [weak self] in self?.paneButtons?.setNeedsRefresh() }
+        self.operations = operations
     }
 
     func toggleSidebar() {
@@ -770,7 +778,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// Seen again: the sidebar rows catch up with the state changes and samples that came while covered (#1158, #1170).
     func windowDidChangeOcclusionState(_ notification: Notification) {
+        operations?.seenChanged()
         if window?.isSeen == true { sidebar.updateRowsIfStale() }
+    }
+}
+
+/// The main window. Nothing behind the operations view takes the keyboard (#1488): a pane that is focused by a program, a
+/// page or a search bar would get what the person types, unseen. The focused pane gets it when the view goes.
+final class MainWindow: NSWindow {
+    weak var content: WorkspaceContentViewController?
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard let content, let cover = content.coverView else { return super.makeFirstResponder(responder) }
+        let refused = (responder as? NSView).map(content.covers) ?? false
+        // Keys that nobody has go to the view, as after the sidebar's filter or the console closed.
+        if responder == nil || (refused && firstResponder === self) { return super.makeFirstResponder(cover) && !refused }
+        return !refused && super.makeFirstResponder(responder)
     }
 }
 

@@ -69,6 +69,7 @@ extension NSView {
 
 /// The same roles in SwiftUI.
 extension Color {
+    static let text2 = Color(nsColor: ChromeColors.text2)
     static let horizon = Color(nsColor: ChromeColors.horizon)
     static let needsYou = Color(nsColor: ChromeColors.needsYou)
     static let onNeedsYou = Color(nsColor: ChromeColors.onNeedsYou)

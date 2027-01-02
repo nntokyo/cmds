@@ -58,7 +58,11 @@ final class WorkspaceContentViewController: NSViewController {
     override func loadView() {
         let view = ContentDropView()
         view.registerForDraggedTypes([.cmdsWorkspace, .cmdsPane])
-        view.onUpdate = { [weak self] info in self?.dragUpdated(info) ?? [] }
+        view.onUpdate = { [weak self] info in
+            // Behind the operations view there is no place to drop (#1488).
+            guard let self, coverView == nil else { return [] }
+            return dragUpdated(info)
+        }
         view.onExit = { [weak self] in
             self?.dropHighlight.show(nil)
             self?.clearTabDropMarks()
@@ -85,10 +89,59 @@ final class WorkspaceContentViewController: NSViewController {
         view.addSubview(dropHighlight)
         self.view = view
         subagentObservers = [
+            NotificationCenter.default.publisher(for: PageBehindCover.changed)
+                .sink { [weak self] _ in MainActor.assumeIsolated { self?.hideCovered() } },
             controller.subagentChanges.sink { [weak self] in self?.updateSubagents() },
             NotificationCenter.default.publisher(for: AppSettings.didChange)
                 .sink { [weak self] _ in MainActor.assumeIsolated { self?.updateSubagents() } },
         ]
+    }
+
+    // MARK: - Operations view (#1488)
+
+    /// Shown in the place of the panes; nil while the panes show. The panes' views stay in the window, hidden at their
+    /// size, so no terminal is resized (its agent's screen would be drawn anew) and none draws meanwhile. Only a
+    /// pane whose page must draw is unhidden behind it meanwhile (`PageBehindCover`).
+    private(set) var coverView: NSView?
+
+    private func hideCovered() {
+        let pages = PageBehindCover.pages.filter { $0.isDescendant(of: host) }
+        host.isHidden = coverView != nil && pages.isEmpty
+        // The other panes stay hidden: a terminal there would get the mouse's moves and drops. Every pane is set, so that
+        // one which left `host` does not stay hidden. `SplitContainerView` gives a hidden pane its size all the same.
+        for container in controller.workspaces.flatMap({ $0.panes.values.map(\.container) }) {
+            let hidden = coverView != nil && container.isDescendant(of: host) && !pages.contains { $0.isDescendant(of: container) }
+            if container.isHidden != hidden { container.isHidden = hidden }
+        }
+    }
+
+    /// Whether `other` is behind the cover.
+    func covers(_ other: NSView) -> Bool {
+        guard let coverView, isViewLoaded else { return false }
+        return other.isDescendant(of: view) && !other.isDescendant(of: coverView)
+    }
+
+    func cover(with cover: NSView?) {
+        guard isViewLoaded, cover !== coverView else { return }
+        let old = coverView
+        coverView = cover
+        old?.removeFromSuperview()
+        hideCovered()
+        guard let cover else { return updateSubagents() }
+        singleSubagentStrip.isHidden = true
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        // The cover takes the size of the panes; its own content must never size the window (and so the terminals).
+        for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+            cover.setContentHuggingPriority(.init(1), for: axis)
+            cover.setContentCompressionResistancePriority(.init(1), for: axis)
+        }
+        view.addSubview(cover, positioned: .above, relativeTo: singleSubagentStrip)
+        NSLayoutConstraint.activate([
+            cover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
     }
 
     // MARK: - Subagents (Settings › Agents › Show subagents)
@@ -109,7 +162,7 @@ final class WorkspaceContentViewController: NSViewController {
             }
         }
         let single = !tiling && display == .everywhere ? controller.selectedWorkspace?.subagents ?? [] : []
-        singleSubagentStrip.isHidden = single.isEmpty
+        singleSubagentStrip.isHidden = single.isEmpty || coverView != nil
         singleSubagentStripHeight.constant = single.isEmpty ? 0 : SubagentStripView.height
         singleSubagentStrip.update(single)
         sizeOffscreenPanesSoon()  // a workspace's strip coming or going changes its height when shown
@@ -365,6 +418,7 @@ final class WorkspaceContentViewController: NSViewController {
 
     /// Pane under a point in window coordinates.
     func paneID(atWindowPoint point: NSPoint) -> String? {
+        guard coverView == nil else { return nil }  // a click on the operations view is none on the pane behind it (#1488)
         for pane in visiblePanes {
             if pane.container.convert(pane.container.bounds, to: nil).contains(point) { return pane.id }
         }
@@ -619,6 +673,7 @@ final class WorkspaceContentViewController: NSViewController {
         content.frame = host.bounds
         content.autoresizingMask = [.width, .height]
         host.addSubview(content)
+        hideCovered()
     }
 
     private func makeView(for node: SplitNode, in workspace: Workspace) -> NSView {

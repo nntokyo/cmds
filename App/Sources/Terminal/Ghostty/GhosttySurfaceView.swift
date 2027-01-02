@@ -268,7 +268,20 @@ final class GhosttySurfaceView: NSView {
 
     private func updateOcclusion() {
         guard let window else { return }
-        setShownToRenderer(window.occlusionState.contains(.visible) || TerminalEngineProvider.measuresUnseen)
+        setShownToRenderer(!isHiddenOrHasHiddenAncestor
+            && (window.occlusionState.contains(.visible) || TerminalEngineProvider.measuresUnseen))
+    }
+
+    /// The operations view takes the place of the panes (#1488): their views stay in the window, hidden at their size, and
+    /// draw nothing meanwhile.
+    override func viewDidHide() {
+        super.viewDidHide()
+        updateOcclusion()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        updateOcclusion()
     }
 
     /// Before a pane out of any window is given a new size (`PaneContainerView.sizeOffscreen`, #1175): a surface made

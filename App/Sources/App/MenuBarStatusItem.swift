@@ -514,7 +514,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     @objc private func showGroup(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
         showWorkspace(nil, nil)
-        try? controller.showGroup(name)
+        try? controller.goToPanes { try controller.showGroup(name) }
     }
 
     /// The workspace name, and under it in small grey type the agent and what it does (or what it asks).

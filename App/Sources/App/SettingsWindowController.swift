@@ -36,6 +36,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let teamAnswerCheckbox = NSButton(checkboxWithTitle: String(localized: "Let a managing agent answer agents’ questions", comment: "Settings › Agents › Orchestration (#838)"), target: nil, action: nil)
     /// Settings › Agents: checkpoints at each Claude Code prompt (#1096).
     private let checkpointsCheckbox = NSButton(checkboxWithTitle: String(localized: "Checkpoint the project at each prompt", comment: "Settings › Agents (#1096)"), target: nil, action: nil)
+    private let operationsCheckbox = NSButton(checkboxWithTitle: String(localized: "Operations mode", comment: "Settings › Agents › Orchestration (#1488)"), target: nil, action: nil)
     private let recoveryCheckbox = NSButton(checkboxWithTitle: String(localized: "Carry on after API and network errors", comment: "Settings › Agents › Orchestration (#904)"), target: nil, action: nil)
     private let menuBarCheckbox = NSButton(checkboxWithTitle: String(localized: "Show in menu bar"), target: nil, action: nil)
     private let inspectableCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow Safari's Web Inspector"), target: nil, action: nil)
@@ -274,6 +275,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         fullSnapshotsCheckbox.action = #selector(fullSnapshotsToggled)
         teamAnswerCheckbox.target = self
         teamAnswerCheckbox.action = #selector(teamAnswerToggled)
+        operationsCheckbox.target = self
+        operationsCheckbox.action = #selector(operationsToggled)
         recoveryCheckbox.target = self
         recoveryCheckbox.action = #selector(recoveryToggled)
         checkpointsCheckbox.target = self
@@ -452,6 +455,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "You normally do not need this: Claude Code compacts by itself, by default at about 367,000 tokens on its current models with a 1M context, and so does Codex at its model’s default threshold. On, cmds can compact earlier, while the agent is idle.", comment: "Settings › Agents › Orchestration, under Compact automatically (#1211)"))],
             [NSGridCell.emptyContentView, docLinks],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Claude Code and Codex agents over the threshold get /compact typed in once they have been idle 5 minutes with an empty input box, nothing queued and no typing in their pane: never while they work or ask, never in the stall notice’s pane, at most once in 2 hours each, and no more after 3 that did not bring the context down. With the stall notice on, its pane is told to restate the agent’s task afterwards.", comment: "Settings › Agents › Orchestration (#865)"))],
+            [NSGridCell.emptyContentView, operationsCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "Adds the switch “Development | Operations” to the window. Operations shows which agents are at work and which have stopped, over the panes; what runs in them goes on.", comment: "Settings › Agents › Orchestration (#1488)"))],
             [NSGridCell.emptyContentView, recoveryCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "A Claude Code agent stopped on an API or network error for 3 minutes gets “Please carry on from where you stopped.” typed in, once per error, at most 3 times an hour and 6 times in a row (until 30 minutes without an error, or you type): only at an empty input box, never over a prompt or while you type. Sign-in errors and limits are left to you and to account switching.", comment: "Settings › Agents › Orchestration (#904)"))],
             [NSGridCell.emptyContentView, teamAnswerCheckbox],
@@ -952,6 +957,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         teamTextCheckbox.state = TeamBoardSource.paneTextForAgents ? .on : .off
         contextPopup.selectItem(withTag: Int((Double(TeamBoardSource.contextThreshold) / 5).rounded()) * 5)
         autoCompactCheckbox.state = ContextWatchRunner.enabled ? .on : .off
+        operationsCheckbox.state = AppController.operationsEnabled ? .on : .off
         recoveryCheckbox.state = RecoveryRunner.enabled ? .on : .off
         checkpointsCheckbox.state = AppSettings.shared.agentCheckpoints ? .on : .off
         limitWarningCheckbox.state = settings.limitWarning ? .on : .off
@@ -1071,6 +1077,49 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func checkpointsToggled() {
         AppSettings.shared.agentCheckpoints = checkpointsCheckbox.state == .on
+    }
+
+    @objc private func operationsToggled() {
+        let defaults = AppSettings.shared.defaults
+        AppController.shared.setOperationsEnabled(operationsCheckbox.state == .on)
+        guard operationsCheckbox.state == .on, !defaults.bool(forKey: OperationsList.introShownKey), let window else { return }
+        defaults.set(true, forKey: OperationsList.introShownKey)
+        introduceOperations(in: window)
+    }
+
+    /// Once, when operations mode is turned on for the first time: the two settings that let agents go on without a
+    /// person. Shown as they are; only what the person changes here changes.
+    private func introduceOperations(in window: NSWindow) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Agents that go on without you", comment: "Sheet at the first turn-on of operations mode (#1488)")
+        alert.informativeText = String(localized: "Two settings help while you are away. Later you find them in Settings › Agents and in View › Resume Agent Sessions on Launch.", comment: "Sheet at the first turn-on of operations mode (#1488)")
+        let carryOn = NSButton(checkboxWithTitle: recoveryCheckbox.title, target: nil, action: nil)
+        carryOn.state = RecoveryRunner.enabled ? .on : .off
+        let label = NSTextField(labelWithString: String(localized: "Resume agents on launch:", comment: "Sheet at the first turn-on of operations mode (#1488)"))
+        let resume = NSPopUpButton()
+        let modes: [(String, AgentResumeMode)] = [(String(localized: "Ask"), .ask), (String(localized: "Always"), .always), (String(localized: "Never"), .never)]
+        for (title, mode) in modes {
+            resume.addItem(withTitle: title)
+            resume.lastItem?.representedObject = mode.rawValue
+        }
+        resume.selectItem(at: modes.firstIndex { $0.1 == AgentResumeSettings.mode } ?? 0)
+        resume.setAccessibilityLabel(label.stringValue)
+        let row = NSStackView(views: [label, resume])
+        let stack = NSStackView(views: [carryOn, row])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.setFrameSize(stack.fittingSize)
+        alert.accessoryView = stack
+        let before = (carryOn.state, resume.indexOfSelectedItem)
+        alert.addButton(withTitle: String(localized: "Done"))
+        alert.beginSheetModal(for: window) { [weak self] _ in
+            guard let self else { return }
+            if carryOn.state != before.0, (carryOn.state == .on) != RecoveryRunner.enabled {
+                recoveryCheckbox.state = carryOn.state
+                recoveryToggled()
+            }
+            if resume.indexOfSelectedItem != before.1, let mode = modes[safe: resume.indexOfSelectedItem]?.1, mode != AgentResumeSettings.mode { AgentResumeSettings.mode = mode }
+        }
     }
 
     @objc private func recoveryToggled() {

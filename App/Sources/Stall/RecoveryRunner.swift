@@ -59,11 +59,7 @@ final class RecoveryRunner {
             defer { tracks[pane.id] = track }
             guard queued[pane.id] == nil else { continue }
             // The kind is checked below from the process in front (the board's error rows are Claude Code's).
-            let started = group.flatMap(PaneProcessProbe.startDate(of:)) ?? .distantFuture
-            let state = Recovery.Pane(kind: .claude, local: pane.ssh == nil,
-                                      queued: controller.paneQueue.waitingCount(for: pane),
-                                      sinceTyping: pane.terminal?.lastKeyDownAt.map { now.timeIntervalSince($0) },
-                                      workedSinceStart: pane.agentSignals.workedSince(started))
+            let state = state(of: pane, process: group, now: now)
             // Claude Code runs in front now (a report may be older than the process in the pane).
             guard Recovery.shouldAnswer(track, pane: state, now: now),
                   let group, PaneProcessProbe.agentKind(of: group) == .claude,
@@ -75,6 +71,28 @@ final class RecoveryRunner {
         }
         tracks = tracks.filter { open.contains($0.key) }
         queued = queued.filter { open.contains($0.key) }
+    }
+
+    private func state(of pane: Pane, process group: Int32?, now: Date) -> Recovery.Pane {
+        let started = group.flatMap(PaneProcessProbe.startDate(of:)) ?? .distantFuture
+        return Recovery.Pane(kind: .claude, local: pane.ssh == nil,
+                             queued: controller.paneQueue.waitingCount(for: pane),
+                             sinceTyping: pane.terminal?.lastKeyDownAt.map { now.timeIntervalSince($0) },
+                             workedSinceStart: pane.agentSignals.workedSince(started))
+    }
+
+    /// Whether this rule goes on by itself with the agent that stopped in `pane`: its line waits already, or will be
+    /// queued (the operations view, #1488).
+    func willAnswer(_ pane: Pane) -> Bool {
+        guard Self.enabled else { return false }
+        if let entry = queued[pane.id] {
+            return controller.paneQueue.queue.items.contains { $0.id == entry.item } || controller.paneQueue.isTyping(in: pane)
+        }
+        guard let group = pane.terminal?.foregroundProcessGroupID,
+              PaneProcessProbe.agentKind(of: group) == .claude else { return false }
+        // This runner looks once a minute: an error it has not seen yet counts when it can be seen.
+        let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
+        return Recovery.willAnswer(tracks[pane.id] ?? Recovery.Track(), pane: state(of: pane, process: group, now: Date()), inputBox: box)
     }
 
     /// Asked by the queue just before it types a line of this rule: the line still fits (the queue acts within

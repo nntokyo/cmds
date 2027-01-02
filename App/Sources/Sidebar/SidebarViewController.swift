@@ -299,12 +299,20 @@ final class SidebarViewController: NSViewController {
         }
     }
 
+    private func goesToPanes(_ row: Row?) -> Bool {
+        guard let row else { return false }
+        if case .named = row { return true }
+        return row.workspaceID != nil
+    }
+
     /// The deferred plain click (see `deferredClickRow`): select the row now unless the mouse-down became a drag.
     private func mouseDownEnded(wasClick: Bool) {
         if pressMissed {
             deferredClickRow = nil
             return
         }
+        // Also on the row that is selected already, which changes no selection (#1488).
+        defer { if wasClick, goesToPanes(rows[safe: tableView.mouseDownRow]) { controller.setOperationsShown(false) } }
         // A click on a named group's header (not its triangle) shows the group's workspaces side by side (#543).
         if deferredClickRow == nil, wasClick, case .named(let name)? = rows[safe: tableView.mouseDownRow],
            NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true {
@@ -949,7 +957,7 @@ final class SidebarViewController: NSViewController {
     /// Return in the filter: go to the first match.
     private func openFirstMatch() {
         guard let id = rows.lazy.compactMap(\.workspaceID).first else { NSSound.beep(); return }
-        try? controller.selectWorkspace(id: id)
+        try? controller.goToPanes { try controller.selectWorkspace(id: id) }
         controller.focusedPane?.focus()
     }
 
@@ -965,6 +973,7 @@ final class SidebarViewController: NSViewController {
 
     @objc private func addClicked() {
         controller.createWorkspace()
+        controller.setOperationsShown(false)
     }
 
     @objc private func treeClicked() {
@@ -989,11 +998,12 @@ final class SidebarViewController: NSViewController {
 
     @objc private func showChangesClicked(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        ShowChangesAction.run(workspaceID: id, controller: controller, window: view.window)
+        controller.goToPanes { ShowChangesAction.run(workspaceID: id, controller: controller, window: view.window) }
     }
 
     @objc private func newWorktreeClicked(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let workspace = controller.workspace(id: id) else { return }
+        controller.setOperationsShown(false)
         WorktreeSheet.present(in: view.window, controller: controller, directory: workspace.localWorkingDirectory)
     }
 
@@ -1247,7 +1257,7 @@ final class SidebarViewController: NSViewController {
 
     @objc private func showGroupClicked(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        do { try controller.showGroup(name) } catch { report(error) }
+        do { try controller.goToPanes { try controller.showGroup(name) } } catch { report(error) }
     }
 
     @objc private func toggleGroupClicked(_ sender: NSMenuItem) {
@@ -1344,7 +1354,7 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
             guard let page = self?.controller.workspace(id: id)?.pullRequest?.page else { return }
             NSWorkspace.shared.open(page)
         }
-        cell.onOpenPort = { [weak self] id, port in self?.controller.openPort(port, workspaceID: id) }
+        cell.onOpenPort = { [weak self] id, port in self?.controller.goToPanes { self?.controller.openPort(port, workspaceID: id) } }
         cell.indent = indent(of: workspace)
         cell.configure(with: workspace, index: globalIndex(of: workspace))
         return cell
@@ -1408,6 +1418,7 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
         guard !isSyncingSelection else { return }
         let ids = tableView.selectedRowIndexes.compactMap { rows[safe: $0]?.workspaceID }
         guard !ids.isEmpty else { return }
+        defer { controller.setOperationsShown(false) }
         if ids.count >= 2 {
             // The clicked row gets the keyboard when it was just added; else the active tile keeps it.
             let clicked = rows[safe: tableView.clickedRow]?.workspaceID

@@ -87,7 +87,7 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
     /// A click on an agent: its pane in the main window. A pane closed meanwhile: a beep, and the card goes.
     private func go(to paneID: String) {
         do {
-            try AppController.shared.focusPane(id: paneID)
+            try AppController.shared.goToPanes { try AppController.shared.focusPane(id: paneID) }
             AppController.shared.window?.makeKeyAndOrderFront(nil)
         } catch {
             NSSound.beep()
@@ -144,7 +144,7 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
     /// background tab; the console's chat waits for it when the console shows. No Talk in Chat: this window has no
     /// chat (a click on an agent goes to its pane).
     static let actions = ConsoleWorkspaces.Actions(
-        go: { id in act { try AppController.shared.selectWorkspace(id: id) } },
+        go: { id in act { try AppController.shared.goToPanes { try AppController.shared.selectWorkspace(id: id) } } },
         rename: { id in ask(id) { main?.sidebar.promptRename(workspaceID: id) } },
         moveToGroup: { id, group in act(front: false) { try AppController.shared.setGroup(group, for: [id]) } },
         newGroup: { id in ask(id) { main?.sidebar.promptNewGroup(for: [id]) } },

@@ -66,6 +66,7 @@ extension AppController {
     /// File › Recent Agent Sessions: focuses the pane holding the session (queuing its offer, if it has one), else
     /// resumes it in a new, selected workspace. Returns why it could not, nil when done.
     func openRecentAgentSession(_ remembered: AgentSession) -> String? {
+        defer { setOperationsShown(false) }
         if let pane = paneHolding(remembered) {
             try? focusPane(id: pane.id)
             if pane.resumeOffer != nil { _ = requestResume(pane) }

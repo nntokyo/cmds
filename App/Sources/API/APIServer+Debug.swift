@@ -1056,6 +1056,37 @@ extension APIServer {
                 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: NSWorkspace.shared)
             }
             connection.reply(id: id, result: .bool(true))
+        case "debug.operations":
+            // Tests only (#1488): `enabled` as the setting, `on` as the switch, `seen` as if no window covered it; `menu`: the titles of the commands that
+            // can be used now.
+            if let enabled = try params.bool("enabled") { controller.setOperationsEnabled(enabled) }
+            if let seen = try params.bool("seen") { (controller.window?.windowController as? MainWindowController)?.operations?.debugSeen = seen }
+            if let on = try params.bool("on") { controller.setOperationsShown(on) }
+            // `click_x`, `click_y` (from the top left): a click as the mouse would make, through the app's own monitors.
+            if let x = try params.int("click_x"), let y = try params.int("click_y"), let window = controller.window {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    NSEvent.mouseEvent(with: type, location: NSPoint(x: Double(x), y: window.frame.height - Double(y)), modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                       eventNumber: 0, clickCount: 1, pressure: 1).map { NSApp.postEvent($0, atStart: false) }
+                }
+            }
+            var state = (controller.window?.windowController as? MainWindowController)?.operations?.debugState ?? [:]
+            state["drawn"] = .array(controller.workspaces.flatMap { $0.panes.values }
+                .filter { $0.container.window != nil && !$0.container.isHiddenOrHasHiddenAncestor }.map(\.id).sorted().map { .string($0) })
+            // `steal`: what a program behind the view may try: the focused terminal asks for the keyboard; whether it got it.
+            if try params.bool("steal") == true, let view = controller.focusedPane?.terminal?.view { state["stolen"] = .bool(controller.window?.makeFirstResponder(view) ?? false) }
+            state["window"] = .string(controller.window.map { NSStringFromRect($0.frame) } ?? "")
+            if try params.bool("menu") == true {
+                func usable(_ menu: NSMenu) -> [String] {
+                    menu.update()
+                    return menu.items.flatMap { item -> [String] in
+                        if let submenu = item.submenu { return submenu === NSApp.servicesMenu ? [] : usable(submenu) }
+                        return item.isEnabled && !item.isHidden && !item.isSeparatorItem ? [item.title] : []
+                    }
+                }
+                state["menu"] = .array((NSApp.mainMenu.map(usable) ?? []).map { .string($0) })
+            }
+            connection.reply(id: id, result: .object(state))
         case "debug.window_png":
             // Tests only (#1129): the main window drawn off screen as it is, written to `png` (nothing on the screen
             // changes), to check the whole window with the app in Light and in Dark. Terminals (Metal) and the

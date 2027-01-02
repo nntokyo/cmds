@@ -37,9 +37,12 @@ final class OffscreenRenderHost {
 
     /// Runs `body` while `view` renders: when it is in no window, in an off-screen one meanwhile (after `paintDelay`).
     static func rendering<T>(_ view: NSView, _ body: () async throws -> T) async throws -> T {
+        let hidden = view.window != nil && view.isHiddenOrHasHiddenAncestor
+        let behindCover = PageBehindCover(view)
+        defer { behindCover.end() }
         let offscreen = OffscreenRenderHost(hosting: view)
         defer { offscreen?.release() }
-        if offscreen != nil { try await Task.sleep(for: paintDelay) }
+        if offscreen != nil || hidden { try await Task.sleep(for: paintDelay) }
         return try await body()
     }
 
@@ -67,6 +70,29 @@ final class OffscreenRenderHost {
         if root.window === window { root.removeFromSuperview() }
         window.orderOut(nil)
         window.close()
+    }
+}
+
+/// A page that must draw although the operations view lies over the panes (#1488): an agent works on it, or a picture of
+/// it is taken. WebKit draws nothing in a hidden view, and stops `requestAnimationFrame` there. Meanwhile the panes are
+/// unhidden behind that view (`WorkspaceContentViewController`). Lasts until `end()`.
+@MainActor
+final class PageBehindCover {
+    static let changed = Notification.Name("cmds.pageBehindCoverChanged")
+    private static var live: [ObjectIdentifier: PageBehindCover] = [:]
+    static var pages: [NSView] { live.values.compactMap(\.page) }
+
+    private weak var page: NSView?
+
+    init(_ page: NSView) {
+        self.page = page
+        Self.live[ObjectIdentifier(self)] = self
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
+
+    func end() {
+        guard Self.live.removeValue(forKey: ObjectIdentifier(self)) != nil else { return }
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 }
 

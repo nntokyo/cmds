@@ -43,7 +43,9 @@ final class TeamBoardSource {
     /// The board. `all`: terminals too. `forAgent`: the caller is an agent's MCP server, which gets pane text only when
     /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate). `keepsTimer`
     /// false: the caller samples every few seconds itself (the console), so the board's timer is not started for it.
-    func info(all: Bool, group: String?, caller: String?, forAgent: Bool, keepsTimer: Bool = true) -> TeamBoardInfo {
+    /// `mayShare`: a look on a timer, for which another view's sample of the last 2 seconds does; not one after something
+    /// happened.
+    func info(all: Bool, group: String?, caller: String?, forAgent: Bool, keepsTimer: Bool = true, mayShare: Bool = false) -> TeamBoardInfo {
         let now = Date()
         if keepsTimer {
             lastRequest = now
@@ -60,8 +62,14 @@ final class TeamBoardSource {
            now.timeIntervalSince(last.at) < Self.interval {
             sampled = last.members
             at = last.at
+        } else if mayShare, caller == nil, let last = viewSample, now.timeIntervalSince(last.at) >= 0,
+                  now.timeIntervalSince(last.at) < Self.viewShare {
+            // The operations view beside the Dashboard or the console (#1488): the panes are read once.
+            sampled = last.members
+            at = last.at
         } else {
             sampled = sample(now: now, caller: caller)
+            if !keepsTimer, caller == nil { viewSample = (now, sampled) }
         }
         let members = sampled.filter { member in
             (all || member.kind.isAgent) && (group == nil || member.group == group)
@@ -259,6 +267,10 @@ final class TeamBoardSource {
 
     /// The board timer's last sample, and when.
     private var timerSample: (at: Date, members: [TeamMember])?
+    /// The last sample a view asked for, and for how long it serves another one: shorter than the 3 seconds between a
+    /// view's own looks, so that no view sees its own last sample again.
+    private var viewSample: (at: Date, members: [TeamMember])?
+    private static let viewShare: TimeInterval = 2
 
     private func member(_ pane: Pane, terminal: TerminalSurface, workspace: Workspace, controller: AppController,
                         watched: Date, caller: String?, now: Date) -> TeamMember {

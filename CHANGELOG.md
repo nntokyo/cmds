@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Operations mode (Settings › Agents, off by default): a switch in the title bar between the panes and a view of the agents that are at
+  work and those that have stopped (#1488).
+
 ## [0.192.0] - 2027-01-03
 
 Codename Tani. Mac only; no iPhone/iPad release.

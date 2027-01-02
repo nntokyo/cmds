@@ -104,7 +104,7 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
                 let needle = query.trimmingCharacters(in: .whitespaces)
                 let item = CommandPaletteItem(kind: .line, title: hit.line, detail: place.place) {
                     guard let controller, controller.pane(id: hit.key) != nil else { return NSSound.beep() }
-                    try? controller.focusPane(id: hit.key)
+                    try? controller.goToPanes { try controller.focusPane(id: hit.key) }
                     place.pane.find.open(needle: needle)
                 }
                 return (item, FuzzyMatch.Result(score: 0, positions: hit.positions))
@@ -271,7 +271,11 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
         guard let entry = results[safe: index ?? table.selectedRow], entry.item.kind != .note else { return NSSound.beep() }
         close()
         // After the main window is key again: menu commands without a target go to its first responder.
-        DispatchQueue.main.async { MainActor.assumeIsolated { entry.item.run() } }
+        DispatchQueue.main.async { MainActor.assumeIsolated {
+            entry.item.run()
+            // A command says itself whether it goes to the panes (`CommandRouter`); everything else is a place there.
+            if entry.item.kind != .command { AppController.shared.setOperationsShown(false) }
+        } }
     }
 
     @objc private func tableDoubleClicked() {

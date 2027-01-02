@@ -1,6 +1,426 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Nothing to type into: switch to Development first.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力先がありません。先に「開発」に切り替えてください。"
+          }
+        }
+      }
+    },
+    "working": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業中"
+          }
+        }
+      }
+    },
+    "Development": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開発"
+          }
+        }
+      }
+    },
+    "Operations": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運営"
+          }
+        }
+      }
+    },
+    "Operations mode": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運営モード"
+          }
+        }
+      }
+    },
+    "Under way": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動いている仕事"
+          }
+        }
+      }
+    },
+    "No agent has stopped on an error.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エラーで止まったエージェントはありません。"
+          }
+        }
+      }
+    },
+    "No agent is at work, and nothing waits.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動いているエージェントも、待っている指示もありません。"
+          }
+        }
+      }
+    },
+    "Shows the pane.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペインを表示します。"
+          }
+        }
+      }
+    },
+    "at least %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@以上"
+          }
+        }
+      }
+    },
+    "its subagent is working": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サブエージェントが作業中"
+          }
+        }
+      }
+    },
+    "moving to the account “%@”": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント「%@」へ切り替え中"
+          }
+        }
+      }
+    },
+    "moving to another account": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のアカウントへ切り替え中"
+          }
+        }
+      }
+    },
+    "scheduled run": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジュールの実行"
+          }
+        }
+      }
+    },
+    "an instruction is next": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次に指示を打ちます"
+          }
+        }
+      }
+    },
+    "%@ · %lld more behind it": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@・後ろにあと %2$lld 件"
+          }
+        }
+      }
+    },
+    "still trying": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自分で試し直しています"
+          }
+        }
+      }
+    },
+    "cmds tells it to go on": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds が続けるよう伝えます"
+          }
+        }
+      }
+    },
+    "needs you: tell it to go on": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応が必要：続けるよう伝えてください"
+          }
+        }
+      }
+    },
+    "needs you: sign in again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応が必要：サインインし直してください"
+          }
+        }
+      }
+    },
+    "opens again at %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ に再開できます"
+          }
+        }
+      }
+    },
+    "waits for the limit to open again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用上限が解けるのを待っています"
+          }
+        }
+      }
+    },
+    "API error": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API エラー"
+          }
+        }
+      }
+    },
+    "no connection": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続なし"
+          }
+        }
+      }
+    },
+    "signed out": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインアウト"
+          }
+        }
+      }
+    },
+    "usage limit reached": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用上限に到達"
+          }
+        }
+      }
+    },
+    "an instruction waits: the agent is working": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：エージェントが作業中です"
+          }
+        }
+      }
+    },
+    "an instruction waits: the agent has no connection": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：エージェントが接続できていません"
+          }
+        }
+      }
+    },
+    "an instruction waits: the agent asks something": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：エージェントが質問しています"
+          }
+        }
+      }
+    },
+    "an instruction waits: the agent's input box is not on screen": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：エージェントの入力欄が画面にありません"
+          }
+        }
+      }
+    },
+    "an instruction waits: the input box holds typed text": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：入力欄に打ちかけの文字があります"
+          }
+        }
+      }
+    },
+    "an instruction waits: no agent runs in the pane": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：ペインでエージェントが動いていません"
+          }
+        }
+      }
+    },
+    "an instruction waits: another program runs in the pane": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：ペインで別のプログラムが動いています"
+          }
+        }
+      }
+    },
+    "an instruction waits: a schedule or an account switch uses the pane": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：スケジュールかアカウントの切り替えがペインを使っています"
+          }
+        }
+      }
+    },
+    "an instruction waits: the account is at its limit": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：アカウントが利用上限です"
+          }
+        }
+      }
+    },
+    "an instruction waits: the pane is not open": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示が待機中：ペインが開いていません"
+          }
+        }
+      }
+    },
+    "a command waits: an agent runs in the pane": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コマンドが待機中：ペインでエージェントが動いています"
+          }
+        }
+      }
+    },
+    "a command waits: the shell is not at an empty prompt": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コマンドが待機中：シェルが空のプロンプトではありません"
+          }
+        }
+      }
+    },
+    "Adds the switch “Development | Operations” to the window. Operations shows which agents are at work and which have stopped, over the panes; what runs in them goes on.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウに「開発｜運営」の切り替えを足します。運営では、動いているエージェントと止まったエージェントをペインの上に表示します。ペインの中の処理は動き続けます。"
+          }
+        }
+      }
+    },
+    "Agents that go on without you": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在の間も続けるエージェント"
+          }
+        }
+      }
+    },
+    "Two settings help while you are away. Later you find them in Settings › Agents and in View › Resume Agent Sessions on Launch.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在の間に役立つ設定が 2 つあります。後からは「設定」›「エージェント」と、「表示」›「起動時にエージェントセッションを再開」で変えられます。"
+          }
+        }
+      }
+    },
+    "Resume agents on launch:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動時にエージェントを再開："
+          }
+        }
+      }
+    },
     "A mail you are writing could not be saved." : {
       "comment" : "Quit question (#1445)",
       "localizations" : {

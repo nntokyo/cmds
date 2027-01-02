@@ -320,11 +320,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.showWindow(nil)
         guard let id, let workspace = controller.workspace(id: id) else { return }
         if let paneID, workspace.panes[paneID] != nil {
-            try? controller.focusPane(id: paneID)
+            try? controller.goToPanes { try controller.focusPane(id: paneID) }
         } else if let pane = AgentOverview.waitingPane(in: workspace.orderedPanes) {
-            try? controller.focusPane(id: pane.id)
+            try? controller.goToPanes { try controller.focusPane(id: pane.id) }
         } else {
-            try? controller.selectWorkspace(id: id)
+            try? controller.goToPanes { try controller.selectWorkspace(id: id) }
         }
     }
 
@@ -388,7 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         windowController.showWindow(nil)
         if controller.focusedPane == nil { controller.createWorkspace() }
-        _ = try? controller.openBrowser(url: url.absoluteString)
+        _ = try? controller.goToPanes { try controller.openBrowser(url: url.absoluteString) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -471,7 +471,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let earlier = missingPaneNotice
         if let earlier { earlier.sheetParent?.endSheet(earlier) }
         guard controller.pane(id: paneID) == nil else {
-            try? controller.focusPane(id: paneID)
+            try? controller.goToPanes { try controller.focusPane(id: paneID) }
             return
         }
         guard let window = windowController.window else { return }
