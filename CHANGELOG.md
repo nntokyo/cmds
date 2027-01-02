@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.190.0] - 2027-01-02
+
+Codename Tani. Mac only; no iPhone/iPad release.
+
+### Added
+
+- Codex panes can be shown as a chat (View › Show as Chat), with Codex's questions as buttons and Stop, on the Mac and on the iPhone/iPad (#593).
+
 ## [0.189.0] - 2027-01-02
 
 Codename Tani. Mac only; no iPhone/iPad release.

@@ -87,6 +87,8 @@ public struct ChatTranscript: Equatable, Sendable {
     /// While a queued prompt (typed during a turn) is added.
     private var addingQueued = false
     var seen: Set<String> = []
+    /// The message just read from Codex's newer form: the same one right after it in the older form is its copy (`CodexChatLines`).
+    var codexEcho: Item?
 
     public init() {}
 
@@ -465,7 +467,8 @@ public final class ChatTranscriptReader: @unchecked Sendable {
     /// The Codex events a chat shows (`append(codexLine:)`): everything else, such as request copies, is skipped
     /// unparsed.
     private static let codexEvents = [Data(#""item_completed""#.utf8), Data(#""turn_aborted""#.utf8),
-                                      Data(#""task_started""#.utf8), Data(#""task_complete""#.utf8)]
+                                      Data(#""task_started""#.utf8), Data(#""task_complete""#.utf8),
+                                      Data(#""user_message""#.utf8), Data(#""agent_message""#.utf8)]
 
     static func mayBeCodexChat(_ line: Data) -> Bool {
         codexEvents.contains { line.range(of: $0) != nil }

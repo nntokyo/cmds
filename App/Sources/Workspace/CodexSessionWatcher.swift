@@ -6,13 +6,15 @@ import CmdsCore
 struct CodexProcess: Sendable {
     var pid: pid_t
     var started: Date
-    /// Our pane running this session process; nil for shared services.
+    /// Our pane running this session process; nil for shared services and for a session in another app.
     var paneID: String?
     /// A service's `CMDS_PANE_ID`: the pane it was started from (its sessions' hooks carry it, #1162).
     var environmentPaneID: String? = nil
     /// `codex app-server` daemon (or another server running sessions for clients).
     var isService: Bool
     var cwd: String?
+    /// `codex resume <id>`.
+    var resumed: String? = nil
     /// `rollout-*.jsonl` files it holds open.
     var rolloutFiles: [String]
 }
@@ -67,6 +69,10 @@ struct CodexWatchResult: Sendable {
     var usage: [String: AgentUsage] = [:]
     /// The session file matched to each pane (`CodexSessionMatcher`): what its chat view shows (#593).
     var paths: [String: String] = [:]
+    /// Panes whose file in `paths` is only a guess (`CodexSessionDoubt`).
+    var doubtful: Set<String> = []
+    /// Panes whose file in `paths` has no turn since their Codex began (`CodexSessionDoubt.isOlder`).
+    var older: Set<String> = []
     /// Newest account limits seen in those files.
     var limits: AgentLimits?
 }
@@ -115,6 +121,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
     }
 
     private var files: [String: FileState] = [:]
+    private var doubt = CodexSessionDoubt()
     /// Session files of local models' agents (#1121), in this run.
     private var localFiles = Set<String>()
     /// Recent files followed for their limits only.
@@ -149,9 +156,12 @@ final class CodexSessionWatcher: @unchecked Sendable {
             var pane = panes[paneID] ?? CodexSessionMatcher.Pane(paneID: paneID, started: process.started, cwd: nil)
             pane.started = min(pane.started, process.started)
             pane.cwd = pane.cwd ?? process.cwd
+            pane.resumed = pane.resumed ?? process.resumed
             pane.openFiles += process.rolloutFiles.filter { !pane.openFiles.contains($0) }
             panes[paneID] = pane
         }
+        let outside = processes.filter { $0.paneID == nil && !$0.isService && $0.rolloutFiles.isEmpty }.compactMap(\.cwd)
+        let doubtful = doubt.update(panes: Array(panes.values), outside: outside, daemon: processes.contains(where: \.isService))
         guard !panes.isEmpty else {
             files.removeAll()
             return (CodexWatchResult(), [])
@@ -169,9 +179,11 @@ final class CodexSessionWatcher: @unchecked Sendable {
             guard var state = fileState(path: path, previous: files[path]) else { continue }
             if shared.contains(path) {
                 if !state.metaRead { readMeta(path, into: &state) }
-                // A daemon session whose directory is unknown or has no Codex pane: never read its contents.
-                guard let cwd = state.meta?.cwd,
-                      directories.contains(where: { $0 != nil && CodexSessionMatcher.sameDirectory($0, cwd) }) else {
+                // A daemon session of another program, or whose directory is unknown or has no Codex pane: never read its contents.
+                // (`codex resume <id>` may name a session begun in an editor.)
+                let named = panes.values.contains { $0.resumed != nil && $0.resumed == CodexRollout.sessionID(fromPath: path)?.lowercased() }
+                guard let meta = state.meta, meta.isTerminal || named, let cwd = meta.cwd,
+                      named || directories.contains(where: { $0 != nil && CodexSessionMatcher.sameDirectory($0, cwd) }) else {
                     files[path] = state
                     continue
                 }
@@ -179,7 +191,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
             readAppended(path, into: &state, tailBytes: Self.tailBytes)
             files[path] = state
             candidates.append(.init(path: path, cwd: state.meta?.cwd, created: state.meta?.timestamp ?? state.birth,
-                                    modified: state.modified, hasUsage: state.snapshot.hasUsage))
+                                    modified: state.modified, hasUsage: state.snapshot.hasUsage, turnStarted: state.snapshot.turnStarted))
         }
         let known = held.union(shared)
         files = files.filter { known.contains($0.key) }
@@ -188,9 +200,13 @@ final class CodexSessionWatcher: @unchecked Sendable {
                                       started: panes.mapValues(\.started),
                                       panesHoldingFiles: Set(panes.values.filter { !$0.openFiles.isEmpty }
                                                                 .map(\.paneID)))
+        result.doubtful = doubtful
         for (paneID, path) in CodexSessionMatcher.match(panes: Array(panes.values), files: candidates) {
             guard let state = files[path] else { continue }
             result.paths[paneID] = path
+            if let pane = panes[paneID], let file = candidates.first(where: { $0.path == path }), CodexSessionDoubt.isOlder(file, than: pane) {
+                result.older.insert(paneID)
+            }
             if localPanes.contains(paneID) { localFiles.insert(path) }
             let id = CodexRollout.sessionID(fromPath: path) ?? state.meta?.id
             result.usage[paneID] = state.snapshot.usage(sessionID: id, fallbackDate: state.modified,

@@ -484,11 +484,11 @@ new browser panes (⋯ › Sign-ins). Code: `CmdsCore/Sync/SyncSignIns.swift`, `
 ## Chat
 
 A phone and Mac that both list `"chat"` (`SyncFeature.chat`, #593) show a pane's agent conversation as a chat on the
-phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Antigravity (agy) panes; Codex stays off
-(`ChatSource.codexEnabled`). Code: `CmdsCore/Sync/SyncChat.swift`, `App/Sources/Sync/SyncServer+Chat.swift`,
+phone, as the Mac's chat view does (View › Show as Chat): Claude Code, Codex (since 0.190.0) and
+Antigravity (agy) panes. Code: `CmdsCore/Sync/SyncChat.swift`, `App/Sources/Sync/SyncServer+Chat.swift`,
 `iOS/Sources/Connection/ChatStore.swift`, `iOS/Sources/Views/ChatPaneView.swift`.
 
-- **`PaneInfo.chat`**: the agent of a terminal pane that has a chat (`claude`, `antigravity`); absent otherwise. The
+- **`PaneInfo.chat`**: the agent of a terminal pane that has a chat (`claude`, `codex`, `antigravity`); absent otherwise. The
   phone offers Terminal / Chat for those panes.
 - **`requestChat {paneID, before?, follow?}`** → **`chat {paneID, session, total, start, items, reset?, composer?}`**.
   Without `before`: the latest page (`reset: true`), then the Mac reads the session file again every second and sends
@@ -503,7 +503,7 @@ phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Anti
 - **Pages**: 200 items (the Mac's own chat view draws 60 at a time), fewer when their text passes 256 KB (`SyncChat.page`).
 - **`composer {agent, state, working, question?, options?, ownAnswer?}`**: what the message box may do now, from the agent's
   screen (`ChatSendGate`): `ready`, `question` (its numbered options), `typed`, `otherMode`, `notAtPrompt`, `working`
-  (agy while it works), `notRunning`; an unknown state reads as not at the prompt. `ownAnswer` (#1282): the number of
+  (agy while it works), `notRunning`, `inDoubt` (another Codex in the same folder: no conversation is sent, #593); an unknown state reads as not at the prompt. `ownAnswer` (#1282): the number of
   the option that takes the person's own words, only for Claude Code's selector with one question and one choice
   (`OwnAnswer.question`); an older Mac leaves it out and the phone offers the choices only.
 - **`chatAction {id, paneID, action, text?, number?, label?, question?}`** → **`chatActionResult {id, ok, reason?}`**:
