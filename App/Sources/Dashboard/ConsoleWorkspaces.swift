@@ -31,7 +31,7 @@ struct ConsoleWorkspaces: Equatable {
         /// What calls the person, as in the sidebar (#1364).
         var mark: StateMark?
         /// Panes by kind, in the order its card shows them.
-        var terminals = 0, browsers = 0, previews = 0, files = 0
+        var terminals = 0, browsers = 0, previews = 0, files = 0, mails = 0
         var agents: [Agent]
         /// Programs running in its terminals that are not agents (a dev server, a build), by name.
         var programs: [String]
@@ -158,7 +158,7 @@ extension ConsoleWorkspaces {
                 case .browser: workspace.browsers += 1
                 case .preview: workspace.previews += 1
                 case .files: workspace.files += 1
-                case .mail: break
+                case .mail: workspace.mails += 1
                 }
             }
             return workspace
@@ -245,6 +245,7 @@ struct PaneCounts: View {
             ("globe", workspace.browsers, String(localized: "\(workspace.browsers) browser panes", comment: "console workspaces (#1118): VoiceOver")),
             ("doc.text", workspace.previews, String(localized: "\(workspace.previews) preview panes", comment: "console workspaces (#1118): VoiceOver")),
             ("folder", workspace.files, String(localized: "\(workspace.files) files panes", comment: "console workspaces (#1118): VoiceOver")),
+            ("envelope", workspace.mails, String(localized: "\(workspace.mails) mail panes", comment: "console workspaces (#1118): VoiceOver")),
         ].filter { $0.count > 0 }
         HStack(spacing: 10) {
             ForEach(counts, id: \.symbol) { item in
@@ -565,7 +566,7 @@ extension ConsoleWorkspaces {
             var object: [String: JSONValue] = [
                 "id": .string(workspace.id), "title": .string(workspace.title), "selected": .bool(workspace.selected),
                 "terminals": .number(Double(workspace.terminals)), "browsers": .number(Double(workspace.browsers)),
-                "previews": .number(Double(workspace.previews)), "files": .number(Double(workspace.files)),
+                "previews": .number(Double(workspace.previews)), "files": .number(Double(workspace.files)), "mails": .number(Double(workspace.mails)),
                 "programs": .array(workspace.programs.map(JSONValue.string)), "can_start": .bool(workspace.canStart),
                 "attention": .bool(workspace.attention),
                 "agents": .array(workspace.agents.map { agent in

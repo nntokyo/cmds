@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Website: a roadmap page in Japanese and English, linked from the start pages: what is out, what comes next and where to send a wish (#1483).
 
+### Fixed
+
+- Terminal output above the prompt no longer disappears when a pane becomes very narrow and wide again (#1480).
+- Mail panes: the keyboard, the place in the list and an unsent message stay when the pane is moved or changes its width (#1480).
+- A playing video goes on when its pane, or another one beside it, is moved (#1480).
+- Source files keep the line at the top when the width of their pane changes (#1480).
+- The dashboard counts mail panes too, and Duplicate Tab is off for a mail pane; it opened a terminal before (#1480).
+
 ## [0.190.0] - 2027-01-02
 
 Codename Tani. Mac only; no iPhone/iPad release.
