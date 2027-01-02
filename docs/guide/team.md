@@ -158,7 +158,7 @@ is where you manage all your workspaces:
   - below, a short row per agent: its state, its name in the workspace (Claude 1, Claude 2), its account or local
     model, cost, queued instructions and for how long, the question or last line, and a thin bar of its context.
     The ones that ask or failed come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
-    Talk in Chat in the console). **Stop** shows while a Claude Code or Antigravity agent works on this Mac;
+    Talk in Chat in the console). **Stop** shows while a Claude Code, Codex or Antigravity agent works on this Mac;
   - a workspace with an agent that asks has an orange frame, one with a failed agent a red one, and both say how many;
   - without agents, a card says what runs in its terminals, or how long ago a command last finished there (with its
     exit code when it failed);
@@ -209,7 +209,7 @@ talk to the model itself, without an agent. See [Local models](local-models.md#c
 
 Its **Overview** lists every workspace as the Dashboard window does (there is no separate Workspaces tab; a console
 that showed it opens on the overview). In the console a click on an agent talks to it in the Chat tab (or goes to its
-pane, as above); **Stop** ends the turn of a Claude Code or Antigravity agent at work on this Mac, as the chat's Stop
+pane, as above); **Stop** ends the turn of a Claude Code, Codex or Antigravity agent at work on this Mac, as the chat's Stop
 does (Esc, once: the button is back after a few seconds if the agent still works).
 
 A workspace card's **…** button, or a right click on it, goes to the workspace, renames it, moves it to a group (a

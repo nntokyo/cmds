@@ -58,7 +58,6 @@ enum ChatSource: Equatable {
         default: .claude
         }
     }
-
 }
 
 extension Pane {
@@ -68,7 +67,7 @@ extension Pane {
     var chatSource: ChatSource? {
         guard kind == .terminal, ssh == nil else { return nil }
         let foreground = foregroundAgent
-        if let path = codexRolloutPath, foreground != .claude { return .codex(path: path) }
+        if let path = codexRolloutPath, foreground != .claude { return .codex(path: codexSessionInDoubt ? nil : path) }
         if foreground == .codex { return .codex(path: nil) }
         // The agy running here now: the conversation its status line reports.
         if foreground == .antigravity {
@@ -147,6 +146,9 @@ extension Pane {
                                            columns: terminal?.gridSize?.cols)
     }
 
+    /// The chat cannot show this Codex's conversation (`codexSessionInDoubt`), so it does not write into it either.
+    var chatSessionInDoubt: Bool { codexSessionInDoubt && chatSource?.agent == .codex }
+
     /// What the chat's message box may do now: send only at the agent's idle prompt (`ChatSendGate`); its question
     /// as buttons; Stop while it works. One read of the screen; `reusingScreen` as `chatScreen`.
     func chatComposerState(reusingScreen: Bool = false) -> ChatComposerView.State {
@@ -164,6 +166,9 @@ extension Pane {
             // A question it asks during the turn would take the Return (Claude Code and Codex queue the message).
             state.blocked = String(localized: "\(name) is working. Wait for it, or Stop it.",
                                    comment: "chat view (#593): why the message box cannot send while Antigravity works; %@ is the agent")
+        case .ready where chatSessionInDoubt:
+            state.blocked = String(localized: "Another Codex runs or ran in the same folder, so cmds cannot tell which conversation is the one in this pane. Show CLI to go on with it.",
+                                   comment: "chat view (#593): why the message box cannot send and the chat is empty; Codex is OpenAI's agent")
         case .ready:
             break
         case .question(let question):
@@ -202,7 +207,7 @@ extension AppController {
         }
         guard pane.chatView == nil else { return }
         guard let source = pane.chatSource else {
-            throw RPCError.invalidParams("no local Claude Code session in pane \(pane.id)")
+            throw RPCError.invalidParams("no local agent session in pane \(pane.id)")
         }
         // No file yet (a new Claude Code session before its first message): an empty chat that waits for it.
         showChat(pane, source: source, path: source.path)

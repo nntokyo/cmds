@@ -117,7 +117,7 @@ Codex has no subagents in its session files (checked with codex-cli 0.165), so t
 
 ### Chat view
 
-**View › Show as Chat** shows the focused Claude Code pane's conversation as a chat over the terminal: your prompts on
+**View › Show as Chat** shows the conversation of the focused Claude Code, Codex or Antigravity pane as a chat over the terminal: your prompts on
 the right, the agent's replies (with bold, italic, code and links; code blocks in a monospaced font on a tinted background,
 headings in bold, tables with their columns lined up (a table too wide for the chat shows each row as a record: its first
 cell in bold, the others as "header: value" under it), lists with bullets or numbers and ☐/☑ for task items, wrapped lines
@@ -221,11 +221,17 @@ are not answered: the box says agy is not at its prompt, and Show CLI answers th
 pressed (the question changed on screen) says so on the phone. The file's format is agy's own (not documented); steps cmds does not know are skipped.
 
 **Codex** panes show as a chat too: cmds reads Codex's session file and types into its `›` input. Prompts, replies,
-commands, edits as coloured diffs, MCP calls, web searches, interruptions and compactions show. Codex's questions before it runs something show as
-buttons. While it works, Stop shows, and a message you send joins the turn that is running, as in the CLI. Stop is told
-by "esc to interrupt" on the screen or by the moving sign in Codex's title, so a Codex whose title setting leaves that
-sign out (`/title`) shows no Stop while it writes its answer. Older versions of Codex do
-not record a command you refuse, or a message you stop at once, so those are missing in the chat (#593).
+commands, edits as coloured diffs, MCP calls, web searches, interruptions and compactions show. Codex's numbered
+questions (before it runs something, or in Plan mode) show as buttons. While it works, Stop shows, and a message you
+send joins the turn that is running, as in the CLI. A message that begins with `!` is not sent, as it would run as a
+shell command.
+
+- **Two Codex in one folder**: newer versions of Codex keep their sessions in a shared background program, and cmds can
+  tell only by folder and time which session is whose. When another Codex runs in the same folder, in cmds or in another
+  app, the chat stays empty, says so, and sends nothing, until you start Codex in that pane again with no other one there.
+- Stop is told by "esc to interrupt" on the screen or by the moving sign in Codex's title, so a Codex whose title setting
+  (`/title`) leaves that sign out shows no Stop while it writes its answer.
+- Older versions of Codex do not record a command you refuse, or a message you stop at once, so those are missing (#593).
 
 ### Usage and limits (status line)
 

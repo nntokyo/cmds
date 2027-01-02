@@ -117,9 +117,15 @@ final class CodexChatLinesTests: XCTestCase {
         ])
     }
 
-    func testACompactedConversationShows() {
-        let line = #"{"timestamp":"2027-01-02T00:00:00Z","type":"compacted","payload":{"message":"The summary.","replacement_history":[]}}"#
-        XCTAssertTrue(ChatTranscriptReader.mayBeCodexChat(Data(line.utf8)))
-        XCTAssertEqual(transcript([line]).items, [.compacted(summary: "The summary.")])
+    /// Written again in a resumed session: once.
+    func testACompactedConversationShowsOnce() {
+        let line = completed(#"{"type":"ContextCompaction","id":"k1"}"#)
+        XCTAssertEqual(transcript([line, line]).items, [.compacted(summary: "")])
+    }
+
+    func testHunkLinesThatLookLikeHeaders() {
+        let diff = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n @@ x\r\n--- old\r\n+++ 新\r\n"
+        XCTAssertEqual(EditDiff.from(codexChange: ["type": "update", "unified_diff": diff])?.lines,
+                       [.same("@@ x"), .removed("-- old"), .added("++ 新")])
     }
 }

@@ -586,6 +586,35 @@ public enum CodexSessionMatcher {
     }
 }
 
+/// Panes whose Codex session is only guessed (#593): a daemon writes the session files, and another Codex runs in the same folder, in a
+/// pane or in another app. A wrong guess does little harm in the usage line; in a chat the person would read one conversation and write
+/// into another, so the chat shows none there. The doubt stays while that Codex runs, also once the other one has ended: the daemon
+/// can still hold the other's file.
+public struct CodexSessionDoubt: Sendable {
+    /// The start of the Codex a pane is in doubt for: a new one there begins without it.
+    private var doubted: [String: Date] = [:]
+
+    public init() {}
+
+    /// - Parameters:
+    ///   - panes: panes running a Codex session process.
+    ///   - outside: the folders of Codex sessions in no pane that hold no file of their own (nil: not known).
+    ///   - daemon: a daemon that can hold session files runs.
+    /// - Returns: the panes in doubt.
+    public mutating func update(panes: [CodexSessionMatcher.Pane], outside: [String?] = [], daemon: Bool) -> Set<String> {
+        var now: [String: Date] = [:]
+        // A Codex that holds its own file is known by it.
+        let guessed = panes.filter(\.openFiles.isEmpty)
+        for pane in guessed {
+            let shared = daemon && (guessed.contains { $0.paneID != pane.paneID && CodexSessionMatcher.sameDirectory($0.cwd, pane.cwd) }
+                || outside.contains { CodexSessionMatcher.sameDirectory($0, pane.cwd) })
+            if shared || doubted[pane.paneID] == pane.started { now[pane.paneID] = pane.started }
+        }
+        doubted = now
+        return Set(now.keys)
+    }
+}
+
 /// Recognises agent processes from their executable path and arguments (`KERN_PROCARGS2`).
 public enum AgentProcessClassifier {
     public enum CodexRole: Equatable, Sendable {

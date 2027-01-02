@@ -6,7 +6,7 @@ import CmdsCore
 struct CodexProcess: Sendable {
     var pid: pid_t
     var started: Date
-    /// Our pane running this session process; nil for shared services.
+    /// Our pane running this session process; nil for shared services and for a session in another app.
     var paneID: String?
     /// A service's `CMDS_PANE_ID`: the pane it was started from (its sessions' hooks carry it, #1162).
     var environmentPaneID: String? = nil
@@ -67,6 +67,8 @@ struct CodexWatchResult: Sendable {
     var usage: [String: AgentUsage] = [:]
     /// The session file matched to each pane (`CodexSessionMatcher`): what its chat view shows (#593).
     var paths: [String: String] = [:]
+    /// Panes whose file in `paths` is only a guess (`CodexSessionDoubt`).
+    var doubtful: Set<String> = []
     /// Newest account limits seen in those files.
     var limits: AgentLimits?
 }
@@ -115,6 +117,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
     }
 
     private var files: [String: FileState] = [:]
+    private var doubt = CodexSessionDoubt()
     /// Session files of local models' agents (#1121), in this run.
     private var localFiles = Set<String>()
     /// Recent files followed for their limits only.
@@ -152,6 +155,8 @@ final class CodexSessionWatcher: @unchecked Sendable {
             pane.openFiles += process.rolloutFiles.filter { !pane.openFiles.contains($0) }
             panes[paneID] = pane
         }
+        let outside = processes.filter { $0.paneID == nil && !$0.isService && $0.rolloutFiles.isEmpty }.map(\.cwd)
+        let doubtful = doubt.update(panes: Array(panes.values), outside: outside, daemon: processes.contains(where: \.isService))
         guard !panes.isEmpty else {
             files.removeAll()
             return (CodexWatchResult(), [])
@@ -188,6 +193,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
                                       started: panes.mapValues(\.started),
                                       panesHoldingFiles: Set(panes.values.filter { !$0.openFiles.isEmpty }
                                                                 .map(\.paneID)))
+        result.doubtful = doubtful
         for (paneID, path) in CodexSessionMatcher.match(panes: Array(panes.values), files: candidates) {
             guard let state = files[path] else { continue }
             result.paths[paneID] = path

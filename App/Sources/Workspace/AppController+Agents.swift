@@ -420,6 +420,7 @@ extension AppController {
         for workspace in workspaces {
             for pane in workspace.orderedPanes where pane.kind == .terminal {
                 pane.codexRolloutPath = codex.paths[pane.id]
+                pane.codexSessionInDoubt = codex.doubtful.contains(pane.id)
                 restoreChatIfWanted(pane)
                 checkLocalModelEnded(pane, now: now)
                 var usage = pane.agentUsage

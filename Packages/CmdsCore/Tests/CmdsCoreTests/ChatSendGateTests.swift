@@ -166,4 +166,31 @@ final class ChatSendGateTests: XCTestCase {
         edited[6] = "  wrap. and more"
         XCTAssertFalse(ChatSendGate.mayPressReturn(rows: edited, agent: .antigravity, message: message))
     }
+
+    /// A numbered list is a message, not a question (#593): Codex's questions name their keys below.
+    func testCodexNumberedMessageIsSentAndIsNoQuestion() {
+        let typed = ["• Done.", "", "› 1. fix the first", "  2. fix the second", "", "  gpt-5 default · ~/project"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: typed, agent: .codex), .typed)
+        XCTAssertTrue(ChatSendGate.mayPressReturn(rows: typed, agent: .codex, message: "1. fix the first\n2. fix the second"))
+        let sent = ["› 1. fix the first", "  2. fix the second", "", "• Working (3s • esc to interrupt)", "", "› ", "", "  gpt-5 default · ~/project"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: sent, agent: .codex), .ready)
+    }
+
+    /// A question without options: its field looks like the input, its keys stand below it (#593).
+    func testCodexFieldForAnAnswerIsNotItsInput() {
+        let rows = ["  Question 1/2 (2 unanswered)", "  What is the name?", "", "› Type your answer (optional)", "",
+                    "  enter to submit answer | esc to interrupt"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: rows, agent: .codex), .notAtPrompt)
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: rows, agent: .codex, message: "Type your answer"))
+    }
+
+    func testCodexShellCommandIsNotSent() {
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: codex("› !ls"), agent: .codex, message: "!ls"))
+        // In shell mode already (`!` typed in the CLI), with the same words sent before: they would run as a command.
+        let shell = ["› make", "", "• Done.", "", "! make", "", "  gpt-5 default · ~/project      Shell mode"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: shell, agent: .codex), .typed)
+        let empty = ["› make", "", "• Done.", "", "!", "", "  gpt-5 default · ~/project      Shell mode"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: empty, agent: .codex), .typed)
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: shell, agent: .codex, message: "make"))
+    }
 }

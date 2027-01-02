@@ -126,7 +126,7 @@ final class ProcessScanner: @unchecked Sendable {
             guard let role = candidate.facts.codexRole, role != .utility else { continue }
             var pane = candidate.facts.paneID.flatMap { knownPanes.contains($0) ? $0 : nil }
             if pane == nil, candidate.facts.environment != .foreign { pane = candidate.tty.flatMap { paneByTTY[$0] } }
-            if role == .session && pane == nil { continue } // a session in another terminal app or instance
+            // A session in another terminal app or instance (no pane) only counts as one more in its folder (`CodexSessionDoubt`).
             codexProcesses.append(CodexProcess(
                 pid: candidate.pid, started: Date(timeIntervalSince1970: Double(candidate.start) / 1_000_000),
                 paneID: role == .session ? pane : nil,

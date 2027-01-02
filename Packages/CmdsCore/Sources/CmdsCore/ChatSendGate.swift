@@ -40,12 +40,16 @@ public enum ChatSendGate {
     /// - Parameter menus: false: the caller knows that the numbered rows on screen are no question.
     public static func verdict(rows: [String], runs: [[StyleRun]]? = nil, agent: AgentKind = .claude,
                                codexRows: Int? = nil, columns: Int? = nil, menus: Bool = true) -> Verdict {
-        if menus, let question = AgentPromptOptions.parse(lines: rows, columns: columns) { return .question(question) }
+        let asks = menus && (agent != .codex || codexAsks(rows))
+        if asks, let question = AgentPromptOptions.parse(lines: rows, columns: columns) { return .question(question) }
         if agent == .codex {
             // Codex draws no rules around its input; rules on screen mean something else is drawn there.
             guard AgentInputBox.claudeBox(rows) == nil, let row = AgentInputBox.codexRow(rows, window: codexRows ?? AgentInputBox.codexRows) else {
                 return .notAtPrompt
             }
+            // A dialog marks its chosen row or the field for an answer as Codex marks its input; its keys stand below.
+            guard !PaneInputState.showsMenuHint(Array(rows[(row + 1)...]), agent: agent) else { return .notAtPrompt }
+            if codexShellMode(rows, below: row) { return .typed }
             return AgentInputBox.containsTypedText(rows[row], runs: runs?[safe: row], skippingMark: true) ? .typed : .ready
         }
         // agy draws its input as Claude Code does: a `>` row between two rules (its hints below them).
@@ -55,6 +59,19 @@ public enum ChatSendGate {
         guard let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }) else { return .notAtPrompt }
         guard normalMarks.contains(mark) else { return .otherMode }
         return AgentInputBox.state(rows: rows, runs: runs) == .typed ? .typed : .ready
+    }
+
+    /// Codex's shell mode draws `!` in place of `›`, so the `›` row found is one of its history: nothing may be typed or sent, also not
+    /// when that row holds the same words (#593).
+    private static func codexShellMode(_ rows: [String], below row: Int) -> Bool {
+        rows[(row + 1)...].contains { $0.hasPrefix("!") }
+    }
+
+    /// Numbered rows are Codex's question when it names its keys below them or they end the screen. Else they are a message, sent or being
+    /// typed: Codex's status line stands below its input (#593).
+    private static func codexAsks(_ rows: [String]) -> Bool {
+        if PaneInputState.showsMenuHint(rows, agent: .codex) { return true }
+        return rows.last { !$0.allSatisfy(\.isWhitespace) }.map { AgentPromptOptions.optionLine($0) != nil } ?? false
     }
 
     /// After the paste, before Return: the box (still in its normal mode, no question shown) holds the pasted text.
@@ -86,9 +103,11 @@ public enum ChatSendGate {
                let first = message.first, modeCharacters.contains(first) { return false }
             return true
         }
+        // `!` begins a shell command in Codex too.
+        guard message.first != "!" else { return false }
         let window = AgentInputBox.codexRows + max(0, screenRows(of: message, columns: columns) - 1)
         guard verdict(rows: rows, runs: runs, agent: .codex, codexRows: window) == .typed,
-              let row = AgentInputBox.codexRow(rows, window: window) else { return false }
+              let row = AgentInputBox.codexRow(rows, window: window), !codexShellMode(rows, below: row) else { return false }
         let shown = rows[row].drop { $0 == " " }.dropFirst().drop { $0 == " " }
         if shown.hasPrefix(codexPastePlaceholder) { return true }
         let first = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
