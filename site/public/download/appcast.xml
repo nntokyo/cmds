@@ -7,43 +7,37 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.191.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.191.0</link>
-      <sparkle:version>245</sparkle:version>
-      <sparkle:shortVersionString>0.191.0</sparkle:shortVersionString>
+      <title>cmds 0.192.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.192.0</link>
+      <sparkle:version>246</sparkle:version>
+      <sparkle:shortVersionString>0.192.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 02 Jan 2027 14:56:54 GMT</pubDate>
+      <pubDate>Sat, 02 Jan 2027 16:37:43 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.191.0「Tani」：0.190.0 からの変更</h2>
-<h3>修正</h3>
+<h2>0.192.0「Tani」：0.191.0 からの変更</h2>
+<h3>変更</h3>
 <ul>
-<li>ペインをとても細くしてから広げると、プロンプトより上のターミナルの出力が消えることがある問題を修正しました（#1480）。</li>
-<li>メールのペインを移動したり幅を変えたりしても、キーボードの入力先、一覧の位置、書きかけのメールがそのまま残るようになりました（#1480）。</li>
-<li>再生中の動画は、そのペインや隣のペインを移動しても止まらなくなりました（#1480）。</li>
-<li>ソースコードの表示は、ペインの幅が変わっても、いちばん上の行が変わらなくなりました（#1480）。</li>
-<li>ダッシュボードの数に、メールのペインも入るようになりました。メールのペインでは「タブを複製」が使えなくなりました（これまではターミナルが開いていました）（#1480）。</li>
-<li>通信が切れて依頼を送り直しているだけの Claude Code が、作業中ではなく失敗と表示され、いつからかも分かるようになりました。返答が届くと、作業中の表示に戻ります（#1481）。</li>
-<li>ブラウザーのペイン：ログアウトやシステム終了の時、管理者パスワードの画面（「蓋を閉じてもスリープしない」）を待つ間にサイトが更新したサインインも、残るようになりました。終了の時にサインインを残す設定の場合です（#1463）。</li>
+<li>サイドバー、タブ、ペインの枠、メーター、状態の印の色を新しくしました。暗い外観と明るい外観の両方です。メインウィンドウの状態の印・枠・メーターでは、オレンジは「エージェントが回答を待っている」ことだけを示します。注意は黄色、お知らせは青紫です（#1498）。</li>
+<li>選択中の印、作業中の印、枠など、cmds が自分で描く物は、Mac のアクセントカラーに合わせて変わらなくなりました。ボタン、スイッチ、選択した文字の色は、これまでどおり Mac のアクセントカラーのままです（#1498）。</li>
+<li>Mac の設定で「コントラストを上げる」をオンにすると、控えめな文字と線が濃くなり、選択中のワークスペースに枠が付きます（#1498）。</li>
+<li>cmds でワークツリーを作ってある時に、ワークスペースの一覧を調べる処理を軽くしました（#1487）。</li>
 </ul>
 <p>これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.191.0 “Tani”: changes since 0.190.0</h2>
-<h3>Fixed</h3>
+<h2>0.192.0 “Tani”: changes since 0.191.0</h2>
+<h3>Changed</h3>
 <ul>
-<li>Terminal output above the prompt no longer disappears when a pane becomes very narrow and wide again (#1480).</li>
-<li>Mail panes: the keyboard, the place in the list and an unsent message stay when the pane is moved or changes its width (#1480).</li>
-<li>A playing video goes on when its pane, or another one beside it, is moved (#1480).</li>
-<li>Source files keep the line at the top when the width of their pane changes (#1480).</li>
-<li>The dashboard counts mail panes too, and Duplicate Tab is off for a mail pane; it opened a terminal before (#1480).</li>
-<li>A Claude Code agent that has lost its connection and only repeats its request shows as failed, with the time since when, and no longer as working. It is shown as working again once an answer comes (#1481).</li>
-<li>Browser panes: a sign-in that a site renews while macOS asks for the administrator password (Keep Awake With Lid Closed) is now kept at a logout or shutdown too, if cmds keeps sign-ins at that quit (#1463).</li>
+<li>New colours for the sidebar, the tabs, the pane frames, the meters and the state marks, in Dark and Light. In the state marks, frames and meters of the main window, orange now says only that an agent waits for your answer; warnings are yellow and notices violet-blue (#1498).</li>
+<li>What cmds draws itself (selection, work in progress, frames, marks) no longer follows your Mac's accent colour. Buttons, switches and selected text still do (#1498).</li>
+<li>With Increase Contrast on, quiet texts and lines are stronger, and the selected workspace has a frame (#1498).</li>
+<li>Listing the workspaces does less work when cmds has created a worktree (#1487).</li>
 </ul>
 <p>Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.191.0/cmds-0.191.0.dmg" length="31774390" type="application/octet-stream" sparkle:edSignature="XKqideZIAV8CRalu8dQQ+JDp5cq7+SlEwwU7uHsLQ/ZvxwU92T/fHMy6uUKCe8lIlIgXsQJisKZhvlwPCzgKCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.192.0/cmds-0.192.0.dmg" length="31823579" type="application/octet-stream" sparkle:edSignature="8wEzSLbQ6ql8alIgZnEZ6H5x4xMBVDafeHsRlaFoaQgxywVBth/RrMfDTVBLJba2dZg8rQYWDkAJdyJm8v+cDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: T/ofFUmza6sNwIiEeFuxw14wv+HmO5mSTO3nBmbwoMER9djY/JZpZykiK5LeP6JSPPQRXoShCZzyB94xuHL9DQ==
-length: 4386
+edSignature: bULqnBd7qXA2FRq+umlBT6E0S65xEDajDfq7Yv/8PSbj/DOdQoKk0zFiE5Wzw/gLUVnejGDH2NQX0xC78JHIDw==
+length: 3587
 -->
