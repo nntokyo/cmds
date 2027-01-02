@@ -48,7 +48,7 @@ jobs:
       - name: String Catalogs compile
         run: scripts/ci/run-local.sh strings
       - name: One updater test at a time (scripts/release/update-test.py)
-        run: python3 scripts/release/test_update_test.py
+        run: python3 scripts/release/test_update_test.py && python3 scripts/release/test_clean_up.py
       - name: CmdsCore (library, CLI and their tests)
         working-directory: Packages/CmdsCore
         run: swift test

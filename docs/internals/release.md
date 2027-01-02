@@ -125,7 +125,7 @@ notifications. Check them on the signed build before publishing it.
 > then submit the signed DMG with `notarytool submit … --wait` and staple it, as `build-dmg.sh` does (not tried yet with
 > a DMG made this way). `build-dmg.sh` itself staples only the DMG, not the app inside.
 > Before removing the archive, keep its dSYMs: `scripts/release/keep-dsyms.sh X.Y.Z build/release/cmds.xcarchive`
-> (`build/dsyms/X.Y.Z/`, never deleted; hang reports of that release are symbolicated with them, #714).
+> (`build/dsyms/X.Y.Z/`, never deleted, packed when two newer versions are out; hang reports of that release are symbolicated with them, #714).
 
 0. Run the [upgrade rehearsal](testing.md#upgrade-rehearsal) with this `master`'s Debug build: the running cmds'
    workspaces, panes and login profiles must come back the same.
@@ -182,6 +182,12 @@ notifications. Check them on the signed build before publishing it.
    `git merge-base --is-ancestor origin/<branch> vX.Y.Z` succeeds. If it fails, the branch has commits the tag lacks: tag its
    head `build/<version>-<build>` and push that tag first. A `pub/` or `site/` branch that `origin/master` holds needs no tag.
    The branch of an unpublished build is deleted the same way, against its `build/` tag.
+12. Clear what the release left. In the main checkout, `python3 -I scripts/release/clean-up.py` lists it, and with `--apply` it removes
+   the archives, apps and disk images of versions before the last two (a disk image only when GitHub has the same file, an archive only when its
+   dSYMs are kept) and packs the older dSYMs in `build/dsyms` (needs `brew install zstd`). It lists merged worktrees without changes: `git worktree remove` each one that no one
+   works in, never with `--force`.
+   A release built in a worktree has its dSYMs and disk image there: move that worktree's `build/dsyms/*` and `build/release/*` to the main
+   checkout first. Then remove `build/dd*`, `build/ci-*` and `Packages/*/.build` of the worktrees used for the release.
 
 ### Automatic updates
 

@@ -1,10 +1,10 @@
 """Names cmds' frames in a hang report (#714). The hang watchdog's reports (`sample` of a release build) show
 `???  (in cmds)  load address L + 0xOFF  [0xADDR]` for the app's own frames: this finds the dSYM whose UUID matches
-the report's tokyo.n-n.cmds binary image (build/dsyms/*/, kept by scripts/release/keep-dsyms.sh, else Spotlight) and
+the report's tokyo.n-n.cmds binary image (build/dsyms/, kept by scripts/release/keep-dsyms.sh, packed ones too, else Spotlight) and
 replaces each such frame with what `atos` gives for it.
 
 usage: python3 scripts/symbolicate-hang.py REPORT [--dsym PATH] > symbolicated.txt"""
-import glob, os, re, subprocess, sys
+import glob, os, re, subprocess, sys, tempfile
 
 args = sys.argv[1:]
 if not args or args[0].startswith("-"):
@@ -33,6 +33,17 @@ else:
     found = subprocess.run(["mdfind", f"com_apple_xcode_dsym_uuids == {uuid}"], capture_output=True, text=True).stdout
     candidates += [line for line in found.splitlines() if line.endswith(".dSYM")]
     dsym = next((c for c in candidates if uuid in uuids(c)), None)
+    # Older versions are packed (scripts/release/clean-up.py): index.tsv names UUID, dSYM and file. Unpacked for this run only.
+    index = os.path.join(root, "index.tsv")
+    rows = [line.rstrip("\n").split("\t") for line in open(index)] if dsym is None and os.path.exists(index) else []
+    for _, _, packed in [row for row in rows if row[0] == uuid][:1]:
+        unpacked = tempfile.TemporaryDirectory(prefix="cmds-dsym-")
+        zstd = subprocess.Popen(["zstd", "-q", "-dc", os.path.join(root, packed)], stdout=subprocess.PIPE)
+        tar = subprocess.run(["tar", "-xf", "-", "-C", unpacked.name], stdin=zstd.stdout)
+        zstd.stdout.close()
+        if zstd.wait() or tar.returncode:
+            sys.exit(f"symbolicate-hang.py: {packed} could not be unpacked (brew install zstd)")
+        dsym = next((c for c in glob.glob(os.path.join(unpacked.name, "**", "cmds.app.dSYM"), recursive=True) if uuid in uuids(c)), None)
 if dsym is None:
     sys.exit(f"symbolicate-hang.py: no dSYM with UUID {uuid} (cmds {version}); it was not kept for that build")
 dwarf = glob.glob(os.path.join(dsym, "Contents", "Resources", "DWARF", "*"))
