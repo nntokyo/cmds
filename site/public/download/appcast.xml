@@ -7,41 +7,41 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.188.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.188.0</link>
-      <sparkle:version>242</sparkle:version>
-      <sparkle:shortVersionString>0.188.0</sparkle:shortVersionString>
+      <title>cmds 0.189.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.189.0</link>
+      <sparkle:version>243</sparkle:version>
+      <sparkle:shortVersionString>0.189.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 02 Jan 2027 00:06:17 GMT</pubDate>
+      <pubDate>Sat, 02 Jan 2027 00:50:21 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.188.0「Tani」：0.187.0 からの変更</h2>
+<h2>0.189.0「Tani」：0.188.0 からの変更</h2>
 <h3>新しい機能</h3>
 <ul>
-<li>メールのペイン：書きかけの下書きを、メールのアカウントの下書きフォルダへ移せるようになりました（#1445）。続きを iPhone やほかのメールソフトで書けます。
+<li>メールのペイン：開いているメールについて、同じワークスペースのエージェント（Claude Code、Codex、Antigravity）に聞けるようになりました（#1446）。メールの横の「このメールについてエージェントに聞く」（吹き出しのボタン）から使います。
 <ul>
-<li>下書きの画面の「サーバーの下書きへ移す」（トレイと矢印のボタン）を押したときだけ移します。宛先や添付ファイルも一緒に移ります。</li>
-<li>移した下書きは、この Mac の下書きからは消えます。cmds では読めますが、続きを書くことはできません。</li>
-<li>アカウントに下書きフォルダがないときは、ボタンは出ません。</li>
+<li>渡す前に、渡す相手、そのサービスの会社名、渡す文のすべてを表示します。「入力欄に入れる」を押すまで、何も渡しません。</li>
+<li>文は、ほかの人が書いたものという印を付けて入力欄に入ります。質問を書き足し、自分で Return を押すと送信されます。</li>
+<li>添付ファイルとほかのメールは渡しません。エージェントが自分でメールを読んだり送ったりする機能はありません。</li>
 </ul></li>
 </ul>
 <p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">メールの使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.188.0 “Tani”: changes since 0.187.0</h2>
+<h2>0.189.0 “Tani”: changes since 0.188.0</h2>
 <h3>Added</h3>
 <ul>
-<li>Mail panes: move an unfinished draft to the Drafts folder of your mail account (#1445), to finish it on your phone or in another mail program.
+<li>Mail panes: ask an agent of the same workspace (Claude Code, Codex or Antigravity) about the open mail (#1446), with Ask an Agent About This Mail, the speech bubbles beside it.
 <ul>
-<li>Only when you press Move to Drafts at the Server (the tray with the arrow) in the draft. Recipients and attachments go with it.</li>
-<li>The draft then leaves this Mac. cmds can show it, but not continue it.</li>
-<li>Without a Drafts folder in the account there is no button.</li>
+<li>You see who gets it, the company behind that agent, and all of the text first. Nothing is handed over before you press Put into the Input.</li>
+<li>The text goes into the agent's input, marked as somebody else's words. You add your question and press Return yourself.</li>
+<li>No attachments and no other mails. Agents still cannot read or send mail by themselves.</li>
 </ul></li>
 </ul>
 <p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/mail.md">How to use mail</a>. Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.188.0/cmds-0.188.0.dmg" length="31751109" type="application/octet-stream" sparkle:edSignature="wF+71/pOqLHJzrBSxCWVy0tuDunlrt72dg3EY15nK/HveLm3sDnTbt+sxRpabYCSzLpw0HsO4ABgrGjglQIMBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.189.0/cmds-0.189.0.dmg" length="31786255" type="application/octet-stream" sparkle:edSignature="DYGi1Xh9QHOIhZHlYClvw3PSSDhcEsLpHqpGhO4sjZ1c/eSQgz4hkHe5QvYh2QtpmDy0SoM2zwsHpwaZkV/zCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: na0QeIZTwzzQ7St9V5LXTkPOlLJYFeFwZVVhtY6hwa9Z/KTR6HMAJE7jhawLwXJiqJ/nikW0abnXU1esZEeQCg==
-length: 3232
+edSignature: XFll9U+LlwVbEb7MRIuY9c4rUj4+bzHYRT2cbNu8f3UfNhvldpzVJlbjLJip5OiMSceo3oXYDtoResvUwmc3DQ==
+length: 3543
 -->
