@@ -127,6 +127,9 @@ final class Workspace {
     /// The most pressing agent state of the panes (needs input > busy > idle > none).
     var agentActivity: AgentActivity { panes.values.map(\.agentActivity).max() ?? .none }
 
+    /// A busy agent here only repeats a request that fails (#1481).
+    var agentRetrying: Bool { panes.values.contains { $0.agentRetrying && $0.agentActivity == .busy } }
+
     /// An agent ran here in this run (the sidebar then shows "Stopped" once it is gone).
     var hadAgent: Bool { panes.values.contains { $0.agentEverSeen } }
 

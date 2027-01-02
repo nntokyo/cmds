@@ -38,6 +38,7 @@ final class RecoveryTests: XCTestCase {
     func testOldScreensAndFreshProcessesAreNotAnswered() {
         XCTAssertNil(Recovery.errorOnScreen(.api, inputBox: .missing), "scrolled back: the rows are history")
         XCTAssertEqual(Recovery.errorOnScreen(.api, inputBox: .empty), .api)
+        XCTAssertNil(Recovery.errorOnScreen(.network, inputBox: .empty, working: true), "it repeats the request itself (#1481)")
         var track = Recovery.Track()
         Recovery.observe(&track, error: .network, now: start)
         var pane = claude
