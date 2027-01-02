@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import CmdsCore
+import WebKit
 
 /// Tests only (`debug.pane_drag`, docs/internals/testing.md, #218): pane drops without a mouse. A drop goes through
 /// the same code as a real one: the content area's hit test and drop zones, the sidebar row's check, or the grip's
@@ -44,7 +45,7 @@ enum PaneDragDebug {
             pane.container.dragHandle.onDraggedOutOfWindow?()
         }
         window.content.view.layoutSubtreeIfNeeded()
-        result["state"] = state(of: pane, controller: controller)
+        result["state"] = state(of: pane, controller: controller, params)
         return .object(result)
     }
 
@@ -61,7 +62,7 @@ enum PaneDragDebug {
     }
 
     /// Where the pane is now: its workspace, whether it is in the window, its frame there and a terminal's grid.
-    private static func state(of pane: Pane, controller: AppController) -> JSONValue {
+    private static func state(of pane: Pane, controller: AppController, _ params: JSONValue? = nil) -> JSONValue {
         let container = pane.container
         var state: [String: JSONValue] = [
             "workspace": .string(pane.workspaceID),
@@ -74,10 +75,44 @@ enum PaneDragDebug {
         if let grid = pane.terminal?.gridSize {
             state["grid"] = ["rows": .number(Double(grid.rows)), "cols": .number(Double(grid.cols))]
         }
-        if let terminal = pane.terminal {
-            state["firstResponder"] = .bool(container.window?.firstResponder === terminal.view)
+        // The keyboard is in the pane, whatever its kind; where each scrolling part is (#1480).
+        if let window = container.window {
+            let responder = (window.firstResponder as? NSText)?.delegate as? NSView ?? window.firstResponder as? NSView
+            state["firstResponder"] = .bool(responder?.isDescendant(of: container) == true)
+            state["responder"] = .string(responder.map { "\(type(of: $0))" } ?? "none")
+        }
+        state["scrolled"] = .array(scrollViews(in: container).map {
+            .string("\(type(of: $0.documentView ?? $0)) \(Int($0.contentView.bounds.minX)) \(Int($0.contentView.bounds.minY))")
+        })
+        // The line at the top of a text, whatever its wrapping.
+        for view in scrollViews(in: container) {
+            guard let text = view.documentView as? NSTextView, let layout = text.layoutManager, let box = text.textContainer else { continue }
+            let top = NSPoint(x: 4, y: view.contentView.bounds.minY - text.textContainerOrigin.y + 2)
+            let index = layout.characterIndex(for: top, in: box, fractionOfDistanceBetweenInsertionPoints: nil)
+            state["topLine"] = .number(Double((text.string as NSString).substring(to: index).components(separatedBy: "\n").count))
+        }
+        // A web view's own state: asked for here (`script`), told by the next call.
+        if let value = scripts[pane.id] { state["script"] = .string(value) }
+        if let script = params?["script"]?.stringValue, let web = webViews(in: container).first {
+            web.evaluateJavaScript(script) { value, error in scripts[pane.id] = value.map { "\($0)" } ?? "\(String(describing: error))" }
+        }
+        if let y = params?["scroll"]?.doubleValue {
+            for view in scrollViews(in: container) where view.documentView is NSTableView || view.documentView is NSTextView {
+                view.contentView.scroll(to: NSPoint(x: 0, y: y))
+                view.reflectScrolledClipView(view.contentView)
+            }
         }
         return .object(state)
+    }
+
+    private static var scripts: [String: String] = [:]
+
+    private static func webViews(in view: NSView) -> [WKWebView] {
+        view.subviews.flatMap { ($0 as? WKWebView).map { [$0] } ?? webViews(in: $0) }
+    }
+
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        view.subviews.flatMap { [$0 as? NSScrollView].compactMap { $0 } + scrollViews(in: $0) }
     }
 
     private static func rect(_ rect: NSRect) -> JSONValue {

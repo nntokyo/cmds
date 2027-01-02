@@ -37,6 +37,7 @@ final class PreviewPane: NSView {
     let noticeBar = PreviewNoticeBar()
     private var content: NSView?
     private var quickLook: QLPreviewView?
+    private let textPlace = TextPlaceKeeper()
     private(set) var webView: WKWebView?
     /// Page zoom of the rendered page (Settings default; View › Bigger / Smaller for this pane) and the default it
     /// was last set from.
@@ -144,6 +145,11 @@ final class PreviewPane: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         editedField.ownerMoved()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        if newSize.width != frame.width, let quickLook { textPlace.widthWillChange(in: quickLook) }
+        super.setFrameSize(newSize)
     }
 
     func focus() {
@@ -1198,7 +1204,13 @@ final class PausingPlayerView: AVPlayerView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { player?.pause() }
         super.viewWillMove(toWindow: newWindow)
+        // A pane that is moved, and every pane of a workspace whose splits change, leaves the window and is back in the
+        // same turn: the video plays on then (#1480).
+        if newWindow == nil {
+            DispatchQueue.main.async { [weak self, player] in
+                if self?.window == nil || self?.isHiddenOrHasHiddenAncestor == true { player?.pause() }
+            }
+        }
     }
 }

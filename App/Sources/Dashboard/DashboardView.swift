@@ -828,7 +828,7 @@ private struct DashboardWorkspaceCard: View {
 
     /// Narrow, with panes of more than one kind: their counts go under the name, which keeps the header's width.
     private var countsBelow: Bool {
-        compact && [workspace.terminals, workspace.browsers, workspace.previews, workspace.files].filter { $0 > 0 }.count > 1
+        compact && [workspace.terminals, workspace.browsers, workspace.previews, workspace.files, workspace.mails].filter { $0 > 0 }.count > 1
     }
 
     /// Its name for VoiceOver, with what the marks beside it show (the button's label replaces theirs).

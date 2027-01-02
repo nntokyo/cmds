@@ -3526,6 +3526,35 @@
         }
       }
     },
+    "%lld mail panes" : {
+      "comment" : "console workspaces (#1118): VoiceOver",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld mail pane"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld mail panes"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メールペイン %lld 個"
+          }
+        }
+      }
+    },
     "Go to this workspace" : {
       "comment" : "console workspaces (#1118): tooltip of a workspace's name",
       "localizations" : {
