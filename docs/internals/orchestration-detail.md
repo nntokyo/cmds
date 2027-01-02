@@ -136,7 +136,7 @@ The app builds this from the pane, as `PaneQueueRunner` does for `PaneQueueHold`
 | 0 | an account switch moves the session (`Pane.isSwitchingAccount`: waiting for idle, quitting, or resuming without Claude Code's account question on screen; #858): `asks` when activity is `needsInput` or a choice is on screen, else | `switching` |
 | 1 | agent kind, a usage or rate limit on screen (`ClaudeLimitDetector`) | `error` (`limit`) |
 | 2 | agent kind, activity `needsInput`, or a numbered choice on screen | `asks` |
-| 3 | agent kind, activity `busy` | `working` |
+| 3 | agent kind, activity `busy` | `working`; Claude Code: `error` while its spinner row says that it repeats a failed request (`AgentTurnError.retrying`, #1481) |
 | 4 | agent kind without a title spinner or hooks, screen changed within `PaneReadiness.codexIdleTime` | `working` |
 | 5 | agent kind, a turn error detected below the last reply | `error` |
 | 6 | agent kind, a Claude Code subagent runs | `background` |

@@ -53,7 +53,7 @@ final class RecoveryRunner {
             var track = tracks[pane.id] ?? Recovery.Track()
             let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
             let group = pane.terminal?.foregroundProcessGroupID
-            Recovery.observe(&track, error: Recovery.errorOnScreen(errors[pane.id], inputBox: box), process: group,
+            Recovery.observe(&track, error: Recovery.errorOnScreen(errors[pane.id], inputBox: box, working: pane.agentActivity == .busy), process: group,
                              typedAt: pane.terminal?.lastKeyDownAt, readable: box != .missing && pane.agentActivity != .busy, now: now)
             followQueued(pane, errorNow: track.errorSince != nil, now: now)
             defer { tracks[pane.id] = track }
@@ -84,7 +84,8 @@ final class RecoveryRunner {
         guard Self.enabled, !((pane.terminal?.lastKeyDownAt ?? .distantPast) > item.createdAt),
               !pane.agentSignals.workedSince(item.createdAt) else { return false }
         let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
-        let error = Recovery.errorOnScreen(controller.teamBoard.stallReading(now: now).errors[pane.id], inputBox: box)
+        let error = Recovery.errorOnScreen(controller.teamBoard.stallReading(now: now).errors[pane.id], inputBox: box,
+                                           working: pane.agentActivity == .busy)
         return error.map(Recovery.answers) ?? false
     }
 

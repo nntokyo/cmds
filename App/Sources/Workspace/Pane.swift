@@ -82,6 +82,8 @@ final class Pane {
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()
     var agentActivity: AgentActivity = .none
+    /// The busy agent only repeats a request that fails (`AgentTurnError.retrying`), read by the usage-limit scan (#1481).
+    var agentRetrying = false
     /// An agent was seen here in this run.
     var agentEverSeen = false
     /// Claude Code subagents of the agent here, by start (AppController+Subagents). Not saved.
