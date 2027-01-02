@@ -243,7 +243,7 @@ final class SessionCookies {
             MainActor.assumeIsolated {
                 guard let self, self.rounds.isRunning(round) else { return }
                 self.steps?.mark(self.isWriting ? .limitInWriting : .limitInWebKit)
-                NSLog("cmds: browser sign-ins are not kept: \(self.isWriting ? "the copy was not written" : "WebKit did not answer") in time")
+                NSLog("cmds: browser sign-ins may not be kept: \(self.isWriting ? "the copy is still being written" : "WebKit did not answer") when the time was over")
                 self.finishQuit(round)
             }
         }

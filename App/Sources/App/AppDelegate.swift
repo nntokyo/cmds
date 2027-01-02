@@ -201,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var isRestoringSleep = false
     /// The quit is decided, and its last steps run: nothing asks or ends cmds a second time.
-    var isFinishingQuit: Bool { isRestoringSleep || SessionCookies.shared.isAwaitingCopy }
+    var isFinishingQuit: Bool { isRestoringSleep || Self.isTerminating || SessionCookies.shared.isAwaitingCopy }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // A second quit by Apple event comes here without `terminate`: nothing is asked once more.
