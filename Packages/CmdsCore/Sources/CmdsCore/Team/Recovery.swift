@@ -24,9 +24,11 @@ public enum Recovery {
     public static let queueSource = "cmds:recover"
 
     /// An error counts only while the agent's input box is on screen: a pane scrolled back into its history shows old
-    /// rows, which may hold an error that is over.
-    public static func errorOnScreen(_ error: TurnError.Kind?, inputBox: AgentInputBox.State) -> TurnError.Kind? {
-        inputBox == .missing ? nil : error
+    /// rows, which may hold an error that is over. Nor while the agent still works on the turn: it repeats the failed
+    /// request itself (#1481).
+    public static func errorOnScreen(_ error: TurnError.Kind?, inputBox: AgentInputBox.State,
+                                     working: Bool = false) -> TurnError.Kind? {
+        inputBox == .missing || working ? nil : error
     }
 
     /// The error kinds the rule answers: the others are a sign-in (the person's) or a limit (account switching).

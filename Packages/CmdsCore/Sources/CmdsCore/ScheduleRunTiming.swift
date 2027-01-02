@@ -112,6 +112,8 @@ public enum ScheduleRunTiming {
         public var loginExpiredSinceEnter = false
         /// The agent's working line is on screen (`PaneReadiness.showsWorking`).
         public var workingOnScreen = false
+        /// The working agent only repeats a request, with no connection (`AgentTurnError.retrying`, #1481).
+        public var noConnection = false
         /// After Return: Claude Code was seen working (busy, or its `UserPromptSubmit` hook).
         public var promptSubmitted = false
         /// After Return of a queued shell command (#841): the shell integration reported a command finished since.

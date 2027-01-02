@@ -17,7 +17,8 @@ public enum StateMark: Int, CaseIterable, Comparable, Sendable {
     public static func < (lhs: StateMark, rhs: StateMark) -> Bool { lhs.rawValue < rhs.rawValue }
 
     /// What an agent does, as far as a mark needs it.
-    public enum Activity: Sendable { case asks, working, idle, stopped }
+    /// `failing`: its turn runs, but only repeats a request that fails (#1481).
+    public enum Activity: Sendable { case asks, failing, working, idle, stopped }
 
     /// `calls`: the kinds of attention its panes ask for. Nil: nothing to show (a plain shell).
     public static func of(calls: [AttentionKind], activity: Activity?) -> StateMark? {
@@ -31,6 +32,7 @@ public enum StateMark: Int, CaseIterable, Comparable, Sendable {
         }.min()
         let own: StateMark? = switch activity {
         case .asks: .question
+        case .failing: .failure
         case .working: .working
         case .idle: .idle
         case .stopped: .stopped

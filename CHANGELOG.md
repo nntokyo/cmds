@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Browser panes: a sign-in that a site renews while macOS asks for the administrator password (**Keep Awake With Lid Closed**) is now kept at a logout or shutdown
   too, if cmds keeps sign-ins at that quit (#1463).
+- A Claude Code agent that has lost its connection and only repeats its request is no longer shown as working: `cmds team` and the dashboard show
+  `error/network` and since when, the sidebar shows Failed, and the stall notice and the queue name the connection. It is shown as working again once an
+  answer comes. A turn that ended because the API could not be reached is now read as `error/network` too, with Claude Code's current texts (#1481).
 
 ## [0.190.0] - 2027-01-02
 
