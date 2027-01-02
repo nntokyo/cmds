@@ -50,7 +50,7 @@ extension FilesPane {
         treeWidthConstraint?.constant = on ? treeWidth : 0
         treeDividerWidthConstraint?.constant = on ? FolderTreeDivider.width : 0
         treeButton.state = on ? .on : .off
-        treeButton.contentTintColor = on ? .controlAccentColor : nil
+        treeButton.contentTintColor = on ? ChromeColors.horizon : nil
         if !on { treePanel.watch(nil) }
     }
 

@@ -65,7 +65,7 @@ private final class GroupHeaderView: NSTableCellView {
         super.init(frame: .zero)
         identifier = Self.identifier
         label.font = .systemFont(ofSize: SidebarTextSize.size(11), weight: .semibold)
-        label.textColor = .secondaryLabelColor
+        label.textColor = ChromeColors.text2
         label.lineBreakMode = .byTruncatingMiddle
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
@@ -150,18 +150,18 @@ private final class NamedGroupHeaderView: NSTableCellView {
         disclosure.state = collapsed ? .off : .on
         label.stringValue = name
         label.font = .systemFont(ofSize: SidebarTextSize.size(11), weight: shown ? .bold : .semibold)
-        label.textColor = hidesSelection || shown ? .controlAccentColor : .secondaryLabelColor
+        label.textColor = hidesSelection || shown ? ChromeColors.horizon : ChromeColors.text2
         let font = NSFont.systemFont(ofSize: SidebarTextSize.size(10), weight: .medium)
         let text = NSMutableAttributedString()
         if collapsed {
             if waiting > 0 {
-                text.append(NSAttributedString(string: "● \(waiting)  ", attributes: [.font: font, .foregroundColor: ChromeColors.attention]))
+                text.append(NSAttributedString(string: "● \(waiting)  ", attributes: [.font: font, .foregroundColor: ChromeColors.needsYou]))
             }
             if working {
-                text.append(NSAttributedString(string: "●  ", attributes: [.font: font, .foregroundColor: NSColor.controlAccentColor]))
+                text.append(NSAttributedString(string: "●  ", attributes: [.font: font, .foregroundColor: ChromeColors.horizon]))
             }
         }
-        text.append(NSAttributedString(string: "\(members.count)", attributes: [.font: font, .foregroundColor: NSColor.tertiaryLabelColor]))
+        text.append(NSAttributedString(string: "\(members.count)", attributes: [.font: font, .foregroundColor: ChromeColors.text3]))
         badges.attributedStringValue = text
         let state = collapsed ? String(localized: "collapsed", comment: "sidebar group header, accessibility")
             : String(localized: "expanded", comment: "sidebar group header, accessibility")
@@ -358,13 +358,14 @@ final class SidebarViewController: NSViewController {
         // Accounts added, removed, reordered or limited: the account buttons at once, not at the next sample (#296).
         NotificationCenter.default.addObserver(self, selector: #selector(accountsChanged),
                                                name: AppController.accountsDidChange, object: nil)
-        // The accent colour changed (System Settings): the working dots and other layer colours are resolved again.
+        // The system colours changed (System Settings): the colours in layers are resolved again.
         NotificationCenter.default.addObserver(self, selector: #selector(systemColorsChanged),
                                                name: NSColor.systemColorsDidChangeNotification, object: nil)
         let column = NSTableColumn(identifier: .init("workspace"))
         tableView.addTableColumn(column)
         tableView.headerView = nil
         tableView.style = .sourceList
+        tableView.selectionHighlightStyle = .none // `SidebarRowView` draws it
         tableView.backgroundColor = .clear
         tableView.intercellSpacing = rowGap
         tableView.floatsGroupRows = false
@@ -441,22 +442,22 @@ final class SidebarViewController: NSViewController {
 
         compactButton.isBordered = false
         compactButton.imagePosition = .imageOnly
-        compactButton.contentTintColor = .tertiaryLabelColor
+        compactButton.contentTintColor = ChromeColors.text3
         compactButton.target = self
         compactButton.action = #selector(compactClicked)
         compactButton.translatesAutoresizingMaskIntoConstraints = false
 
         reorderHint.font = .systemFont(ofSize: 11)
-        reorderHint.textColor = .labelColor
+        reorderHint.textColor = ChromeColors.text
         reorderHint.alignment = .center
         reorderHint.drawsBackground = true
         // Alpha applied at resolve time, so the hint takes the dark window's colour, not the app's (Light mode).
-        reorderHint.backgroundColor = NSColor(name: nil) { _ in NSColor.windowBackgroundColor.withAlphaComponent(0.95) }
+        reorderHint.backgroundColor = ChromeColors.raised.dynamicAlpha(0.95)
         reorderHint.isBezeled = false
         reorderHint.isHidden = true
         reorderHint.translatesAutoresizingMaskIntoConstraints = false
 
-        let view = NSView()
+        let view = SidebarGroundView()
         for subview in [compactButton, filterField, scrollView, separator, usageFooter, compactFooter, addButton,
                         recentButton, treeButton, reorderHint] as [NSView] {
             view.addSubview(subview)
@@ -600,7 +601,7 @@ final class SidebarViewController: NSViewController {
     @objc private func systemColorsChanged() {
         guard isViewLoaded else { return }
         // A row whose model did not change sets nothing again: every row (also one recycled later) re-applies in full
-        // once for the new accent, with the colours resolved into layers (working dot, progress strip). The rail's
+        // once, with the colours resolved into layers (working dot, progress strip). The rail's
         // rows set their dot on every configure.
         WorkspaceCellView.colorGeneration += 1
         reload()
@@ -1347,6 +1348,14 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
         cell.indent = indent(of: workspace)
         cell.configure(with: workspace, index: globalIndex(of: workspace))
         return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard rows[safe: row]?.workspaceID != nil else { return nil }
+        if let view = tableView.makeView(withIdentifier: SidebarRowView.identifier, owner: nil) as? SidebarRowView { return view }
+        let view = SidebarRowView()
+        view.identifier = SidebarRowView.identifier
+        return view
     }
 
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {

@@ -10,7 +10,7 @@ enum LeftoverIndicator {
         let button = NSButton(title: "", target: Opener.shared, action: #selector(Opener.open(_:)))
         button.isBordered = false
         button.bezelStyle = .inline
-        button.contentTintColor = .systemOrange
+        button.contentTintColor = ChromeColors.caution
         applyTextSize(to: button)
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true

@@ -16,6 +16,9 @@ final class GhosttyRuntime {
 
     private(set) var app: ghostty_app_t?
     private var config: ghostty_config_t?
+    /// Whether the theme's background is dark, for surfaces that were not told otherwise. Static: libghostty tells it
+    /// while `shared` is still being made.
+    private(set) static var groundIsDark: Bool?
     private var observers: [NSObjectProtocol] = []
     /// Addresses of views that currently own a live `ghostty_surface_t`. Used to validate
     /// userdata pointers before dereferencing them (callbacks may be delivered asynchronously).
@@ -272,8 +275,21 @@ final class GhosttyRuntime {
         }
     }
 
+    /// Whether the background of `config` is dark.
+    private static func isDarkGround(_ config: ghostty_config_t?) -> Bool? {
+        guard let config else { return nil }
+        var color = ghostty_config_color_s()
+        let key = "background"
+        guard ghostty_config_get(config, &color, key, UInt(key.utf8.count)) else { return nil }
+        return ColorRole.isDark(red: color.r, green: color.g, blue: color.b)
+    }
+
     @MainActor
     private static func handleAction(target: ghostty_target_s, action: ghostty_action_s) -> Bool {
+        if target.tag == GHOSTTY_TARGET_APP, action.tag == GHOSTTY_ACTION_CONFIG_CHANGE {
+            groundIsDark = isDarkGround(action.action.config_change.config)
+            return true
+        }
         // App-targeted actions (quit, new window, ...) belong to the app shell: report unhandled.
         guard target.tag == GHOSTTY_TARGET_SURFACE,
               let view = view(fromSurface: target.target.surface) else {
@@ -403,8 +419,19 @@ final class GhosttyRuntime {
             view.owner?.handleSearchUpdate(selected: .some(selected < 0 ? nil : Int(selected)))
             return true
 
-        case GHOSTTY_ACTION_COLOR_CHANGE, GHOSTTY_ACTION_RENDERER_HEALTH, GHOSTTY_ACTION_SCROLLBAR,
-             GHOSTTY_ACTION_MOUSE_OVER_LINK, GHOSTTY_ACTION_SELECTION_CHANGED, GHOSTTY_ACTION_CONFIG_CHANGE,
+        case GHOSTTY_ACTION_CONFIG_CHANGE:
+            view.groundIsDark = isDarkGround(action.action.config_change.config)
+            return true
+
+        case GHOSTTY_ACTION_COLOR_CHANGE:
+            let change = action.action.color_change
+            if change.kind == GHOSTTY_ACTION_COLOR_KIND_BACKGROUND {
+                view.groundIsDark = ColorRole.isDark(red: change.r, green: change.g, blue: change.b)
+            }
+            return true
+
+        case GHOSTTY_ACTION_RENDERER_HEALTH, GHOSTTY_ACTION_SCROLLBAR,
+             GHOSTTY_ACTION_MOUSE_OVER_LINK, GHOSTTY_ACTION_SELECTION_CHANGED,
              GHOSTTY_ACTION_SIZE_LIMIT, GHOSTTY_ACTION_INITIAL_SIZE, GHOSTTY_ACTION_KEY_SEQUENCE,
              GHOSTTY_ACTION_KEY_TABLE:
             // Informational; nothing for the shell to do yet.

@@ -194,7 +194,7 @@ result shows under the diff only when the change failed.
 
 With the pointer over a message, a copy button shows at its top right (left of your own messages): it copies the
 message as written (Markdown for Claude's replies), and the buttons at the top right of each code block copy just that
-code. Scrolled up, a round arrow at the bottom right goes back to the newest message; it turns the accent colour when
+code. Scrolled up, a round arrow at the bottom right goes back to the newest message; it turns blue when
 new messages came while you were reading.
 
 **Show CLI** (or Esc while the agent is not working and asks nothing, or View › Show CLI) goes back to the terminal, where the agent
@@ -666,7 +666,7 @@ cmds harness review --open        # what you did yesterday, what is open, a TODO
 
 The sidebar shows, per workspace, the agent of its focused (else most recently active) pane — model, context %, cost
 and the 5-hour limit, details in the tooltip — and in its footer the account limits per agent (5-hour / 7-day windows,
-Claude's spend limit; orange from 80 %, red from 95 %, reset times in the tooltip). The phone shows the same, and
+Claude's spend limit; yellow from 80 %, red from 95 %, reset times in the tooltip). The phone shows the same, and
 `cmds agents` lists everything (`cmds ls` has a short summary per pane, `cmds stats` the limits).
 
 **Before a limit is reached**, a notification says so, once per account, window and level: at 80 % of the 5-hour and the 7-day limit, and

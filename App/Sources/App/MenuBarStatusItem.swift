@@ -3,7 +3,7 @@ import Combine
 import CmdsCore
 
 /// The menu bar item (#95), drawn rather than written: the cmds glyph with an orange badge (workspaces that need the
-/// user, orange in the sidebar) and an accent badge circled by an arc while agents work, which turns while the menu is
+/// user, orange in the sidebar) and a blue badge circled by an arc while agents work, which turns while the menu is
 /// open (#1236). Its menu shows ring charts for CPU, memory, the agents' account limits and their context windows, then
 /// every workspace with an agent and a mark for what it
 /// is doing (and, when it needs the user, since when); choosing one (or ⌘1…⌘9) opens the reply panel on it
@@ -135,7 +135,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
                                                                 object: nil)
         }
         screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0  // launched with the displays off
-        // Fewer frames of the assistant's pulse while cmds is behind other apps (#1157); a new accent colour draws the
+        // Fewer frames of the assistant's pulse while cmds is behind other apps (#1157); new system colours draw the
         // frames again.
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(activeChanged), name: name, object: nil)
@@ -165,7 +165,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 
     @objc private func activeChanged() { scheduleAnimator() }
 
-    /// A new accent colour: the frames are drawn again.
+    /// New system colours: the frames are drawn again.
     @objc private func systemColorsChanged() {
         invalidateFrames()
         drawStatusImage()

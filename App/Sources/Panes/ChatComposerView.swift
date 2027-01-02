@@ -115,7 +115,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             button.action = action
             button.symbolConfiguration = .init(pointSize: 20, weight: .regular)
         }
-        sendButton.contentTintColor = .controlAccentColor
+        sendButton.contentTintColor = ChromeColors.horizon
         questionBox.orientation = .vertical
         questionBox.alignment = .leading
         questionBox.spacing = 4

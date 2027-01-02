@@ -12,7 +12,7 @@ enum MenuBarIcon {
     private static let ringSize: CGFloat = 18
     private static let spacing: CGFloat = 2
 
-    /// The cmds glyph, an orange badge with how many workspaces need the user and an accent badge with how many work,
+    /// The cmds glyph, an orange badge with how many workspaces need the user and a blue badge with how many work,
     /// circled by an arc (at `phase`). `warning` puts a red dot on the glyph's corner (an account limit at 95 % or more, or
     /// critical memory pressure, #105). Drawn when shown, so the glyph follows the menu bar's light or dark look.
     /// `assistant` (#243): a small cyan dot at the glyph's lower corner while the voice assistant is on, its opacity
@@ -29,7 +29,7 @@ enum MenuBarIcon {
 
     /// The same picture drawn once into a bitmap (#1157), for the status item's frame cache: the menu bar shows it
     /// without the glyph's lookup, the badge text's layout and the drawing again for every frame. Drawn in
-    /// `appearance` (so `labelColor` and the accent match the menu bar it goes to), at `scale` pixels per point and in
+    /// `appearance` (so `labelColor` and the blue match the menu bar it goes to), at `scale` pixels per point and in
     /// `colorSpace`; nil when no bitmap could be made.
     static func statusBitmap(needingUser: Int, working: Int, phase: Double, warning: Bool,
                              assistant: (alpha: CGFloat, paused: Bool)?, appearance: NSAppearance, scale: CGFloat,
@@ -69,7 +69,7 @@ enum MenuBarIcon {
         }
         if warning {
             let dot = NSRect(x: glyphWidth - 7, y: height - 8, width: 7, height: 7)
-            NSColor.systemRed.setFill()
+            ChromeColors.failed.setFill()
             NSBezierPath(ovalIn: dot).fill()
         }
         if let assistant {
@@ -87,14 +87,15 @@ enum MenuBarIcon {
         }
         var x = glyphWidth + spacing
         if needingUser > 0 {
-            drawBadge(needingUser, color: .systemOrange,
+            drawBadge(needingUser, color: ChromeColors.needsYou, text: ChromeColors.onNeedsYou,
                       in: NSRect(x: x, y: (height - badgeSize) / 2, width: badgeSize, height: badgeSize))
             x += badgeSize + spacing
         }
         if working > 0 {
             let ring = NSRect(x: x, y: (height - ringSize) / 2, width: ringSize, height: ringSize)
-            drawBadge(working, color: .controlAccentColor, in: ring.insetBy(dx: (ringSize - badgeSize) / 2, dy: (ringSize - badgeSize) / 2))
-            drawArc(in: ring.insetBy(dx: 0.8, dy: 0.8), phase: phase, color: .controlAccentColor, lineWidth: 1.6)
+            drawBadge(working, color: ChromeColors.horizon, text: ChromeColors.onHorizon,
+                      in: ring.insetBy(dx: (ringSize - badgeSize) / 2, dy: (ringSize - badgeSize) / 2))
+            drawArc(in: ring.insetBy(dx: 0.8, dy: 0.8), phase: phase, color: ChromeColors.horizon, lineWidth: 1.6)
         }
     }
 
@@ -107,24 +108,20 @@ enum MenuBarIcon {
         return NSImage(size: size, flipped: false) { rect in
             switch state {
             case .working:
-                let color = ink ?? .controlAccentColor
+                let color = ink ?? ChromeColors.horizon
                 color.withAlphaComponent(highlighted ? 0.35 : 0.2).setStroke()
                 let track = NSBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2))
                 track.lineWidth = 2
                 track.stroke()
                 drawArc(in: rect.insetBy(dx: 2, dy: 2), phase: phase, color: color, lineWidth: 2)
             case .needsUser:
-                symbol(StateMark.question.symbol, colors: highlighted ? [.systemOrange, .white] : [.white, .systemOrange])?
-                    .draw(in: rect)
+                drawSymbol(StateMark.question.symbol, color: ChromeColors.needsYou, highlighted: highlighted, in: rect)
             case .failed:
-                symbol(StateMark.failure.symbol, colors: highlighted ? [.systemRed, .white] : [.white, .systemRed])?
-                    .draw(in: rect)
+                drawSymbol(StateMark.failure.symbol, color: ChromeColors.failed, highlighted: highlighted, in: rect)
             case .notice:
-                symbol(StateMark.notice.symbol, colors: highlighted ? [.systemBlue, .white] : [.white, .systemBlue])?
-                    .draw(in: rect)
+                drawSymbol(StateMark.notice.symbol, color: ChromeColors.notice, highlighted: highlighted, in: rect)
             case .done:
-                symbol("checkmark.circle.fill", colors: highlighted ? [.systemGreen, .white] : [.white, .systemGreen])?
-                    .draw(in: rect)
+                drawSymbol("checkmark.circle.fill", color: ChromeColors.done, highlighted: highlighted, in: rect)
             case .idle:
                 (ink ?? .secondaryLabelColor).setFill()
                 NSBezierPath(ovalIn: NSRect(x: rect.midX - 3, y: rect.midY - 3, width: 6, height: 6)).fill()
@@ -136,6 +133,16 @@ enum MenuBarIcon {
             }
             return true
         }
+    }
+
+    /// A filled mark with its sign cut out in the text colour for that fill. On the selection: white, with the sign in
+    /// the colour for Light, the one that is strong enough on white.
+    private static func drawSymbol(_ name: String, color: NSColor, highlighted: Bool, in rect: NSRect) {
+        guard highlighted, let light = NSAppearance(named: .aqua) else {
+            symbol(name, colors: [ChromeColors.onHorizon, color])?.draw(in: rect)
+            return
+        }
+        light.performAsCurrentDrawingAppearance { symbol(name, colors: [color, .white])?.draw(in: rect) }
     }
 
     private static func symbol(_ name: String, colors: [NSColor]) -> NSImage? {
@@ -155,13 +162,13 @@ enum MenuBarIcon {
         arc.stroke()
     }
 
-    private static func drawBadge(_ count: Int, color: NSColor, in rect: NSRect) {
+    private static func drawBadge(_ count: Int, color: NSColor, text ink: NSColor, in rect: NSRect) {
         color.setFill()
         NSBezierPath(ovalIn: rect).fill()
         let text = count > 9 ? "9+" : "\(count)"
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: count > 9 ? 7.5 : 9.5, weight: .bold),
-            .foregroundColor: NSColor.white,
+            .foregroundColor: ink,
         ]
         let size = text.size(withAttributes: attributes)
         text.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: attributes)

@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Website: a roadmap page in Japanese and English, linked from the start pages: what is out, what comes next and where to send a wish (#1483).
 
+### Changed
+
+- New colours in Dark and Light for the sidebar, the tabs, the pane frames, the meters and the state marks, all from one list of roles. Orange now says
+  only that an agent waits for your answer; warnings are yellow and notices violet-blue. With Increase Contrast on, quiet texts and lines are stronger.
+  What cmds draws itself (selection, focus, work in progress, frames, marks) no longer follows your macOS accent colour; buttons, switches and selected
+  text still do (#1498).
+
 ### Fixed
 
 - Browser panes: a sign-in that a site renews while macOS asks for the administrator password (**Keep Awake With Lid Closed**) is now kept at a logout or shutdown

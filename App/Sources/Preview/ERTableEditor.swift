@@ -117,7 +117,7 @@ final class ERTableEditor: NSObject {
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
         ])
 
-        problem.textColor = .systemRed
+        problem.textColor = ChromeColors.failed
         problem.isHidden = true
         let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancelClicked))
         cancel.keyEquivalent = "\u{1b}"

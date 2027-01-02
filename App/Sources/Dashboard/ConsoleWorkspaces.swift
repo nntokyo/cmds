@@ -348,7 +348,7 @@ struct ShellLine: View {
                     .monospacedDigit()
                 if let exit = workspace.lastExit, exit != 0 {
                     Text(verbatim: "exit \(exit)")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.failed)
                 }
             }
             .font(.caption2)

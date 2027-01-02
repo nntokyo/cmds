@@ -173,10 +173,10 @@ final class SystemUsageView: NSView {
         memoryRow.toolTip = text
     }
 
-    private static let cpuColor = NSColor.controlAccentColor
+    private static let cpuColor = ChromeColors.horizon
 
     private static func color(for pressure: MemoryPressure) -> NSColor {
-        pressure == .unknown ? .secondaryLabelColor : pressure.meterColor
+        pressure == .unknown ? ChromeColors.text2 : pressure.meterColor
     }
 
     private static func tooltip(for sample: SystemSample) -> String {
@@ -251,7 +251,7 @@ final class CompactUsageView: NSView {
         showsSample = true
         shownSample = sample
         if let stats = sample?.stats {
-            cpuMeter.set(fraction: stats.cpuPercent / 100, color: .controlAccentColor)
+            cpuMeter.set(fraction: stats.cpuPercent / 100, color: ChromeColors.horizon)
             let pressure = stats.pressure
             memoryMeter.set(fraction: stats.memoryFraction, color: pressure.meterColor)
             let memory = ResourceFormat.memory(used: stats.memoryUsedBytes, total: stats.memoryTotalBytes)
@@ -309,7 +309,7 @@ enum KeepAwakeIndicator {
                               action: #selector(KeepAwakeManager.toggleLidClose(_:)))
         button.isBordered = false
         button.bezelStyle = .inline
-        button.contentTintColor = .systemOrange
+        button.contentTintColor = ChromeColors.caution
         applyTextSize(to: button)
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true
@@ -371,8 +371,8 @@ private final class MeterRow: NSView {
         super.init(frame: .zero)
         titleWidthConstraint = titleLabel.widthAnchor.constraint(equalToConstant: SystemUsageView.titleWidth)
         applyTextSize()
-        titleLabel.textColor = .tertiaryLabelColor
-        valueLabel.textColor = .secondaryLabelColor
+        titleLabel.textColor = ChromeColors.text3
+        valueLabel.textColor = ChromeColors.text2
         valueLabel.alignment = .right
         // Hugging below required lets the shared value-column width stretch the narrower label.
         valueLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
@@ -404,14 +404,14 @@ private final class MeterRow: NSView {
 
     func set(value: String, fraction: Double, color: NSColor, valueColor: NSColor? = nil) {
         if valueLabel.stringValue != value { valueLabel.stringValue = value }
-        let textColor = valueColor ?? .secondaryLabelColor
+        let textColor = valueColor ?? ChromeColors.text2
         if valueLabel.textColor != textColor { valueLabel.textColor = textColor }
         meter.set(fraction: fraction, color: color)
     }
 }
 
 /// `Claude 5h ▰▰▱ 40%` / `7d ▰▱▱ 12%` / `$ ▱▱▱ $12/$50`: one line per window (5-hour, 7-day, then spend and others).
-/// Meters: green, orange from 80 %, red from 95 %. Tooltip: reset times.
+/// Meters: blue, yellow from 80 %, red from 95 %. Tooltip: reset times.
 private final class AgentLimitsRow: NSView {
     private let titleLabel: NSTextField
     private let lines = NSStackView()
@@ -431,7 +431,7 @@ private final class AgentLimitsRow: NSView {
         titleLabel = NSTextField(labelWithString: title)
         super.init(frame: .zero)
         titleLabel.font = .systemFont(ofSize: SidebarTextSize.size(10), weight: .medium)
-        titleLabel.textColor = .tertiaryLabelColor
+        titleLabel.textColor = ChromeColors.text3
         titleLabel.lineBreakMode = .byClipping
         lines.orientation = .vertical
         lines.alignment = .leading
@@ -514,7 +514,7 @@ private final class LimitSegment: NSView {
     init() {
         super.init(frame: .zero)
         label.font = .systemFont(ofSize: SidebarTextSize.size(10), weight: .medium)
-        label.textColor = .tertiaryLabelColor
+        label.textColor = ChromeColors.text3
         label.lineBreakMode = .byClipping
         // Label column: at least `5h` wide; the row widens it to its longest label so meters of all windows line up.
         labelWidthConstraint = label.widthAnchor.constraint(equalToConstant: Self.minimumLabelWidth)
@@ -573,7 +573,7 @@ private final class LimitSegment: NSView {
         let color = newLevel.color
         if level != newLevel {
             level = newLevel
-            value.textColor = newLevel == .normal ? .secondaryLabelColor : color
+            value.textColor = newLevel == .normal ? ChromeColors.text2 : color
         }
         meter.set(fraction: fraction, color: color)
     }
@@ -583,7 +583,7 @@ private final class LimitSegment: NSView {
 private final class MeterView: NSView {
     private let fill = CALayer()
     private var fraction: Double = 0
-    private var color: NSColor = .secondaryLabelColor
+    private var color: NSColor = ChromeColors.text2
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -602,7 +602,7 @@ private final class MeterView: NSView {
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
+            layer?.backgroundColor = ChromeColors.brass.withAlphaComponent(0.38).cgColor
             fill.backgroundColor = color.withAlphaComponent(0.85).cgColor
         }
     }
@@ -638,7 +638,7 @@ enum NextScheduleIndicator {
         let button = NSButton(title: "", target: Opener.shared, action: #selector(Opener.open(_:)))
         button.isBordered = false
         button.bezelStyle = .inline
-        button.contentTintColor = .secondaryLabelColor
+        button.contentTintColor = ChromeColors.text2
         applyTextSize(to: button)
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true

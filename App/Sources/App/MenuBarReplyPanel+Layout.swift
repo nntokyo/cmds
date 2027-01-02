@@ -42,7 +42,7 @@ extension MenuBarReplyPanel {
         let header = buildHeader()
 
         noteLabel.font = .systemFont(ofSize: 12)
-        noteLabel.textColor = .systemOrange
+        noteLabel.textColor = ChromeColors.caution
         noteLabel.isHidden = true
 
         buildMirror()

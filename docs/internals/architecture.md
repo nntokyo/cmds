@@ -379,7 +379,12 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   (`WorkspaceCellView.Model`, with the sidebar settings read once per refresh) with the one it applied and sets only the
   labels, attributed strings and tooltips that differ; the usage and agent lines and the row heights are made again only
   for the rows whose workspace changed (the others follow the next usage sample). A row is filled in again in full when
-  its background (selection), its appearance or its window changes, and every row when the system accent colour changes.
+  its appearance or its window changes, and every row when the system colours change.
+  Colours (#1498): `CmdsCore/ColorRole.swift` holds the value of each role for Dark, Light and Increase Contrast, and
+  `ChromeColors` makes an `NSColor` of it. What cmds draws itself names a role, never a colour; `ColorRoleTests` measures
+  the contrast of every pair. Buttons, switches and the selection of text stay with the system and the accent colour.
+  The frame of a terminal pane or tile takes the set that shows on the terminal's own background
+  (`PaneContainerView.ringAppearance`), which need not match the window's: a dark terminal in a light window is usual.
   The agent lines' tooltip changes with every status report, so it is made only when it is about to show or VoiceOver
   asks for it (`ToolTipLabel`, #1185); the footer's account-limit tooltips are built again only when what they say
   changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole minutes to the reset,
@@ -1035,7 +1040,7 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
   - **Caveat**: if cmds crashes or is killed, the lid keeps not sleeping the Mac until cmds starts again (and the
     user restores) or the user runs `sudo pmset -a disablesleep 0`. A closed laptop that never sleeps keeps running in
     a bag: it can overheat and drain the battery.
-  - Status: the sidebar footer shows "Awake (lid closed OK)" (orange, a moon icon in the compact rail) whenever
+  - Status: the sidebar footer shows "Awake (lid closed OK)" (yellow, a moon icon in the compact rail) whenever
     `SleepDisabled` is 1; `cmds stats` has an `awake` line, `system.stats` a `keepAwake` object. `pmset -g` is re-read
     every 60 s (unprivileged).
   - Isolated instances (`CMDS_SUPPORT_DIR`) hold the idle assertion (settings in memory only) but never prompt or run

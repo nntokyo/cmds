@@ -393,7 +393,7 @@ final class ChatTranscriptView: NSView {
 
     @objc private func scrolled() { updateJumpButton() }
 
-    /// Shown while scrolled up from the bottom; in the accent colour once new items came meanwhile.
+    /// Shown while scrolled up from the bottom; in the signal blue once new items came meanwhile.
     private func updateJumpButton() {
         let shows = !items.isEmpty && !isScrolledToBottom
         if !shows { hasNew = false }
@@ -405,7 +405,7 @@ final class ChatTranscriptView: NSView {
                            : String(localized: "Jump to Newest", comment: "chat view (#698): jump button")
         jumpButton.image = NSImage(systemSymbolName: hasNew ? "arrow.down.circle.fill" : "arrow.down.circle",
                                    accessibilityDescription: label)
-        jumpButton.contentTintColor = hasNew ? .controlAccentColor : .secondaryLabelColor
+        jumpButton.contentTintColor = hasNew ? ChromeColors.horizon : .secondaryLabelColor
         jumpButton.toolTip = label
     }
 
@@ -1386,7 +1386,7 @@ final class ChatTranscriptView: NSView {
         style.headIndent = textStart
         style.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
         style.defaultTabInterval = 0
-        let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? ChromeColors.good : .secondaryLabelColor
+        let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? ChromeColors.done : .secondaryLabelColor
         // Copied as Markdown: "  - [x] " for a checked box one level in.
         // Four spaces a level: a child of "- " and of "1." alike (CommonMark wants the parent's text column).
         let nesting = String(repeating: "    ", count: item.level)
@@ -1396,7 +1396,7 @@ final class ChatTranscriptView: NSView {
                                              attributes: [.font: body, .foregroundColor: markerColor, copyAs: typed])
         if item.marker != nil, let checked = item.checked { // "1. [x] …": the box after the number
             line.append(NSAttributedString(string: checked ? "☑ " : "☐ ", attributes: [
-                .font: body, .foregroundColor: checked ? ChromeColors.good : NSColor.secondaryLabelColor,
+                .font: body, .foregroundColor: checked ? ChromeColors.done : NSColor.secondaryLabelColor,
                 copyAs: checked ? "[x] " : "[ ] ",
             ]))
         }
@@ -1860,6 +1860,6 @@ private final class BubbleView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor
+        layer?.backgroundColor = ChromeColors.horizon.withAlphaComponent(0.16).cgColor
     }
 }

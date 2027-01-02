@@ -103,6 +103,7 @@ final class WorkspaceCellView: NSTableCellView {
         indicator.translatesAutoresizingMaskIntoConstraints = false
 
         appliedScale = SidebarTextSize.scale
+        titleLabel.textColor = ChromeColors.text
         titleLabel.font = Self.titleFont
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -110,7 +111,7 @@ final class WorkspaceCellView: NSTableCellView {
         stateLabel.setContentHuggingPriority(.required, for: .horizontal)
         stateLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         shortcutLabel.font = .systemFont(ofSize: SidebarTextSize.size(10))
-        shortcutLabel.textColor = .tertiaryLabelColor
+        shortcutLabel.textColor = ChromeColors.text3
         shortcutLabel.alignment = .right
         shortcutLabel.setContentHuggingPriority(.required, for: .horizontal)
         shortcutLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -118,7 +119,7 @@ final class WorkspaceCellView: NSTableCellView {
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         closeButton.isBordered = false
         closeButton.imagePosition = .imageOnly
-        closeButton.contentTintColor = .secondaryLabelColor
+        closeButton.contentTintColor = ChromeColors.text2
         closeButton.toolTip = String(localized: "Close Workspace")
         closeButton.target = self
         closeButton.action = #selector(closeClicked)
@@ -126,12 +127,12 @@ final class WorkspaceCellView: NSTableCellView {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
 
         topicLabel.font = Self.detailFont
-        topicLabel.textColor = .labelColor.dynamicAlpha(0.85)
+        topicLabel.textColor = ChromeColors.text.dynamicAlpha(0.85)
         topicLabel.lineBreakMode = .byTruncatingMiddle
         topicLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for label in [hostLabel, branchLabel, directoryLabel, portsLabel] {
             label.font = Self.detailFont
-            label.textColor = .secondaryLabelColor
+            label.textColor = ChromeColors.text2
             label.lineBreakMode = .byTruncatingMiddle
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
@@ -150,7 +151,7 @@ final class WorkspaceCellView: NSTableCellView {
         pullRequestButton.action = #selector(pullRequestClicked)
         directoryLabel.lineBreakMode = .byTruncatingHead
         portsLabel.font = Self.monoFont
-        portsLabel.textColor = ChromeColors.good
+        portsLabel.textColor = ChromeColors.done
         portsLabel.toolTip = String(localized: "Click a port to open it in a browser split")
         portsLabel.onClick = { [weak self] port in
             guard let self, let id = self.workspaceID else { return }
@@ -166,7 +167,7 @@ final class WorkspaceCellView: NSTableCellView {
             label.makeToolTip = { [weak self] in self?.agentToolTip() }
         }
         notificationLabel.font = Self.detailFont
-        notificationLabel.textColor = .labelColor.withAlphaComponent(0.8)
+        notificationLabel.textColor = ChromeColors.text.withAlphaComponent(0.8)
         notificationLabel.maximumNumberOfLines = 2
         notificationLabel.lineBreakMode = .byWordWrapping
         notificationLabel.cell?.truncatesLastVisibleLine = true
@@ -193,7 +194,7 @@ final class WorkspaceCellView: NSTableCellView {
         titleRow.alignment = .centerY
         // Second line: `Working  <task>` (the task replaces the cwd line).
         subagentLabel.font = Self.badgeFont
-        subagentLabel.textColor = .systemPurple
+        subagentLabel.textColor = ChromeColors.horizon
         subagentLabel.setContentHuggingPriority(.required, for: .horizontal)
         subagentLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         subagentLabel.isHidden = true
@@ -274,7 +275,7 @@ final class WorkspaceCellView: NSTableCellView {
 
     private weak var appliedWindow: NSWindow?
 
-    /// The spinner while the agent works and the window is seen. Unseen, the working (accent) dot takes its place, as
+    /// The spinner while the agent works and the window is seen. Unseen, the working dot takes its place, as
     /// in a picture of the row (`debug.sidebar_row`); the dot of the other states otherwise.
     @MainActor
     private func applySpinner() {
@@ -472,7 +473,7 @@ final class WorkspaceCellView: NSTableCellView {
                      notificationLevel: workspace.statusLine?.level ?? .info)
     }
 
-    /// Bumped when the system accent colour changes (`SidebarViewController`): each row then re-applies in full.
+    /// Bumped when the system colours change (`SidebarViewController`): each row then re-applies in full.
     @MainActor static var colorGeneration = 0
     private var appliedColorGeneration = 0
 
@@ -489,7 +490,7 @@ final class WorkspaceCellView: NSTableCellView {
         let settings = settings ?? .current
         applyTextSize()
         if appliedColorGeneration != Self.colorGeneration {
-            // The system accent colour changed: everything again, with the progress strip's colours.
+            // The system colours changed: everything again, with the progress strip's colours.
             appliedColorGeneration = Self.colorGeneration
             applied = nil
             agentKey = nil
@@ -594,8 +595,7 @@ final class WorkspaceCellView: NSTableCellView {
             notificationLabel.stringValue = model.notification ?? ""
         }
         if changed(\.notificationLevel) || changed(\.attention) {
-            notificationColor = Self.notificationColor(level: model.notificationLevel, attention: model.attention)
-            applyNotificationColor()
+            notificationLabel.textColor = Self.notificationColor(level: model.notificationLevel, attention: model.attention)
         }
     }
 
@@ -629,11 +629,10 @@ final class WorkspaceCellView: NSTableCellView {
         stillMark = AgentActivityStyle.shown(for: workspace)
         applySpinner()
         let badge = model.badge
-        self.badge = badge
         stateLabel.isHidden = badge == nil
         if let badge {
             if stateLabel.stringValue != badge.text { stateLabel.stringValue = badge.text }
-            applyBadgeColor()
+            stateLabel.textColor = badge.color
         }
         indicator.setAccessibilityElement(badge != nil || model.attention)
         indicator.setAccessibilityLabel(badge?.text)
@@ -647,35 +646,6 @@ final class WorkspaceCellView: NSTableCellView {
     @MainActor
     private static func subagentCount(_ workspace: Workspace, _ settings: Settings) -> Int {
         settings.subagents ? workspace.runningSubagentCount : 0
-    }
-
-    private var badge: StateMark?
-
-    /// On an emphasized (accent) selection the state colours would vanish: use the label colour there.
-    override var backgroundStyle: NSView.BackgroundStyle {
-        didSet {
-            applyBadgeColor()
-            applyNotificationColor()
-            // A provider colour gets no automatic selected-text swap: set by hand, as for the notification line.
-            topicLabel.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor
-                : .labelColor.dynamicAlpha(0.85)
-            progressStrip.emphasized = backgroundStyle == .emphasized
-            // The coloured runs are made again for the row's new background (#1170: a row is no longer filled in again
-            // on every state change, which did this before).
-            if backgroundStyle != oldValue { reapply() }
-        }
-    }
-
-    private var notificationColor = NSColor.secondaryLabelColor
-
-    /// Like the state badge: the level's colour would vanish on an emphasized selection (the ✓ ⚠︎ ✗ stay).
-    private func applyNotificationColor() {
-        notificationLabel.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : notificationColor
-    }
-
-    private func applyBadgeColor() {
-        guard let badge else { return }
-        stateLabel.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : badge.color
     }
 
     @MainActor
@@ -730,10 +700,10 @@ final class WorkspaceCellView: NSTableCellView {
     /// A success, warning or error in its colour (#174 G21); other text brighter while the ring is lit.
     static func notificationColor(level: NotificationLevel, attention: Bool) -> NSColor {
         switch level {
-        case .success: return ChromeColors.good
-        case .warning: return .labelColor // its ⚠︎ says it: orange is for a question (#1364)
-        case .error: return .systemRed
-        case .info: return attention ? .labelColor : .secondaryLabelColor
+        case .success: return ChromeColors.done
+        case .warning: return ChromeColors.text // its ⚠︎ says it: orange is for a question (#1364)
+        case .error: return ChromeColors.failed
+        case .info: return attention ? ChromeColors.text : ChromeColors.text2
         }
     }
 
@@ -895,23 +865,23 @@ final class WorkspaceCellView: NSTableCellView {
             var font = usageFont
             switch part.style {
             case .name:
-                color = .labelColor.dynamicAlpha(0.85)
+                color = ChromeColors.text.dynamicAlpha(0.85)
                 font = NSFont.monospacedDigitSystemFont(ofSize: SidebarTextSize.size(10.5), weight: .medium)
-            case .label, .separator: color = .tertiaryLabelColor
-            case .value: color = .secondaryLabelColor
+            case .label, .separator: color = ChromeColors.text3
+            case .value: color = ChromeColors.text2
             }
             switch part.level {
-            case .warning: color = ChromeColors.attention
-            case .critical: color = .systemRed
+            case .warning: color = ChromeColors.caution
+            case .critical: color = ChromeColors.failed
             case .normal: break
             }
-            if stale { color = part.style == .name ? .secondaryLabelColor : .tertiaryLabelColor }
+            if stale { color = part.style == .name ? ChromeColors.text2 : ChromeColors.text3 }
             result.append(NSAttributedString(string: part.text, attributes: [.font: font, .foregroundColor: color,
                                                                               .paragraphStyle: paragraph]))
         }
         if others > 0 {
             result.append(NSAttributedString(string: "  +\(others)", attributes: [
-                .font: usageFont, .foregroundColor: NSColor.tertiaryLabelColor, .paragraphStyle: paragraph]))
+                .font: usageFont, .foregroundColor: ChromeColors.text3, .paragraphStyle: paragraph]))
         }
         return result
     }
@@ -956,11 +926,11 @@ final class WorkspaceCellView: NSTableCellView {
         paragraph.tabStops = [NSTextTab(textAlignment: .left, location: usageTabStop)]
         paragraph.lineBreakMode = .byClipping
         let label: [NSAttributedString.Key: Any] = [.font: usageFont, .paragraphStyle: paragraph,
-                                                     .foregroundColor: NSColor.tertiaryLabelColor]
+                                                     .foregroundColor: ChromeColors.text3]
         var value = label
-        value[.foregroundColor] = NSColor.secondaryLabelColor
+        value[.foregroundColor] = ChromeColors.text2
         var cpuValue = value
-        if busy { cpuValue[.foregroundColor] = NSColor.labelColor }
+        if busy { cpuValue[.foregroundColor] = ChromeColors.text }
         let result = NSMutableAttributedString(string: "CPU ", attributes: label)
         result.append(NSAttributedString(string: cpu, attributes: cpuValue))
         result.append(NSAttributedString(string: "\t", attributes: label))
@@ -976,7 +946,7 @@ final class WorkspaceCellView: NSTableCellView {
         let text = NSMutableAttributedString(attributedString: symbolText("network", label))
         if !host.connected {
             text.append(NSAttributedString(string: disconnectedText, attributes: [
-                .font: detailFont, .foregroundColor: NSColor.systemRed]))
+                .font: detailFont, .foregroundColor: ChromeColors.failed]))
         }
         return text
     }
@@ -994,7 +964,7 @@ final class WorkspaceCellView: NSTableCellView {
         let summary = branch.isRemote ? nil : branch.summary.flatMap { $0.badge.isEmpty ? nil : $0 }
         changesButton.isHidden = summary == nil
         if let summary {
-            changesButton.setBadge(summary.badge, color: .secondaryLabelColor, font: Self.monoFont)
+            changesButton.setBadge(summary.badge, color: ChromeColors.text2, font: Self.monoFont)
             // Commits ahead and behind alone have no uncommitted diff to show.
             changesButton.canPress = summary.changes > 0
             changesButton.toolTip = [summary.changes > 0 ? String(localized: "Click to show the uncommitted changes", comment: "sidebar: tooltip of the number of changes") : nil,
@@ -1017,7 +987,7 @@ final class WorkspaceCellView: NSTableCellView {
         overlapLabel.isHidden = shared == 0
         if shared > 0 {
             overlapLabel.font = Self.monoFont
-            overlapLabel.textColor = .systemRed
+            overlapLabel.textColor = ChromeColors.failed
             overlapLabel.stringValue = "⚠︎\(max(shared, branch.overlaps.map(\.count).max() ?? 0))"
             overlapLabel.toolTip = toolTip
         }
@@ -1025,12 +995,12 @@ final class WorkspaceCellView: NSTableCellView {
 
     private static func color(of pr: PullRequestSummary) -> NSColor {
         switch (pr.state, pr.checks) {
-        case (.merged, _): .systemPurple
-        case (.closed, _): .tertiaryLabelColor
-        case (_, .failing?): .systemRed
-        case (_, .pending?): .secondaryLabelColor
-        case (_, .passing?): ChromeColors.good
-        default: .secondaryLabelColor
+        case (.merged, _): ChromeColors.notice
+        case (.closed, _): ChromeColors.text3
+        case (_, .failing?): ChromeColors.failed
+        case (_, .pending?): ChromeColors.text2
+        case (_, .passing?): ChromeColors.done
+        default: ChromeColors.text2
         }
     }
 
@@ -1109,7 +1079,7 @@ final class WorkspaceCellView: NSTableCellView {
         result.append(NSAttributedString(string: text))
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        result.addAttributes([.font: detailFont, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph],
+        result.addAttributes([.font: detailFont, .foregroundColor: ChromeColors.text2, .paragraphStyle: paragraph],
                              range: NSRange(location: 0, length: result.length))
         return result
     }

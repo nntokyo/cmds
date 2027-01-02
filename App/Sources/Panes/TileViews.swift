@@ -139,6 +139,8 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
         header.update(with: workspace, active: active, zoomed: zoomed)
         let mark = AgentActivityStyle.mark(for: workspace)
         ring.mark = mark?.calls == true ? mark : nil
+        let appearance = workspace.focusedPane?.container.ringAppearance
+        if ring.appearance?.name != appearance?.name { ring.appearance = appearance }
         ring.state = ring.mark == nil ? .off : .attention
     }
 
@@ -174,13 +176,13 @@ private final class TileHeaderView: NSView {
         stateLabel.font = .systemFont(ofSize: 10, weight: .medium)
         stateLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         topicLabel.font = .systemFont(ofSize: 11)
-        topicLabel.textColor = .secondaryLabelColor
+        topicLabel.textColor = ChromeColors.text2
         topicLabel.lineBreakMode = .byTruncatingTail
         topicLabel.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
         topicLabel.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
         zoomButton.isBordered = false
         zoomButton.imagePosition = .imageOnly
-        zoomButton.contentTintColor = .tertiaryLabelColor
+        zoomButton.contentTintColor = ChromeColors.text3
         zoomButton.setButtonType(.momentaryChange)
         for view in [dot, titleLabel, stateLabel, topicLabel, zoomButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -211,9 +213,9 @@ private final class TileHeaderView: NSView {
     func update(with workspace: Workspace, active: Bool, zoomed: Bool) {
         let title = workspace.displayTitle
         if titleLabel.stringValue != title { titleLabel.stringValue = title }
-        titleLabel.textColor = active ? .labelColor : .secondaryLabelColor
+        titleLabel.textColor = active ? ChromeColors.text : ChromeColors.text2
         dot.mark = AgentActivityStyle.shown(for: workspace)
-        LayerColors.set(self, background: active ? .controlAccentColor.dynamicAlpha(0.22) : ChromeColors.tileHeader)
+        LayerColors.set(self, background: active ? ChromeColors.activeHeader : ChromeColors.bar)
         let badge = AgentActivityStyle.mark(for: workspace)
         stateLabel.isHidden = badge == nil
         stateLabel.stringValue = badge?.text ?? ""
@@ -267,8 +269,8 @@ final class TileDropHighlightView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
-        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
+        layer?.backgroundColor = ChromeColors.horizon.withAlphaComponent(0.22).cgColor
+        layer?.borderColor = ChromeColors.horizon.withAlphaComponent(0.85).cgColor
     }
 
     override var wantsUpdateLayer: Bool { true }
@@ -323,7 +325,7 @@ final class TileGridView: NSView {
         if hidden > 0 {
             let label = NSTextField(labelWithString: String(localized: "Showing \(tiles.count) of \(tiles.count + hidden) workspaces"))
             label.font = .systemFont(ofSize: 11)
-            label.textColor = .secondaryLabelColor
+            label.textColor = ChromeColors.text2
             label.alignment = .center
             note = label
         } else {

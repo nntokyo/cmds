@@ -28,7 +28,7 @@ final class AgentResumeBannerView: NSVisualEffectView {
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "arrow.counterclockwise.circle", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        icon.contentTintColor = .controlAccentColor
+        icon.contentTintColor = ChromeColors.horizon
         icon.setContentHuggingPriority(.required, for: .horizontal)
         label.font = .systemFont(ofSize: 12)
         label.lineBreakMode = .byTruncatingTail

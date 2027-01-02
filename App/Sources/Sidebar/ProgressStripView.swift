@@ -1,7 +1,7 @@
 import AppKit
 import CmdsCore
 
-/// A thin bar under a sidebar row: the workspace's progress report (OSC 9;4, `TerminalProgress`). The accent colour
+/// A thin bar under a sidebar row: the workspace's progress report (OSC 9;4, `TerminalProgress`). The signal blue
 /// fills the percent done; red for a failure; a short segment sliding back and forth while how far is unknown (a Core
 /// Animation layer animation: no redraws on the main thread; only while seen and cmds is active, `AnimationVisibility`,
 /// #1158, else a dimmed full-width fill); dimmed while paused. Hidden without a report.
@@ -16,10 +16,6 @@ final class ProgressStripView: NSView {
 
     var progress: TerminalProgress? {
         didSet { if progress != oldValue { update() } }
-    }
-    /// On a selected (accent) row: white, as the text.
-    var emphasized = false {
-        didSet { if emphasized != oldValue { update() } }
     }
 
     override init(frame: NSRect) {
@@ -51,7 +47,7 @@ final class ProgressStripView: NSView {
         update()
     }
 
-    /// Resolves its colours again (the system accent colour changed).
+    /// Resolves its colours again.
     func refreshColors() { update() }
 
     private func update() {
@@ -63,7 +59,7 @@ final class ProgressStripView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let tint: NSColor = emphasized ? .white : (progress.state == .error ? .systemRed : .controlAccentColor)
+            let tint: NSColor = progress.state == .error ? ChromeColors.failed : ChromeColors.horizon
             track.backgroundColor = tint.withAlphaComponent(0.18).cgColor
             let resting = progress.state == .indeterminate && !visibility.isLive
             fill.backgroundColor = tint.withAlphaComponent(progress.state == .paused ? 0.45 : resting ? 0.4 : 1).cgColor

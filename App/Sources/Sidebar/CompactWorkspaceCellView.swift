@@ -3,7 +3,7 @@ import CmdsCore
 
 /// Compact sidebar row (the ~52 pt rail): the workspace number (⌘1–⌘9), an attention dot and a thin status bar
 /// coloured by the most pressing of: sustained CPU above one core, the agent's context, the agent's account
-/// limits (orange from 80 %, red from 95 %); a calm grey while an agent runs otherwise. The tooltip has the full row.
+/// limits (yellow from 80 %, red from 95 %); a calm grey while an agent runs otherwise. The tooltip has the full row.
 final class CompactWorkspaceCellView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("CompactWorkspaceCell")
     /// Row height and number font follow the sidebar text size (cmds › Settings…).
@@ -29,6 +29,7 @@ final class CompactWorkspaceCellView: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
+        numberLabel.textColor = ChromeColors.text
         numberLabel.font = Self.numberFont
         numberLabel.alignment = .center
         numberLabel.lineBreakMode = .byClipping
@@ -81,7 +82,7 @@ final class CompactWorkspaceCellView: NSTableCellView {
         dot.mark = AgentActivityStyle.shown(for: workspace)
         pulsing = AgentActivityStyle.isWorking(workspace)
         applyPulse()
-        numberLabel.textColor = dot.mark?.calls == true ? .labelColor : .secondaryLabelColor
+        numberLabel.textColor = dot.mark?.calls == true ? ChromeColors.text : ChromeColors.text2
         statusKey = nil
         tooltipText = nil
         updateUsage(with: workspace)
@@ -127,10 +128,10 @@ final class CompactWorkspaceCellView: NSTableCellView {
             statusKey = key
             let color: NSColor?
             switch level {
-            case .critical: color = .systemRed
-            case .warning: color = ChromeColors.attention
+            case .critical: color = ChromeColors.failed
+            case .warning: color = ChromeColors.caution
             case .normal:
-                color = agent == nil ? nil : NSColor.secondaryLabelColor.dynamicAlpha(agent?.isStale == true ? 0.3 : 0.6)
+                color = agent == nil ? nil : ChromeColors.text2.dynamicAlpha(agent?.isStale == true ? 0.3 : 0.6)
             }
             statusBar.isHidden = color == nil
             if let color { LayerColors.set(statusBar, background: color) }

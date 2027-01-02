@@ -58,6 +58,7 @@ final class PaneContainerView: NSView {
         content.removeFromSuperview()
         content = view
         pin(view, below: overlay ?? banner ?? ring)
+        updateRing()
     }
 
     func setOverlay(_ view: NSView?) {
@@ -65,6 +66,7 @@ final class PaneContainerView: NSView {
         overlay?.removeFromSuperview()
         overlay = view
         if let view { pin(view, below: banner ?? ring) }
+        updateRing()
     }
 
     /// Slim bar along the top edge (agent session resume offer); above content and overlay, below the ring.
@@ -168,7 +170,17 @@ final class PaneContainerView: NSView {
         if subview !== ring, ring.superview === self { addSubview(ring, positioned: .above, relativeTo: nil) }
     }
 
-    private func updateRing() {
+    /// The appearance whose colours show on the pane's content: of a terminal by its theme, which need not match the
+    /// window's (dark terminals in a light window); else nil, the window's.
+    var ringAppearance: NSAppearance? {
+        guard overlay == nil, let terminal = content as? GhosttySurfaceView,
+              let dark = terminal.groundIsDark ?? GhosttyRuntime.groundIsDark else { return nil }
+        return NSAppearance(named: dark ? .darkAqua : .aqua)
+    }
+
+    func updateRing() {
+        let appearance = ringAppearance
+        if ring.appearance?.name != appearance?.name { ring.appearance = appearance }
         ring.state = attention ? .attention : (showsFocus ? .focused : .off)
     }
 }
@@ -227,7 +239,7 @@ final class AttentionRingView: NSView {
             layer.borderWidth = 1
             // Resolved for the view's appearance (the main window's), not the app's (#1129).
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.45).cgColor
+                layer.borderColor = ChromeColors.horizon.cgColor
             }
             layer.shadowOpacity = 0
         case .attention:

@@ -162,9 +162,9 @@ extension FilesPane: NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDele
 
     private static func color(_ state: GitFileState) -> NSColor {
         switch state {
-        case .modified, .renamed: return ChromeColors.attention
-        case .added: return ChromeColors.good
-        case .deleted, .conflicted: return .systemRed
+        case .modified, .renamed: return ChromeColors.caution
+        case .added: return ChromeColors.done
+        case .deleted, .conflicted: return ChromeColors.failed
         case .untracked: return .secondaryLabelColor
         }
     }

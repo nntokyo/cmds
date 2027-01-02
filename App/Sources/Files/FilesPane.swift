@@ -661,9 +661,9 @@ final class FilesPane: NSView {
         hiddenButton.state = showHidden ? .on : .off
         hiddenButton.image = NSImage(systemSymbolName: showHidden ? "eye.fill" : "eye",
                                      accessibilityDescription: String(localized: "Show Hidden Files"))
-        hiddenButton.contentTintColor = showHidden ? .controlAccentColor : nil
+        hiddenButton.contentTintColor = showHidden ? ChromeColors.horizon : nil
         followButton.state = followsTerminal ? .on : .off
-        followButton.contentTintColor = followsTerminal ? .controlAccentColor : nil
+        followButton.contentTintColor = followsTerminal ? ChromeColors.horizon : nil
         treeButton.toolTip = showsFolderTree ? String(localized: "Hide Folder Tree") : String(localized: "Show Folder Tree")
         followButton.toolTip = followsTerminal
             ? String(localized: "Following the terminal's directory (click to stop)")

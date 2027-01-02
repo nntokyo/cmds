@@ -26,12 +26,12 @@ extension StateMark {
 
     var color: NSColor {
         switch ink {
-        case .orange: return ChromeColors.attention
-        case .red: return .systemRed
-        case .green: return ChromeColors.good
-        case .blue: return .systemBlue
-        case .accent: return .controlAccentColor
-        case .grey: return self == .stopped ? .tertiaryLabelColor : .secondaryLabelColor
+        case .orange: return ChromeColors.needsYou
+        case .red: return ChromeColors.failed
+        case .green: return ChromeColors.done
+        case .blue: return ChromeColors.notice
+        case .accent: return ChromeColors.horizon
+        case .grey: return self == .stopped ? ChromeColors.text3 : ChromeColors.text2
         }
     }
 }

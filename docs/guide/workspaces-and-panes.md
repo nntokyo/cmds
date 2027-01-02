@@ -22,7 +22,7 @@ Each row shows:
   `Working  自走型売上基盤の対応` — or else the working directory. Long paths keep their last components
   (`…/projects/my-app`); the full directory is in the tooltip;
 - a thin bar along the row's bottom while a program reports its progress (OSC 9;4, as builds, package managers and
-  installers send it to Windows Terminal or Ghostty): the accent colour for the percent done, red for a failure, a
+  installers send it to Windows Terminal or Ghostty): blue for the percent done, red for a failure, a
   sliding segment while how far is unknown, dimmed while paused; a failing pane's report first, else the newest. It goes
   when the program removes it or after 15 s without an update;
 - the git branch and listening ports of the workspace's processes; after a local branch, `±3 ↑1 ↓2`: uncommitted
@@ -100,10 +100,14 @@ tiles, the menu bar, the widget, the dashboard and on the phone; **Help › What
 | **Needs Input** (入力待ち) | orange question mark | an agent asks for a permission or an answer and waits (Claude Code's `Notification` hook; not its "waiting for your input" notice at an empty prompt, which is Idle). **Among these marks, orange means this only** |
 | **Failed** (失敗) | red cross | a long command or a scheduled run failed, an agent could not be resumed, or a program reported an error (`cmds notify --level error`), until you have seen the pane. Also, until an answer comes, a Claude Code agent on this Mac that only repeats a request that fails (no network, no answer from the API), while its pane is not scrolled back. The dashboard also shows an agent whose last turn ended in an error as Failed |
 | **Done** (完了) | green tick | the turn ended (`Stop`) or a long command finished, until you have seen the pane |
-| **Notice** (お知らせ) | blue bell | a bell or a program's notification, until you have seen the pane |
+| **Notice** (お知らせ) | violet-blue bell | a bell or a program's notification, until you have seen the pane |
 | **Working** (作業中) | spinner (pulsing dot in the rail) | the agent is busy |
 | **Idle** (待機) | grey dot | the agent waits for the next prompt |
 | **Stopped** (停止) | no mark, grey text | the agent that ran here exited |
+
+What cmds draws itself (the chosen workspace and tab, the pane with the keyboard, work in progress, frames and marks) has
+fixed colours, one set for Dark and one for Light, stronger with **Increase Contrast** on. Buttons, switches and selected
+text are the system's: they follow your accent colour.
 
 The state comes from, newest first: the [Claude Code hooks](ai-agents.md#notifications-hooks) (`Notification`, `Stop`,
 `UserPromptSubmit`, optionally `PreToolUse`/`PostToolUse`/`SessionEnd`), the spinner glyph agents put in front of the
@@ -416,7 +420,7 @@ A pane lights up with a ring when its program sends a desktop notification (OSC 
 or `cmds notify` targets it — unless it is the pane you are looking at. The sidebar row shows the mark of its state and the
 notification text; a macOS notification appears when cmds is in the background, and a connected iPhone gets one too.
 The ring has the colour of the pane's [state](#agent-state): orange and pulsing for a question, else still: red for a failure,
-green for finished work, blue for a notice. Focusing the pane clears the ring; typing in the pane, or its agent working again (see [Agent state](#agent-state)),
+green for finished work, violet-blue for a notice. Focusing the pane clears the ring; typing in the pane, or its agent working again (see [Agent state](#agent-state)),
 also clears the notification text. An agent's **question** (a permission, a choice) is different: its ring stays, also on the
 pane you are looking at, until you answer it, the agent goes on or ends, or you choose **Clear Notification** in the sidebar.
 **Pane › Jump to Next Attention** (⇧⌘U) goes to the questions first, the oldest one first, then to failures, finished work and
@@ -440,7 +444,7 @@ takes `level` too); the API reports it as `notificationLevel` of a workspace.
 ## Browser panes
 
 Browser panes load web pages over https and plain http (WebKit's content is exempt from App Transport Security; the
-app's own connections stay https-only); an orange open lock before the address marks a plain-http page on the internet
+app's own connections stay https-only); a yellow open lock before the address marks a plain-http page on the internet
 (not this Mac or the local network), where what you type is not encrypted. Tab icons of internet pages are never
 fetched from this Mac or the local network, also not through a redirect. **File › Open Browser Split** (⇧⌘B) opens a WebKit browser to the right of the focused pane with the address bar
 focused. ⌘L focuses the address bar, ⌘R reloads, ⌘[ / ⌘] go back / forward. From a terminal:
@@ -1199,7 +1203,7 @@ While you work in other apps, the cmds icon in the menu bar shows at a glance wh
 
 - **Orange badge** with a number: workspaces where an agent asks for a permission or an answer (Needs Input). What failed,
   finished or rang has its mark in the menu, without a number on the icon.
-- **Blue badge** (your accent colour) with a number, circled by an arc: workspaces whose state is Working (one that also has something
+- **Blue badge** with a number, circled by an arc: workspaces whose state is Working (one that also has something
   you have not seen shows that instead, and is not counted). The arc
   turns while the menu is open and stands still while it is closed; the badge goes away when no workspace is shown as Working.
 - **Red dot** on the icon: an account limit is at 95 % or more, or memory pressure is critical (the tooltip says
@@ -1208,7 +1212,7 @@ While you work in other apps, the cmds icon in the menu bar shows at a glance wh
 
 Its menu starts with ring charts: CPU and memory (coloured by memory pressure), then per agent the Claude Code /
 Codex account limits (5-hour, 7-day, …) with the time to their reset (`in 2h10m`, or the day and time when it is more
-than a day away) — green, orange from 80 %, red from 95 %. Below them it lists every workspace where an agent ran,
+than a day away) — blue, yellow from 80 %, red from 95 %. Below them it lists every workspace where an agent ran,
 with a mark for its state (the marks of [Agent state](#agent-state), a turning arc while working) and, in small
 type, the agent and what it is doing or asking — for those that need you, since when (`3 min ago`). Those that need
 you come first; choosing one (or ⌘1…⌘9 while the menu is open) opens the reply panel on it (below); hold ⌥ to bring

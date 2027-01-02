@@ -17,9 +17,9 @@ final class SubagentStripView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        LayerColors.set(self, background: ChromeColors.strip)
+        LayerColors.set(self, background: ChromeColors.bar)
         moreLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        moreLabel.textColor = .secondaryLabelColor
+        moreLabel.textColor = ChromeColors.text2
         addSubview(moreLabel)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -102,7 +102,7 @@ private final class SubagentCardView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerRadius = 5
-        LayerColors.set(self, background: ChromeColors.card)
+        LayerColors.set(self, background: ChromeColors.raised)
         spinner.style = .spinning
         spinner.controlSize = .mini
         spinner.isIndeterminate = true
@@ -110,12 +110,12 @@ private final class SubagentCardView: NSView {
         doneIcon.image = NSImage(systemSymbolName: "checkmark.circle.fill",
                                  accessibilityDescription: String(localized: "Done", comment: "an agent or subagent finished"))?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
-        doneIcon.contentTintColor = .systemGreen
+        doneIcon.contentTintColor = ChromeColors.done
         titleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detailLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-        detailLabel.textColor = .secondaryLabelColor
+        detailLabel.textColor = ChromeColors.text2
         detailLabel.lineBreakMode = .byTruncatingMiddle
         detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for view in [spinner, doneIcon, titleLabel, detailLabel] as [NSView] {
