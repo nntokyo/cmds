@@ -101,7 +101,7 @@ extension BrowserPane {
     }
 
     func updateDeviceButton() {
-        deviceButton.contentTintColor = emulation.isDefault && responsiveView == nil ? nil : .controlAccentColor
+        deviceButton.contentTintColor = emulation.isDefault && responsiveView == nil ? nil : ChromeColors.horizon
         var tip = String(localized: "Device Size")
         if let responsive {
             tip += " — " + String(localized: "Responsive View") + " (\(responsive.devices.joined(separator: ", ")))"
@@ -363,7 +363,7 @@ final class ViewportHostView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        LayerColors.set(self, background: ChromeColors.viewport)
+        LayerColors.set(self, background: ChromeColors.window)
     }
 
     @available(*, unavailable)

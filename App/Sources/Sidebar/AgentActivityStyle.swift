@@ -26,12 +26,12 @@ extension StateMark {
 
     var color: NSColor {
         switch ink {
-        case .orange: return ChromeColors.attention
-        case .red: return .systemRed
-        case .green: return ChromeColors.good
-        case .blue: return .systemBlue
-        case .accent: return .controlAccentColor
-        case .grey: return self == .stopped ? .tertiaryLabelColor : .secondaryLabelColor
+        case .orange: return ChromeColors.needsYou
+        case .red: return ChromeColors.failed
+        case .green: return ChromeColors.done
+        case .blue: return ChromeColors.notice
+        case .accent: return ChromeColors.horizon
+        case .grey: return self == .stopped ? ChromeColors.text3 : ChromeColors.text2
         }
     }
 }
@@ -83,9 +83,25 @@ final class StateMarkView: NSImageView {
         isHidden = mark == nil
         guard let mark else { return }
         let small = !mark.calls
-        image = NSImage(systemSymbolName: small ? "circle.fill" : mark.symbol, accessibilityDescription: mark.text)?
+        let symbol = NSImage(systemSymbolName: small ? "circle.fill" : mark.symbol, accessibilityDescription: mark.text)?
             .withSymbolConfiguration(.init(pointSize: small ? pointSize * 0.62 : pointSize, weight: .semibold))
-        contentTintColor = mark.color
+        image = symbol?.filled(with: mark.color)
+    }
+}
+
+extension NSImage {
+    /// The image's shape in `color`, resolved for the appearance it is drawn in. Not a tint: with Increase Contrast the
+    /// system lightens a tint in Dark, and the orange of a question came out as the yellow of a warning (#1498).
+    func filled(with color: NSColor) -> NSImage {
+        let filled = NSImage(size: size, flipped: false) { [self] rect in
+            draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        filled.alignmentRect = alignmentRect
+        filled.accessibilityDescription = accessibilityDescription
+        return filled
     }
 }
 

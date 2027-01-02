@@ -73,7 +73,7 @@ final class BrowserPopupWindow: NSWindow, NSWindowDelegate {
             passwordUsernames = site.map(BrowserPasswordStore.usernames(for:)) ?? []
         }
         passwordButton.isHidden = passwordUsernames.isEmpty
-        if let hasForm { passwordButton.contentTintColor = hasForm ? .controlAccentColor : nil }
+        if let hasForm { passwordButton.contentTintColor = hasForm ? ChromeColors.horizon : nil }
     }
 
     @objc private func passwordButtonClicked(_ sender: NSButton) {

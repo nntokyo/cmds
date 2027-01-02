@@ -82,7 +82,7 @@ extension BrowserPane {
     }
 
     func updateDeveloperButton() {
-        developerButton.contentTintColor = isConsoleOpen ? .controlAccentColor : nil
+        developerButton.contentTintColor = isConsoleOpen ? ChromeColors.horizon : nil
     }
 
     /// The toolbar's developer menu.
@@ -150,7 +150,7 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
     init(pane: BrowserPane) {
         self.pane = pane
         super.init(frame: .zero)
-        LayerColors.set(self, background: ChromeColors.console)
+        LayerColors.set(self, background: ChromeColors.bar)
 
         let title = NSTextField(labelWithString: String(localized: "Console"))
         title.font = .systemFont(ofSize: 11, weight: .semibold)
@@ -200,7 +200,7 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
 
         let prompt = NSTextField(labelWithString: "›")
         prompt.font = .monospacedSystemFont(ofSize: 12, weight: .bold)
-        prompt.textColor = .controlAccentColor
+        prompt.textColor = ChromeColors.horizon
         input.placeholderString = String(localized: "JavaScript (Return runs it in the page)")
         input.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         input.isBordered = false
@@ -288,7 +288,7 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
         func flushEvaluations(upTo seq: Int) {
             while let next = pending.first, next.afterSeq <= seq {
                 add("› " + next.input, .secondaryLabelColor)
-                add("← " + next.result, next.failed ? .systemRed : .labelColor)
+                add("← " + next.result, next.failed ? ChromeColors.failed : .labelColor)
                 pending = pending.dropFirst()
             }
         }
@@ -307,8 +307,8 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
 
     private static func color(_ level: ConsoleEntry.Level) -> NSColor {
         switch level {
-        case .error: .systemRed
-        case .warn: ChromeColors.warning
+        case .error: ChromeColors.failed
+        case .warn: ChromeColors.caution
         case .debug: .tertiaryLabelColor
         case .log, .info: .labelColor
         }
@@ -400,7 +400,7 @@ private final class ConsoleResizeHandle: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirtyRect: NSRect) {
-        ChromeColors.drawerLine.setFill()
+        ChromeColors.line.setFill()
         NSRect(x: 0, y: bounds.midY - 0.5, width: bounds.width, height: 1).fill()
     }
 

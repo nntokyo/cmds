@@ -169,7 +169,7 @@ extension BrowserPane {
     }
 
     func updatePointButton() {
-        pointButton.contentTintColor = isPointing ? .controlAccentColor : nil
+        pointButton.contentTintColor = isPointing ? ChromeColors.horizon : nil
     }
 
     private func showPointComposer(for element: PointedElement) {
@@ -266,12 +266,12 @@ final class ElementComposerBar: NSVisualEffectView, NSTextFieldDelegate {
         layer?.cornerRadius = 7
         layer?.masksToBounds = true
         layer?.borderWidth = 1
-        LayerColors.set(self, border: NSColor.systemRed.dynamicAlpha(0.6))
+        LayerColors.set(self, border: ChromeColors.failed.dynamicAlpha(0.6))
         setAccessibilityIdentifier("cmds.browserPointComposer")
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "scope", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        icon.contentTintColor = .systemRed
+        icon.contentTintColor = ChromeColors.failed
         icon.setContentHuggingPriority(.required, for: .horizontal)
         let label = NSTextField(labelWithString: element)
         label.font = .systemFont(ofSize: 11, weight: .semibold)

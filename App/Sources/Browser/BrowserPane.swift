@@ -54,7 +54,7 @@ final class BrowserPane: NSView {
                            comment: "Browser toolbar: icon before the address of an http page")
         let view = NSImageView(image: NSImage(systemSymbolName: "lock.open.trianglebadge.exclamationmark", accessibilityDescription: label)
                                ?? NSImage(systemSymbolName: "lock.open", accessibilityDescription: label) ?? NSImage())
-        view.contentTintColor = .systemOrange
+        view.contentTintColor = ChromeColors.caution
         view.toolTip = label
         view.isHidden = true
         view.setContentHuggingPriority(.required, for: .horizontal)

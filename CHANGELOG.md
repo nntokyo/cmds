@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- New colours in Dark and Light for the sidebar, the tabs, the pane frames, the meters and the state marks, all from one list of roles. In the state
+  marks, frames and meters of the main window orange now says only that an agent waits for your answer; warnings are yellow and notices violet-blue.
+  With Increase Contrast on, quiet texts and lines are stronger, and the selected workspace has a frame.
+  What cmds draws itself (selection, focus, work in progress, frames, marks) no longer follows your macOS accent colour; buttons, switches and selected
+  text still do (#1498).
 - Listing the workspaces (`cmds ls`, MCP, scripts that ask every second) does less work when cmds has created a worktree: folders outside those
   worktrees are no longer searched for their repository at every request (#1487).
 

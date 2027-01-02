@@ -40,6 +40,8 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
     private let header = TileHeaderView()
     private let body = NSView()
     private let ring = AttentionRingView()
+    /// The pane whose ground the frame lies on.
+    private weak var front: PaneContainerView?
     /// Cards of the workspace's subagents under the terminal (collapsed when there are none or they are off).
     private let subagentStrip = SubagentStripView()
     private var subagentStripHeight: NSLayoutConstraint!
@@ -139,7 +141,23 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
         header.update(with: workspace, active: active, zoomed: zoomed)
         let mark = AgentActivityStyle.mark(for: workspace)
         ring.mark = mark?.calls == true ? mark : nil
+        // Set each time, never cleared: a pane that moved to another tile tells that one (#1498).
+        front = workspace.focusedPane?.container
+        front?.onRingAppearance = { [weak self] in self?.updateRingPart() }
+        updateRingPart()
         ring.state = ring.mark == nil ? .off : .attention
+    }
+
+    /// The frame shows on the terminal as on the header above it and the strip below, which have the window's colours.
+    private func updateRingPart() {
+        var area = body.frame.insetBy(dx: -12, dy: 0) // with the glow outside
+        if subagentStrip.isHidden { area.origin.y -= 12; area.size.height += 12 }
+        ring.part = front?.ringAppearance.map { (area, $0) }
+    }
+
+    override func layout() {
+        super.layout()
+        updateRingPart()
     }
 
     /// Subagent cards (empty list or `shown == false` collapses the strip).
@@ -164,6 +182,17 @@ private final class TileHeaderView: NSView {
     /// The mouse moved a few points with the button down: start dragging the tile.
     var onBeginDrag: ((NSEvent) -> Void)?
     private var mouseDownPoint: NSPoint?
+    private var active = false {
+        didSet { if active != oldValue { needsDisplay = true } }
+    }
+
+    /// With Increase Contrast the titles of all tiles are equally strong: a line marks the tile with the keyboard.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard active, ChromeColors.increasesContrast(effectiveAppearance) else { return }
+        ChromeColors.horizon.setFill()
+        NSRect(x: 0, y: isFlipped ? bounds.height - 2 : 0, width: bounds.width, height: 2).fill()
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -174,13 +203,13 @@ private final class TileHeaderView: NSView {
         stateLabel.font = .systemFont(ofSize: 10, weight: .medium)
         stateLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         topicLabel.font = .systemFont(ofSize: 11)
-        topicLabel.textColor = .secondaryLabelColor
+        topicLabel.textColor = ChromeColors.text2
         topicLabel.lineBreakMode = .byTruncatingTail
         topicLabel.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
         topicLabel.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
         zoomButton.isBordered = false
         zoomButton.imagePosition = .imageOnly
-        zoomButton.contentTintColor = .tertiaryLabelColor
+        zoomButton.contentTintColor = ChromeColors.text3
         zoomButton.setButtonType(.momentaryChange)
         for view in [dot, titleLabel, stateLabel, topicLabel, zoomButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -209,11 +238,12 @@ private final class TileHeaderView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func update(with workspace: Workspace, active: Bool, zoomed: Bool) {
+        self.active = active
         let title = workspace.displayTitle
         if titleLabel.stringValue != title { titleLabel.stringValue = title }
-        titleLabel.textColor = active ? .labelColor : .secondaryLabelColor
+        titleLabel.textColor = active ? ChromeColors.text : ChromeColors.text2
         dot.mark = AgentActivityStyle.shown(for: workspace)
-        LayerColors.set(self, background: active ? .controlAccentColor.dynamicAlpha(0.22) : ChromeColors.tileHeader)
+        LayerColors.set(self, background: active ? ChromeColors.activeHeader : ChromeColors.bar)
         let badge = AgentActivityStyle.mark(for: workspace)
         stateLabel.isHidden = badge == nil
         stateLabel.stringValue = badge?.text ?? ""
@@ -267,8 +297,8 @@ final class TileDropHighlightView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
-        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
+        layer?.backgroundColor = ChromeColors.horizon.withAlphaComponent(0.22).cgColor
+        layer?.borderColor = ChromeColors.horizon.withAlphaComponent(0.85).cgColor
     }
 
     override var wantsUpdateLayer: Bool { true }
@@ -323,7 +353,7 @@ final class TileGridView: NSView {
         if hidden > 0 {
             let label = NSTextField(labelWithString: String(localized: "Showing \(tiles.count) of \(tiles.count + hidden) workspaces"))
             label.font = .systemFont(ofSize: 11)
-            label.textColor = .secondaryLabelColor
+            label.textColor = ChromeColors.text2
             label.alignment = .center
             note = label
         } else {

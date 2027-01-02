@@ -62,7 +62,7 @@ final class CopyButton: NSButton {
     @objc private func clicked() {
         ChatCopyControls.write(copy())
         image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: toolTip)
-        contentTintColor = .systemGreen
+        contentTintColor = ChromeColors.done
         resetWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }

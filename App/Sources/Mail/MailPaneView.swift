@@ -277,13 +277,13 @@ private struct MailRow: View {
     var body: some View {
         let mail = conversation.last
         HStack(alignment: .top, spacing: 8) {
-            Circle().fill(conversation.isUnread ? Color.accentColor : .clear).frame(width: 8, height: 8).padding(.top, 5)
+            Circle().fill(conversation.isUnread ? Color.horizon : .clear).frame(width: 8, height: 8).padding(.top, 5)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(who(mail)).fontWeight(conversation.isUnread ? .semibold : .regular).lineLimit(1)
                     if conversation.entries.count > 1 { Text("\(conversation.entries.count)").font(.caption).foregroundStyle(.secondary) }
                     Spacer(minLength: 4)
-                    if conversation.isFlagged { Image(systemName: "flag.fill").foregroundStyle(.orange).font(.caption) }
+                    if conversation.isFlagged { Image(systemName: "flag.fill").foregroundStyle(Color.caution).font(.caption) }
                     if conversation.entries.contains(where: \.hasAttachment) { Image(systemName: "paperclip").foregroundStyle(.secondary).font(.caption) }
                     Text(mail.date, format: Calendar.current.isDateInToday(mail.date) ? .dateTime.hour().minute()
                         : Calendar.current.isDate(mail.date, equalTo: Date(), toGranularity: .year) ? .dateTime.month().day() : .dateTime.year().month().day())
@@ -506,7 +506,7 @@ private struct MailAccountForm: View {
             // Not a key of the window: a Return typed in the terminal beside it is the terminal's.
             .onSubmit { if canSignIn { signIn() } }
             HStack {
-                if let problem { Text(problem).foregroundStyle(.red).font(.callout).textSelection(.enabled).lineLimit(5) }
+                if let problem { Text(problem).foregroundStyle(Color.failed).font(.callout).textSelection(.enabled).lineLimit(5) }
                 Spacer()
                 if trying != nil { ProgressView().controlSize(.small) }
                 if cancels || trying != nil {

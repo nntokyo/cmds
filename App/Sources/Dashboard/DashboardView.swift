@@ -66,11 +66,11 @@ struct DashboardView: View {
                 SummaryTile(
                     title: "Needs Input",
                     value: "\(askingCount)",
-                    tint: askingCount > 0 ? .orange : .secondary,
+                    tint: askingCount > 0 ? Color.needsYou : .secondary,
                     highlighted: askingCount > 0
                 )
-                if failedCount > 0 { SummaryTile(title: "Failed", value: "\(failedCount)", tint: .red, highlighted: true) }
-                SummaryTile(title: "Working", value: "\(workingCount)", tint: workingCount > 0 ? .blue : .secondary)
+                if failedCount > 0 { SummaryTile(title: "Failed", value: "\(failedCount)", tint: Color.failed, highlighted: true) }
+                SummaryTile(title: "Working", value: "\(workingCount)", tint: workingCount > 0 ? Color.horizon : .secondary)
                 SummaryTile(title: "Idle", value: "\(idleCount)", tint: .secondary)
                 nextScheduleTile
                 if !compact { macTile }
@@ -114,7 +114,7 @@ struct DashboardView: View {
         let names = Dictionary((workspaces?.workspaces ?? []).flatMap(\.agents).map { ($0.id, $0.name) },
                                uniquingKeysWith: { first, _ in first })
         return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "To look at", count: needsYouAgents.count, tint: askingCount > 0 ? .orange : .red)
+            SectionTitle(title: "To look at", count: needsYouAgents.count, tint: askingCount > 0 ? Color.needsYou : .failed)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10, alignment: .top)], spacing: 10) {
                 ForEach(needsYouAgents) { agent in
                     NeedsYouCard(agent: agent, name: names[agent.id], now: snapshot.at) { onSelectPane(agent.id) }
@@ -282,7 +282,7 @@ struct DashboardView: View {
                 Label {
                     Text(verbatim: problem)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.caution)
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -303,13 +303,13 @@ struct DashboardView: View {
                     ForEach(snapshot.failures) { failure in
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.circle.fill")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.failed)
                             Text(failure.name)
                                 .font(.subheadline.weight(.medium))
                                 .lineLimit(1)
                             Text(failure.reason)
                                 .font(.caption)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.failed)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
                             DashboardTime.sinceText(failure.at, now: snapshot.at)
@@ -320,11 +320,11 @@ struct DashboardView: View {
                         .padding(.vertical, 8)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(.red.opacity(0.1))
+                                .fill(Color.failed.opacity(0.1))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(.red.opacity(0.25), lineWidth: 1)
+                                .strokeBorder(Color.failed.opacity(0.25), lineWidth: 1)
                         )
                     }
                 }
@@ -346,7 +346,7 @@ struct DashboardView: View {
                     x: .value("Time", item.at),
                     y: .value("Schedule", item.name)
                 )
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.horizon)
                 .symbolSize(70)
             }
         }
@@ -752,10 +752,10 @@ private struct AgentCard: View {
                     HStack(spacing: 6) {
                         ProgressView(value: clamped, total: 100)
                             .progressViewStyle(.linear)
-                            .tint(agent.contextHigh ? .orange : .accentColor)
+                            .tint(agent.contextHigh ? Color.caution : Color.horizon)
                         Text("\(Int(clamped.rounded()))%")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(agent.contextHigh ? .orange : .secondary)
+                            .foregroundStyle(agent.contextHigh ? Color.caution : .secondary)
                     }
                 }
                 if agent.costUSD != nil || agent.queued > 0 {
@@ -824,7 +824,7 @@ private struct DashboardWorkspaceCard: View {
     private var needsYou: Int { agents.count { $0.state == .asks } }
     private var failed: Int { agents.count { $0.state == .error } }
     /// Orange for a question, red for a failure (#1364).
-    private var callTint: Color? { needsYou > 0 ? .orange : failed > 0 ? .red : nil }
+    private var callTint: Color? { needsYou > 0 ? Color.needsYou : failed > 0 ? Color.failed : nil }
 
     /// Narrow, with panes of more than one kind: their counts go under the name, which keeps the header's width.
     private var countsBelow: Bool {
@@ -858,7 +858,7 @@ private struct DashboardWorkspaceCard: View {
     }
 
     var body: some View {
-        let tint: Color = callTint ?? (workspace.selected ? .accentColor : Color(nsColor: .separatorColor))
+        let tint: Color = callTint ?? (workspace.selected ? Color.horizon : Color(nsColor: .separatorColor))
         VStack(alignment: .leading, spacing: 6) {
             header
             // The folder unless the title is its name already (a workspace named after its folder, `~`).
@@ -918,7 +918,7 @@ private struct DashboardWorkspaceCard: View {
             Button { actions.go(workspace.id) } label: {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(workspace.selected ? Color.accentColor : Color.clear)
+                        .fill(workspace.selected ? Color.horizon : Color.clear)
                         .overlay(Circle().strokeBorder(Color.secondary.opacity(workspace.selected ? 0 : 0.6), lineWidth: 1))
                         .frame(width: 8, height: 8)
                     Text(workspace.title)
@@ -983,7 +983,7 @@ private struct DashboardWorkspaceCard: View {
             Label {
                 Text(String(localized: "\(name) did not start: no terminal was ready in time", comment: "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt"))
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.caution)
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -1013,7 +1013,7 @@ private struct WorkspaceAccessibilityActions: ViewModifier {
 }
 
 /// How many of a workspace's agents ask: in words in the window ("2 need input"), a count with a mark in the
-/// console. White on a dark orange, readable in both appearances (6:1 and more).
+/// console.
 @MainActor
 private struct NeedsYouBadge: View {
     let count: Int
@@ -1031,10 +1031,10 @@ private struct NeedsYouBadge: View {
             }
         }
         .font(.caption2.weight(.semibold).monospacedDigit())
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.onNeedsYou)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
-        .background(Color(red: 0.68, green: 0.31, blue: 0), in: Capsule())
+        .background(Color.needsYou, in: Capsule())
         .lineLimit(1)
         .fixedSize()
         .help(String(localized: "\(count) need input", comment: "sidebar group header, accessibility"))
@@ -1175,7 +1175,7 @@ private struct AgentAccessibilityActions: ViewModifier {
     }
 }
 
-/// How full an agent's context is: a thin bar and the percentage (orange when it runs high).
+/// How full an agent's context is: a thin bar and the percentage (yellow when it runs high).
 @MainActor
 private struct ContextBar: View {
     let percent: Double
@@ -1183,7 +1183,7 @@ private struct ContextBar: View {
 
     var body: some View {
         let clamped = min(max(percent, 0), 100)
-        let tint: Color = high ? .orange : .accentColor
+        let tint: Color = high ? Color.caution : Color.horizon
         HStack(spacing: 6) {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -1194,7 +1194,7 @@ private struct ContextBar: View {
             .frame(height: 3)
             Text(verbatim: "\(Int(clamped.rounded()))%")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(high ? .orange : .secondary)
+                .foregroundStyle(high ? Color.caution : .secondary)
                 .fixedSize()
         }
         .accessibilityHidden(true)
@@ -1372,11 +1372,11 @@ private struct UsageLimitRing: View {
 }
 
 private func usageColor(percent: Double?, pressure: Int? = nil) -> Color {
-    if pressure == 4 { return .red }
-    if let percent, percent >= 95 { return .red }
-    if pressure == 2 { return .orange }
-    if let percent, percent >= 80 { return .orange }
-    return percent == nil ? .secondary : .green
+    if pressure == 4 { return Color.failed }
+    if let percent, percent >= 95 { return Color.failed }
+    if pressure == 2 { return Color.caution }
+    if let percent, percent >= 80 { return Color.caution }
+    return percent == nil ? .secondary : Color.horizon
 }
 
 extension MemberState {
@@ -1386,11 +1386,12 @@ extension MemberState {
 
     var color: Color {
         switch self {
-        case .asks: .orange
-        case .error: .red
-        case .working: .blue
-        case .background: .teal
-        case .switching: .purple
+        case .asks: Color.needsYou
+        case .error: Color.failed
+        // Work the user need not look at: the same signal, fainter, so that the bar still shows the parts.
+        case .working: Color.horizon
+        case .background: Color.horizon.opacity(0.6)
+        case .switching: Color.horizon.opacity(0.35)
         case .idle: .secondary
         case .stopped: .gray
         }
@@ -1423,8 +1424,8 @@ private extension TeamOrder.Outcome {
     var iconColor: Color {
         switch self {
         case .waiting: .secondary
-        case .delivered: .green
-        case .unconfirmed: .orange
+        case .delivered: Color.done
+        case .unconfirmed: Color.caution
         case .cancelled: .secondary
         default: .secondary
         }

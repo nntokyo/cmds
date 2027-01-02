@@ -62,7 +62,7 @@ extension BrowserPane {
         }
         passwordButton.isHidden = passwords.usernames.isEmpty
         passwordButton.contentTintColor = passwords.pageHasPasswordField || passwords.pageHasUserField
-            ? .controlAccentColor : nil
+            ? ChromeColors.horizon : nil
     }
 
     // MARK: - From the page

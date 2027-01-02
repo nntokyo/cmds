@@ -662,7 +662,7 @@ private final class EmptyStateView: NSView {
         super.init(frame: .zero)
         let title = NSTextField(labelWithString: String(localized: "No workspaces"))
         title.font = .systemFont(ofSize: 18, weight: .semibold)
-        title.textColor = .secondaryLabelColor
+        title.textColor = ChromeColors.text2
         let button = NSButton(title: String(localized: "New Workspace  ⌘N"), target: self, action: #selector(create))
         button.bezelStyle = .rounded
         let stack = NSStackView(views: [title, button])

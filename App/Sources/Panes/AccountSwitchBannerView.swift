@@ -37,7 +37,7 @@ final class AccountSwitchBannerView: NSVisualEffectView {
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "person.2.circle", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        icon.contentTintColor = .systemOrange
+        icon.contentTintColor = ChromeColors.caution
         icon.setContentHuggingPriority(.required, for: .horizontal)
         label.font = .systemFont(ofSize: 12)
         label.lineBreakMode = .byTruncatingTail

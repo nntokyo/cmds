@@ -166,7 +166,7 @@ extension BrowserPane {
 
     func updateWatchButton() {
         let failed = watch != nil && (watchProblem != nil || reloadGuard.isHeld)
-        watchButton.contentTintColor = watch == nil ? nil : failed ? .systemRed : .controlAccentColor
+        watchButton.contentTintColor = watch == nil ? nil : failed ? ChromeColors.failed : ChromeColors.horizon
         watchButton.image = NSImage(systemSymbolName: watch == nil ? "eye" : failed ? "eye.trianglebadge.exclamationmark" : "eye.fill",
                                     accessibilityDescription: Self.watchTitle)
         var tip = Self.watchTitle

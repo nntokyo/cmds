@@ -84,7 +84,7 @@ final class ToolCallRow: NSStackView {
         let mark = call.result == nil ? "…" : (call.failed ? "✕" : (isOpen ? "▾" : "▸"))
         let title = NSMutableAttributedString(string: "\(mark) ", attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .regular),
-            .foregroundColor: call.failed ? NSColor.systemRed : NSColor.tertiaryLabelColor])
+            .foregroundColor: call.failed ? ChromeColors.failed : NSColor.tertiaryLabelColor])
         title.append(NSAttributedString(string: call.name, attributes: [
             .font: NSFont.systemFont(ofSize: ChatTranscriptView.scaled(12), weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor]))
         if !call.summary.isEmpty {
@@ -95,8 +95,8 @@ final class ToolCallRow: NSStackView {
         if let diff = call.diff, !call.failed { // a failed change changed nothing
             let added = diff.added, removed = diff.removed
             let font = NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .medium)
-            if added > 0 { title.append(NSAttributedString(string: "  +\(added)", attributes: [.font: font, .foregroundColor: ChromeColors.good])) }
-            if removed > 0 { title.append(NSAttributedString(string: " −\(removed)", attributes: [.font: font, .foregroundColor: NSColor.systemRed])) }
+            if added > 0 { title.append(NSAttributedString(string: "  +\(added)", attributes: [.font: font, .foregroundColor: ChromeColors.done])) }
+            if removed > 0 { title.append(NSAttributedString(string: " −\(removed)", attributes: [.font: font, .foregroundColor: ChromeColors.failed])) }
         }
         button.attributedTitle = title
         button.toolTip = call.summary.isEmpty ? call.name : call.summary
@@ -113,7 +113,7 @@ final class ToolCallRow: NSStackView {
             if let diff = call.diff {
                 text = call.failed ? diff.coloredText + "\n\n" + text : diff.coloredText
             }
-            let output = OutputView(output: text, color: call.failed ? .systemRed : .secondaryLabelColor)
+            let output = OutputView(output: text, color: call.failed ? ChromeColors.failed : .secondaryLabelColor)
             if expanded, output.isCut { output.showAll() }
             output.onShowAll = { [onExpand, id = call.id] in onExpand(id) }
             addArrangedSubview(output)

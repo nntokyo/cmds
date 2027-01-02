@@ -3,7 +3,7 @@ import CmdsCore
 
 /// Top of the menu bar item's menu (#95): ring charts instead of text. A row for the Mac (CPU, memory) and one per
 /// agent with account limits (5-hour, 7-day, …; more windows than fit continue on the next row), each ring filled by its share, the percentage inside and the window
-/// and reset time under it. Colours as in the sidebar footer: limits green, orange from 80 %, red from 95 %; memory by
+/// and reset time under it. Colours as in the sidebar footer: limits blue, yellow from 80 %, red from 95 %; memory by
 /// memory pressure. A ctx row shows the context window of the fullest agents (workspace name, agent under it), coloured
 /// like the limits.
 @MainActor
@@ -102,13 +102,13 @@ final class MenuBarDashboardView: NSView {
     private static func machineGauges(_ sample: SystemSample?) -> [Gauge] {
         guard let stats = sample?.stats else {
             return [Gauge(label: String(localized: "CPU", comment: "sidebar meter title"), fraction: 0, value: "–",
-                          color: .controlAccentColor),
+                          color: ChromeColors.horizon),
                     Gauge(label: String(localized: "Mem", comment: "sidebar meter title (memory)"), fraction: 0, value: "–",
-                          color: .systemGreen)]
+                          color: ChromeColors.horizon)]
         }
         return [
             Gauge(label: String(localized: "CPU", comment: "sidebar meter title"), fraction: stats.cpuPercent / 100,
-                  value: ResourceFormat.wholePercent(stats.cpuPercent), color: .controlAccentColor),
+                  value: ResourceFormat.wholePercent(stats.cpuPercent), color: ChromeColors.horizon),
             Gauge(label: String(localized: "Mem", comment: "sidebar meter title (memory)"), fraction: stats.memoryFraction,
                   value: ResourceFormat.wholePercent(stats.memoryFraction * 100), color: stats.pressure.meterColor,
                   caption: ByteCountFormatter.string(fromByteCount: Int64(stats.memoryUsedBytes), countStyle: .memory)),
