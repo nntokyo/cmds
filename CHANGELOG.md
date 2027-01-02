@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Listing the workspaces (`cmds ls`, MCP, scripts that ask every second) does less work when cmds has created a worktree: folders outside those
+  worktrees are no longer searched for their repository at every request (#1487).
+
 ## [0.191.0] - 2027-01-02
 
 Codename Tani. Mac only; no iPhone/iPad release.

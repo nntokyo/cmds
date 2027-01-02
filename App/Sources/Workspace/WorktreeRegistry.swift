@@ -31,8 +31,7 @@ final class WorktreeRegistry {
 
     /// The record of the worktree a local directory is in, if cmds created it. Reads only the file system.
     func record(containing directory: String) -> WorktreeRecord? {
-        guard !records.isEmpty, let root = WorktreePaths.workingTreeRoot(of: directory) else { return nil }
-        return record(at: root)
+        WorktreePaths.record(containing: directory, in: records)
     }
 
     func add(_ record: WorktreeRecord) {
