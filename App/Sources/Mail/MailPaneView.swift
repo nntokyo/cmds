@@ -41,18 +41,21 @@ struct MailPaneView: View {
                     .font(.callout).padding(.horizontal, 10).padding(.vertical, 6).background(.quaternary.opacity(0.5))
                     Divider()
                 }
-                if isWide {
-                    HStack(spacing: 0) {
-                        MailList(model: model).frame(width: min(max(space.size.width * 0.38, 260), 420))
-                        Divider()
-                        if let composer = model.composer { MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id) } else { MailReader(model: model) }
+                // One structure for both widths: what is on screen in both stays the same view, with its keyboard and
+                // its scrolling, when the pane gets wider or narrower (#1480).
+                let showsOne = model.composer != nil || model.selection != nil
+                HStack(spacing: 0) {
+                    if isWide || !showsOne {
+                        MailList(model: model).frame(maxWidth: isWide ? min(max(space.size.width * 0.38, 260), 420) : .infinity)
+                        if isWide { Divider() }
                     }
-                } else if let composer = model.composer {
-                    MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id)
-                } else if model.selection != nil {
-                    MailReader(model: model)
-                } else {
-                    MailList(model: model)
+                    if isWide || showsOne {
+                        if let composer = model.composer {
+                            MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id)
+                        } else {
+                            MailReader(model: model)
+                        }
+                    }
                 }
                 if let move = model.moves.waiting { waiting(move) }
             }

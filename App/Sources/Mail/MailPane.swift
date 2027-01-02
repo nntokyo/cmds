@@ -9,6 +9,9 @@ final class MailPane: NSView {
     var onStateChange: (() -> Void)? { didSet { model.onStateChange = onStateChange } }
     var onFocus: (() -> Void)?
     private var clicks: Any?
+    private var keyboard: NSKeyValueObservation?
+    /// Whether the keyboard was last in this pane.
+    private var hadKeyboard = false
 
     init(account: String? = nil, folder: String? = nil) {
         model = MailModel(account: account, folder: folder)
@@ -34,6 +37,31 @@ final class MailPane: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    /// SwiftUI takes the list away when the pane gets narrow (and a closed draft's fields): the keyboard would be left
+    /// with the window, and the next key go nowhere (#1480).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        hadKeyboard = false
+        keyboard = window?.observe(\.firstResponder, options: [.initial]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.keyboardMoved() }
+        }
+    }
+
+    private func keyboardMoved() {
+        guard let window else { return }
+        if window.firstResponder !== window {
+            let responder = (window.firstResponder as? NSText)?.delegate as? NSView ?? window.firstResponder as? NSView
+            hadKeyboard = responder?.isDescendant(of: self) == true
+        } else if hadKeyboard {
+            hadKeyboard = false
+            // After SwiftUI's update.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window, window.firstResponder === window, !self.isHiddenOrHasHiddenAncestor else { return }
+                self.focus()
+            }
+        }
+    }
+
     /// The list, so that the arrows work at once; what is being typed in the pane keeps the keys.
     func focus() {
         if let now = window?.firstResponder as? NSView, now !== self, now.isDescendant(of: self) { return }
@@ -48,6 +76,7 @@ final class MailPane: NSView {
     func tearDown() {
         if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
+        keyboard = nil
         onFocus = nil
         MailAttachments.shared.close(for: self)
         // Holds the model until the connection ended.
