@@ -4,8 +4,9 @@ import AppKit
 /// into a tile gets another width, its lines wrap differently, and the same offset would show another part of the file.
 @MainActor
 final class TextPlaceKeeper {
-    /// Longer texts are left alone: finding a place lays out all the text above it, on the main thread.
-    static let longest = 1_000_000
+    /// Longer texts are left alone: finding a place lays out all the text above it, on the main thread, for each width
+    /// of a drag (measured at the end of a text: 100,000 characters 40 ms, 1,000,000 430 ms).
+    static let longest = 100_000
 
     private weak var text: NSTextView?
     private var character = 0

@@ -17,6 +17,10 @@ final class MailPane: NSView {
         model = MailModel(account: account, folder: folder)
         super.init(frame: .zero)
         model.previewOwner = self
+        model.onListShown = { [weak self] in
+            // The pane held the keyboard for it; after SwiftUI's update.
+            DispatchQueue.main.async { if let self, let window = self.window, window.firstResponder === self { self.focus() } }
+        }
         let content = NSHostingView(rootView: MailPaneView(model: model))
         content.sizingOptions = []
         content.frame = bounds
@@ -65,7 +69,9 @@ final class MailPane: NSView {
     /// The list, so that the arrows work at once; what is being typed in the pane keeps the keys.
     func focus() {
         if let now = window?.firstResponder as? NSView, now !== self, now.isDescendant(of: self) { return }
-        window?.makeFirstResponder(Self.list(in: self) ?? self)
+        // Not while an open mail has its place.
+        let list = Self.list(in: self).flatMap { $0.isEnabled && !$0.visibleRect.isEmpty ? $0 : nil }
+        window?.makeFirstResponder(list ?? self)
     }
 
     private static func list(in view: NSView) -> NSTableView? {

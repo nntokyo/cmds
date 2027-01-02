@@ -1208,7 +1208,9 @@ final class PausingPlayerView: AVPlayerView {
         // A pane that is moved, and every pane of a workspace whose splits change, leaves the window and is back in the
         // same turn: the video plays on then (#1480).
         if newWindow == nil {
-            DispatchQueue.main.async { [weak self, player] in if self?.window == nil { player?.pause() } }
+            DispatchQueue.main.async { [weak self, player] in
+                if self?.window == nil || self?.isHiddenOrHasHiddenAncestor == true { player?.pause() }
+            }
         }
     }
 }

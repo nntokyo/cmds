@@ -41,14 +41,17 @@ struct MailPaneView: View {
                     .font(.callout).padding(.horizontal, 10).padding(.vertical, 6).background(.quaternary.opacity(0.5))
                     Divider()
                 }
-                // One structure for both widths: what is on screen in both stays the same view, with its keyboard and
-                // its scrolling, when the pane gets wider or narrower (#1480).
+                // One structure for both widths, and the list stays behind an open mail where there is room for one: each
+                // view keeps its keyboard and its scrolling when the pane gets wider or narrower (#1480).
                 let showsOne = model.composer != nil || model.selection != nil
                 HStack(spacing: 0) {
-                    if isWide || !showsOne {
-                        MailList(model: model).frame(maxWidth: isWide ? min(max(space.size.width * 0.38, 260), 420) : .infinity)
-                        if isWide { Divider() }
-                    }
+                    let hidesList = !isWide && showsOne
+                    MailList(model: model)
+                        .frame(minWidth: hidesList ? 260 : nil, maxWidth: isWide ? min(max(space.size.width * 0.38, 260), 420) : .infinity)
+                        .frame(width: hidesList ? 0 : nil, alignment: .leading)
+                        .clipped().opacity(hidesList ? 0 : 1).disabled(hidesList).accessibilityHidden(hidesList)
+                        .onChange(of: hidesList) { _, hidden in if !hidden { model.onListShown?() } }
+                    if isWide { Divider() }
                     if isWide || showsOne {
                         if let composer = model.composer {
                             MailComposerView(composer: composer, hasServerDrafts: model.folder(.drafts) != nil).id(composer.draft.id)
