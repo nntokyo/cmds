@@ -7,43 +7,43 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.190.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.190.0</link>
-      <sparkle:version>244</sparkle:version>
-      <sparkle:shortVersionString>0.190.0</sparkle:shortVersionString>
+      <title>cmds 0.191.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.191.0</link>
+      <sparkle:version>245</sparkle:version>
+      <sparkle:shortVersionString>0.191.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 02 Jan 2027 06:55:52 GMT</pubDate>
+      <pubDate>Sat, 02 Jan 2027 14:56:54 GMT</pubDate>
       <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>
       <description><![CDATA[
-<h2>0.190.0「Tani」：0.189.0 からの変更</h2>
-<h3>新しい機能</h3>
+<h2>0.191.0「Tani」：0.190.0 からの変更</h2>
+<h3>修正</h3>
 <ul>
-<li>Codex のペインを、会話の画面で表示できるようになりました（#593）。表示 › チャットで表示 から切り替えます。
-<ul>
-<li>依頼と返答、実行したコマンド、ファイルの変更が並びます。下の欄に書いた文は、ターミナルで動いている Codex に送られます。</li>
-<li>コマンドの実行やファイルの変更の前の確認にはボタンで答えられ、作業中は「中止」で止められます。</li>
-<li>同じフォルダーで Codex を 2 つ以上動かしていると、どの会話か区別できないことがあります。そのときは会話を表示せず、送信もしません。「CLI を表示」で続けてください。</li>
-<li>本物の Codex（0.165.0 と 0.149.0）で、答えるモデルだけを代わりのものにして確かめました。実際のアカウントでの確認は、1 月 7 日以降に行います。</li>
-</ul></li>
+<li>ペインをとても細くしてから広げると、プロンプトより上のターミナルの出力が消えることがある問題を修正しました（#1480）。</li>
+<li>メールのペインを移動したり幅を変えたりしても、キーボードの入力先、一覧の位置、書きかけのメールがそのまま残るようになりました（#1480）。</li>
+<li>再生中の動画は、そのペインや隣のペインを移動しても止まらなくなりました（#1480）。</li>
+<li>ソースコードの表示は、ペインの幅が変わっても、いちばん上の行が変わらなくなりました（#1480）。</li>
+<li>ダッシュボードの数に、メールのペインも入るようになりました。メールのペインでは「タブを複製」が使えなくなりました（これまではターミナルが開いていました）（#1480）。</li>
+<li>通信が切れて依頼を送り直しているだけの Claude Code が、作業中ではなく失敗と表示され、いつからかも分かるようになりました。返答が届くと、作業中の表示に戻ります（#1481）。</li>
+<li>ブラウザーのペイン：ログアウトやシステム終了の時、管理者パスワードの画面（「蓋を閉じてもスリープしない」）を待つ間にサイトが更新したサインインも、残るようになりました。終了の時にサインインを残す設定の場合です（#1463）。</li>
 </ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/ai-agents.md">チャット表示の使い方</a>（英語）。これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
-<h2>0.190.0 “Tani”: changes since 0.189.0</h2>
-<h3>Added</h3>
+<p>これまでの版の変更：<a href="https://github.com/nntokyo/cmds/releases">GitHub のリリース</a>（英語）、<a href="https://github.com/nntokyo/cmds/wiki/Releases">Wiki の一覧</a></p>
+<h2>0.191.0 “Tani”: changes since 0.190.0</h2>
+<h3>Fixed</h3>
 <ul>
-<li>Codex panes can be shown as a chat (#593), with View › Show as Chat.
-<ul>
-<li>Prompts and replies, the commands that ran and the files that changed are listed. What you write below goes to the Codex running in the terminal.</li>
-<li>Its questions before it runs a command or changes a file show as buttons, and Stop ends a turn.</li>
-<li>With two or more Codex in one folder, cmds sometimes cannot tell which conversation is whose. Then it shows none and sends nothing: go on with Show CLI.</li>
-<li>Tried with the real Codex (0.165.0 and 0.149.0) and a stand-in for the model that answers. A check with a real account follows from January 7.</li>
-</ul></li>
+<li>Terminal output above the prompt no longer disappears when a pane becomes very narrow and wide again (#1480).</li>
+<li>Mail panes: the keyboard, the place in the list and an unsent message stay when the pane is moved or changes its width (#1480).</li>
+<li>A playing video goes on when its pane, or another one beside it, is moved (#1480).</li>
+<li>Source files keep the line at the top when the width of their pane changes (#1480).</li>
+<li>The dashboard counts mail panes too, and Duplicate Tab is off for a mail pane; it opened a terminal before (#1480).</li>
+<li>A Claude Code agent that has lost its connection and only repeats its request shows as failed, with the time since when, and no longer as working. It is shown as working again once an answer comes (#1481).</li>
+<li>Browser panes: a sign-in that a site renews while macOS asks for the administrator password (Keep Awake With Lid Closed) is now kept at a logout or shutdown too, if cmds keeps sign-ins at that quit (#1463).</li>
 </ul>
-<p><a href="https://github.com/nntokyo/cmds/blob/master/docs/guide/ai-agents.md">How to use the chat view</a>. Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
+<p>Changes of earlier versions: <a href="https://github.com/nntokyo/cmds/releases">GitHub releases</a>, <a href="https://github.com/nntokyo/cmds/wiki/Releases">list on the wiki</a></p>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.190.0/cmds-0.190.0.dmg" length="31827781" type="application/octet-stream" sparkle:edSignature="gc9yo+MhGp1wv9pkbBWP1MtMtRTbqYSEc09YOFKL7yk+cdnz1gtG4NnfVRT4L3wJgPcmJ3Mk4kp6StlznMlFBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.191.0/cmds-0.191.0.dmg" length="31774390" type="application/octet-stream" sparkle:edSignature="XKqideZIAV8CRalu8dQQ+JDp5cq7+SlEwwU7uHsLQ/ZvxwU92T/fHMy6uUKCe8lIlIgXsQJisKZhvlwPCzgKCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: C5QmN8XKL+tA39jkCDZsMfcnoUZqQHD8LWoJH/V8QK8tSto+XusFxGU6MD7bGOQYIDhPXRge96y8pvKBk0WPDg==
-length: 3753
+edSignature: T/ofFUmza6sNwIiEeFuxw14wv+HmO5mSTO3nBmbwoMER9djY/JZpZykiK5LeP6JSPPQRXoShCZzyB94xuHL9DQ==
+length: 4386
 -->
