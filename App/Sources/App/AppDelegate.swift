@@ -181,7 +181,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppSettings.shared.removeEmptyIsolatedSuite()
         CLIInstaller.shared.stop()
         // Last: may show macOS's administrator dialog to restore lid-close sleep, unless it was shown before (#1463).
+        let asks = KeepAwakeManager.shared.asksAtQuit
         KeepAwakeManager.shared.stop()
+        // At a logout or shutdown pages went on at that dialog, after the copy of their sign-ins was made.
+        if asks { SessionCookies.shared.copyAgainAfterDialog() }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -212,7 +215,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // macOS' administrator dialog that restores lid-close sleep waits for the person, and pages go on meanwhile: before the copy below, which
         // would be old by then (#1463). The session first, as the dialog can stand for long, and no schedule starts between it and the end: from
-        // here on nothing refuses the quit. Without a copy, and at a logout or shutdown, the dialog stays the last step, when all else is saved.
+        // here on nothing refuses the quit. Without a copy, and at a logout or shutdown, the dialog stays the last step, when all else is saved;
+        // `applicationWillTerminate` makes the copy once more after it.
         let asksFirst = answer == .terminateNow && !Self.quitIsLogoutOrShutdown && SessionCookies.shared.copiesAtQuit && KeepAwakeManager.shared.asksAtQuit
         if asksFirst {
             controller.scheduleRunner.stop()

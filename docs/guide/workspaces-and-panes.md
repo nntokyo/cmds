@@ -565,8 +565,8 @@ had to sign in again after each restart. **Settings › Browser › Keep short s
 - On a very busy Mac, cmds can take up to 20 seconds to keep them when it installs an update. Let it finish: after a Force Quit you sign
   in again.
 - If you use **Keep Awake With Lid Closed**, macOS asks for the administrator password at the end of a quit. cmds keeps the sign-ins
-  after that, so one that a site renews meanwhile is kept too. At a logout or shutdown the password comes last: a sign-in renewed while
-  it waits can be lost (#1463).
+  after that, so one that a site renews meanwhile is kept too. At a logout or shutdown it keeps them before that, and
+  once more after it (#1463).
 - The copy is encrypted, readable only by your Mac user, left out of backups, and used once: it is deleted before a sign-in
   is put back, or when it is too old at the next launch. A site you signed out of before cmds quit stays signed out.
 - A short cookie is carried on for 7 days at most with the same value, counted from the first restart it was kept over. When the

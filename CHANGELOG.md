@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Website: a roadmap page in Japanese and English, linked from the start pages: what is out, what comes next and where to send a wish (#1483).
 
+### Fixed
+
+- Browser panes: a sign-in that a site renews while macOS asks for the administrator password (**Keep Awake With Lid Closed**) is now kept at a logout or shutdown
+  too, if cmds keeps sign-ins at that quit (#1463).
+
 ## [0.190.0] - 2027-01-02
 
 Codename Tani. Mac only; no iPhone/iPad release.

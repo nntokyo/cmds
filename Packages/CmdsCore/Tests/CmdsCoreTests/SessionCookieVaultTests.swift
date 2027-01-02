@@ -64,6 +64,17 @@ final class SessionCookieVaultTests: XCTestCase {
         XCTAssertFalse(vault.hasCopy)
     }
 
+    /// At a logout the copy is made once more after the administrator dialog (#1463).
+    func testASecondCopyOfOneQuitTakesThePlaceOfTheFirst() throws {
+        vault.write(copy())
+        let second = SessionCookieCopy(header: .init(reason: .quit, build: "1"),
+                                       found: [(.init(store: nil, name: "sid", domain: "example.com", path: "/"), Data("renewed".utf8))], earlier: [:])
+        vault.write(second)
+        XCTAssertEqual(keychain.keys, 1)
+        XCTAssertEqual(vault.take(build: "1") { .always }.map(\.properties), [Data("renewed".utf8)])
+        XCTAssertFalse(vault.hasCopy)
+    }
+
     func testNothingIsGivenWhenTheCopyCannotBeDeleted() {
         vault.write(copy())
         keychain.refusesDeletes = true

@@ -40,6 +40,8 @@ final class SessionCookies {
     /// cmds is ending and waits for the copy.
     private(set) var isSaving = false
     private var quitFinished: (() -> Void)?
+    /// What the copy of this quit was asked with; nil: none was made.
+    private var asked: (reason: SessionCookieCopy.Reason, atLogout: Bool)?
     /// cmds waits for the copy now. False again before AppKit is told: after a quit by Apple event (the Dock, a logout) AppKit calls `terminate` only then.
     var isAwaitingCopy: Bool { quitFinished != nil }
     /// The copy is made, or its time is over: nothing holds the quit any more.
@@ -205,8 +207,30 @@ final class SessionCookies {
             steps?.mark(.noStores)
             return false
         }
-        steps?.mark(.asked)
         isSaving = true
+        asked = (reason, atLogout)
+        copy(stores, reason: reason, atLogout: atLogout, afterDialog: afterDialog, finished)
+        return true
+    }
+
+    /// At a logout or shutdown the administrator dialog comes after the copy, when all else is saved, and pages go on meanwhile (#1463): a
+    /// sign-in renewed at it would be old at the next launch. So the copy is made once more, in `applicationWillTerminate`: nobody
+    /// waits for an answer there, and this returns once it is over. What WebKit does not answer in time leaves the first copy as it is.
+    func copyAgainAfterDialog() {
+        // A first copy that is still being written past its limit: two writers would take each other's file away.
+        guard isCopyOver, !isWriting, let asked else { return }
+        let stores = BrowserProfiles.openStores(withShared: testChoice == nil)
+        guard !stores.isEmpty else { return }
+        var isOver = false
+        copy(stores, reason: asked.reason, atLogout: asked.atLogout, afterDialog: true) { isOver = true }
+        // Not for ever, even if the limit's timer did not come.
+        let end = Date(timeIntervalSinceNow: 30)
+        while !isOver, Date() < end { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
+    }
+
+    private func copy(_ stores: [(id: UUID?, store: WKWebsiteDataStore)], reason: SessionCookieCopy.Reason, atLogout: Bool, afterDialog: Bool,
+                      _ finished: @escaping () -> Void) {
+        steps?.mark(.asked)
         quitFinished = finished
         let pause = afterDialog ? SessionCookieCopy.pauseAfterDialog : 0
         let seconds = pause + SessionCookieCopy.longestWait(installsUpdate: Updater.shared.installsAtQuit, atLogout: atLogout)
@@ -227,7 +251,6 @@ final class SessionCookies {
             collect(stores[...], found: [], reason: reason)
         }
         wakeWebKit(for: seconds)
-        return true
     }
 
     /// Two seconds after the pages last did something macOS gives WebKit's network process the lowest priority (seen on macOS
@@ -290,7 +313,12 @@ final class SessionCookies {
                 // Numbers only, never which sites.
                 if left > 0 { NSLog("cmds: short sign-ins of \(left) sites are not kept") }
                 vault.write(copy)
-                RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { SessionCookies.shared.finishQuit() } }
+                RunLoop.main.perform(inModes: [.common]) { 
+                    MainActor.assumeIsolated {
+                        SessionCookies.shared.isWriting = false
+                        SessionCookies.shared.finishQuit()
+                    }
+                }
                 CFRunLoopWakeUp(CFRunLoopGetMain())
             }
             return
