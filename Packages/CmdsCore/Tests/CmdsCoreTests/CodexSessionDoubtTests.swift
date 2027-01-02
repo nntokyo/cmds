@@ -54,6 +54,26 @@ final class CodexSessionDoubtTests: XCTestCase {
         XCTAssertNil(AgentProcessClassifier.codexResumed(command: "codex \(id)"))
     }
 
+    /// After `/resume` of an older session the pane's earlier one must not come back in its place: the older one is picked, and not shown.
+    func testAnOlderSessionWrittenLastIsPickedOverThePanesOwn() {
+        let own = CodexSessionMatcher.File(path: "/own", cwd: "/p", created: t0 + 110, modified: t0 + 150, hasUsage: true, turnStarted: t0 + 120)
+        let old = CodexSessionMatcher.File(path: "/old", cwd: "/p", created: t0, modified: t0 + 200, hasUsage: true, turnStarted: t0 + 50)
+        XCTAssertEqual(CodexSessionMatcher.match(panes: [pane("a", 100)], files: [own, old]), ["a": "/old"])
+        XCTAssertTrue(CodexSessionDoubt.isOlder(old, than: pane("a", 100)))
+    }
+
+    /// `codex resume <id>` in another folder than the session's, where another pane's Codex runs.
+    func testANamedSessionGoesToNoOtherPane() {
+        let id = "01a2d472-3fd2-7900-b19e-8dbb14c79b54"
+        let named = CodexSessionMatcher.File(path: "/s/rollout-2027-01-02T12-30-46-\(id).jsonl", cwd: "/p", created: t0, modified: t0 + 200,
+                                             hasUsage: true, turnStarted: t0 + 190)
+        var a = pane("a", 100, "/q")
+        let b = pane("b", 90)
+        XCTAssertEqual(CodexSessionMatcher.match(panes: [a, b], files: [named]), ["b": named.path])
+        a.resumed = id
+        XCTAssertEqual(CodexSessionMatcher.match(panes: [a, b], files: [named]), ["a": named.path])
+    }
+
     func testTheStartOfTheLastTurnIsKeptWhenItEnds() {
         let lines = [#"{"timestamp":"2027-01-02T03:30:50.590Z","type":"event_msg","payload":{"type":"task_started"}}"#,
                      #"{"timestamp":"2027-01-02T03:31:30.000Z","type":"event_msg","payload":{"type":"task_complete"}}"#]

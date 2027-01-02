@@ -37,6 +37,19 @@ final class CodexChatLinesTests: XCTestCase {
         ])
     }
 
+    /// Written so by older versions and for a session begun in an editor; both forms of one message count once.
+    func testMessagesInTheOlderForm() {
+        let asked = #"{"type":"event_msg","payload":{"type":"user_message","message":"hi\n","images":[],"local_images":["/x.png"]}}"#
+        let said = #"{"type":"event_msg","payload":{"type":"agent_message","message":"Hello.","phase":"final_answer"}}"#
+        XCTAssertEqual(transcript([asked, said]).items, [.prompt(text: "hi", images: 1), .reply(text: "Hello.")])
+        let item = completed(#"{"type":"AgentMessage","id":"a1","content":[{"type":"Text","text":"Hello."}]}"#)
+        XCTAssertEqual(transcript([item, said]).items, [.reply(text: "Hello.")])
+        XCTAssertEqual(transcript([asked, asked]).items.count, 2, "sent twice, after a turn that failed")
+        let environment = #"{"type":"event_msg","payload":{"type":"user_message","message":"<environment_context>","kind":"environment_context"}}"#
+        XCTAssertEqual(transcript([environment]).items, [])
+        XCTAssertTrue(ChatTranscriptReader.mayBeCodexChat(Data(asked.utf8)))
+    }
+
     func testToolsReviewsAbortsAndRepeats() {
         let message = completed(#"{"type":"UserMessage","id":"m1","content":[{"type":"text","text":"hi"}]}"#)
         let items = transcript([

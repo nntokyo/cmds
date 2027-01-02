@@ -180,8 +180,10 @@ final class CodexSessionWatcher: @unchecked Sendable {
             if shared.contains(path) {
                 if !state.metaRead { readMeta(path, into: &state) }
                 // A daemon session of another program, or whose directory is unknown or has no Codex pane: never read its contents.
-                guard let meta = state.meta, meta.isTerminal, let cwd = meta.cwd,
-                      directories.contains(where: { $0 != nil && CodexSessionMatcher.sameDirectory($0, cwd) }) else {
+                // (`codex resume <id>` may name a session begun in an editor.)
+                let named = panes.values.contains { $0.resumed != nil && $0.resumed == CodexRollout.sessionID(fromPath: path)?.lowercased() }
+                guard let meta = state.meta, meta.isTerminal || named, let cwd = meta.cwd,
+                      named || directories.contains(where: { $0 != nil && CodexSessionMatcher.sameDirectory($0, cwd) }) else {
                     files[path] = state
                     continue
                 }

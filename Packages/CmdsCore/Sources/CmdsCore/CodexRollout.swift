@@ -189,7 +189,7 @@ public enum CodexRollout {
         public var originator: String?
 
         /// Begun in the terminal's Codex. The sessions of an editor, of the desktop app and of `codex exec` are not a pane's, whatever
-        /// their folder (#593). `source` does not tell: it is `vscode` for a terminal's session in the daemon too.
+        /// their folder (#593), unless a command names them (`codex resume <id>`). `source` does not tell: it is `vscode` for a terminal's session in the daemon too.
         public var isTerminal: Bool { originator.map { ["codex-tui", "codex_cli_rs"].contains($0) } ?? true }
     }
 
@@ -583,7 +583,9 @@ public enum CodexSessionMatcher {
         guard !open.isEmpty else { return result }
         var owned: [String: [File]] = [:]
         for file in files where file.hasUsage && !claimed.contains(file.path) {
-            let owners = open.filter { sameDirectory($0.cwd, file.cwd) }
+            // A session named in a command is that pane's, whatever the folders, and no other's (#593).
+            let resuming = panes.filter { $0.isResuming(file) }
+            let owners = resuming.isEmpty ? open.filter { sameDirectory($0.cwd, file.cwd) } : resuming.filter { result[$0.paneID] == nil }
             let created = file.created ?? file.modified
             let owner = owners.filter { $0.started <= created.addingTimeInterval(startSlack) }.max { $0.started < $1.started }
                 ?? owners.filter { $0.started <= file.modified || $0.isResuming(file) }.max { $0.started < $1.started }

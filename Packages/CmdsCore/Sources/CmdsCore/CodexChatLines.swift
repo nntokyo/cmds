@@ -2,7 +2,8 @@ import Foundation
 
 /// A Codex session read from its rollout file (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`) as chat items
 /// (#593). Only the items Codex reports as completed (`event_msg` / `item_completed`) and a stopped turn (`turn_aborted`)
-/// are used: the person's messages, the agent's messages, the commands it ran, its file changes, MCP tool calls, web
+/// are used, and in the records of older versions `user_message` and `agent_message`: the
+/// person's messages, the agent's messages, the commands it ran, its file changes, MCP tool calls, web
 /// searches, images it looked at, code reviews and compactions. The model's own request copies
 /// (`response_item`, which also carry the instructions and environment Codex adds), reasoning and usage lines are
 /// skipped; unknown item types too, so a newer Codex that adds items still reads.
@@ -24,6 +25,21 @@ extension ChatTranscript {
                 guard seen.insert("codex:" + id).inserted else { return }
             }
             appendCodexItem(item)
+            codexEcho = items.last
+        case "user_message":
+            // The form of older versions, and of a session begun in an editor: messages without ids, and no tools.
+            // Some versions told the instructions and the environment from the person's words by `kind`.
+            defer { codexEcho = nil }
+            if let kind = payload["kind"] as? String, kind != "plain" { return }
+            let text = (payload["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let images = (payload["images"] as? [Any] ?? []).count + (payload["local_images"] as? [Any] ?? []).count
+            guard !text.isEmpty || images > 0, codexEcho != .prompt(text: text, images: images) else { return }
+            add(.prompt(text: text, images: images))
+        case "agent_message":
+            defer { codexEcho = nil }
+            guard let text = payload["message"] as? String,
+                  codexEcho != .reply(text: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+            appendReply(text)
         case "turn_aborted":
             if let turn = payload["turn_id"] as? String {
                 guard seen.insert("codex-abort:" + turn).inserted else { return }
