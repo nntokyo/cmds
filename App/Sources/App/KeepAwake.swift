@@ -100,7 +100,7 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
 
     private var isStopped = false
     /// Whether `stop` may wait for a person.
-    var asksAtQuit: Bool { change != nil || lid.ownedByCmds }
+    var asksAtQuit: Bool { change != nil || (lid.ownedByCmds && !isStopped) }
 
     /// At quit: release the assertions and restore lid-close sleep if cmds turned it off (one admin dialog).
     func stop() {
@@ -215,7 +215,7 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
     }
 
     private func offerTurnOffOnBattery() {
-        guard lid.shouldOfferTurnOff(onBattery: true), !batteryAlertShown else { return }
+        guard !isStopped, lid.shouldOfferTurnOff(onBattery: true), !batteryAlertShown else { return }
         batteryAlertShown = true
         postNotification(title: String(localized: "Mac is on battery"),
                          body: String(localized: "cmds keeps it awake with the lid closed. A closed Mac that never sleeps drains the battery and can overheat in a bag."))

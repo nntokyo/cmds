@@ -2,7 +2,7 @@
 # Runs the CI jobs of .github/workflows/ci.yml on this Mac (docs/internals/ci.md), for when GitHub Actions is
 # unavailable or out of minutes, or to check a change before pushing it.
 #
-#   scripts/ci/run-local.sh                  # every job: site, links, repeats, strings, secrets, core, ssh, ios
+#   scripts/ci/run-local.sh                  # every job: site, links, repeats, design, strings, secrets, core, ssh, ios
 #   scripts/ci/run-local.sh site strings     # only these jobs
 #   scripts/ci/run-local.sh --release site   # site job with the release DMG check (network; no download when
 #                                            # build/release has the release's DMG)
@@ -28,12 +28,12 @@ while [ $# -gt 0 ]; do
     --release) release="--release --dmg-cache build/ci-dmg --built-dmg-dir build/release" ;;
     --post) post=${2:?--post needs a PR number}; shift ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
-    site|links|repeats|strings|secrets|core|ssh|ios) jobs="$jobs $1" ;;
+    site|links|repeats|design|strings|secrets|core|ssh|ios) jobs="$jobs $1" ;;
     *) echo "unknown job or option: $1" >&2; exit 2 ;;
   esac
   shift
 done
-[ -n "$jobs" ] || jobs="site links repeats strings secrets core ssh ios"
+[ -n "$jobs" ] || jobs="site links repeats design strings secrets core ssh ios"
 
 # Heavy jobs: memory pressure normal and at most one other Swift/Xcode build. macOS can stay at "warn" (2) long after
 # memory was freed (seen with half the memory free for hours), so warn counts as room while at least 40% is free;
@@ -64,6 +64,8 @@ run_job() {
     links) python3 -I scripts/check-links.py ;;
     # Nothing that acts on its own without an entry, each loop guard in use (#1209).
     repeats) python3 -I scripts/ci/repeats_check.py ;;
+    # Contrast of the colours in docs/design/visual-design.html (#1494).
+    design) python3 -I scripts/ci/design_contrast_check.py ;;
     strings)
       tmp=$(mktemp -d)
       status=0
@@ -83,7 +85,7 @@ run_job() {
         echo "gitleaks is not installed (brew install gitleaks): skipped"
       fi
       ;;
-    core) python3 scripts/release/test_update_test.py && wait_for_room && (cd Packages/CmdsCore && swift test) ;;
+    core) python3 scripts/release/test_update_test.py && python3 scripts/release/test_clean_up.py && wait_for_room && (cd Packages/CmdsCore && swift test) ;;
     ssh) wait_for_room && (cd Packages/CmdsSSH && swift test) ;;
     # The iOS companion compiles against CmdsCore (#373: a CmdsCore change once broke it unnoticed). No signing.
     ios) wait_for_room && xcodegen generate >/dev/null && xcodebuild -scheme CmdsCompanion \

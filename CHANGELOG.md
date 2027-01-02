@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A playing video goes on when its pane, or another one beside it, is moved (#1480).
 - Source files keep the line at the top when the width of their pane changes (#1480).
 - The dashboard counts mail panes too, and Duplicate Tab is off for a mail pane; it opened a terminal before (#1480).
+- Browser panes: a sign-in that a site renews while macOS asks for the administrator password (**Keep Awake With Lid Closed**) is now kept at a logout or shutdown
+  too, if cmds keeps sign-ins at that quit (#1463).
 - A Claude Code agent that has lost its connection and only repeats its request is no longer shown as working: `cmds team` and the dashboard show
   `error/network` and since when, the sidebar shows Failed, and the stall notice and the queue name the connection. It is shown as working again once an
   answer comes. A turn that ended because the API could not be reached is now read as `error/network` too, with Claude Code's current texts (#1481).
