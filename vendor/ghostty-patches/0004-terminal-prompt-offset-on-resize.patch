@@ -13,8 +13,30 @@ The prompt's rows are cleared before the redraw anyway (the shell said
 with OSC 133 that it redraws them), so the cursor can be put as many
 rows below the start of the prompt as it was before the resize.
 
+Reflow also has to keep where a prompt starts: rows that are joined keep the
+mark of the first one, and the search for the start goes on to the first row
+of a wrapped line, as each of its rows has the mark. Without this the prompt
+above is taken for the start after narrow and wide again, and cleared, or only
+a part of the prompt is.
+
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 0afec0d29..27a2d292b 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -1756,7 +1756,10 @@ const ReflowCursor = struct {
+             self.new_rows -= 1;
+         }
+ 
+-        self.copyRowMetadata(src_row);
++        // A wrapped row that goes on in the destination row of the row before
++        // leaves that row its metadata: it is still where the prompt starts.
++        if (!src_row.wrap_continuation or (self.x == 0 and !self.pending_wrap))
++            self.copyRowMetadata(src_row);
+ 
+         var x: usize = 0;
+         while (x < cols_len) {
 diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
-index 90554e360..0f7ec6e7a 100644
+index 90554e360..8f64e757f 100644
 --- a/src/terminal/Screen.zig
 +++ b/src/terminal/Screen.zig
 @@ -2170,6 +2170,15 @@ pub inline fn resize(
@@ -42,7 +64,7 @@ index 90554e360..0f7ec6e7a 100644
      // Restore the cursor style.
      self.cursor.style = cursor_style;
      self.manualStyleUpdate() catch |err| {
-@@ -2358,6 +2369,71 @@ pub inline fn resize(
+@@ -2358,6 +2369,81 @@ pub inline fn resize(
      }
  }
  
@@ -53,6 +75,17 @@ index 90554e360..0f7ec6e7a 100644
 +    rows: size.CellCountInt,
 +};
 +
++/// The first row of the prompt that `pin` is in. Reflow gives each row of a
++/// wrapped line the mark of the line, so the nearest row marked as a prompt
++/// can be the middle of one.
++fn promptStart(pin: Pin) ?Pin {
++    var it = pin.promptIterator(.left_up, null);
++    var start = it.next() orelse return null;
++    while (start.rowAndCell().row.wrap_continuation)
++        start = start.up(1) orelse break;
++    return start;
++}
++
 +/// The first row of what the shell redraws after a resize, and the number of
 +/// rows from there to the cursor. Null if the cursor isn't at a prompt.
 +fn promptOffset(
@@ -62,8 +95,7 @@ index 90554e360..0f7ec6e7a 100644
 +    if (redraw == .false or self.cursor.semantic_content == .output) return null;
 +
 +    const cursor = self.cursor.page_pin.*;
-+    var it = cursor.promptIterator(.left_up, null);
-+    const first = it.next() orelse return null;
++    const first = promptStart(cursor) orelse return null;
 +
 +    var rows: size.CellCountInt = 0;
 +    var pin = cursor.left(cursor.x);
@@ -114,11 +146,24 @@ index 90554e360..0f7ec6e7a 100644
  fn clearPromptForRedraw(
      self: *Screen,
      redraw: osc.semantic_prompt.Redraw,
+@@ -2390,11 +2476,7 @@ fn clearPromptForRedraw(
+ 
+             .true => {
+                 const start = start: {
+-                    var it = self.cursor.page_pin.promptIterator(
+-                        .left_up,
+-                        null,
+-                    );
+-                    break :start it.next() orelse {
++                    break :start promptStart(self.cursor.page_pin.*) orelse {
+                         // This should never happen because promptIterator should always
+                         // find a prompt if we already verified our row is some kind of
+                         // prompt.
 diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
-index 15ea8aebc..975b49d9f 100644
+index 15ea8aebc..30b6fe636 100644
 --- a/src/terminal/stream_terminal.zig
 +++ b/src/terminal/stream_terminal.zig
-@@ -7782,3 +7782,101 @@ test "full reset drops kitty clipboard grants" {
+@@ -7782,3 +7782,138 @@ test "full reset drops kitty clipboard grants" {
      try testing.expect(!S.last_read_granted);
      try s.handler.kitty_clipboard_grants.grant(testing.allocator, "pw", .read, false);
  }
@@ -219,4 +264,41 @@ index 15ea8aebc..975b49d9f 100644
 +    try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
 +    try prompt.resize(true, &.{ 20, 45, 60 });
 +    try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
++}
++
++test "resize: a command without output above the prompt stays" {
++    var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 60, .rows = 20 });
++    defer t.deinit(testing.allocator);
++    var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++    defer s.deinit();
++
++    const earlier: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line", .line = "cd foo" };
++    earlier.draw();
++    s.nextSlice("\r\n\x1b]133;C\x07\x1b]133;D\x07");
++    const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = "cl=line" };
++    prompt.draw();
++    for ([_]TestPrompt.CellCountInt{ 12, 60, 20, 30, 12, 60 }) |cols| {
++        try prompt.resize(true, &.{cols});
++        try prompt.expect(TestPrompt.ps1 ++ "cd foo\n");
++    }
++}
++
++test "resize: narrow and wide again before the shell redraws its prompt" {
++    for ([_]struct { []const u8, bool }{
++        .{ "cl=line", true }, // zsh
++        .{ "redraw=last;cl=line", false }, // bash
++    }) |shell| {
++        var t: Terminal = try .init(testing.io, testing.allocator, .{ .cols = 30, .rows = 20 });
++        defer t.deinit(testing.allocator);
++        var s: Stream = .init(.{ .allocator = testing.allocator, .handler = .init(&t) });
++        defer s.deinit();
++
++        s.nextSlice("\x1b]133;C\x07one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n\x1b]133;D\x07");
++        const prompt: TestPrompt = .{ .t = &t, .s = &s, .options = shell[0] };
++        prompt.draw();
++        try prompt.resize(shell[1], &.{ 12, 60 });
++        try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
++        try prompt.resize(shell[1], &.{ 20, 12, 30 });
++        try prompt.expect("one\ntwo\nthree\nfour\nfive\n");
++    }
 +}
