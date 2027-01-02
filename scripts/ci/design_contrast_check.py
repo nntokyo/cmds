@@ -3,7 +3,7 @@
 
 The page holds the tokens as JSON and a table with the lowest ratio of each. This measures every pair again with the
 WCAG 2.2 formula, and fails when a pair is below its minimum or the table says something else.
---write puts the table in the page again after a token changed.
+--write puts the table and the colours of the figure in the page again after a token changed: the JSON is the only place to edit.
 """
 import json
 import re
@@ -14,7 +14,8 @@ PAGE = Path(__file__).resolve().parents[2] / "docs/design/visual-design.html"
 GROUNDS = ["sky-top", "sky-low", "window", "bar", "header", "raised", "float"]
 TEXTS = ["text", "text-2", "text-3", "horizon", "needs-you", "failed", "done", "notice", "caution"]
 # Foreground, its grounds, its minimum: 4.5 for text, 3 for the edge of a control (WCAG 2.2, 1.4.3 and 1.4.11).
-RULES = [(name, GROUNDS, 4.5) for name in TEXTS]
+# `text` is held to 7, as the page says.
+RULES = [(name, GROUNDS, 7.0 if name == "text" else 4.5) for name in TEXTS]
 RULES += [("edge", GROUNDS, 3.0), ("on-horizon", ["horizon", "text-3"], 4.5), ("on-needs-you", ["needs-you"], 4.5)]
 
 
@@ -84,22 +85,29 @@ def main() -> int:
     page = PAGE.read_text(encoding="utf-8")
     found = re.search(r'<script type="application/json" id="tokens">(.*?)</script>', page, re.S)
     table = re.search(r"(<!-- contrast:start -->\n)(.*?)(\n<!-- contrast:end -->)", page, re.S)
-    if not found or not table:
-        print("visual-design.html: no tokens or no contrast table")
+    style = re.search(r"(/\* tokens:start \*/\n)(.*?)(/\* tokens:end \*/)", page, re.S)
+    if not found or not table or not style:
+        print("visual-design.html: no tokens, no contrast table or no place for the colours of the figure")
         return 1
     tokens = json.loads(found[1])
     problems, rows, count = measure(tokens)
-    # The figure repeats the values; the other colour in it is a terminal's background.
-    known = {*tokens["dark"].values(), *tokens["light"].values(), "#282C34"}
-    drawn = set(re.findall(r"#[0-9A-Fa-f]{6}\b", "".join(re.findall(r"<svg.*?</svg>", page, re.S))))
-    if drawn - known:
-        problems.append(f"the figure has colours that are no tokens: {sorted(drawn - known)}")
-    if not problems and table[2] != rows:
-        if "--write" in sys.argv[1:]:
-            PAGE.write_text(page[:table.start(2)] + rows + page[table.end(2):], encoding="utf-8")
-            print("table written")
-        else:
-            problems.append("the contrast table is not what the tokens give: run this with --write")
+    # The figure names its colours; the one written out is a terminal's background.
+    figure = "".join(re.findall(r"<svg.*?</svg>", page, re.S))
+    names = set(re.findall(r"var\(--([a-z0-9-]+)\)", figure))
+    written = set(re.findall(r"#[0-9A-Fa-f]{3,8}\b(?!\))", figure)) - {"#282C34"}
+    if written:
+        problems.append(f"the figure has colours that are no tokens: {sorted(written)}")
+    if names - set(tokens["use"]):
+        problems.append(f"the figure names unknown tokens: {sorted(names - set(tokens['use']))}")
+    if not problems:
+        styles = "".join(f".fig-{mode}{{" + ";".join(f"--{n}:{tokens[mode][n]}" for n in sorted(names)) + "}\n" for mode in ("dark", "light"))
+        if table[2] != rows or style[2] != styles:
+            if "--write" in sys.argv[1:]:
+                page = page.replace(table[0], table[1] + rows + table[3]).replace(style[0], style[1] + styles + style[3])
+                PAGE.write_text(page, encoding="utf-8")
+                print("table and colours of the figure written")
+            else:
+                problems.append("the table or the figure is not what the tokens give: run this with --write")
     print("\n".join(problems) or f"{count} pairs, none below its minimum")
     return 1 if problems else 0
 
