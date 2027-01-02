@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.192.0] - 2027-01-03
+
+Codename Tani. Mac only; no iPhone/iPad release.
+
 ### Changed
 
 - New colours in Dark and Light for the sidebar, the tabs, the pane frames, the meters and the state marks, all from one list of roles. In the state
