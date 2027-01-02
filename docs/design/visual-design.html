@@ -39,8 +39,8 @@ td:first-child code{white-space:nowrap}
 td i{display:inline-block;width:22px;height:14px;border:1px solid var(--sub);border-radius:3px;margin-right:6px;vertical-align:-2px}
 td i+code{white-space:nowrap}
 /* tokens:start */
-.fig-dark{--bar:#0B1322;--edge:#62799B;--horizon:#63D4FF;--line:#21314B;--needs-you:#FF9D45;--raised:#172640;--sky-low:#0E1B31;--sky-top:#060A13;--text:#E8F0FA;--text-2:#A9B9CF;--window:#060A13}
-.fig-light{--bar:#E3EDF7;--edge:#5F7793;--horizon:#005C94;--line:#B3C7DC;--needs-you:#963B00;--raised:#FFFFFF;--sky-low:#EEF5FC;--sky-top:#C7DDF2;--text:#0A1A2E;--text-2:#354C67;--window:#D3E3F2}
+.fig-dark{--bar:#0B1B26;--edge:#668B9B;--horizon:#52DCD2;--line:#234352;--needs-you:#FFA04D;--raised:#17313F;--sky-low:#13303F;--sky-top:#07141D;--text:#EAF2F2;--text-2:#B0C5CB;--window:#07141D}
+.fig-light{--bar:#EDE9E3;--edge:#6F7672;--horizon:#005D66;--line:#CDC6BA;--needs-you:#8F3900;--raised:#FFFDFA;--sky-low:#F5F0E9;--sky-top:#C3DBE4;--text:#13242C;--text-2:#3B4D55;--window:#E4DFD7}
 /* tokens:end */
 </style>
 </head>
@@ -53,18 +53,19 @@ td i+code{white-space:nowrap}
 <nav aria-label="Contents"><strong>Contents</strong><ol><li><a href="#principles">Principles</a></li><li><a href="#parts">How a state looks</a></li><li><a href="#frames">Frames</a></li><li><a href="#colour">Colour and contrast</a></li><li><a href="#type">Type, space and shape</a></li><li><a href="#motion">Motion and load</a></li><li><a href="#settings">The system’s accessibility settings</a></li><li><a href="#never">What not to do</a></li><li><a href="#sources">Sources</a></li><li><a href="#open">Open points</a></li></ol></nav>
 <main>
 <section aria-labelledby="principles"><h2 id="principles">1. Principles</h2>
-<ol><li><strong>Height tells layers apart.</strong> A surface nearer to the person is lighter, in dark and in light. The sidebar is the sky: its top is the darker end, its meters stand under a horizon line.</li><li><strong>Light is a signal.</strong> The horizon colour marks focus, selection, work in progress, the main action and the fill of a meter. Beyond that there is one line: the horizon above the meters.</li><li><strong>Orange means one thing:</strong> an agent waits for your answer. The website follows with 1.0.0: its download button, focus ring, small headings and step numbers take the horizon colour.</li><li><strong>Precision instead of ornament.</strong> Fine lines, exact alignment, figures in columns. No scan lines, no invented read-outs.</li><li><strong>The light appearance is the sky by day,</strong> chosen and measured by itself, not an inverted dark one.</li></ol>
+<ol><li><strong>Height tells layers apart.</strong> A surface nearer to the person is lighter, in dark and in light. The sidebar is the sky: its top is the darker end, its meters stand under a horizon line.</li><li><strong>Light is a signal.</strong> The horizon colour marks focus, selection, work in progress, the main action and the fill of a meter. Beyond that there is one line: the horizon above the meters.</li><li><strong>Orange means one thing:</strong> an agent waits for your answer. The website follows with 1.0.0: its download button, focus ring, small headings and step numbers take the horizon colour.</li><li><strong>Precision instead of ornament.</strong> Fine lines, exact alignment, figures in columns. One warm colour, <code>brass</code>, is kept for the small parts of frames and scales. No scan lines, no invented read-outs.</li><li><strong>The light appearance is the sky by day,</strong> chosen and measured by itself, not an inverted dark one.</li></ol>
 <p>What is inside a terminal stays as it is: its theme is the person’s choice. A theme that matches these colours is added as a choice; the default and a theme already chosen stay.</p></section>
 <section aria-labelledby="parts"><h2 id="parts">2. How a state looks</h2>
 <figure><svg viewBox="0 0 1020 302" role="img" aria-label="The main window in dark and light: a line under the selected workspace, bright corners on the pane with the keyboard, a closed orange line around the pane that waits for an answer" font-family="-apple-system,sans-serif"><defs><linearGradient class="fig-dark" id="sdark" x2="0" y2="1"><stop stop-color="var(--sky-top)"/><stop offset=".84" stop-color="var(--sky-low)"/></linearGradient><linearGradient class="fig-light" id="slight" x2="0" y2="1"><stop stop-color="var(--sky-top)"/><stop offset=".84" stop-color="var(--sky-low)"/></linearGradient></defs><g class="fig-dark" transform="translate(1 0)"><rect width="500" height="300" rx="10" fill="var(--window)" stroke="var(--edge)"/><rect x="1" y="1" width="128" height="298" rx="9" fill="url(#sdark)"/><rect x="129" y="1" width="361" height="26" fill="var(--bar)"/><rect x="8" y="34" width="114" height="52" rx="5" fill="var(--raised)"/><path d="M8 86h114" stroke="var(--horizon)" stroke-width="2"/><text x="18" y="54" fill="var(--text)" font-size="12" font-weight="600">my-app</text><text x="18" y="72" fill="var(--horizon)" font-size="11">Working</text><rect x="8" y="94" width="114" height="52" rx="5" fill="none" stroke="var(--needs-you)"/><text x="18" y="114" fill="var(--text)" font-size="12" font-weight="600">api-server</text><text x="18" y="132" fill="var(--needs-you)" font-size="11">Needs Input</text><path d="M1 246h128" stroke="var(--horizon)"/><text x="18" y="268" fill="var(--text-2)" font-size="11">CPU  39%</text><path d="M18 282h94" stroke="var(--edge)"/><path d="M18 281h37" stroke="var(--horizon)" stroke-width="3"/><path d="M133 30h168l8 8v257h-176z" fill="#282C34"/><path d="M133 30h168l8 8v14h-176z" fill="var(--bar)"/><path d="M133 30h90v22h-90z" fill="var(--raised)"/><text x="142" y="45" fill="var(--text)" font-size="11">Claude Code</text><path d="M315 30h168l8 8v257h-176z" fill="#282C34"/><path d="M315 30h168l8 8v14h-176z" fill="var(--bar)"/><text x="324" y="45" fill="var(--needs-you)" font-size="11">Codex · Needs Input</text><g fill="none"><path d="M132.500 52v243.500h177v-256" stroke="var(--line)"/><path d="M148 29h151" stroke="var(--horizon)" stroke-width="2" stroke-dasharray="2 4"/><path d="M132.0 29.0H301.2L310.0 37.8V296.0H132.0Z" stroke="none" stroke-width="2"/><path d="M131 29h16M132 29v15M300 29h1.200L310 37.8v5M132 281v15h15M295 296h15v-15" stroke="var(--horizon)" stroke-width="3"/><path d="M314.0 29.0H483.2L492.0 37.8V296.0H314.0Z" stroke="var(--needs-you)" stroke-width="2"/></g></g><g class="fig-light" transform="translate(515 0)"><rect width="500" height="300" rx="10" fill="var(--window)" stroke="var(--edge)"/><rect x="1" y="1" width="128" height="298" rx="9" fill="url(#slight)"/><rect x="129" y="1" width="361" height="26" fill="var(--bar)"/><rect x="8" y="34" width="114" height="52" rx="5" fill="var(--raised)"/><path d="M8 86h114" stroke="var(--horizon)" stroke-width="2"/><text x="18" y="54" fill="var(--text)" font-size="12" font-weight="600">my-app</text><text x="18" y="72" fill="var(--horizon)" font-size="11">Working</text><rect x="8" y="94" width="114" height="52" rx="5" fill="none" stroke="var(--needs-you)"/><text x="18" y="114" fill="var(--text)" font-size="12" font-weight="600">api-server</text><text x="18" y="132" fill="var(--needs-you)" font-size="11">Needs Input</text><path d="M1 246h128" stroke="var(--horizon)"/><text x="18" y="268" fill="var(--text-2)" font-size="11">CPU  39%</text><path d="M18 282h94" stroke="var(--edge)"/><path d="M18 281h37" stroke="var(--horizon)" stroke-width="3"/><path d="M133 30h168l8 8v257h-176z" fill="#282C34"/><path d="M133 30h168l8 8v14h-176z" fill="var(--bar)"/><path d="M133 30h90v22h-90z" fill="var(--raised)"/><text x="142" y="45" fill="var(--text)" font-size="11">Claude Code</text><path d="M315 30h168l8 8v257h-176z" fill="#282C34"/><path d="M315 30h168l8 8v14h-176z" fill="var(--bar)"/><text x="324" y="45" fill="var(--needs-you)" font-size="11">Codex · Needs Input</text><g fill="none"><path d="M132.500 52v243.500h177v-256" stroke="var(--line)"/><path d="M148 29h151" stroke="var(--horizon)" stroke-width="2" stroke-dasharray="2 4"/><path d="M132.0 29.0H301.2L310.0 37.8V296.0H132.0Z" stroke="none" stroke-width="2"/><path d="M131 29h16M132 29v15M300 29h1.200L310 37.8v5M132 281v15h15M295 296h15v-15" stroke="var(--horizon)" stroke-width="3"/><path d="M314.0 29.0H483.2L492.0 37.8V296.0H314.0Z" stroke="var(--needs-you)" stroke-width="2"/></g></g></svg><figcaption>Figure 1. The parts that carry meaning, in dark and light. Not final artwork.</figcaption></figure>
-<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Shape</th><th scope="col">Colour</th></tr></thead><tbody><tr><td>Workspace on screen</td><td>Raised row, 2 pt line along its bottom</td><td><code>raised</code>, <code>horizon</code></td></tr><tr><td>Row of a workspace that waits for an answer</td><td>Closed 1 pt ring, its mark and the words</td><td><code>needs-you</code></td></tr><tr><td>Selected row in the palette or a menu</td><td>Filled, with the text in <code>on-horizon</code></td><td><code>horizon</code></td></tr><tr><td>Button</td><td>1 pt edge</td><td><code>raised</code>, <code>edge</code></td></tr><tr><td>Selected tab</td><td>Semibold title, 2 pt line along its bottom</td><td><code>horizon</code> in the pane with the keyboard, else <code>text-2</code></td></tr><tr><td>Meter</td><td>3 pt fill on a 1 pt scale, with the figure beside it; near the limit and at it, a warning sign beside the figure</td><td><code>horizon</code>, in the row of a workspace <code>text-3</code>; then <code>caution</code>, then <code>failed</code>; scale: <code>edge</code></td></tr><tr><td>Control with the keyboard</td><td>2 pt ring, 2 pt away from the control</td><td><code>horizon</code></td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Shape</th><th scope="col">Colour</th></tr></thead><tbody><tr><td>Workspace on screen</td><td>Raised row, 2 pt line along its bottom</td><td><code>raised</code>, <code>horizon</code></td></tr><tr><td>Row of a workspace that waits for an answer</td><td>Closed 1 pt ring, its mark and the words</td><td><code>needs-you</code></td></tr><tr><td>Selected row in the palette or a menu</td><td>Filled, with the text in <code>on-horizon</code></td><td><code>horizon</code></td></tr><tr><td>Button</td><td>1 pt edge</td><td><code>raised</code>, <code>edge</code></td></tr><tr><td>Selected tab</td><td>Semibold title, 2 pt line along its bottom</td><td><code>horizon</code> in the pane with the keyboard, else <code>text-2</code></td></tr><tr><td>Meter</td><td>3 pt fill on a 1 pt scale, with the figure beside it; near the limit and at it, a warning sign beside the figure</td><td><code>horizon</code>, in the row of a workspace <code>text-3</code>; then <code>caution</code>, then <code>failed</code>; scale: <code>brass</code></td></tr><tr><td>Control with the keyboard</td><td>2 pt ring, 2 pt away from the control</td><td><code>horizon</code></td></tr></tbody></table></div>
 <p>A selected workspace that waits for an answer has the line and the ring. Panes and cards: <a href="#frames">section 3</a>.</p>
 <p>The seven marks of <code>StateMark</code> keep their symbols and words. What changes: today the sidebar and the rail draw working, idle and stopped as the same small dot and tell them apart by colour and blinking. In 1.0.0 each is drawn with its own symbol everywhere: a dotted circle, a filled dot, an open circle. A state is then never told by colour alone, also when nothing moves.</p></section>
 <section aria-labelledby="frames"><h2 id="frames">3. Frames</h2>
 <p>One set of shapes for every frame that cmds draws: a rectangle with its top trailing corner cut at 45°. <strong>The edges tell the state, the corners tell where the keyboard is.</strong> The corners are thicker and stand apart from the edges, so both can be read at once, also without colour. Cards and the command palette are always cut; a pane only at its header, so one without a bar of tabs or an address bar stays square and a terminal is never clipped.</p>
-<div class="scroll"><table><thead><tr><th scope="col">Token</th><th scope="col">Value</th><th scope="col">For</th></tr></thead><tbody><tr><td><code>frame-line</code></td><td>1 pt</td><td>A frame without meaning</td></tr><tr><td><code>frame-signal</code></td><td>2 pt</td><td>An edge of a pane, a tile or a card that tells something</td></tr><tr><td><code>frame-band</code></td><td>3 pt on each side</td><td>Room of a pane’s frame: 2 for the line, 1 free, which only a bright corner takes. The same in every state</td></tr><tr><td><code>frame-cut</code></td><td>8 pt in a pane, a tile and a card; 12 in the command palette; 6 in a tab</td><td>The cut corner</td></tr><tr><td><code>frame-corner</code></td><td>16 pt long, 3 pt thick</td><td>A bright corner; 4 pt free between it and an edge drawn for a wait, a failure, a finish or a notice</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th scope="col">Token</th><th scope="col">Value</th><th scope="col">For</th></tr></thead><tbody><tr><td><code>frame-line</code></td><td>1 pt</td><td>A frame without meaning</td></tr><tr><td><code>frame-signal</code></td><td>2 pt</td><td>An edge of a pane, a tile or a card that tells something</td></tr><tr><td><code>frame-band</code></td><td>3 pt on each side</td><td>Room of a pane’s frame: 2 for the line, 1 free, which only a bright corner takes. The same in every state</td></tr><tr><td><code>frame-cut</code></td><td>8 pt in a pane, a tile and a card; 12 in the command palette; 6 in a tab</td><td>The cut corner</td></tr><tr><td><code>frame-fastener</code></td><td>8 pt long, 2 pt thick</td><td>A corner of a pane or a tile without the keyboard, the cut corner too</td></tr><tr><td><code>frame-scale</code></td><td>9 ticks, 1 pt wide, 3 pt high, 6 pt apart, next to the top trailing corner</td><td>The top edge, while nothing else draws it</td></tr><tr><td><code>frame-corner</code></td><td>16 pt long, 3 pt thick</td><td>A bright corner; 4 pt free between it and an edge drawn for a wait, a failure, a finish or a notice</td></tr></tbody></table></div>
 <h3>A pane in each state</h3>
-<div class="scroll"><table><thead><tr><th scope="col">State</th><th scope="col">Edges</th><th scope="col">Colour</th></tr></thead><tbody><tr><td>None</td><td>1 pt line</td><td><code>line</code></td></tr><tr><td>Has the keyboard</td><td>Four bright corners, added to the edges of any state below; the top edge is 2 pt as well when the state does not draw it. A still light lies over the bar of tabs, if there is one, as strong as <code>tab-light</code> says (end of this file). Outside tiles, a workspace that shows a single pane has none of this, as today; in tiles, the tile of one pane has all of it on its frame (new)</td><td><code>horizon</code></td></tr><tr><td>At work</td><td>Top edge dotted, 2 pt, like its mark</td><td><code>horizon</code></td></tr><tr><td>Waits for an answer</td><td>Closed, 2 pt</td><td><code>needs-you</code></td></tr><tr><td>Failed</td><td>2 pt, open for 28 pt in the middle of each edge</td><td><code>failed</code></td></tr><tr><td>Finished</td><td>Bottom edge 2 pt</td><td><code>done</code></td></tr><tr><td>Notice</td><td>Bottom edge 2 pt, open for 28 pt in the middle</td><td><code>notice</code></td></tr><tr><td>Being moved</td><td>1 pt dashes; the content at 45%. A tab with its name follows the pointer</td><td><code>edge</code></td></tr><tr><td>Would be dropped here</td><td>The area it would take: a 2 pt line in <code>horizon</code> between two of 1 pt in <code>on-horizon</code>, filled with <code>horizon</code> at 22%</td><td><code>horizon</code>, <code>on-horizon</code></td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th scope="col">State</th><th scope="col">Edges</th><th scope="col">Colour</th></tr></thead><tbody><tr><td>None</td><td>1 pt line, with the fasteners and the scale</td><td><code>line</code>, <code>brass</code></td></tr><tr><td>Has the keyboard</td><td>Four bright corners, added to the edges of any state below; the top edge is 2 pt as well when the state does not draw it. A still light lies over the bar of tabs, if there is one, as strong as <code>tab-light</code> says (end of this file). Outside tiles, a workspace that shows a single pane has none of this, as today; in tiles, the tile of one pane has all of it on its frame (new)</td><td><code>horizon</code></td></tr><tr><td>At work</td><td>Top edge dotted, 2 pt, like its mark</td><td><code>horizon</code></td></tr><tr><td>Waits for an answer</td><td>Closed, 2 pt</td><td><code>needs-you</code></td></tr><tr><td>Failed</td><td>2 pt, open for 28 pt in the middle of each edge</td><td><code>failed</code></td></tr><tr><td>Finished</td><td>Bottom edge 2 pt</td><td><code>done</code></td></tr><tr><td>Notice</td><td>Bottom edge 2 pt, open for 28 pt in the middle</td><td><code>notice</code></td></tr><tr><td>Being moved</td><td>1 pt dashes; the content at 45%. A tab with its name follows the pointer</td><td><code>edge</code></td></tr><tr><td>Would be dropped here</td><td>The area it would take: a 2 pt line in <code>horizon</code> between two of 1 pt in <code>on-horizon</code>, filled with <code>horizon</code> at 22%</td><td><code>horizon</code>, <code>on-horizon</code></td></tr></tbody></table></div>
+<p>Fasteners and scale are like the parts of an instrument and mean nothing. They give way to everything else: no fastener where the keyboard’s corners are, where the frame waits, failed or is being moved, and none at the bottom when it finished or has a notice; no scale when the top edge is drawn. In a window behind others they take the colour of <code>line</code>. They stand still.</p>
 <p>An edge that a state does not draw stays the 1 pt <code>line</code>. A pane shows one state, the first of: waits, failed, finished, notice, at work (the order of <code>StateMark</code>). Being moved and the area of a drop come on top of it. The mark of the state is also in the bar of tabs or the header of the tile; a pane without one has the frame, and the sidebar the mark and the word. The pulse that an unanswered question has today goes.</p>
 <p>The line lies outside the content, never over it, as a terminal theme can have any colour. Only while a drag lasts, the area of a drop covers content and the pane being moved is dimmed. Today the lines lie over the content, panes are 1 pt apart and tiles 2; with the band both are 6 pt apart. That costs 5 pt at each divider, 4 between tiles and 3 along the outer sides, and a terminal may lose one column or row, once, with the update. No state changes the size of a terminal.</p>
 <h3>Other frames</h3>
@@ -78,26 +79,27 @@ td i+code{white-space:nowrap}
 <p>Checked by <code>scripts/ci/design_contrast_check.py</code>. After a change of the values at the end of this file, run it with <code>--write</code>.</p>
 <div class="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">For</th><th scope="col">Dark</th><th scope="col">Lowest</th><th scope="col">Light</th><th scope="col">Lowest</th><th scope="col">Minimum</th></tr></thead><tbody>
 <!-- contrast:start -->
-<tr><td><code>sky-top</code></td><td>Top of the sidebar, the phone’s list and the website’s first screen</td><td><i style="background:#060A13"></i><code>#060A13</code></td><td>–</td><td><i style="background:#C7DDF2"></i><code>#C7DDF2</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>sky-low</code></td><td>Their lower end, and the ground under the meters</td><td><i style="background:#0E1B31"></i><code>#0E1B31</code></td><td>–</td><td><i style="background:#EEF5FC"></i><code>#EEF5FC</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>window</code></td><td>Behind and between the panes; inside a text field</td><td><i style="background:#060A13"></i><code>#060A13</code></td><td>–</td><td><i style="background:#D3E3F2"></i><code>#D3E3F2</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>bar</code></td><td>Title bar, bar of tabs</td><td><i style="background:#0B1322"></i><code>#0B1322</code></td><td>–</td><td><i style="background:#E3EDF7"></i><code>#E3EDF7</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>header</code></td><td>Card, sheet; ground of a tab under the pointer</td><td><i style="background:#101B2E"></i><code>#101B2E</code></td><td>–</td><td><i style="background:#EEF4FA"></i><code>#EEF4FA</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>raised</code></td><td>What is selected; a button</td><td><i style="background:#172640"></i><code>#172640</code></td><td>–</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>float</code></td><td>Command palette, menus and popovers of our own</td><td><i style="background:#1B2C49"></i><code>#1B2C49</code></td><td>–</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>line</code></td><td>Divider without meaning</td><td><i style="background:#21314B"></i><code>#21314B</code></td><td>–</td><td><i style="background:#B3C7DC"></i><code>#B3C7DC</code></td><td>–</td><td>–</td></tr>
-<tr><td><code>edge</code></td><td>Edge of a control, scale of a meter</td><td><i style="background:#62799B"></i><code>#62799B</code></td><td>3.14 on float</td><td><i style="background:#5F7793"></i><code>#5F7793</code></td><td>3.31 on sky-top</td><td>3</td></tr>
-<tr><td><code>text</code></td><td>Text</td><td><i style="background:#E8F0FA"></i><code>#E8F0FA</code></td><td>12.15 on float</td><td><i style="background:#0A1A2E"></i><code>#0A1A2E</code></td><td>12.54 on sky-top</td><td>7</td></tr>
-<tr><td><code>text-2</code></td><td>Second line, labels</td><td><i style="background:#A9B9CF"></i><code>#A9B9CF</code></td><td>7.00 on float</td><td><i style="background:#354C67"></i><code>#354C67</code></td><td>6.32 on sky-top</td><td>4.5</td></tr>
-<tr><td><code>text-3</code></td><td>Shortcuts, units, idle and stopped</td><td><i style="background:#8DA0BB"></i><code>#8DA0BB</code></td><td>5.24 on float</td><td><i style="background:#465D79"></i><code>#465D79</code></td><td>4.85 on sky-top</td><td>4.5</td></tr>
-<tr><td><code>horizon</code></td><td>Focus, selection, work in progress, the main action, meters</td><td><i style="background:#63D4FF"></i><code>#63D4FF</code></td><td>8.24 on float</td><td><i style="background:#005C94"></i><code>#005C94</code></td><td>5.08 on sky-top</td><td>4.5</td></tr>
-<tr><td><code>on-horizon</code></td><td>Text on horizon</td><td><i style="background:#03131D"></i><code>#03131D</code></td><td>7.06 on text-3</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>6.76 on text-3</td><td>4.5</td></tr>
-<tr><td><code>needs-you</code></td><td>An agent waits for your answer, nothing else</td><td><i style="background:#FF9D45"></i><code>#FF9D45</code></td><td>6.75 on float</td><td><i style="background:#963B00"></i><code>#963B00</code></td><td>5.15 on sky-top</td><td>4.5</td></tr>
-<tr><td><code>on-needs-you</code></td><td>Text on needs-you</td><td><i style="background:#1D0E00"></i><code>#1D0E00</code></td><td>9.11 on needs-you</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>7.18 on needs-you</td><td>4.5</td></tr>
-<tr><td><code>failed</code></td><td>Failed</td><td><i style="background:#FF8590"></i><code>#FF8590</code></td><td>5.99 on float</td><td><i style="background:#A81B2C"></i><code>#A81B2C</code></td><td>5.26 on sky-top</td><td>4.5</td></tr>
-<tr><td><code>done</code></td><td>Finished, not seen yet</td><td><i style="background:#62DDA2"></i><code>#62DDA2</code></td><td>8.23 on float</td><td><i style="background:#075C39"></i><code>#075C39</code></td><td>5.79 on sky-top</td><td>4.5</td></tr>
-<tr><td><code>notice</code></td><td>Bell or notice, not seen yet</td><td><i style="background:#A5B4FF"></i><code>#A5B4FF</code></td><td>7.03 on float</td><td><i style="background:#3D49AE"></i><code>#3D49AE</code></td><td>5.44 on sky-top</td><td>4.5</td></tr>
-<tr><td><code>caution</code></td><td>Warnings, and near a limit</td><td><i style="background:#F2CF63"></i><code>#F2CF63</code></td><td>9.23 on float</td><td><i style="background:#6B4A00"></i><code>#6B4A00</code></td><td>5.77 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>sky-top</code></td><td>Top of the sidebar, the phone’s list and the website’s first screen</td><td><i style="background:#07141D"></i><code>#07141D</code></td><td>–</td><td><i style="background:#C3DBE4"></i><code>#C3DBE4</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>sky-low</code></td><td>Their lower end, and the ground under the meters</td><td><i style="background:#13303F"></i><code>#13303F</code></td><td>–</td><td><i style="background:#F5F0E9"></i><code>#F5F0E9</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>window</code></td><td>Behind and between the panes; inside a text field</td><td><i style="background:#07141D"></i><code>#07141D</code></td><td>–</td><td><i style="background:#E4DFD7"></i><code>#E4DFD7</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>bar</code></td><td>Title bar, bar of tabs</td><td><i style="background:#0B1B26"></i><code>#0B1B26</code></td><td>–</td><td><i style="background:#EDE9E3"></i><code>#EDE9E3</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>header</code></td><td>Card, sheet; ground of a tab under the pointer</td><td><i style="background:#10242F"></i><code>#10242F</code></td><td>–</td><td><i style="background:#F4F1EC"></i><code>#F4F1EC</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>raised</code></td><td>What is selected; a button</td><td><i style="background:#17313F"></i><code>#17313F</code></td><td>–</td><td><i style="background:#FFFDFA"></i><code>#FFFDFA</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>float</code></td><td>Command palette, menus and popovers of our own</td><td><i style="background:#1B3949"></i><code>#1B3949</code></td><td>–</td><td><i style="background:#FFFDFA"></i><code>#FFFDFA</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>line</code></td><td>Divider without meaning</td><td><i style="background:#234352"></i><code>#234352</code></td><td>–</td><td><i style="background:#CDC6BA"></i><code>#CDC6BA</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>edge</code></td><td>Edge of a control, scale of a meter</td><td><i style="background:#668B9B"></i><code>#668B9B</code></td><td>3.31 on float</td><td><i style="background:#6F7672"></i><code>#6F7672</code></td><td>3.23 on sky-top</td><td>3</td></tr>
+<tr><td><code>text</code></td><td>Text</td><td><i style="background:#EAF2F2"></i><code>#EAF2F2</code></td><td>10.69 on float</td><td><i style="background:#13242C"></i><code>#13242C</code></td><td>11.07 on sky-top</td><td>7</td></tr>
+<tr><td><code>text-2</code></td><td>Second line, labels</td><td><i style="background:#B0C5CB"></i><code>#B0C5CB</code></td><td>6.76 on float</td><td><i style="background:#3B4D55"></i><code>#3B4D55</code></td><td>6.12 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>text-3</code></td><td>Shortcuts, units, idle and stopped</td><td><i style="background:#93ADB6"></i><code>#93ADB6</code></td><td>5.14 on float</td><td><i style="background:#4A5C64"></i><code>#4A5C64</code></td><td>4.84 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>horizon</code></td><td>Focus, selection, work in progress, the main action, meters</td><td><i style="background:#52DCD2"></i><code>#52DCD2</code></td><td>7.24 on float</td><td><i style="background:#005D66"></i><code>#005D66</code></td><td>5.28 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>on-horizon</code></td><td>Text on horizon</td><td><i style="background:#02191A"></i><code>#02191A</code></td><td>7.68 on text-3</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>6.98 on text-3</td><td>4.5</td></tr>
+<tr><td><code>needs-you</code></td><td>An agent waits for your answer, nothing else</td><td><i style="background:#FFA04D"></i><code>#FFA04D</code></td><td>6.01 on float</td><td><i style="background:#8F3900"></i><code>#8F3900</code></td><td>5.29 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>on-needs-you</code></td><td>Text on needs-you</td><td><i style="background:#1D0E00"></i><code>#1D0E00</code></td><td>9.31 on needs-you</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>7.62 on needs-you</td><td>4.5</td></tr>
+<tr><td><code>failed</code></td><td>Failed</td><td><i style="background:#FF8F92"></i><code>#FF8F92</code></td><td>5.55 on float</td><td><i style="background:#A31A2B"></i><code>#A31A2B</code></td><td>5.31 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>done</code></td><td>Finished, not seen yet</td><td><i style="background:#97CF86"></i><code>#97CF86</code></td><td>6.70 on float</td><td><i style="background:#2F5719"></i><code>#2F5719</code></td><td>5.83 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>notice</code></td><td>Bell or notice, not seen yet</td><td><i style="background:#B0BEFF"></i><code>#B0BEFF</code></td><td>6.74 on float</td><td><i style="background:#3D46A6"></i><code>#3D46A6</code></td><td>5.55 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>caution</code></td><td>Warnings, and near a limit</td><td><i style="background:#F0CF6A"></i><code>#F0CF6A</code></td><td>8.00 on float</td><td><i style="background:#654600"></i><code>#654600</code></td><td>5.99 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>brass</code></td><td>Fasteners and scale of a quiet frame, scale of a meter</td><td><i style="background:#B58E62"></i><code>#B58E62</code></td><td>4.05 on float</td><td><i style="background:#86663F"></i><code>#86663F</code></td><td>3.65 on sky-top</td><td>3</td></tr>
 <!-- contrast:end -->
 </tbody></table></div></section>
 <section aria-labelledby="type"><h2 id="type">5. Type, space and shape</h2>
@@ -136,51 +138,54 @@ td i+code{white-space:nowrap}
   "failed": "Failed",
   "done": "Finished, not seen yet",
   "notice": "Bell or notice, not seen yet",
-  "caution": "Warnings, and near a limit"
+  "caution": "Warnings, and near a limit",
+  "brass": "Fasteners and scale of a quiet frame, scale of a meter"
  },
  "dark": {
-  "sky-top": "#060A13",
-  "sky-low": "#0E1B31",
-  "window": "#060A13",
-  "bar": "#0B1322",
-  "header": "#101B2E",
-  "raised": "#172640",
-  "float": "#1B2C49",
-  "line": "#21314B",
-  "edge": "#62799B",
-  "text": "#E8F0FA",
-  "text-2": "#A9B9CF",
-  "text-3": "#8DA0BB",
-  "horizon": "#63D4FF",
-  "on-horizon": "#03131D",
-  "needs-you": "#FF9D45",
+  "sky-top": "#07141D",
+  "sky-low": "#13303F",
+  "window": "#07141D",
+  "bar": "#0B1B26",
+  "header": "#10242F",
+  "raised": "#17313F",
+  "float": "#1B3949",
+  "line": "#234352",
+  "edge": "#668B9B",
+  "text": "#EAF2F2",
+  "text-2": "#B0C5CB",
+  "text-3": "#93ADB6",
+  "horizon": "#52DCD2",
+  "on-horizon": "#02191A",
+  "needs-you": "#FFA04D",
   "on-needs-you": "#1D0E00",
-  "failed": "#FF8590",
-  "done": "#62DDA2",
-  "notice": "#A5B4FF",
-  "caution": "#F2CF63"
+  "failed": "#FF8F92",
+  "done": "#97CF86",
+  "notice": "#B0BEFF",
+  "caution": "#F0CF6A",
+  "brass": "#B58E62"
  },
  "light": {
-  "sky-top": "#C7DDF2",
-  "sky-low": "#EEF5FC",
-  "window": "#D3E3F2",
-  "bar": "#E3EDF7",
-  "header": "#EEF4FA",
-  "raised": "#FFFFFF",
-  "float": "#FFFFFF",
-  "line": "#B3C7DC",
-  "edge": "#5F7793",
-  "text": "#0A1A2E",
-  "text-2": "#354C67",
-  "text-3": "#465D79",
-  "horizon": "#005C94",
+  "sky-top": "#C3DBE4",
+  "sky-low": "#F5F0E9",
+  "window": "#E4DFD7",
+  "bar": "#EDE9E3",
+  "header": "#F4F1EC",
+  "raised": "#FFFDFA",
+  "float": "#FFFDFA",
+  "line": "#CDC6BA",
+  "edge": "#6F7672",
+  "text": "#13242C",
+  "text-2": "#3B4D55",
+  "text-3": "#4A5C64",
+  "horizon": "#005D66",
   "on-horizon": "#FFFFFF",
-  "needs-you": "#963B00",
+  "needs-you": "#8F3900",
   "on-needs-you": "#FFFFFF",
-  "failed": "#A81B2C",
-  "done": "#075C39",
-  "notice": "#3D49AE",
-  "caution": "#6B4A00"
+  "failed": "#A31A2B",
+  "done": "#2F5719",
+  "notice": "#3D46A6",
+  "caution": "#654600",
+  "brass": "#86663F"
  },
  "tab-light": {
   "dark": 0.05,

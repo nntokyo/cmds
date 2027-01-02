@@ -16,7 +16,7 @@ TEXTS = ["text", "text-2", "text-3", "horizon", "needs-you", "failed", "done", "
 # Foreground, its grounds, its minimum: 4.5 for text, 3 for the edge of a control (WCAG 2.2, 1.4.3 and 1.4.11).
 # `text` is held to 7, as the page says.
 RULES = [(name, GROUNDS, 7.0 if name == "text" else 4.5) for name in TEXTS]
-RULES += [("edge", GROUNDS, 3.0), ("on-horizon", ["horizon", "text-3"], 4.5), ("on-needs-you", ["needs-you"], 4.5)]
+RULES += [("edge", GROUNDS, 3.0), ("brass", GROUNDS, 3.0), ("on-horizon", ["horizon", "text-3"], 4.5), ("on-needs-you", ["needs-you"], 4.5)]
 
 
 def luminance(colour: str) -> float:
