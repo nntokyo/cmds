@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>cmds: visual design</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1c2024;--sub:#5b6470;--line:#d9dee4;--soft:#f4f6f8;--accent:#0b62c4;--warn:#8a4b00;--warnbg:#fff4e2}
+@media (prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e8eaed;--sub:#a3acb7;--line:#343a42;--soft:#1d2126;--accent:#7fb5ff;--warn:#ffc27a;--warnbg:#33260f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,BlinkMacSystemFont,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 80px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+header,main,nav{min-width:0}
+h1{font-size:1.7rem;line-height:1.35;margin:0 0 8px}
+h2{font-size:1.3rem;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:1.05rem;margin:28px 0 8px}
+h2,h3{scroll-margin-top:16px}
+section:first-child>h2{margin-top:0;padding-top:0;border-top:0}
+a{color:var(--accent)}
+.meta{color:var(--sub);font-size:.9rem;margin:0}
+nav{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:.92rem}
+nav ol{margin:4px 0;padding-left:1.4em}
+.scroll{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft)}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:.1em .35em;border-radius:4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px}
+pre code{padding:0;background:none;overflow-wrap:normal}
+.note{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:10px 14px;margin:12px 0}
+figure{margin:16px 0}
+figure svg{display:block;max-width:100%;height:auto;color:var(--fg)}
+figcaption{color:var(--sub);font-size:.88rem;margin-top:6px}
+@media (min-width:980px){.wrap{grid-template-columns:240px minmax(0,1fr)}header{grid-column:1/-1}nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto}}
+td:first-child code{white-space:nowrap}
+@media screen and (max-width:760px){.scroll table{min-width:680px}figure{overflow-x:auto}figure svg{min-width:680px}}
+@media print{nav{display:none}.wrap{display:block}h2{break-after:avoid}table,figure{break-inside:avoid}}
+td i{display:inline-block;width:22px;height:14px;border:1px solid var(--sub);border-radius:3px;margin-right:6px;vertical-align:-2px}
+td i+code{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>cmds: visual design</h1>
+<p class="meta">Draft for 1.0.0 (Tenku), <time datetime="2027-01-02">2027-01-02</time>. Nothing here is built yet; 0.x keeps its look. Request: <a href="https://github.com/nntokyo/cmds/issues/1494">#1494</a>. <a href="basic-design.html">Basic design</a>.</p>
+</header>
+<nav aria-label="Contents"><strong>Contents</strong><ol><li><a href="#principles">Principles</a></li><li><a href="#parts">How a state looks</a></li><li><a href="#colour">Colour and contrast</a></li><li><a href="#type">Type, space and shape</a></li><li><a href="#motion">Motion and load</a></li><li><a href="#settings">The system’s accessibility settings</a></li><li><a href="#never">What not to do</a></li><li><a href="#sources">Sources</a></li><li><a href="#open">Open points</a></li></ol></nav>
+<main>
+<section aria-labelledby="principles"><h2 id="principles">1. Principles</h2>
+<ol><li><strong>Height tells layers apart.</strong> A surface nearer to the person is lighter, in dark and in light. The sidebar is the sky: its top is the darker end, its meters stand under a horizon line.</li><li><strong>Light is a signal.</strong> The horizon colour marks focus, selection, work in progress and the main action. It is never decoration.</li><li><strong>Orange means one thing:</strong> an agent waits for your answer. On the website the download button would then take the horizon colour (<a href="#open">section 9</a>).</li><li><strong>Precision instead of ornament.</strong> Fine lines, exact alignment, figures in columns. No scan lines, no invented read-outs.</li><li><strong>The light appearance is the sky by day,</strong> chosen and measured by itself, not an inverted dark one.</li></ol>
+<p>What is inside a terminal stays as it is: its theme is the person’s choice. A theme that matches these colours can be offered beside the others, never set for anyone.</p></section>
+<section aria-labelledby="parts"><h2 id="parts">2. How a state looks</h2>
+<figure><svg viewBox="0 0 1020 302" role="img" aria-label="The main window in dark and light: a line under the selected workspace, corners around the pane with the keyboard, an orange ring around the pane that waits for an answer" font-family="-apple-system,sans-serif"><defs><linearGradient id="sdark" x2="0" y2="1"><stop stop-color="#060A13"/><stop offset=".84" stop-color="#0E1B31"/></linearGradient><linearGradient id="slight" x2="0" y2="1"><stop stop-color="#C7DDF2"/><stop offset=".84" stop-color="#EEF5FC"/></linearGradient></defs><g transform="translate(1 0)"><rect width="500" height="300" rx="10" fill="#060A13" stroke="#62799B"/><rect x="1" y="1" width="128" height="298" rx="9" fill="url(#sdark)"/><rect x="129" y="1" width="370" height="26" fill="#0B1322"/><rect x="8" y="34" width="114" height="52" rx="5" fill="#172640"/><path d="M8 86h114" stroke="#63D4FF" stroke-width="2"/><text x="18" y="54" fill="#E8F0FA" font-size="12" font-weight="600">my-app</text><text x="18" y="72" fill="#63D4FF" font-size="11">Working</text><rect x="8" y="94" width="114" height="52" rx="5" fill="none" stroke="#FF9D45"/><text x="18" y="114" fill="#E8F0FA" font-size="12" font-weight="600">api-server</text><text x="18" y="132" fill="#FF9D45" font-size="11">Needs Input</text><path d="M1 246h128" stroke="#63D4FF"/><text x="18" y="268" fill="#A9B9CF" font-size="11">CPU  39%</text><path d="M18 282h94" stroke="#62799B"/><path d="M18 281h37" stroke="#63D4FF" stroke-width="3"/><rect x="140" y="38" width="170" height="250" rx="3" fill="#282C34"/><rect x="140" y="38" width="170" height="22" fill="#172640"/><text x="150" y="53" fill="#E8F0FA" font-size="11">Claude Code</text><path d="M136 34h178M137 34v14M313 34v14M137 278v14h14M299 292h14v-14" fill="none" stroke="#63D4FF" stroke-width="2"/><rect x="324" y="38" width="166" height="250" rx="3" fill="#282C34" stroke="#FF9D45" stroke-width="2"/><rect x="325" y="39" width="164" height="21" fill="#0B1322"/><text x="334" y="53" fill="#FF9D45" font-size="11">Codex · Needs Input</text></g><g transform="translate(515 0)"><rect width="500" height="300" rx="10" fill="#D3E3F2" stroke="#5F7793"/><rect x="1" y="1" width="128" height="298" rx="9" fill="url(#slight)"/><rect x="129" y="1" width="370" height="26" fill="#E3EDF7"/><rect x="8" y="34" width="114" height="52" rx="5" fill="#FFFFFF"/><path d="M8 86h114" stroke="#005C94" stroke-width="2"/><text x="18" y="54" fill="#0A1A2E" font-size="12" font-weight="600">my-app</text><text x="18" y="72" fill="#005C94" font-size="11">Working</text><rect x="8" y="94" width="114" height="52" rx="5" fill="none" stroke="#963B00"/><text x="18" y="114" fill="#0A1A2E" font-size="12" font-weight="600">api-server</text><text x="18" y="132" fill="#963B00" font-size="11">Needs Input</text><path d="M1 246h128" stroke="#005C94"/><text x="18" y="268" fill="#354C67" font-size="11">CPU  39%</text><path d="M18 282h94" stroke="#5F7793"/><path d="M18 281h37" stroke="#005C94" stroke-width="3"/><rect x="140" y="38" width="170" height="250" rx="3" fill="#282C34"/><rect x="140" y="38" width="170" height="22" fill="#FFFFFF"/><text x="150" y="53" fill="#0A1A2E" font-size="11">Claude Code</text><path d="M136 34h178M137 34v14M313 34v14M137 278v14h14M299 292h14v-14" fill="none" stroke="#005C94" stroke-width="2"/><rect x="324" y="38" width="166" height="250" rx="3" fill="#282C34" stroke="#963B00" stroke-width="2"/><rect x="325" y="39" width="164" height="21" fill="#E3EDF7"/><text x="334" y="53" fill="#963B00" font-size="11">Codex · Needs Input</text></g></svg><figcaption>Figure 1. The parts that carry meaning, in dark and light. Not final artwork.</figcaption></figure>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Shape</th><th scope="col">Colour</th></tr></thead><tbody><tr><td>Workspace on screen</td><td>Raised row, 2 pt line along its bottom</td><td><code>raised</code>, <code>horizon</code></td></tr><tr><td>Pane with the keyboard</td><td>2 pt line along the top and four corners, drawn in the gap between panes</td><td><code>horizon</code></td></tr><tr><td>Pane that waits for an answer</td><td>Closed 2 pt ring, and the words in its header</td><td><code>needs-you</code></td></tr><tr><td>Any other pane</td><td>1 pt line</td><td><code>line</code></td></tr><tr><td>Control with the keyboard</td><td>2 pt ring, 2 pt away from the control</td><td><code>horizon</code></td></tr></tbody></table></div>
+<p>The seven marks of <code>StateMark</code> keep their symbols and words; only their colours change. Each has a shape of its own, so a state is never told by colour alone. A row can be selected and wait for an answer at once: it then has the line and the ring.</p></section>
+<section aria-labelledby="colour"><h2 id="colour">3. Colour and contrast</h2>
+<p>Colours are named by what they are for. Code uses the name, never the value. Text needs at least 4.5:1, and the edge of a control at least 3:1, on all seven surfaces; <code>line</code> carries no meaning and has no minimum. The ratio shown is the lowest one, with the surface it was measured on. Where the horizon’s light lies over a bar of tabs, the text on it is measured as well.</p>
+<p>Checked by <code>scripts/ci/design_contrast_check.py</code>. After a change of the values at the end of this file, run it with <code>--write</code>.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">For</th><th scope="col">Dark</th><th scope="col">Lowest</th><th scope="col">Light</th><th scope="col">Lowest</th><th scope="col">Minimum</th></tr></thead><tbody>
+<!-- contrast:start -->
+<tr><td><code>sky-top</code></td><td>Top of the sidebar, the phone’s list and the website’s first screen</td><td><i style="background:#060A13"></i><code>#060A13</code></td><td>–</td><td><i style="background:#C7DDF2"></i><code>#C7DDF2</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>sky-low</code></td><td>Their lower end, and the ground under the meters</td><td><i style="background:#0E1B31"></i><code>#0E1B31</code></td><td>–</td><td><i style="background:#EEF5FC"></i><code>#EEF5FC</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>window</code></td><td>Behind and between the panes; inside a text field</td><td><i style="background:#060A13"></i><code>#060A13</code></td><td>–</td><td><i style="background:#D3E3F2"></i><code>#D3E3F2</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>bar</code></td><td>Title bar, bar of tabs</td><td><i style="background:#0B1322"></i><code>#0B1322</code></td><td>–</td><td><i style="background:#E3EDF7"></i><code>#E3EDF7</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>header</code></td><td>Pane header, card, sheet</td><td><i style="background:#101B2E"></i><code>#101B2E</code></td><td>–</td><td><i style="background:#EEF4FA"></i><code>#EEF4FA</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>raised</code></td><td>What is selected; a button</td><td><i style="background:#172640"></i><code>#172640</code></td><td>–</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>float</code></td><td>Command palette, menus and popovers of our own</td><td><i style="background:#1B2C49"></i><code>#1B2C49</code></td><td>–</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>line</code></td><td>Divider without meaning</td><td><i style="background:#21314B"></i><code>#21314B</code></td><td>–</td><td><i style="background:#B3C7DC"></i><code>#B3C7DC</code></td><td>–</td><td>–</td></tr>
+<tr><td><code>edge</code></td><td>Edge of a control, scale of a meter</td><td><i style="background:#62799B"></i><code>#62799B</code></td><td>3.14 on float</td><td><i style="background:#5F7793"></i><code>#5F7793</code></td><td>3.31 on sky-top</td><td>3</td></tr>
+<tr><td><code>text</code></td><td>Text</td><td><i style="background:#E8F0FA"></i><code>#E8F0FA</code></td><td>12.15 on float</td><td><i style="background:#0A1A2E"></i><code>#0A1A2E</code></td><td>12.54 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>text-2</code></td><td>Second line, labels</td><td><i style="background:#A9B9CF"></i><code>#A9B9CF</code></td><td>7.00 on float</td><td><i style="background:#354C67"></i><code>#354C67</code></td><td>6.32 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>text-3</code></td><td>Shortcuts, units, idle and stopped</td><td><i style="background:#8DA0BB"></i><code>#8DA0BB</code></td><td>5.24 on float</td><td><i style="background:#465D79"></i><code>#465D79</code></td><td>4.85 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>horizon</code></td><td>Focus, selection, work in progress, the main action</td><td><i style="background:#63D4FF"></i><code>#63D4FF</code></td><td>8.24 on float</td><td><i style="background:#005C94"></i><code>#005C94</code></td><td>5.08 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>on-horizon</code></td><td>Text on horizon</td><td><i style="background:#03131D"></i><code>#03131D</code></td><td>11.11 on horizon</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>7.09 on horizon</td><td>4.5</td></tr>
+<tr><td><code>needs-you</code></td><td>An agent waits for your answer, nothing else</td><td><i style="background:#FF9D45"></i><code>#FF9D45</code></td><td>6.75 on float</td><td><i style="background:#963B00"></i><code>#963B00</code></td><td>5.15 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>on-needs-you</code></td><td>Text on needs-you</td><td><i style="background:#1D0E00"></i><code>#1D0E00</code></td><td>9.11 on needs-you</td><td><i style="background:#FFFFFF"></i><code>#FFFFFF</code></td><td>7.18 on needs-you</td><td>4.5</td></tr>
+<tr><td><code>failed</code></td><td>Failed</td><td><i style="background:#FF8590"></i><code>#FF8590</code></td><td>5.99 on float</td><td><i style="background:#A81B2C"></i><code>#A81B2C</code></td><td>5.26 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>done</code></td><td>Finished, not seen yet</td><td><i style="background:#62DDA2"></i><code>#62DDA2</code></td><td>8.23 on float</td><td><i style="background:#075C39"></i><code>#075C39</code></td><td>5.79 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>notice</code></td><td>Bell or notice, not seen yet</td><td><i style="background:#A5B4FF"></i><code>#A5B4FF</code></td><td>7.03 on float</td><td><i style="background:#3D49AE"></i><code>#3D49AE</code></td><td>5.44 on sky-top</td><td>4.5</td></tr>
+<tr><td><code>caution</code></td><td>Near a limit, in meters</td><td><i style="background:#F2CF63"></i><code>#F2CF63</code></td><td>9.23 on float</td><td><i style="background:#6B4A00"></i><code>#6B4A00</code></td><td>5.77 on sky-top</td><td>4.5</td></tr>
+<!-- contrast:end -->
+</tbody></table></div></section>
+<section aria-labelledby="type"><h2 id="type">4. Type, space and shape</h2>
+<div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">Rule</th></tr></thead><tbody><tr><td>Typeface</td><td>The system’s. Figures, paths and keys in its monospaced face, so that columns line up. No font is shipped</td></tr><tr><td>Sizes on the Mac</td><td>11.5 second line, 13 text, 15 section, 20 title; nothing below 11. The sidebar’s text size setting scales them as today</td></tr><tr><td>Sizes on the phone</td><td>The system’s text styles, with Dynamic Type</td></tr><tr><td>Space</td><td>Multiples of 4; 9 between panes, which leaves room for the focus corners</td></tr><tr><td>Corners</td><td>4 pane, 6–7 row and button, 12 window and palette</td></tr><tr><td>Target</td><td>Mac: 28 by default, 20 at least. Phone: 44</td></tr><tr><td>Icons</td><td>SF Symbols in one weight; <code>text-2</code> unless they carry a state</td></tr></tbody></table></div></section>
+<section aria-labelledby="motion"><h2 id="motion">5. Motion and load</h2>
+<ul><li>Something appears or goes in 0.12–0.18 s. Nothing waits for an animation.</li><li>The orange ring appears once and then stands still.</li><li>The mark for work moves one step a second at most.</li><li>At rest nothing is drawn again: no moving glow, no live blur. Load at rest must not be higher than before (<a href="https://github.com/nntokyo/cmds/issues/1487">#1487</a>); it has not been measured yet, as nothing is built.</li></ul></section>
+<section aria-labelledby="settings"><h2 id="settings">6. The system’s accessibility settings</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Setting</th><th scope="col">What changes</th></tr></thead><tbody><tr><td>Increase Contrast</td><td><code>line</code> becomes <code>edge</code>, <code>text-3</code> becomes <code>text-2</code></td></tr><tr><td>Reduce Transparency</td><td>The sky becomes plain <code>sky-low</code>; the light over the tabs goes</td></tr><tr><td>Reduce Motion</td><td>Nothing fades; the mark for work stands still</td></tr><tr><td>Differentiate Without Colour</td><td>Nothing: marks, words and shapes already differ</td></tr></tbody></table></div></section>
+<section aria-labelledby="never"><h2 id="never">7. What not to do</h2>
+<ul><li>Draw over what a terminal or a page shows.</li><li>Use orange for an action, a brand or a warning.</li><li>Write a colour in place.</li><li>Rebuild a native control for its looks.</li><li>Use artwork, names or motifs of films, games or other products.</li></ul></section>
+<section aria-labelledby="sources"><h2 id="sources">8. Sources</h2>
+<p>Read on 2027-01-02. They give the limits; the look is our own.</p><div class="scroll"><table><thead><tr><th scope="col">Source</th><th scope="col">What it says</th><th scope="col">What follows here</th></tr></thead><tbody><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/dark-mode">Apple: Dark Mode</a></td><td>At least 4.5:1; aim for 7:1 with colours of your own, above all in small text</td><td><code>text</code> is above 7:1 on every surface</td></tr><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/color">Apple: Color</a></td><td>Do not use one colour for different meanings</td><td>Orange and horizon have one meaning each</td></tr><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/accessibility">Apple: Accessibility</a></td><td>Tell things by more than colour; control sizes per platform</td><td>A shape for each state; the targets in section 4</td></tr><tr><td><a href="https://developer.apple.com/design/human-interface-guidelines/motion">Apple: Motion</a></td><td>No needless motion in what people do often</td><td>Section 5</td></tr><tr><td><a href="https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html">WCAG 2.2, 1.4.11</a></td><td>3:1 for what identifies a control or a state</td><td><code>edge</code></td></tr><tr><td><a href="https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html">WCAG 2.2, 2.4.13</a></td><td>Size and contrast of a focus mark</td><td>2 pt lines, in the gap and not over the content</td></tr><tr><td><a href="https://ghostty.org/docs/config/reference">Ghostty: configuration</a></td><td>A split without the focus is dimmed by default; contrast and divider can be set</td><td>The terminal keeps its own settings</td></tr><tr><td><a href="https://code.visualstudio.com/api/references/theme-color">VS Code: theme colours</a></td><td>Colours are named by role, with extra borders for high contrast</td><td>Names by role; stronger lines with Increase Contrast</td></tr><tr><td><a href="https://primer.style/product/getting-started/foundations/color-usage/">GitHub Primer: color usage</a></td><td>Use functional tokens, never raw values; text and borders are measured against their grounds</td><td>Section 3</td></tr></tbody></table></div></section>
+<section aria-labelledby="open"><h2 id="open">9. Open points</h2>
+<ul><li>Whether the download button on the website changes from orange to horizon.</li><li>Whether a matching terminal theme is offered.</li><li>The icon: made together with 1.0.0.</li><li>Load at rest and the look on real displays: measured when the first screen is built, after the last 0.x release.</li></ul></section>
+</main>
+</div>
+<script type="application/json" id="tokens">
+{
+ "use": {
+  "sky-top": "Top of the sidebar, the phone’s list and the website’s first screen",
+  "sky-low": "Their lower end, and the ground under the meters",
+  "window": "Behind and between the panes; inside a text field",
+  "bar": "Title bar, bar of tabs",
+  "header": "Pane header, card, sheet",
+  "raised": "What is selected; a button",
+  "float": "Command palette, menus and popovers of our own",
+  "line": "Divider without meaning",
+  "edge": "Edge of a control, scale of a meter",
+  "text": "Text",
+  "text-2": "Second line, labels",
+  "text-3": "Shortcuts, units, idle and stopped",
+  "horizon": "Focus, selection, work in progress, the main action",
+  "on-horizon": "Text on horizon",
+  "needs-you": "An agent waits for your answer, nothing else",
+  "on-needs-you": "Text on needs-you",
+  "failed": "Failed",
+  "done": "Finished, not seen yet",
+  "notice": "Bell or notice, not seen yet",
+  "caution": "Near a limit, in meters"
+ },
+ "dark": {
+  "sky-top": "#060A13",
+  "sky-low": "#0E1B31",
+  "window": "#060A13",
+  "bar": "#0B1322",
+  "header": "#101B2E",
+  "raised": "#172640",
+  "float": "#1B2C49",
+  "line": "#21314B",
+  "edge": "#62799B",
+  "text": "#E8F0FA",
+  "text-2": "#A9B9CF",
+  "text-3": "#8DA0BB",
+  "horizon": "#63D4FF",
+  "on-horizon": "#03131D",
+  "needs-you": "#FF9D45",
+  "on-needs-you": "#1D0E00",
+  "failed": "#FF8590",
+  "done": "#62DDA2",
+  "notice": "#A5B4FF",
+  "caution": "#F2CF63"
+ },
+ "light": {
+  "sky-top": "#C7DDF2",
+  "sky-low": "#EEF5FC",
+  "window": "#D3E3F2",
+  "bar": "#E3EDF7",
+  "header": "#EEF4FA",
+  "raised": "#FFFFFF",
+  "float": "#FFFFFF",
+  "line": "#B3C7DC",
+  "edge": "#5F7793",
+  "text": "#0A1A2E",
+  "text-2": "#354C67",
+  "text-3": "#465D79",
+  "horizon": "#005C94",
+  "on-horizon": "#FFFFFF",
+  "needs-you": "#963B00",
+  "on-needs-you": "#FFFFFF",
+  "failed": "#A81B2C",
+  "done": "#075C39",
+  "notice": "#3D49AE",
+  "caution": "#6B4A00"
+ },
+ "tab-light": {
+  "dark": 0.125,
+  "light": 0.094
+ }
+}
+</script>
+</body>
+</html>

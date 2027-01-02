@@ -36,6 +36,8 @@ jobs:
         run: python3 -I scripts/check-links.py
       - name: Repeating code listed, loop guards in use
         run: python3 -I scripts/ci/repeats_check.py
+      - name: Contrast of the design colours
+        run: python3 -I scripts/ci/design_contrast_check.py
 
   swift:
     name: Swift packages and String Catalogs
